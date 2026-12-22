@@ -1,6 +1,9 @@
 """Reading ZIP comics."""
 
+import struct
+import tracemalloc
 import zipfile
+import zlib
 from collections.abc import Callable
 from pathlib import Path
 
@@ -14,11 +17,13 @@ from archive_support import (
 from factories import (
     make_cbz,
     make_folder,
+    make_zip_with_raw_names,
     page_image,
     page_name,
 )
 from tankobox.domain.comic import ComicFormat
 from tankobox.infrastructure.archives import (
+    ComicSource,
     Limits,
     UnreadableComic,
     open_comic,
@@ -148,3 +153,97 @@ def test_bad_files_are_unreadable_with_a_reason(
         comic.fingerprint()
 
     assert error.value.reason
+
+
+# Full-width digits, and a character whose second Shift-JIS byte is a backslash.
+JAPANESE = ["２.png", "１０.png", "表紙.png"]  # noqa: RUF001
+
+
+@pytest.mark.parametrize("encoding", ["utf-8", "cp932"])
+def test_names_without_the_utf8_mark_read_like_names_with_it(encoding: str, tmp_path: Path) -> None:
+    files = [(name, page_image(n)) for n, name in enumerate(JAPANESE)]
+    marked = make_cbz(tmp_path / "a.cbz", files=files)
+    unmarked = make_zip_with_raw_names(
+        tmp_path / "b.cbz", [(name.encode(encoding), data) for name, data in files]
+    )
+
+    with open_comic(marked) as expected, open_comic(unmarked) as comic:
+        assert comic.pages == expected.pages
+        assert comic.fingerprint() == expected.fingerprint()
+        assert comic.read_page(0) == expected.read_page(0)
+
+
+def test_a_name_that_is_neither_is_read_as_cp437(tmp_path: Path) -> None:
+    # 0x81 0x20 is not UTF-8, and no Shift-JIS character.
+    path = make_zip_with_raw_names(tmp_path / "x.cbz", [(b"\x81 1.png", page_image(0))])
+
+    with open_comic(path) as comic:
+        assert comic.pages == ["ü 1.png"]
+
+
+def test_the_unicode_path_field_wins_over_the_name_bytes(tmp_path: Path) -> None:
+    info = zipfile.ZipInfo("p1.png")
+    name = "表.png".encode()
+    info.extra = struct.pack("<HHBL", 0x7075, 5 + len(name), 1, zlib.crc32(b"p1.png")) + name
+    path = tmp_path / "x.cbz"
+    with zipfile.ZipFile(path, "w") as archive:
+        archive.writestr(info, page_image(0))
+
+    with open_comic(path) as comic:
+        assert comic.pages == ["表.png"]
+
+
+def many_entries(folder: Path, count: int) -> Path:
+    path = folder / "x.cbz"
+    with zipfile.ZipFile(path, "w") as archive:
+        for n in range(count):
+            archive.writestr(f"{n}.png", b"")
+    return path
+
+
+def refusal_and_peak(path: Path, limits: Limits) -> tuple[str, int]:
+    tracemalloc.start()
+    try:
+        with pytest.raises(UnreadableComic) as error:
+            open_comic(path, limits)
+        return error.value.reason, tracemalloc.get_traced_memory()[1]
+    finally:
+        tracemalloc.stop()
+
+
+# 70,000 entries is more than the plain end record can count, so the ZIP64 one is used.
+@pytest.mark.parametrize("count", [50_000, 70_000])
+def test_too_many_zip_entries_are_refused_before_they_are_listed(
+    count: int, tmp_path: Path
+) -> None:
+    reason, peak = refusal_and_peak(many_entries(tmp_path, count), SMALL)
+
+    assert reason == "it holds too many files"
+    assert peak < 2 * 1024**2
+
+
+def test_an_end_record_that_understates_the_count_is_not_trusted(tmp_path: Path) -> None:
+    path = many_entries(tmp_path, 5_000)
+    data = bytearray(path.read_bytes())
+    end = data.rindex(b"PK\x05\x06")
+    data[end + 8 : end + 12] = struct.pack("<HH", 1, 1)
+    path.write_bytes(data)
+
+    reason, peak = refusal_and_peak(path, Limits(max_entries=20, max_index_bytes=100_000))
+
+    assert reason == "its index is too large"
+    assert peak < 2 * 1024**2
+
+
+def test_a_local_zip_may_hold_data_its_index_no_longer_lists(tmp_path: Path) -> None:
+    path = make_cbz(tmp_path / "x.cbz", files=[("old.txt", b"old"), ("p1.png", page_image(0))])
+    with zipfile.ZipFile(path, "a") as archive:
+        del archive.NameToInfo["old.txt"]
+        del archive.filelist[0]
+        archive._didModify = True  # type: ignore[attr-defined]
+
+    with open_comic(path) as comic:
+        assert comic.pages == ["p1.png"]
+    # A cloud file must start with its first listed file.
+    with pytest.raises(UnreadableComic):
+        open_comic(ComicSource(path.name, lambda: path.open("rb"), None))

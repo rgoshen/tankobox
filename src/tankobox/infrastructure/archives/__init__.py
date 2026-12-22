@@ -59,13 +59,19 @@ def open_comic(source: Path | ComicSource, limits: Limits | None = None) -> Comi
 
 def _reader(source: ComicSource, stream: GuardedStream, limits: Limits) -> ComicReader:
     # A cloud file is nearly always a ZIP, and asking for its index first saves a request.
-    if source.local_path is None and (archive := open_index(stream)) is not None:
+    if (
+        source.local_path is None
+        and (archive := open_index(stream, limits, local=False)) is not None
+    ):
         return ZipReader(archive, stream, limits)
     with translated(stream, "the file cannot be read"):
         stream.seek(0)
         head = stream.read(_HEAD)
     if head.startswith(_ZIP):
-        if source.local_path is not None and (archive := open_index(stream)) is not None:
+        if (
+            source.local_path is not None
+            and (archive := open_index(stream, limits, local=True)) is not None
+        ):
             return ZipReader(archive, stream, limits)
         raise UnreadableComic("the ZIP file is damaged")
     if head.startswith(_RAR):

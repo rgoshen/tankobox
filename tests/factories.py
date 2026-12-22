@@ -291,3 +291,28 @@ def make_rar5(
         out += _rar5_block(_vint(5) + _vint(0) + _vint(0))
     path.write_bytes(out)
     return path
+
+
+def make_zip_with_raw_names(path: Path, files: list[tuple[bytes, bytes]]) -> Path:
+    """A ZIP whose names are exactly these bytes, not marked as UTF-8, as older tools write."""
+    stand_ins = [f"~{n:02d}~".ljust(len(name), "q") for n, (name, _) in enumerate(files)]
+    make_cbz(
+        path, files=[(stand_in, data) for stand_in, (_, data) in zip(stand_ins, files, strict=True)]
+    )
+    content = path.read_bytes()
+    for stand_in, (name, _) in zip(stand_ins, files, strict=True):
+        assert len(stand_in) == len(name)
+        content = content.replace(stand_in.encode(), name)
+    path.write_bytes(content)
+    return path
+
+
+def make_blank_pdf(path: Path, width: int, height: int) -> Path:
+    """One empty page of ``width`` by ``height`` points."""
+    path.write_bytes(
+        b"%%PDF-1.4\n1 0 obj<</Type/Catalog/Pages 2 0 R>>endobj\n"
+        b"2 0 obj<</Type/Pages/Kids[3 0 R]/Count 1>>endobj\n"
+        b"3 0 obj<</Type/Page/Parent 2 0 R/MediaBox[0 0 %d %d]>>endobj\n"
+        b"trailer<</Root 1 0 R>>\n%%%%EOF\n" % (width, height)
+    )
+    return path

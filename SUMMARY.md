@@ -1,5 +1,19 @@
 # Summary
 
+## [2026-12-22 15:47] Commit Summary
+
+**Change Type:** Fix
+**Scope:** archives
+
+**Summary:**
+ZIP names without the UTF-8 mark are read as UTF-8, then cp932, then cp437; the end record is checked before the index is parsed; and the start-at-the-first-entry rule now applies only to cloud files, local ones being checked for a shifted index.
+
+**Rationale:**
+cp437 mojibake changed page order and so the fingerprint, which cannot change after release. Dropping the local check entirely would open a half-copied CBZ as a ZIP stored inside it.
+
+**References:**
+- TODO.md: Part B first usable version, plan Task 7
+
 ## [2026-12-22 15:45] Commit Summary
 
 **Change Type:** CI
