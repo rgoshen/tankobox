@@ -125,11 +125,11 @@ On `spike/comictagger`, install a pinned ComicTagger without its `gui` extra. Dr
 
 - [ ] **Step 2: Match 30 real comics**
 
-Rick picks them: 15 comics and 15 manga volumes. Record correct, wrong and unsure for each, the match scores, and the number of requests used.
+Rick picks 30 comics. No manga samples are available, so manga matching stays unproven and is a known gap for plan 5. Hide any embedded `ComicInfo.xml` from the matcher, or the test proves nothing; if it holds Comic Vine IDs, use them to check the answers. Record correct, wrong and unsure for each, the match scores, and the number of requests used.
 
 - [ ] **Step 3: Write `docs/spikes/comictagger.md` and commit it to `develop`**
 
-It answers: does it run without Qt; can it be prevented from using its built-in default key; are its limits 200 per hour and 10 per 10 seconds with a personal key; which score separates "clear" from "needs review"; is manga matching good enough; adapt it or write our own. Commit: `docs(spike): record ComicTagger results`.
+It answers: does it run without Qt; can it be prevented from using its built-in default key; are its limits 200 per hour and 10 per 10 seconds with a personal key; which score separates "clear" from "needs review"; adapt it or write our own. Commit: `docs(spike): record ComicTagger results`.
 
 ### Task 3: KCC and CBR container spike
 
@@ -195,6 +195,7 @@ All work is on `feature/libraries-and-reader`, from `develop`.
 
 **Schema decisions:**
 - `comic` is unique on `(library_id, relative_path)`. Its columns are `relative_path` (NFC form), `disk_path` (exact name on disk), `format`, `size`, `mtime_ns`, `page_count`, `fingerprint` (indexed), `file_status`, `status_reason`, `added_at`, and sort columns `series_sort`, `volume_sort`, `number_sort`.
+- `fingerprint` and `page_count` may be empty, because a cloud comic can be listed before it has been read (plan 2).
 - `comic_field` has one row per `(comic_id, name)`: `value`, `source`, `locked`.
 - Times are stored in UTC.
 
@@ -299,23 +300,26 @@ Add a Hypothesis test: `parse_filename` never raises and always returns a non-em
 - Produces:
   - `ComicSource(name: str, open: Callable[[], BinaryIO], local_path: Path | None)`; `open` returns a seekable stream
   - `open_comic(source: Path | ComicSource) -> ComicReader`, a context manager; a `Path` is shorthand for a local source
-  - `ComicReader`: `.format: ComicFormat`, `.pages: list[str]`, `.read_page(index: int) -> bytes`, `.comicinfo() -> bytes | None`, `.fingerprint() -> str`
+  - `ComicReader`: `.format: ComicFormat`, `.pages: list[str]`, `.read_page(index: int) -> bytes`, `.read_pages() -> Iterator[tuple[int, bytes | None]]`, `.comicinfo() -> bytes | None`, `.fingerprint() -> str`
+  - `read_pages` unpacks the comic once and gives every page with its index in `.pages`, in whatever order the archive stores them. A page that can't be read gives `None`; the rest still arrive.
   - `UnreadableComic(reason: str)`, the only exception callers need to handle
   - `Limits(max_entries=10_000, max_unpacked_bytes=8 GiB, max_page_bytes=256 MiB, max_pixels=200_000_000)`
   - `parse_comicinfo(xml: bytes) -> dict[str, str]`
-  - Factories: `make_cbz(path, pages=3, comicinfo=None)`, `make_cb7`, `make_pdf`, `make_folder`
+  - Factories: `make_cbz(path, pages=3, comicinfo=None)`, `make_cb7`, `make_pdf`, `make_folder`, `make_rar4`, `make_rar5`
 
 **Decisions:**
 - ZIP, 7Z and PDF readers use only the seekable stream, so cloud files won't need a full download. RAR and image folders need `local_path`, because `unar` reads real files.
-- Format is detected from the file's first bytes, not its extension, because CBR files are often really ZIPs.
-- The fingerprint is SHA-256 over each page's `size:crc32` in reading order, prefixed `v1:`. If an archive stores no CRC, it is computed from the page's bytes. PDFs and folders hash their contents.
+- Format is detected from the file's first bytes, not its extension, because CBR files are often really ZIPs. When `local_path` is `None` (a cloud file), try the ZIP index first, which can save a request of about 2 seconds. Accept it as a ZIP only if the lowest entry `header_offset` is 0; otherwise read the first bytes. Python's `zipfile` accepts data in front of a ZIP, so a RAR or PDF with a ZIP near its end would open as one.
+- The fingerprint is SHA-256 over each page's `size:crc32` in reading order, prefixed `v1:`. If an archive stores no CRC, or a RAR5 entry is a reference to a repeated file (its index gives no CRC or 0), it is computed from the page's bytes. PDFs and folders hash their contents.
 - PDFium is not thread-safe, so all calls go through one process-wide lock. PDF pages are rendered to JPEG at 200 dpi.
-- RAR samples can't be generated. Commit small RAR4, RAR5, solid and Blake2 (no CRC) files made from our own test images in `tests/data/`.
+- RAR reading follows `docs/spikes/kcc-and-cbr.md`. Force `rarfile` to use only `unar`. A half-copied CBR usually opens as a shorter comic with no error, so: open with `errors="strict"`; call `needs_password()` first and refuse if true; then refuse if the archive has no entries, if any entry's data runs past the end of the file, or if any entry needs RAR 2.9 or later and there is no end-of-archive marker. This relies on undocumented `rarfile` fields, so `rarfile` is pinned and the rule is tested.
+- `read_pages` for RAR streams `unar -q -o - -- <file>` and splits it using the sizes in the index, skipping RAR5 references and reusing their target's bytes. Read it in pieces, enforcing `Limits` on bytes received. Check each page by CRC, or Blake2 where there is no CRC. If a check fails, read page by page. CB7 files can be solid too, so 7Z also unpacks once. ZIP, PDF and folders read each page in turn.
+- RAR test files come from two places. Factories write *stored* (uncompressed) RAR4 and RAR5 files in plain Python: `make_rar4`, `make_rar5`. Compressed, solid and Blake2 (no CRC) files need the `rar` program, so Rick makes them once from our own test images and they are committed in `tests/data/`. Until they arrive, those tests skip with a clear message; the task isn't complete without them.
 
 - [ ] **Step 1: Write the failing tests**
 
 ```python
-@pytest.mark.parametrize("make", [make_cbz, make_cb7, make_pdf, make_folder])
+@pytest.mark.parametrize("make", [make_cbz, make_cb7, make_pdf, make_folder, make_rar4, make_rar5])
 def test_reads_pages_in_order(make, tmp_path):
     with open_comic(make(tmp_path / "x", pages=12)) as c:
         assert len(c.pages) == 12
@@ -326,6 +330,20 @@ def test_every_rar_kind_has_the_same_fingerprint_as_its_cbz(name, tmp_path):
     with open_comic(DATA / name) as rar, open_comic(DATA / "same-pages.cbz") as cbz:
         assert rar.fingerprint() == cbz.fingerprint()
         assert rar.read_page(2) == cbz.read_page(2)
+
+@pytest.mark.parametrize("make", [make_rar4, make_rar5])
+def test_cut_rar_is_unreadable(make, tmp_path): ...               # cut in a file, between entries, and before the first entry
+
+def test_encrypted_rar_is_unreadable(tmp_path): ...               # needs_password() true, even with no entries listed
+
+@pytest.mark.parametrize("make", [make_cbz, make_cb7, make_pdf, make_folder, make_rar4, make_rar5])
+def test_read_pages_matches_read_page(make, tmp_path): ...        # every index once, same bytes
+
+def test_read_pages_unpacks_a_solid_archive_once(spy_extract): ... # solid.cbr and a solid CB7
+
+def test_one_bad_page_does_not_stop_the_others(tmp_path): ...     # None for that index, the rest intact
+
+def test_cloud_file_is_a_zip_only_when_it_starts_as_one(tmp_path): ... # RAR or PDF bytes, then a ZIP: not CBZ
 
 def test_fingerprint_ignores_name_and_metadata(tmp_path):
     a, b = make_cbz(tmp_path / "a.cbz"), make_cbz(tmp_path / "b.cbz", comicinfo="<ComicInfo/>")
@@ -388,7 +406,7 @@ def test_job_that_kills_the_worker_three_times_fails(queue): ... # third recover
 ```
 
 - [ ] **Step 2: Run them.** `uv run pytest tests/integration/test_jobs.py -v`. Expected: FAIL.
-- [ ] **Step 3: Implement.** Claim with one `UPDATE ... WHERE id = (SELECT ...) RETURNING` inside `BEGIN IMMEDIATE`. One thread per lane, polling every 500 ms. Heartbeat every 10 seconds.
+- [ ] **Step 3: Implement.** Claim with one `UPDATE ... WHERE id = (SELECT ...) RETURNING` inside `BEGIN IMMEDIATE`. One thread per lane, polling every 500 ms. Heartbeat every 10 seconds. A handler may read several files at once with its own small thread pool, but only the handler's own thread writes to the database. Four at a time was 3.9 times faster from iCloud.
 - [ ] **Step 4: Run them.** Expected: PASS.
 - [ ] **Step 5: Commit.** `feat(jobs): add persistent job queue and worker`
 
@@ -474,19 +492,23 @@ def test_deleting_a_library_keeps_its_files(admin_client): ...    # rows gone, f
 ### Task 11: Scanner
 
 **Files:**
-- Create: `src/tankobox/domain/scan_plan.py`, `src/tankobox/application/scanning.py`
+- Create: `src/tankobox/domain/scan_plan.py`, `src/tankobox/application/{scanning,images}.py`
 - Test: `tests/unit/test_scan_plan.py`, `tests/integration/test_scanning.py`
 
 **Interfaces:**
 - Consumes: `Storage`, `DiskFile`, `open_comic`, `parse_comicinfo`, `parse_filename`, `merge_scan`, `JobContext`
 - Produces:
-  - `plan_scan(known: list[KnownComic], found: list[DiskFile], root_ok: bool) -> ScanPlan(offline: bool, to_read: list[DiskFile], vanished: list[int], needs_confirmation: bool)`
+  - `plan_scan(known: list[KnownComic], found: list[DiskFile], root_ok: bool) -> ScanPlan(offline: bool, to_read: list[DiskFile], vanished: list[int])`
   - `match_moves(new: dict[str, str], missing: dict[int, str]) -> dict[str, int]`, mapping path to comic ID using fingerprints
+  - `needs_confirmation(total: int, missing: int) -> bool`, where `missing` counts only comics left after moves are matched
+  - `make_cover(reader: ComicReader) -> bytes` and `save_cover(config_dir: Path, fingerprint: str, webp: bytes) -> Path`, in `images.py`; Task 12 uses them too
   - `find_comics(storage: Storage) -> Iterator[DiskFile]`
   - `scan_library(ctx: JobContext, payload: dict) -> None`, registered as job kind `scan`
   - `POST /api/libraries/{id}/confirm-missing`
 
-**Order of work in a scan:** list files, plan, read changed files, match moves, then mark missing comics. Missing is always last, so an interrupted scan can't mark anything missing.
+**Order of work in a scan:** list files, plan, read changed files, match moves, check whether confirmation is needed, then mark missing comics. Missing is always last, so an interrupted scan can't mark anything missing. Confirmation is checked after moves, so renaming a large folder doesn't ask about comics that only moved.
+
+**Covers:** the scan makes each cover while the comic is already open, so a cloud comic isn't opened twice. A cover that can't be made is logged and left for Task 12; it never makes a comic unreadable. Covers are WebP at quality 80, sized to fit within 300x450 without cropping or enlarging, and stored under `/config/thumbnails` by fingerprint.
 
 - [ ] **Step 1: Write the failing planning tests**
 
@@ -496,7 +518,7 @@ def test_empty_root_that_had_comics_is_offline():
     assert plan_scan(known(5), [], root_ok=True).offline
 @pytest.mark.parametrize("total, gone, confirm", [(100, 21, True), (100, 20, False), (20, 9, False), (20, 10, True)])
 def test_mass_disappearance_needs_confirmation(total, gone, confirm):
-    assert plan_scan(known(total), found(total - gone), True).needs_confirmation is confirm
+    assert needs_confirmation(total, gone) is confirm
 def test_move_needs_exactly_one_missing_match():
     assert match_moves({"b.cbz": "f1"}, {7: "f1"}) == {"b.cbz": 7}
     assert match_moves({"b.cbz": "f1"}, {7: "f1", 8: "f1"}) == {}
@@ -512,6 +534,10 @@ def test_nfd_and_nfc_names_are_one_comic(library, scan):          # Review Focus
     ...                                                           # rename "が.cbz" NFC -> NFD: same id, PRESENT, page opens
 def test_partly_copied_file_recovers(library, scan):              # Review Focus 2
     ...                                                           # truncated -> UNREADABLE; completed -> PRESENT, same id
+    # run for a CBZ and a CBR: a cut CBR opens without an error, so a ZIP alone would miss it
+def test_renaming_a_large_folder_asks_nothing(library, scan): ... # all comics moved: same ids, no confirmation
+def test_scan_makes_covers_in_one_open(library, scan, spy_open): ... # each comic opened once, cover on disk
+def test_failed_cover_leaves_the_comic_present(library, scan): ...
 def test_share_lost_mid_scan_marks_nothing_missing(library, scan): # Review Focus 3
     ...                                                           # OSError during read: library OFFLINE, 0 MISSING
 def test_returning_comic_becomes_present_again(library, scan): ...
@@ -529,19 +555,20 @@ def test_ignored_folders_and_links(library, scan): ...            # .tankobox-tr
 ### Task 12: Covers and page images
 
 **Files:**
-- Create: `src/tankobox/application/images.py`, `src/tankobox/web/routes/images.py`
+- Create: `src/tankobox/web/routes/images.py`
+- Modify: `src/tankobox/application/images.py`
 - Test: `tests/integration/test_images.py`
 
 **Interfaces:**
-- Consumes: `Storage`, `open_comic`, `JobQueue`
+- Consumes: `Storage`, `open_comic`, `ComicReader.read_pages`, `make_cover`, `save_cover`, `JobQueue`
 - Produces:
   - `GET /api/comics/{id}/cover` -> WebP, or 202 while it is being made
   - `GET /api/comics/{id}/pages/{index}?width=` -> image; allowed widths `800, 1200, 1600, 2400`, or omitted for the original
   - `GET /api/comics/{id}/pages` -> `[{index, width, height}]`
 
 **Decisions:**
-- Covers use the size chosen in Task 1 and are stored under `/config/thumbnails` by fingerprint.
-- When a comic is opened, all its pages are unpacked once into `/config/cache/pages`, so solid RARs aren't unpacked again per page. The cache is limited to 2 GB, least recently used first.
+- Task 11 makes covers during a scan. This task serves them, and makes only the ones that are missing.
+- When a comic is opened, all its pages are unpacked once with `read_pages` into `/config/cache/pages`, so solid RARs aren't unpacked again per page. The cache is limited to 2 GB, least recently used first.
 - Images are never enlarged. Formats browsers can't show (JXL, BMP) are converted to WebP.
 - Responses use an ETag from fingerprint, page and width, with `Cache-Control: private, max-age=31536000, immutable`. URLs carry the fingerprint as `v=`.
 
@@ -617,7 +644,7 @@ def test_20000_comics_meet_targets(api_with_20000):
 
 **Interfaces:**
 - Consumes: the APIs from Tasks 9, 10 and 13
-- Produces: `api<T>(path, init?) -> Promise<T>`, which adds `X-Tankobox: 1`, throws `ApiError(status, message)`, and goes to login on 401; the `useEvents()` hook, which falls back to polling every 5 seconds
+- Produces: `api<T>(path, init?) -> Promise<T>`, which adds `X-Tankobox: 1`, throws `ApiError(status, message)`, and goes to login on 401; the `useEvents()` hook, which falls back to polling every 5 seconds and closes its connection while the tab is hidden
 
 **Decisions:** generate types from FastAPI's schema with `openapi-typescript`; CI fails if they are out of date. If that tool doesn't accept TypeScript 7 yet, use the newest version it does. FastAPI serves `web/dist` with `app.frontend("/", directory=...)`.
 
@@ -633,6 +660,7 @@ test("read-only library shows the reason")
 test("offline library shows a banner and keeps its comics visible")
 test("mass disappearance asks before marking comics missing")      // shows the number affected
 test("scan progress is announced to screen readers")               // role="status"
+test("live updates stop in a hidden tab and catch up when shown")   // browsers allow 6 connections to a plain HTTP server
 ```
 
 - [ ] **Step 2: Run them.** `pnpm --dir web test --run`. Expected: FAIL.
@@ -651,11 +679,21 @@ test("scan progress is announced to screen readers")               // role="stat
 - Consumes: `/api/comics`, `/api/series`, cover URLs, and the grid settings from `docs/spikes/cover-grid.md`
 - Produces: `CoverGrid({total, getItem, onOpen, onRangeChange})`
 
+**Decisions** (measured in `docs/spikes/cover-grid.md`):
+- Virtualize rows with an overscan of 4. Cells grow to fill the width on narrow screens; the slight softness there is accepted.
+- Show the whole cover without cropping, on a plain background when it isn't 2:3.
+- Show a plain placeholder until a cover is drawn.
+- Remember the first item on screen, updated only by the user's scrolling, and return to it when the column count changes.
+- Use one tab stop that moves with the arrow keys. Keep the focused row rendered with `rangeExtractor`, and focus the cell again after a column change.
+
 - [ ] **Step 1: Write the failing tests**
 
 ```tsx
 test("grid renders only visible rows for 20,000 comics")           // under 200 cover elements
 test("arrow keys move focus and Enter opens")
+test("focus survives scrolling away and a change of column count")
+test("changing the column count keeps the first visible comic on screen")
+test("an unusually shaped cover is shown whole")
 test("a cover that isn't ready retries, then appears")              // 202 then 200
 test("search waits 250 ms and ignores older replies")
 test("view, sort and search are kept in the URL")
@@ -743,7 +781,7 @@ def test_sigterm_stops_both_and_exits_0(): ...        # killed after 20 s if the
 
 ```ts
 test("first run: code, admin, add library, scan, open a comic, read to the end")
-test("manga library reads right to left and resumes where it stopped")
+test("manga library reads right to left and resumes where it stopped")   // generated files; no manga samples
 test("moving a file on disk and rescanning keeps progress")
 test("20,000 comics: grid usable within 2 s, preloaded page turn within 200 ms")
 test("no serious axe violations on setup, library, comic and reader pages")
@@ -756,6 +794,22 @@ test("no serious axe violations on setup, library, comic and reader pages")
 - [ ] **Step 6: Commit.** `docs: add install guide, architecture and decisions`. Then, with Rick's go-ahead, push and open a pull request into `develop` on GitHub.
 
 ---
+
+## For later plans
+
+Found in Part A. Nothing to do in this plan.
+
+- **Plan 2 (cloud):**
+  - Don't scan cloud libraries hourly. Listing 801 folders took about 4 minutes each time, at 4 folders at once.
+  - iCloud gives no checksums, so a moved CBR or PDF that was never downloaded can't be recognized. Moved CBZs can be, from their index.
+  - Turn on rclone's settings encryption with `rclone config encryption set`, and test it. Setting `RCLONE_CONFIG_PASS` alone left the file unencrypted.
+  - For Google, the user pastes the final address back.
+  - Decide how several libraries share the scan lane, since a first cloud scan can take 3 to 4 hours.
+- **Plan 4 (converter):**
+  - Tankobox unpacks CBRs itself and gives KCC a CBZ.
+  - Add PySide6-Essentials, numpy and PyMuPDF to KCC's requirements, and set `PYTHON_CPU_COUNT` low; KCC used 2.5 GB of memory with no limit.
+  - Settle Tankobox's licence before publishing an image with KCC, because PyMuPDF is AGPL.
+- **Plan 5 (Comic Vine):** manga matching is unproven.
 
 ## Spec Coverage
 

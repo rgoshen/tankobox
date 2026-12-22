@@ -1,5 +1,20 @@
 # Summary
 
+## [2026-12-22 14:54] Commit Summary
+
+**Change Type:** Docs
+**Scope:** docs/superpowers, TODO.md, CLAUDE.md
+
+**Summary:**
+Apply the plan changes approved at the Part A checkpoint: detect half-copied CBRs, add `read_pages`, make covers during scans, match moves before asking about missing comics, allow comics with no fingerprint yet, set the grid decisions, use comics only in Task 2, and list what later plans must handle.
+
+**Rationale:**
+The spikes measured things the plan had assumed. Settling them before Part B avoids rework in Tasks 5, 7, 11 and 12.
+
+**References:**
+- TODO.md: Part A spikes, Part B first usable version
+- docs/spikes/
+
 ## [2026-12-22 14:48] Commit Summary
 
 **Change Type:** Docs
