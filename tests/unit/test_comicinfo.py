@@ -65,3 +65,30 @@ def test_bad_comicinfo_is_unreadable(xml: bytes) -> None:
         parse_comicinfo(xml)
 
     assert error.value.reason
+
+
+def test_a_default_namespace_is_accepted() -> None:
+    xml = b'<ComicInfo xmlns="http://example.org/comicinfo"><Title>T</Title></ComicInfo>'
+
+    assert parse_comicinfo(xml) == {"Title": "T"}
+
+
+@pytest.mark.parametrize("declared", ["Shift_JIS", "shift-jis", "windows-31j"])
+def test_a_declared_shift_jis_encoding_is_read(declared: str) -> None:
+    text = f'<?xml version="1.0" encoding="{declared}"?><ComicInfo><Title>表紙①</Title></ComicInfo>'
+
+    assert parse_comicinfo(text.encode("cp932")) == {"Title": "表紙①"}
+
+
+def test_a_doctype_is_still_refused_in_shift_jis() -> None:
+    xml = b'<?xml version="1.0" encoding="Shift_JIS"?><!DOCTYPE x [<!ENTITY a "b">]><ComicInfo/>'
+
+    with pytest.raises(UnreadableComic, match="DOCTYPE"):
+        parse_comicinfo(xml)
+
+
+def test_bytes_that_are_not_the_declared_encoding_are_refused() -> None:
+    xml = b'<?xml version="1.0" encoding="Shift_JIS"?><ComicInfo><Title>\x81 </Title></ComicInfo>'
+
+    with pytest.raises(UnreadableComic):
+        parse_comicinfo(xml)

@@ -3,6 +3,20 @@
 ## [2026-12-22 15:47] Commit Summary
 
 **Change Type:** Fix
+**Scope:** comicinfo
+
+**Summary:**
+A default XML namespace and a declared Shift-JIS encoding are accepted.
+
+**Rationale:**
+Both occur in real files; the DOCTYPE refusal still applies.
+
+**References:**
+- TODO.md: Part B first usable version, plan Task 7
+
+## [2026-12-22 15:47] Commit Summary
+
+**Change Type:** Fix
 **Scope:** archives
 
 **Summary:**
