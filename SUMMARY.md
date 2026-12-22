@@ -1,5 +1,19 @@
 # Summary
 
+## [2026-12-22 15:43] Commit Summary
+
+**Change Type:** Fix
+**Scope:** archives
+
+**Summary:**
+Each 7z unpacking opens its own stream, so reading a page or ComicInfo during read_pages no longer corrupts either.
+
+**Rationale:**
+The unpacking thread and the caller shared one file position, which turned good pages into None. The test runs the same interleaving on every format.
+
+**References:**
+- TODO.md: Part B first usable version, plan Task 7
+
 ## [2026-12-22 15:42] Commit Summary
 
 **Change Type:** Fix

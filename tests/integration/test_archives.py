@@ -20,6 +20,7 @@ from archive_support import (
     require_unar,
 )
 from factories import (
+    comic_files,
     make_cb7,
     make_cbz,
     make_folder,
@@ -180,3 +181,34 @@ def test_bad_files_are_unreadable_with_a_reason(
         comic.fingerprint()
 
     assert error.value.reason
+
+
+def make_large(make: Callable[..., Path], path: Path) -> Path:
+    """Four pages, each bigger than any block a reader takes at once."""
+    size = (800, 700)
+    if make is make_pdf:
+        return make_pdf(path, sizes=[size] * 4)
+    return make(path, files=comic_files(4, None, size, noise=True))
+
+
+@pytest.mark.parametrize("make", MAKERS)
+def test_other_reads_in_the_middle_of_read_pages(
+    make: Callable[..., Path], tmp_path: Path, request: pytest.FixtureRequest
+) -> None:
+    if make in RAR_MAKERS:
+        request.getfixturevalue("unar")
+    path = make_large(make, tmp_path / "comic")
+    with open_comic(path) as comic:
+        expected = {index: comic.read_page(index) for index in range(4)}
+        fingerprint_alone = comic.fingerprint()
+
+    pages = {}
+    with open_comic(path) as comic:
+        for index, data in comic.read_pages():
+            pages[index] = data
+            assert comic.read_page(0) == expected[0]
+            assert comic.read_page(3) == expected[3]
+            comic.comicinfo()
+            assert comic.fingerprint() == fingerprint_alone
+
+    assert pages == expected

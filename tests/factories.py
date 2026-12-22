@@ -68,9 +68,11 @@ def make_cbz(
     return path
 
 
-def make_folder(path: Path, pages: int = 3, comicinfo: str | None = None) -> Path:
+def make_folder(
+    path: Path, pages: int = 3, comicinfo: str | None = None, *, files: Files | None = None
+) -> Path:
     path.mkdir()
-    for name, data in comic_files(pages, comicinfo):
+    for name, data in files or comic_files(pages, comicinfo):
         (path / name).write_bytes(data)
     return path
 

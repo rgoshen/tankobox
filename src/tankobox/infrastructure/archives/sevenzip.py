@@ -2,14 +2,16 @@
 
 py7zr pushes data into writers it is given, so it runs on its own thread and hands over one file at
 a time. A 7z is usually solid, and this way it is unpacked once without holding it all in memory.
-Nothing is written to disk.
+Nothing is written to disk. Each unpacking opens its own stream, so other reads can go on while
+one is running.
 """
 
 import queue
 import threading
 import zlib
-from collections.abc import Generator, Iterator
+from collections.abc import Callable, Generator, Iterator
 from contextlib import closing
+from typing import BinaryIO
 
 import py7zr
 from py7zr.helpers import get_sanitized_output_path
@@ -21,6 +23,7 @@ from tankobox.infrastructure.archives.base import (
     GuardedStream,
     Limits,
     UnreadableComic,
+    translated,
 )
 from tankobox.infrastructure.archives.sevenzip_header import check_header
 
@@ -92,9 +95,12 @@ class _Factory(py7zr.WriterFactory):
 class SevenZipReader(ComicReader):
     format = ComicFormat.CB7
 
-    def __init__(self, stream: GuardedStream, limits: Limits) -> None:
+    def __init__(
+        self, stream: GuardedStream, reopen: Callable[[], BinaryIO], limits: Limits
+    ) -> None:
         super().__init__(limits, stream)
-        with self._translated(), self._open() as archive:
+        self._reopen = reopen
+        with self._translated(), self._open(stream) as archive:
             if archive.needs_password():
                 raise UnreadableComic(_PROTECTED)
             listed = archive.list()
@@ -111,13 +117,12 @@ class SevenZipReader(ComicReader):
                 ]
             )
 
-    def _open(self) -> py7zr.SevenZipFile:
-        assert self._stream is not None
-        check_header(self._stream, self.limits)
-        self._stream.seek(0)
+    def _open(self, stream: GuardedStream) -> py7zr.SevenZipFile:
+        check_header(stream, self.limits)
+        stream.seek(0)
         try:
             return py7zr.SevenZipFile(
-                self._stream,  # type: ignore[arg-type]
+                stream,  # type: ignore[arg-type]
                 max_extract_size=self.limits.max_unpacked_bytes,
             )
         except py7zr.PasswordRequired as error:
@@ -147,7 +152,11 @@ class SevenZipReader(ComicReader):
         """Each asked for file's number and bytes, in archive order, from one unpacking."""
         keys = self._keys(targets)
         handover = _Handover()
-        with self._open() as archive:
+        with (
+            closing(GuardedStream(self._reopen())) as stream,
+            translated(stream, "the CB7 file is damaged"),
+            self._open(stream) as archive,
+        ):
             # py7zr gives up on everything at the first bad checksum. Without the stored values
             # it carries on, and ``_checked`` compares each file with the listing instead.
             for file in archive.files:

@@ -73,7 +73,7 @@ def _reader(source: ComicSource, stream: GuardedStream, limits: Limits) -> Comic
         stream.close()
         return RarReader(source.local_path, limits)
     if head.startswith(_7Z):
-        return SevenZipReader(stream, limits)
+        return SevenZipReader(stream, source.open, limits)
     if b"%PDF-" in head:
         return PdfReader(stream, limits)
     raise UnreadableComic("it is not a comic file Tankobox can read")
