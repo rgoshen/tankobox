@@ -1,9 +1,13 @@
 """What the routes share: sign-in, trusted proxies, error bodies and the session cookie."""
 
 import ipaddress
+import logging
+import threading
+from collections.abc import Callable
 from typing import Annotated, Any
 from urllib.parse import urlsplit
 
+from anyio import CapacityLimiter, to_thread
 from fastapi import Depends, HTTPException, Request
 from pydantic import BaseModel
 from starlette.requests import HTTPConnection
@@ -11,10 +15,56 @@ from starlette.responses import Response
 
 from tankobox.application.auth import SESSION_LIFETIME, AuthService, RateLimiter
 
+log = logging.getLogger(__name__)
+
 SESSION_COOKIE = "tankobox_session"
+BODY_LIMIT_ATTRIBUTE = "max_body_bytes"
+
+_FORWARDED_HEADERS = ("x-forwarded-for", "x-forwarded-proto", "x-forwarded-host")
+# How many different untrusted senders of those headers are reported.
+_MAX_PEERS_WARNED = 10
+
+# How many Argon2 hashes may run at once, each using 64 MiB, and how many may wait or run.
+_HASHES_AT_ONCE = 2
+_HASHES_PENDING = 8
 
 Address = ipaddress.IPv4Address | ipaddress.IPv6Address
 Network = ipaddress.IPv4Network | ipaddress.IPv6Network
+
+
+def allow_body[F: Callable[..., Any]](size: int) -> Callable[[F], F]:
+    """Lets a route take a request body of up to ``size`` bytes. Put it under the route."""
+
+    def mark(endpoint: F) -> F:
+        setattr(endpoint, BODY_LIMIT_ATTRIBUTE, size)
+        return endpoint
+
+    return mark
+
+
+class Busy(HTTPException):
+    def __init__(self) -> None:
+        super().__init__(503, "Tankobox is busy. Try again shortly.", {"Retry-After": "5"})
+
+
+class HashingSlots:
+    """Runs Argon2 work on other threads, a few at a time, with a short queue.
+
+    Use it from the event loop only.
+    """
+
+    def __init__(self) -> None:
+        self._limiter = CapacityLimiter(_HASHES_AT_ONCE)
+        self.pending = 0
+
+    async def run[T](self, work: Callable[[], T]) -> T:
+        if self.pending >= _HASHES_PENDING:
+            raise Busy
+        self.pending += 1
+        try:
+            return await to_thread.run_sync(work, limiter=self._limiter)
+        finally:
+            self.pending -= 1
 
 
 class ErrorResponse(BaseModel):
@@ -50,6 +100,8 @@ class Proxies:
 
     def __init__(self, trusted: list[str]) -> None:
         self._trusted = [_network(entry) for entry in trusted]
+        self._warned: set[str] = set()
+        self._lock = threading.Lock()
 
     def _trusts(self, address: Address | None) -> bool:
         return address is not None and any(address in network for network in self._trusted)
@@ -59,10 +111,25 @@ class Proxies:
 
     def _forwarded(self, connection: HTTPConnection, name: str) -> list[str]:
         """The values of a forwarded header, empty unless the peer is trusted."""
-        if not self._trusts(self._peer(connection)):
+        peer = self._peer(connection)
+        if not self._trusts(peer):
+            if any(header in connection.headers for header in _FORWARDED_HEADERS):
+                self._warn_untrusted(str(peer))
             return []
         values = connection.headers.getlist(name)
         return [part.strip() for part in ",".join(values).split(",")] if values else []
+
+    def _warn_untrusted(self, peer: str) -> None:
+        with self._lock:
+            if peer in self._warned or len(self._warned) >= _MAX_PEERS_WARNED:
+                return
+            self._warned.add(peer)
+        log.warning(
+            "Ignoring forwarded headers from %s, which is not a trusted proxy. If it is your"
+            " reverse proxy, add it to TANKOBOX_TRUSTED_PROXIES: until then everyone behind it"
+            " shares one login limit.",
+            peer,
+        )
 
     def client_address(self, connection: HTTPConnection) -> Address | None:
         address = self._peer(connection)

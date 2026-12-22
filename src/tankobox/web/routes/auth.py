@@ -2,18 +2,19 @@
 
 import logging
 import math
-from collections.abc import Callable
 from functools import partial
+from typing import Annotated
 
-from anyio import to_thread
 from fastapi import APIRouter, HTTPException, Request, Response
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, StringConstraints
 
 from tankobox.application.auth import PASSWORD_MAX_LENGTH, USERNAME_MAX_LENGTH
 from tankobox.web.deps import (
     SESSION_COOKIE,
     Admin,
     Auth,
+    Busy,
+    HashingSlots,
     Limiter,
     Proxies,
     clear_session_cookie,
@@ -27,8 +28,14 @@ log = logging.getLogger(__name__)
 router = APIRouter(prefix="/api", tags=["auth"])
 
 
+# Setup and login must read a username alike, or a stray space locks the owner out.
+Username = Annotated[
+    str, StringConstraints(strip_whitespace=True, min_length=1, max_length=USERNAME_MAX_LENGTH)
+]
+
+
 class LoginRequest(BaseModel):
-    username: str = Field(max_length=USERNAME_MAX_LENGTH)
+    username: Username
     password: str = Field(max_length=PASSWORD_MAX_LENGTH)
 
 
@@ -53,20 +60,27 @@ def count_attempt(request: Request, limiter: Limiter) -> tuple[str, str]:
     return str(address), key
 
 
-async def hashing[T](request: Request, work: Callable[[], T]) -> T:
-    """Runs Argon2 work on another thread, only a few at a time: each takes much memory."""
-    return await to_thread.run_sync(work, limiter=request.app.state.hashing)
+def report_failure(limiter: Limiter, address: str, key: str, what: str) -> None:
+    log.warning("%s from %s", what, address)
+    if limiter.newly_blocked(key):
+        log.warning("%s is blocked for a while after too many failed attempts", address)
 
 
-@router.post("/login", response_model=User, responses=errors(401, 403, 422, 429))
+@router.post("/login", response_model=User, responses=errors(401, 403, 413, 422, 429, 503))
 async def log_in(
     body: LoginRequest, request: Request, response: Response, auth: Auth, limiter: Limiter
 ) -> User:
     address, key = count_attempt(request, limiter)
-    token = await hashing(request, partial(auth.log_in, body.username, body.password))
+    hashing: HashingSlots = request.app.state.hashing
+    try:
+        token = await hashing.run(partial(auth.log_in, body.username, body.password))
+    except Busy:
+        # Nothing was checked, so it is not an attempt.
+        limiter.refund(key)
+        raise
     if token is None:
         # The username is left out: people type passwords into that box by mistake.
-        log.warning("Login failed from %s", address)
+        report_failure(limiter, address, key, "Login failed")
         raise HTTPException(401, "Wrong username or password.")
     limiter.refund(key)
     set_session_cookie(request, response, token)

@@ -91,6 +91,7 @@ Two interfaces keep the rest of the code independent of where and how comics are
 
 - Archives are untrusted input. Enforce limits on bytes actually read, not declared sizes, and never extract using an archive's own paths.
 - Every `/api` route requires login except those in `PUBLIC` (`web/app.py`): setup, login and health. Middleware enforces it, so new routes are protected by default; take the `Admin` dependency from `web/deps.py` for the username. State-changing requests need the `X-Tankobox: 1` header.
+- Request bodies are capped at 64 KiB. A route that needs more uses `@allow_body(size)` under its route decorator, not FastAPI's `max_body_size`, which answers outside our headers and logs a traceback.
 - Only `web/deps.py` reads `X-Forwarded-*`, and only from `trusted_proxies`. Uvicorn runs with `proxy_headers=False`.
 - Both processes set up logging with `configure_logging()` (`logs.py`): one JSON object per line. The setup code is the only secret ever logged.
 - Don't copy code from ComicRackCE, which was decompiled from a closed-source app. Don't use ComicTagger's built-in Comic Vine key.

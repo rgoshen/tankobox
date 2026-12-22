@@ -6,17 +6,19 @@ added later is protected without saying so.
 """
 
 import logging
+import threading
+import time
 from collections.abc import AsyncIterator, Iterable
 from contextlib import asynccontextmanager
 from importlib.metadata import version
 
 import uvicorn
-from anyio import CapacityLimiter
-from fastapi import FastAPI, Request
+from fastapi import FastAPI, HTTPException, Request
 from fastapi.exceptions import RequestValidationError
 from fastapi.routing import APIRoute
+from starlette._utils import get_route_path
 from starlette.concurrency import run_in_threadpool
-from starlette.datastructures import MutableHeaders
+from starlette.datastructures import Headers, MutableHeaders
 from starlette.requests import HTTPConnection
 from starlette.responses import JSONResponse, Response
 from starlette.types import ASGIApp, Message, Receive, Scope, Send
@@ -25,7 +27,13 @@ from tankobox.application.auth import AuthService, RateLimiter
 from tankobox.config import Settings
 from tankobox.infrastructure.db import make_engine, session_factory
 from tankobox.logs import configure_logging
-from tankobox.web.deps import SESSION_COOKIE, Proxies, set_session_cookie
+from tankobox.web.deps import (
+    BODY_LIMIT_ATTRIBUTE,
+    SESSION_COOKIE,
+    HashingSlots,
+    Proxies,
+    set_session_cookie,
+)
 from tankobox.web.routes import auth, health, setup
 
 log = logging.getLogger(__name__)
@@ -36,14 +44,14 @@ PUBLIC = frozenset(
         ("POST", "/api/setup"),
         ("POST", "/api/login"),
         ("GET", "/api/health"),
+        ("HEAD", "/api/health"),
     }
 )
 # Methods that change nothing. Every other one must prove it came from our own pages.
 _SAFE_METHODS = frozenset({"GET", "HEAD", "OPTIONS", "TRACE"})
 
+# A route that needs more says so with ``allow_body``.
 _MAX_BODY_BYTES = 64 * 1024
-# How many Argon2 hashes may run at once, each using 64 MiB.
-_HASHES_AT_ONCE = 2
 
 # The built web app loads nothing from anywhere else. Vite inlines small assets as data: URLs.
 _SECURITY_HEADERS = {
@@ -60,12 +68,44 @@ _FAILED_MESSAGE = "Something went wrong. The log has the details."
 
 def _api_path(scope: Scope) -> str | None:
     """The path as the router sees it, if it is under /api."""
-    path: str = scope["path"].removeprefix(scope.get("root_path", ""))
+    # The router's own function, so that the two can't disagree about a root path.
+    path = get_route_path(scope)
     return path if path == "/api" or path.startswith("/api/") else None
 
 
 def _refusal(status: int, detail: str) -> JSONResponse:
     return JSONResponse({"detail": detail}, status)
+
+
+class _Throttle:
+    """Lets a few events through per period, so strangers can't fill the log."""
+
+    def __init__(self, limit: int = 5, period: float = 600.0) -> None:
+        self._limit = limit
+        self._period = period
+        self._started = -period
+        self._count = 0
+        self._lock = threading.Lock()
+
+    def allow(self) -> bool:
+        with self._lock:
+            now = time.monotonic()
+            if now - self._started >= self._period:
+                self._started, self._count = now, 0
+            self._count += 1
+            return self._count <= self._limit
+
+
+def _log_refused_origin(connection: HTTPConnection, proxies: Proxies) -> None:
+    if not connection.scope["app"].state.origin_log.allow():
+        return
+    # Quoted and cut short, as both come from whoever sent the request.
+    log.warning(
+        "Refused a request from the origin %.200r: the host asked for was %.200r. Behind a"
+        " reverse proxy, have it pass Host on, or add it to TANKOBOX_TRUSTED_PROXIES.",
+        connection.headers.get("origin"),
+        proxies.host(connection),
+    )
 
 
 class _Guard:
@@ -87,9 +127,11 @@ class _Guard:
         method: str = scope["method"]
         if method not in _SAFE_METHODS:
             proxies: Proxies = scope["app"].state.proxies
-            if connection.headers.get("x-tankobox") != "1" or not proxies.origin_allowed(
-                connection
-            ):
+            allowed = connection.headers.get("x-tankobox") == "1"
+            if allowed and not proxies.origin_allowed(connection):
+                _log_refused_origin(connection, proxies)
+                allowed = False
+            if not allowed:
                 await _refusal(403, "This request did not come from Tankobox.")(
                     scope, receive, send
                 )
@@ -130,8 +172,39 @@ def _sets_session_cookie(cookies: Iterable[str]) -> bool:
     return any(cookie.startswith(f"{SESSION_COOKIE}=") for cookie in cookies)
 
 
+class _BodyTooLarge(HTTPException):
+    """An ``HTTPException``, so that it is answered like any other refusal and not logged."""
+
+    def __init__(self) -> None:
+        super().__init__(413, "The request body is too large.")
+
+
+def _limited(scope: Scope, receive: Receive) -> Receive:
+    """Refuses to read more of a request body than the route allows."""
+    declared = Headers(scope=scope).get("content-length", "")
+    received = 0
+
+    async def wrapped() -> Message:
+        nonlocal received
+        # Asked for each time: the route, and so its limit, is only known after routing.
+        limit = getattr(scope.get("endpoint"), BODY_LIMIT_ATTRIBUTE, _MAX_BODY_BYTES)
+        if declared.isdecimal() and int(declared) > limit:
+            raise _BodyTooLarge
+        message = await receive()
+        if message["type"] == "http.request":
+            received += len(message.get("body", b""))
+            if received > limit:
+                raise _BodyTooLarge
+        return message
+
+    return wrapped
+
+
 class _Shell:
-    """The outermost layer: security headers on every response, and no error details."""
+    """The outermost of our layers: security headers, the body limit, and no error details.
+
+    FastAPI's own ``max_body_size`` isn't used, as it answers outside this layer.
+    """
 
     def __init__(self, app: ASGIApp) -> None:
         self._app = app
@@ -155,7 +228,7 @@ class _Shell:
             await send(message)
 
         try:
-            await self._app(scope, receive, send_with_headers)
+            await self._app(scope, _limited(scope, receive), send_with_headers)
         except Exception:
             log.exception("a request failed")
             if started:
@@ -202,13 +275,14 @@ def create_app(settings: Settings) -> FastAPI:
         docs_url=None,
         redoc_url=None,
         generate_unique_id_function=_operation_id,
-        max_body_size=_MAX_BODY_BYTES,
     )
     app.state.engine = make_engine(settings.database_path)
     app.state.sessions = session_factory(app.state.engine)
     app.state.auth = AuthService(app.state.sessions)
     app.state.limiter = RateLimiter()
-    app.state.hashing = CapacityLimiter(_HASHES_AT_ONCE)
+    app.state.hashing = HashingSlots()
+    app.state.origin_log = _Throttle()
+    app.state.database_ok = True
     app.state.proxies = Proxies(settings.trusted_proxies)
     app.add_exception_handler(RequestValidationError, _invalid_request)
     # The last one added is the outermost.

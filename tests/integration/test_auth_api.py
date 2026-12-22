@@ -10,16 +10,19 @@ import time
 import urllib.request
 from collections.abc import Callable, Iterator
 from concurrent.futures import ThreadPoolExecutor
+from contextlib import AbstractContextManager
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
 import argon2
 import httpx2
 import pytest
-from fastapi import FastAPI, Response, WebSocket
+from fastapi import Body, FastAPI, Request, Response, WebSocket
 from fastapi.routing import iter_route_contexts
 from fastapi.testclient import TestClient
-from sqlalchemy import Engine, delete, func, select, text, update
+from sqlalchemy import Engine, delete, event, func, select, text, update
+from sqlalchemy.engine.interfaces import DBAPIConnection
+from sqlalchemy.orm import Session, sessionmaker
 from starlette.routing import Mount
 from starlette.websockets import WebSocketDisconnect
 
@@ -28,6 +31,7 @@ from tankobox.config import Settings
 from tankobox.infrastructure.db import session_factory, upgrade, write_transaction
 from tankobox.infrastructure.tables import Admin, LoginSession, Setting
 from tankobox.web.app import create_app
+from tankobox.web.deps import allow_body
 
 PASSWORD = "correct horse battery"
 ADDRESS = "203.0.113.5"
@@ -38,6 +42,7 @@ PUBLIC = {
     ("POST", "/api/setup"),
     ("POST", "/api/login"),
     ("GET", "/api/health"),
+    ("HEAD", "/api/health"),
 }
 
 
@@ -516,11 +521,182 @@ def test_overlong_credentials_are_never_hashed(
     )
 
 
-def test_a_huge_body_is_refused(client: TestClient) -> None:
-    response = client.post(
-        "/api/login", content=b"x" * 100_000, headers={"Content-Type": "application/json"}
-    )
+def chunks(size: int) -> Iterator[bytes]:
+    """A body sent without saying how long it is."""
+    for _ in range(size // 1000):
+        yield b"x" * 1000
+
+
+def post_body(client: TestClient, path: str, size: int, declared: bool) -> httpx2.Response:
+    body = b"x" * size if declared else chunks(size)
+    return client.post(path, content=body, headers={"Content-Type": "application/json"})
+
+
+def assert_too_large(response: httpx2.Response) -> None:
     assert response.status_code == 413
+    assert response.json() == {"detail": "The request body is too large."}
+    assert response.headers["Cache-Control"] == "no-store"
+    assert response.headers["X-Content-Type-Options"] == "nosniff"
+    assert response.headers["Referrer-Policy"] == "same-origin"
+    assert "default-src 'self'" in response.headers["Content-Security-Policy"]
+
+
+def errors_logged(caplog: pytest.LogCaptureFixture) -> list[logging.LogRecord]:
+    return [record for record in caplog.records if record.levelno >= logging.ERROR]
+
+
+@pytest.mark.parametrize("declared", [True, False])
+def test_a_huge_body_is_refused_quietly(
+    client: TestClient, caplog: pytest.LogCaptureFixture, declared: bool
+) -> None:
+    response = post_body(client, "/api/login", 100_000, declared)
+
+    assert ("content-length" in response.request.headers) == declared
+    assert_too_large(response)
+    assert errors_logged(caplog) == []
+
+
+@pytest.mark.parametrize("declared", [True, False])
+def test_a_route_may_allow_a_larger_body(
+    admin_client: TestClient, app: FastAPI, caplog: pytest.LogCaptureFixture, declared: bool
+) -> None:
+    @app.post("/api/upload")
+    @allow_body(200_000)
+    async def upload(request: Request) -> int:
+        return len(await request.body())
+
+    @app.post("/api/parsed-upload")
+    @allow_body(200_000)
+    def parsed(body: str = Body()) -> int:
+        return len(body)
+
+    assert post_body(admin_client, "/api/upload", 100_000, declared).json() == 100_000
+    assert_too_large(post_body(admin_client, "/api/upload", 300_000, declared))
+    assert_too_large(post_body(admin_client, "/api/parsed-upload", 300_000, declared))
+    assert errors_logged(caplog) == []
+
+
+def test_login_takes_the_username_as_setup_does(client: TestClient, admin: str) -> None:
+    response = log_in(client, username="  rick ")
+
+    assert response.status_code == 200
+    assert response.json() == {"username": "rick"}
+
+
+def test_a_blocked_address_is_logged_once(
+    client: TestClient, admin: str, caplog: pytest.LogCaptureFixture
+) -> None:
+    for _ in range(8):
+        log_in(client, "not the password")
+
+    blocks = [r for r in caplog.records if "blocked" in r.getMessage()]
+    assert [(r.levelname, ADDRESS in r.getMessage()) for r in blocks] == [("WARNING", True)]
+
+
+def test_a_refused_origin_is_logged_a_bounded_number_of_times(
+    client: TestClient, caplog: pytest.LogCaptureFixture
+) -> None:
+    for _ in range(20):
+        log_in(client, headers={"Origin": "http://evil.example"})
+
+    refused = [r for r in caplog.records if "evil.example" in r.getMessage()]
+    assert len(refused) == 5
+    assert refused[0].levelname == "WARNING"
+    assert "testserver" in refused[0].getMessage()
+
+
+def test_too_many_logins_waiting_are_turned_away_uncounted(
+    app: FastAPI, client: TestClient, admin: str, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    finish = threading.Event()
+    real_verify = argon2.PasswordHasher.verify
+
+    def slow(self: argon2.PasswordHasher, stored: str, password: str) -> bool:
+        finish.wait(10)
+        return real_verify(self, stored, password)
+
+    monkeypatch.setattr(argon2.PasswordHasher, "verify", slow)
+
+    def from_address(proxy: TestClient, number: int) -> httpx2.Response:
+        return log_in(proxy, "wrong", headers={"X-Forwarded-For": f"198.51.100.{number}"})
+
+    with make_client(app, PROXY) as proxy, ThreadPoolExecutor(8) as pool:
+        waiting = [pool.submit(from_address, proxy, number) for number in range(8)]
+        try:
+            deadline = time.monotonic() + 10
+            while app.state.hashing.pending < 8:
+                assert time.monotonic() < deadline
+                time.sleep(0.01)
+            turned_away = [from_address(proxy, 99) for _ in range(6)]
+        finally:
+            finish.set()
+        assert [login.result().status_code for login in waiting] == [401] * 8
+        after = [from_address(proxy, 99).status_code for _ in range(6)]
+
+    assert [response.status_code for response in turned_away] == [503] * 6
+    assert int(turned_away[0].headers["Retry-After"]) > 0
+    assert after == [401] * 5 + [429]
+
+
+# Behind a path prefix
+
+
+@pytest.mark.parametrize("root_path", ["/a", "/api", "/api/", "/ap", "/"])
+@pytest.mark.parametrize("path", ["/api/zz", "/a/api/zz", "/api/api/zz"])
+def test_a_root_path_opens_nothing(app: FastAPI, root_path: str, path: str) -> None:
+    app.get("/api/zz")(lambda: "secret")
+    behind = TestClient(app, root_path=root_path, headers=HEADER)
+
+    assert "secret" not in behind.get(path).text
+
+
+def test_the_api_works_behind_a_root_path(app: FastAPI, client: TestClient, admin: str) -> None:
+    behind = TestClient(app, root_path="/a", headers=HEADER)
+
+    assert behind.get("/a/api/health").status_code != 401
+    assert behind.get("/a/api/me").status_code == 401
+    assert log_in(behind).status_code == 200
+
+
+# Renewal that cannot happen
+
+
+def test_a_locked_database_does_not_fail_a_request_that_would_renew(
+    admin_client: TestClient, app: FastAPI, engine: Engine
+) -> None:
+    due = datetime.now(UTC) + timedelta(days=2)
+    set_expiry(engine, due)
+
+    def impatient(connection: DBAPIConnection, record: object) -> None:
+        connection.cursor().execute("PRAGMA busy_timeout=50")
+
+    event.listen(app.state.engine, "connect", impatient)
+    app.state.engine.dispose()
+    with write_transaction(session_factory(engine)):
+        response = admin_client.get("/api/me")
+
+    assert response.status_code == 200
+    assert "set-cookie" not in response.headers
+    assert {row.expires_at for row in sessions_stored(engine)} == {due}
+
+
+def test_a_logout_during_renewal_signs_the_request_out(
+    admin_client: TestClient, engine: Engine, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    set_expiry(engine, datetime.now(UTC) + timedelta(days=2))
+
+    def log_out_first(sessions: sessionmaker[Session]) -> AbstractContextManager[Session]:
+        with write_transaction(sessions) as session:
+            session.execute(delete(LoginSession))
+        return write_transaction(sessions)
+
+    monkeypatch.setattr("tankobox.application.auth.write_transaction", log_out_first)
+
+    assert admin_client.get("/api/me").status_code == 401
+    assert sessions_stored(engine) == []
+
+
+# Health
 
 
 def test_sixth_login_attempt_is_blocked(app: FastAPI, client: TestClient, admin: str) -> None:
@@ -668,6 +844,36 @@ def test_health_reports_a_broken_database(client: TestClient, engine: Engine, da
         "database": False,
         "worker": False,
     }
+
+
+@pytest.mark.parametrize("age, status", [(timedelta(0), 200), (timedelta(seconds=65), 503)])
+def test_health_answers_head_without_login(
+    client: TestClient, engine: Engine, age: timedelta, status: int
+) -> None:
+    set_heartbeat(engine, age)
+
+    response = client.head("/api/health")
+
+    assert response.status_code == status
+
+
+def test_a_broken_database_is_logged_when_it_breaks_and_when_it_recovers(
+    client: TestClient, engine: Engine, caplog: pytest.LogCaptureFixture
+) -> None:
+    def rename(old: str, new: str) -> None:
+        with engine.begin() as connection:
+            connection.execute(text(f"ALTER TABLE {old} RENAME TO {new}"))
+
+    for _ in range(2):
+        rename("setting", "hidden")
+        for _ in range(3):
+            client.get("/api/health")
+        rename("hidden", "setting")
+        for _ in range(3):
+            client.get("/api/health")
+
+    logged = [r.levelname for r in caplog.records if r.name == "tankobox.web.routes.health"]
+    assert logged == ["ERROR", "INFO", "ERROR", "INFO"]
 
 
 # Headers, errors and logs

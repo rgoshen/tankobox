@@ -1,5 +1,22 @@
 # Summary
 
+## [2026-12-22 16:31] Commit Summary
+
+**Change Type:** Fix
+**Scope:** auth, web
+
+**Summary:**
+Fixes from review: oversized bodies are answered quietly as JSON with the security headers; an untrusted proxy, a block and a refused origin are logged, within bounds; a root path can't get around sign-in; a renewal that fails no longer fails the request; HEAD works on health; login trims the username as setup does; a broken database is logged once; and too many waiting hashes get a 503 that doesn't count as an attempt.
+
+**Rationale:**
+The body limit is our own because FastAPI's sits outside user middleware. The guard uses the router's own path function so the two can't disagree. Logs that strangers can trigger are bounded.
+
+**Bug Fix Context:**
+FastAPI installs its body limiter outside user middleware, so its 413 had no headers and was logged as an error. The guard removed a root path as a string prefix while the router removes whole segments, so with root_path `/a` the path `/api/zz` skipped sign-in.
+
+**References:**
+- TODO.md: Part B first usable version, plan Task 9
+
 ## [2026-12-22 16:23] Commit Summary
 
 **Change Type:** Feature

@@ -2,21 +2,19 @@
 
 import logging
 from functools import partial
-from typing import Annotated
 
 from fastapi import APIRouter, HTTPException, Request, Response
-from pydantic import BaseModel, Field, StringConstraints
+from pydantic import BaseModel, Field
 from starlette.concurrency import run_in_threadpool
 
 from tankobox.application.auth import (
     PASSWORD_MAX_LENGTH,
     PASSWORD_MIN_LENGTH,
-    USERNAME_MAX_LENGTH,
     SetupDoneError,
     WrongCodeError,
 )
-from tankobox.web.deps import Auth, Limiter, errors, set_session_cookie
-from tankobox.web.routes.auth import User, count_attempt, hashing
+from tankobox.web.deps import Auth, HashingSlots, Limiter, errors, set_session_cookie
+from tankobox.web.routes.auth import User, Username, count_attempt, report_failure
 
 log = logging.getLogger(__name__)
 
@@ -32,10 +30,7 @@ class SetupStatus(BaseModel):
 
 class SetupRequest(BaseModel):
     code: str = Field(max_length=64)
-    username: Annotated[
-        str,
-        StringConstraints(strip_whitespace=True, min_length=1, max_length=USERNAME_MAX_LENGTH),
-    ]
+    username: Username
     password: str = Field(min_length=PASSWORD_MIN_LENGTH, max_length=PASSWORD_MAX_LENGTH)
 
 
@@ -44,7 +39,9 @@ def get_setup_status(auth: Auth) -> SetupStatus:
     return SetupStatus(needed=auth.needs_setup())
 
 
-@router.post("", status_code=201, response_model=User, responses=errors(403, 409, 422, 429))
+@router.post(
+    "", status_code=201, response_model=User, responses=errors(403, 409, 413, 422, 429, 503)
+)
 async def create_admin(
     body: SetupRequest, request: Request, response: Response, auth: Auth, limiter: Limiter
 ) -> User:
@@ -55,11 +52,12 @@ async def create_admin(
         if not await run_in_threadpool(auth.check_setup_code, body.code):
             raise WrongCodeError
         limiter.refund(key)
-        token = await hashing(
-            request, partial(auth.create_admin, body.code, body.username, body.password)
+        hashing: HashingSlots = request.app.state.hashing
+        token = await hashing.run(
+            partial(auth.create_admin, body.code, body.username, body.password)
         )
     except WrongCodeError:
-        log.warning("Wrong setup code from %s", address)
+        report_failure(limiter, address, key, "Wrong setup code")
         raise HTTPException(403, _WRONG_CODE) from None
     except SetupDoneError:
         raise HTTPException(409, _DONE) from None

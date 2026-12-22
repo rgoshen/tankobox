@@ -6,6 +6,7 @@ Argon2 is slow on purpose, so these methods must not run on an event loop.
 
 import hashlib
 import hmac
+import logging
 import secrets
 import threading
 import time
@@ -16,11 +17,14 @@ from datetime import UTC, datetime, timedelta
 
 from argon2 import PasswordHasher
 from argon2.exceptions import VerifyMismatchError
-from sqlalchemy import delete, select
+from sqlalchemy import delete, select, update
+from sqlalchemy.exc import OperationalError
 from sqlalchemy.orm import Session, sessionmaker
 
 from tankobox.infrastructure.db import write_transaction
 from tankobox.infrastructure.tables import Admin, LoginSession, Setting
+
+log = logging.getLogger(__name__)
 
 PASSWORD_MIN_LENGTH = 12
 # Bounds what one request can make Argon2 work on.
@@ -155,11 +159,29 @@ class AuthService:
             username = session.scalar(select(Admin.username).limit(1))
             if row is None or username is None or row.expires_at <= now:
                 return None
-            renew = row.expires_at - now < SESSION_LIFETIME - _RENEW_AFTER
-            if renew:
-                row.expires_at = now + SESSION_LIFETIME
-                session.commit()
-        return SignedIn(username, renew)
+            due = row.expires_at - now < SESSION_LIFETIME - _RENEW_AFTER
+        if not due:
+            return SignedIn(username, False)
+        try:
+            if not self._renew(token):
+                return None
+        except OperationalError:
+            # The session is still good, and a later request can extend it.
+            log.warning("a session could not be renewed", exc_info=True)
+            return SignedIn(username, False)
+        return SignedIn(username, True)
+
+    def _renew(self, token: str) -> bool:
+        """False if the session has gone since it was read."""
+        now = self._clock()
+        with write_transaction(self._sessions) as session:
+            renewed = session.scalar(
+                update(LoginSession)
+                .where(LoginSession.token_hash == _digest(token), LoginSession.expires_at > now)
+                .values(expires_at=now + SESSION_LIFETIME)
+                .returning(LoginSession.token_hash)
+            )
+        return renewed is not None
 
     def log_out(self, token: str) -> None:
         with write_transaction(self._sessions) as session:
@@ -196,6 +218,8 @@ class RateLimiter:
         self._clock = clock
         # Least recently tried first.
         self._failures: OrderedDict[str, list[float]] = OrderedDict()
+        # The last failure of each block that has been reported.
+        self._reported: dict[str, float] = {}
         self._lock = threading.Lock()
 
     def __len__(self) -> int:
@@ -218,6 +242,15 @@ class RateLimiter:
             self._failures.move_to_end(key)
             return None
 
+    def newly_blocked(self, key: str) -> bool:
+        """True the first time it is asked about each block, for the log."""
+        with self._lock:
+            times = self._failures.get(key, [])
+            if len(times) < self._limit or self._reported.get(key) == times[-1]:
+                return False
+            self._reported[key] = times[-1]
+            return True
+
     def refund(self, key: str) -> None:
         with self._lock:
             times = self._failures.get(key)
@@ -229,4 +262,6 @@ class RateLimiter:
     def _evict(self) -> None:
         """Forgets the least recently tried key, sparing blocked ones while it can."""
         unblocked = (key for key, times in self._failures.items() if len(times) < self._limit)
-        del self._failures[next(unblocked, next(iter(self._failures)))]
+        key = next(unblocked, next(iter(self._failures)))
+        del self._failures[key]
+        self._reported.pop(key, None)
