@@ -1,5 +1,19 @@
 # Summary
 
+## [2026-12-22 14:40] Commit Summary
+
+**Change Type:** Docs
+**Scope:** docs/spikes
+
+**Summary:**
+Record the cloud reading spike: iCloud Drive honours range requests through rclone, a first scan of the library is estimated at about 3 hours and 7-11 GiB, the sign-in survived a restart, and Google sign-in needs Tankobox to handle the redirect or a pasted address.
+
+**Rationale:**
+Plan 2 depends on whether cloud reading works without downloading whole files. The findings also list changes for the storage interface, the scan schedule and encryption of sign-in details.
+
+**References:**
+- TODO.md: Part A spikes, Task 4
+
 ## [2026-12-22 14:06] Commit Summary
 
 **Change Type:** Docs
