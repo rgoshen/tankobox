@@ -1,5 +1,19 @@
 # Summary
 
+## [2026-12-22 15:51] Commit Summary
+
+**Change Type:** Test
+**Scope:** archives
+
+**Summary:**
+Lying-size and reading tests for every allowed 7Z filter, including the pybcj path.
+
+**Rationale:**
+Each method on the allow list should be shown to be bounded, not assumed.
+
+**References:**
+- TODO.md: Part B first usable version, plan Task 7
+
 ## [2026-12-22 15:49] Commit Summary
 
 **Change Type:** Docs

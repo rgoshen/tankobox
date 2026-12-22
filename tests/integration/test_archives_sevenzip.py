@@ -306,6 +306,15 @@ ALLOWED_FILTERS = {
     "bcj": [{"id": lzma.FILTER_X86}, {"id": lzma.FILTER_LZMA2, "preset": 6}],
     "bcj lzma": [{"id": lzma.FILTER_X86}, {"id": lzma.FILTER_LZMA1, "preset": 6}],
 }
+for _name, _filter in [
+    ("arm", lzma.FILTER_ARM),
+    ("armthumb", lzma.FILTER_ARMTHUMB),
+    ("powerpc", lzma.FILTER_POWERPC),
+    ("sparc", lzma.FILTER_SPARC),
+]:
+    ALLOWED_FILTERS[_name] = [{"id": _filter}, {"id": lzma.FILTER_LZMA2, "preset": 6}]
+# Here the filter is undone by pybcj rather than liblzma.
+ALLOWED_FILTERS["bcj bzip2"] = [{"id": lzma.FILTER_X86}, {"id": py7zr.FILTER_BZIP2}]
 REFUSED_FILTERS = {
     "zstandard": [{"id": py7zr.FILTER_ZSTD}],
     "deflate": [{"id": py7zr.FILTER_DEFLATE}],
