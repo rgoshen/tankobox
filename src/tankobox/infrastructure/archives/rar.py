@@ -286,7 +286,8 @@ class RarReader(ComicReader):
     def _unpack(self, pages: dict[int, int]) -> Iterator[tuple[int, bytes]]:
         """Page index and bytes from one run of ``unar``, stopping at the first thing amiss.
 
-        ``pages`` maps a member's number to its page index.
+        ``pages`` maps a member's number to its page index. Repeats of files that were too large
+        to hold are not given.
         """
         # How many repeats among the pages are still to come, for each file they stand for.
         repeats = Counter(
@@ -294,8 +295,6 @@ class RarReader(ComicReader):
         )
         kept: dict[int, bytes] = {}
         held = 0
-        # Repeats of files that were too much to keep.
-        deferred: list[int] = []
         with _Unar(self._path) as unar:
             for member in self._members:
                 info, number = member.info, member.number
@@ -304,8 +303,8 @@ class RarReader(ComicReader):
                     if number not in pages or target is None:
                         continue
                     repeats[target.number] -= 1
+                    # Too much to keep, so it is left to be read on its own afterwards.
                     if (data := kept.get(target.number)) is None:
-                        deferred.append(pages[number])
                         continue
                     if not repeats[target.number]:
                         held -= len(kept.pop(target.number))
@@ -323,13 +322,16 @@ class RarReader(ComicReader):
                         yield pages[number], data
                 elif sum(map(len, unar.chunks(info.file_size))) != info.file_size:
                     return
-        for index in deferred:
-            yield index, self.read_page(index)
 
     def _member(self, index: int) -> _Member:
         member = self._entries[index].key
         assert isinstance(member, _Member)
         return member
+
+    def _source(self, index: int) -> int:
+        """The number of the file whose bytes the page is."""
+        member = self._member(index)
+        return self._targets.get(member.number, member).number
 
     def _read_pages(self) -> Generator[tuple[int, bytes | None]]:
         pages = {self._member(index).number: index for index in range(len(self._entries))}
@@ -348,18 +350,25 @@ class RarReader(ComicReader):
             yield from self._read_one_by_one(wanted)
 
     def _read_one_by_one(self, wanted: set[int]) -> Iterator[tuple[int, bytes | None]]:
-        """The pages the single run did not give.
+        """The pages the single run did not give, each file unpacked once.
 
         That run's output only splits by the listed sizes, so after one bad file nothing later in
-        it can be trusted.
+        it can be trusted. It also leaves out repeats of files too large to hold.
         """
         # Once for all of them, since it reads the whole archive.
         self._check_storage()
         spent = 0.0
         gave_up = False
-        # In the archive's order: in a solid one, nothing after the first bad file can be had.
-        for index in sorted(wanted, key=lambda index: self._member(index).number):
-            page: bytes | None = None
+        # The file last unpacked, and its bytes, for the other repeats of it.
+        source: int | None = None
+        page: bytes | None = None
+        # In the order the files are stored: in a solid archive, nothing after the first bad one
+        # can be had.
+        for index in sorted(wanted, key=self._source):
+            if self._source(index) == source:
+                yield index, page
+                continue
+            source, page = self._source(index), None
             if not gave_up and spent < FALLBACK_TIMEOUT:
                 started = time.monotonic()
                 try:

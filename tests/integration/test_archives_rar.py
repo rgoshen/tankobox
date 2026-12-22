@@ -563,3 +563,55 @@ def test_a_fault_of_our_own_is_not_blamed_on_the_comic(
         monkeypatch.setattr(rar.selectors, "DefaultSelector", broken)
         with pytest.raises(ToolError):
             comic.read_page(0)
+
+
+def repeated_rar(path: Path, pages: int, repeats: int) -> Path:
+    """``pages`` pages, then ``repeats`` entries that each repeat one of them."""
+    originals = [(f"a{n}.png", page_image(n)) for n in range(pages)]
+    copies = [(f"b{n:02d}.png", Copy(f"a{n % pages}.png")) for n in range(repeats)]
+    return make_rar5(path, files=[*originals, *copies])
+
+
+@pytest.fixture
+def nothing_held(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Every repeat is past the cap, and reading one page runs unar, as for a compressed one."""
+    monkeypatch.setattr(rar, "MAX_HELD_BYTES", 0)
+    monkeypatch.setattr(rar, "_is_stored", lambda info: False)
+
+
+def test_repeats_past_the_cap_share_the_time_limit(
+    unar: None,
+    nothing_held: None,
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    started: list[subprocess.Popen[bytes]],
+) -> None:
+    path = repeated_rar(tmp_path / "x.cbr", 2, 20)
+    monkeypatch.setattr(rar, "FALLBACK_TIMEOUT", 0)
+
+    with open_comic(path) as comic:
+        pages = dict(comic.read_pages())
+
+    assert sorted(pages) == list(range(22))
+    assert sorted(n for n in pages if pages[n] is None) == list(range(2, 22))
+    assert len(started) == 1
+
+
+@pytest.mark.parametrize("solid", [False, True])
+def test_repeats_past_the_cap_unpack_each_file_once(
+    solid: bool,
+    unar: None,
+    nothing_held: None,
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    started: list[subprocess.Popen[bytes]],
+) -> None:
+    path = repeated_rar(tmp_path / "x.cbr", 2, 20)
+    monkeypatch.setattr(rarfile.RarFile, "is_solid", lambda archive: solid)
+
+    with open_comic(path) as comic:
+        pages = dict(comic.read_pages())
+
+    assert [pages[n] for n in range(22)] == [page_image(n % 2) for n in range(22)]
+    # The run over the whole archive, then one for each repeated file.
+    assert len(started) == 3

@@ -6,6 +6,20 @@
 **Scope:** archives
 
 **Summary:**
+RAR repeats too large to hold are read by the page-by-page path, one unar run per repeated file, under its time limit.
+
+**Rationale:**
+Each had started its own unar with no overall limit.
+
+**References:**
+- TODO.md: Part B first usable version, plan Task 7
+
+## [2026-12-22 15:58] Commit Summary
+
+**Change Type:** Fix
+**Scope:** archives
+
+**Summary:**
 PDF pages are drawn at 200 dpi up to 50 megapixels and 65,500 pixels a side, instead of 4,096 on the longest side.
 
 **Rationale:**
