@@ -1,5 +1,19 @@
 # Summary
 
+## [2026-12-22 14:57] Commit Summary
+
+**Change Type:** Feature
+**Scope:** config
+
+**Summary:**
+Add Settings, read from TANKOBOX_* variables, with the container paths, port 8080 and hourly scans as defaults. Empty variables are ignored and impossible ports or intervals are refused.
+
+**Rationale:**
+pydantic-settings gives typed, validated values. TANKOBOX_TRUSTED_PROXIES is a JSON list, which is the library's own format for lists.
+
+**References:**
+- TODO.md: Part B first usable version, plan Task 5
+
 ## [2026-12-22 14:56] Commit Summary
 
 **Change Type:** Feature
