@@ -3,6 +3,23 @@
 ## [2026-12-22 16:58] Commit Summary
 
 **Change Type:** Fix
+**Scope:** comicinfo
+
+**Summary:**
+ComicInfo.xml may declare any ISO 8859 or Windows-125x encoding.
+
+**Rationale:**
+They are plain tables, so allowing them runs no slow codec.
+
+**Bug Fix Context:**
+Only ISO 8859-1 and Windows-1252 were accepted, so metadata in other alphabets was dropped.
+
+**References:**
+- TODO.md: Part B first usable version, plan Task 11
+
+## [2026-12-22 16:58] Commit Summary
+
+**Change Type:** Fix
 **Scope:** archives
 
 **Summary:**
