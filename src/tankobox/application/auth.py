@@ -257,11 +257,13 @@ class RateLimiter:
             if times:
                 times.pop()
                 if not times:
-                    del self._failures[key]
+                    self._forget(key)
 
     def _evict(self) -> None:
         """Forgets the least recently tried key, sparing blocked ones while it can."""
         unblocked = (key for key, times in self._failures.items() if len(times) < self._limit)
-        key = next(unblocked, next(iter(self._failures)))
+        self._forget(next(unblocked, next(iter(self._failures))))
+
+    def _forget(self, key: str) -> None:
         del self._failures[key]
         self._reported.pop(key, None)

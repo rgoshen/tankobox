@@ -1,5 +1,22 @@
 # Summary
 
+## [2026-12-22 16:36] Commit Summary
+
+**Change Type:** Fix
+**Scope:** auth
+
+**Summary:**
+The login limiter forgets that it reported a block when it forgets the address, and the login tests are back under their own heading.
+
+**Rationale:**
+One `_forget` for both ways a key is dropped, so they can't differ again.
+
+**Bug Fix Context:**
+`refund` dropped a key's attempts but not its "block reported" record, so those records could grow without limit.
+
+**References:**
+- TODO.md: Part B first usable version, plan Task 9
+
 ## [2026-12-22 16:31] Commit Summary
 
 **Change Type:** Fix
