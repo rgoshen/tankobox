@@ -1,5 +1,19 @@
 # Summary
 
+## [2026-12-22 15:18] Commit Summary
+
+**Change Type:** Feature
+**Scope:** infrastructure
+
+**Summary:**
+Parse ComicInfo.xml, and add the shared reader types (limits, errors, fingerprint, page order).
+
+**Rationale:**
+The XML is untrusted: a DOCTYPE is refused outright, which stops external and expanding entities with the standard library alone, so no new XML dependency is needed.
+
+**References:**
+- TODO.md: Part B first usable version, plan Task 7
+
 ## [2026-12-22 15:13] Commit Summary
 
 **Change Type:** Fix
