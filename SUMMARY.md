@@ -2,6 +2,20 @@
 
 ## [2026-12-22 13:44] Commit Summary
 
+**Change Type:** Docs
+**Scope:** docs/spikes
+
+**Summary:**
+Correct the cover-grid findings: real cell widths and enlargement, the limits of the sharpness comparison, the open thumbnail choice, and several wording errors.
+
+**Rationale:**
+Review found claims that the code and raw results did not support.
+
+**References:**
+- TODO.md: Part A spikes, Task 1
+
+## [2026-12-22 13:44] Commit Summary
+
 **Change Type:** Fix
 **Scope:** .gitignore
 
