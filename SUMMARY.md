@@ -1,5 +1,19 @@
 # Summary
 
+## [2026-12-22 16:23] Commit Summary
+
+**Change Type:** Feature
+**Scope:** auth, web
+
+**Summary:**
+The first web code: `create_app`, first-run setup with a code from the log, login and logout with server-side sessions, a health check, and `web.app.run` to serve it with uvicorn. Everything under `/api` needs a session unless listed as public. Adds FastAPI, uvicorn and argon2-cffi, and httpx2 for tests.
+
+**Rationale:**
+Protection is middleware rather than a dependency on each route, so a route or mounted app added later is protected by default. Attempts are counted before the password is checked, so simultaneous requests can't pass the limit; the counters are in memory because there is one web process. Forwarded headers are read by Tankobox only, from trusted proxies; uvicorn is told to ignore them.
+
+**References:**
+- TODO.md: Part B first usable version, plan Task 9
+
 ## [2026-12-22 16:18] Commit Summary
 
 **Change Type:** Refactor
