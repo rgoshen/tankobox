@@ -212,3 +212,16 @@ def test_other_reads_in_the_middle_of_read_pages(
             assert comic.fingerprint() == fingerprint_alone
 
     assert pages == expected
+
+
+@pytest.mark.parametrize("make", MAKERS)
+def test_using_a_closed_reader_is_not_blamed_on_the_comic(
+    make: Callable[..., Path], tmp_path: Path, request: pytest.FixtureRequest
+) -> None:
+    if make in RAR_MAKERS:
+        request.getfixturevalue("unar")
+    comic = open_comic(make(tmp_path / "comic"))
+    comic.close()
+
+    with pytest.raises(ValueError, match="closed"):
+        comic.read_page(0)

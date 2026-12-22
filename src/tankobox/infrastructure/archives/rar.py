@@ -7,9 +7,11 @@ pipe. Some of what is used here (``info_callback``'s headers and their fields, `
 
 import functools
 import os
-import select
+import selectors
 import subprocess
+import time
 import zlib
+from collections import Counter
 from collections.abc import Generator, Iterator
 from contextlib import suppress
 from dataclasses import dataclass
@@ -26,12 +28,17 @@ from tankobox.infrastructure.archives.base import (
     Entry,
     Limits,
     MissingToolError,
+    ToolError,
     UnreadableComic,
 )
 
 UNAR = "unar"
 # The longest unar may go without sending anything.
 UNAR_TIMEOUT = 60.0
+# The longest that reading a damaged archive page by page may take in all.
+FALLBACK_TIMEOUT = 300.0
+# The most bytes set aside while unpacking, for pages that are repeated later in the archive.
+MAX_HELD_BYTES = 64 * 1024**2
 # RAR 2.9 and later always write an end marker. RAR 2.x never does.
 _WRITES_END_MARKER = 29
 # A RAR5 entry that stands for a copy of an earlier file, as a hard link or a repeat.
@@ -58,10 +65,24 @@ class _TimedOutError(UnreadableComic):
         super().__init__("unpacking it took too long")
 
 
+class _MismatchError(UnreadableComic):
+    """What came out is not the file the header describes."""
+
+    def __init__(self) -> None:
+        super().__init__(_DAMAGED)
+
+
 class _Unar:
     """A running ``unar`` that writes what it unpacks to a pipe. Leaving the block stops it."""
 
-    def __init__(self, path: Path, *options: str, members: tuple[str, ...] = ()) -> None:
+    def __init__(
+        self,
+        path: Path,
+        *options: str,
+        members: tuple[str, ...] = (),
+        deadline: float | None = None,
+    ) -> None:
+        self._deadline = deadline
         # The absolute path and "--" keep a file name from being taken for an option.
         command = [UNAR, "-quiet", "-no-recursion", "-output-directory", "-", *options, "--"]
         command += [str(path.absolute()), *members]
@@ -75,19 +96,30 @@ class _Unar:
             )
         except FileNotFoundError as error:
             raise MissingToolError("unar is not installed") from error
+        except ValueError as error:
+            raise ToolError("unar could not be started") from error
 
     def chunks(self, size: int) -> Iterator[bytes]:
         """Up to ``size`` bytes of output, fewer if it ends first."""
         assert self._process.stdout is not None
         descriptor = self._process.stdout.fileno()
-        while size > 0:
-            if not select.select([descriptor], [], [], UNAR_TIMEOUT)[0]:
-                raise _TimedOutError
-            chunk = os.read(descriptor, min(size, CHUNK))
-            if not chunk:
-                return
-            size -= len(chunk)
-            yield chunk
+        try:
+            # Not ``select``, which fails for a descriptor numbered 1024 or higher.
+            with selectors.DefaultSelector() as selector:
+                selector.register(descriptor, selectors.EVENT_READ)
+                while size > 0:
+                    wait = UNAR_TIMEOUT
+                    if self._deadline is not None:
+                        wait = min(wait, self._deadline - time.monotonic())
+                    if wait <= 0 or not selector.select(wait):
+                        raise _TimedOutError
+                    chunk = os.read(descriptor, min(size, CHUNK))
+                    if not chunk:
+                        return
+                    size -= len(chunk)
+                    yield chunk
+        except ValueError as error:
+            raise ToolError("unar's output could not be read") from error
 
     def __enter__(self) -> Self:
         return self
@@ -218,6 +250,13 @@ class RarReader(ComicReader):
         return Entry(info.filename, size, None, member)
 
     def _read(self, entry: Entry, limit: int) -> bytes:
+        try:
+            return self._extract(entry, limit)
+        except _MismatchError:
+            self._check_storage()
+            raise
+
+    def _extract(self, entry: Entry, limit: int, deadline: float | None = None) -> bytes:
         member = entry.key
         assert isinstance(member, _Member)
         if _is_repeat(member.info):
@@ -231,11 +270,11 @@ class RarReader(ComicReader):
             with self._archive.open(info) as file:
                 data = self._join(iter(lambda: file.read(CHUNK), b""), limit)
         else:
-            with _Unar(self._path, "-indexes", members=(str(member.number),)) as unar:
+            number = str(member.number)
+            with _Unar(self._path, "-indexes", members=(number,), deadline=deadline) as unar:
                 data = self._join(unar.chunks(info.file_size + 1), limit + 1)
         if not _matches(info, data):
-            self._check_storage()
-            raise UnreadableComic(_DAMAGED)
+            raise _MismatchError
         return data
 
     def _check_storage(self) -> None:
@@ -249,34 +288,51 @@ class RarReader(ComicReader):
 
         ``pages`` maps a member's number to its page index.
         """
-        repeated = {target.number for target in self._targets.values()}
+        # How many repeats among the pages are still to come, for each file they stand for.
+        repeats = Counter(
+            target.number for number, target in self._targets.items() if number in pages
+        )
         kept: dict[int, bytes] = {}
+        held = 0
+        # Repeats of files that were too much to keep.
+        deferred: list[int] = []
         with _Unar(self._path) as unar:
             for member in self._members:
-                info = member.info
+                info, number = member.info, member.number
                 if _is_repeat(info):
-                    target = self._targets.get(member.number)
-                    if member.number in pages and target is not None and target.number in kept:
-                        yield pages[member.number], kept[target.number]
+                    target = self._targets.get(number)
+                    if number not in pages or target is None:
+                        continue
+                    repeats[target.number] -= 1
+                    if (data := kept.get(target.number)) is None:
+                        deferred.append(pages[number])
+                        continue
+                    if not repeats[target.number]:
+                        held -= len(kept.pop(target.number))
+                    yield pages[number], data
+                elif not info.is_file():
                     continue
-                if not info.is_file():
-                    continue
-                if member.number in pages or member.number in repeated:
+                elif number in pages or repeats[number]:
                     data = b"".join(unar.chunks(info.file_size))
                     if not _matches(info, data):
                         return
-                    if member.number in repeated:
-                        kept[member.number] = data
-                    if member.number in pages:
-                        yield pages[member.number], data
+                    if repeats[number] and held + len(data) <= MAX_HELD_BYTES:
+                        kept[number] = data
+                        held += len(data)
+                    if number in pages:
+                        yield pages[number], data
                 elif sum(map(len, unar.chunks(info.file_size))) != info.file_size:
                     return
+        for index in deferred:
+            yield index, self.read_page(index)
+
+    def _member(self, index: int) -> _Member:
+        member = self._entries[index].key
+        assert isinstance(member, _Member)
+        return member
 
     def _read_pages(self) -> Generator[tuple[int, bytes | None]]:
-        pages = {}
-        for index, entry in enumerate(self._entries):
-            assert isinstance(entry.key, _Member)
-            pages[entry.key.number] = index
+        pages = {self._member(index).number: index for index in range(len(self._entries))}
         wanted = set(pages.values())
         try:
             with self._translated():
@@ -288,20 +344,35 @@ class RarReader(ComicReader):
             return
         except UnreadableComic:
             pass
-        if not wanted:
-            return
-        # The stream only splits by the listed sizes, so after one bad file nothing later in it
-        # can be trusted. Read what is left one file at a time.
+        if wanted:
+            yield from self._read_one_by_one(wanted)
+
+    def _read_one_by_one(self, wanted: set[int]) -> Iterator[tuple[int, bytes | None]]:
+        """The pages the single run did not give.
+
+        That run's output only splits by the listed sizes, so after one bad file nothing later in
+        it can be trusted.
+        """
+        # Once for all of them, since it reads the whole archive.
         self._check_storage()
-        hung = False
-        for index in sorted(wanted):
+        spent = 0.0
+        gave_up = False
+        # In the archive's order: in a solid one, nothing after the first bad file can be had.
+        for index in sorted(wanted, key=lambda index: self._member(index).number):
             page: bytes | None = None
-            # One hang is enough: waiting it out again for every page could take hours.
-            if not hung:
+            if not gave_up and spent < FALLBACK_TIMEOUT:
+                started = time.monotonic()
                 try:
-                    page = self.read_page(index)
+                    with self._translated():
+                        page = self._extract(
+                            self._entries[index],
+                            self.limits.max_page_bytes,
+                            deadline=started + FALLBACK_TIMEOUT - spent,
+                        )
                 except _TimedOutError:
-                    hung = True
+                    # One hang is enough: waiting it out for every page could take hours.
+                    gave_up = True
                 except UnreadableComic:
-                    pass
+                    gave_up = self._archive.is_solid()
+                spent += time.monotonic() - started
             yield index, page

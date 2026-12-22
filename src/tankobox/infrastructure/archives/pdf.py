@@ -77,6 +77,7 @@ class PdfReader(ComicReader):
 
     def fingerprint(self) -> str:
         """``v1:`` and a SHA-256 of the file, as rendered pages change with the PDFium version."""
+        self._check_open()
         assert self._stream is not None
         digest = hashlib.sha256()
         with self._translated():

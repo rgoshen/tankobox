@@ -1,11 +1,13 @@
 """Reading RAR comics."""
 
 import os
+import resource
 import shutil
 import subprocess
 import threading
+import tracemalloc
 import zipfile
-from collections.abc import Callable
+from collections.abc import Callable, Iterator
 from pathlib import Path
 
 import pytest
@@ -20,6 +22,7 @@ from archive_support import (
 )
 from factories import (
     Copy,
+    RarFiles,
     comic_files,
     make_cb7,
     make_cbz,
@@ -31,6 +34,7 @@ from factories import (
 from tankobox.domain.comic import ComicFormat
 from tankobox.infrastructure.archives import (
     MissingToolError,
+    ToolError,
     UnreadableComic,
     open_comic,
     rar,
@@ -417,3 +421,145 @@ def test_a_hang_while_reading_page_by_page_is_not_waited_out_for_every_page(
         assert list(comic.read_pages()) == [(n, None) for n in range(6)]
 
     assert len(started) == 2
+
+
+def large_pages(count: int) -> list[tuple[str, bytes]]:
+    """``count`` pages of about 2 MB each, in reading order."""
+    return [(f"p{n:02d}.png", page_image(n, (800, 800), noise=True)) for n in range(count)]
+
+
+def peak_of_reading(path: Path, expected: int) -> int:
+    """The most memory held while every page is read once and let go."""
+    tracemalloc.start()
+    try:
+        with open_comic(path) as comic:
+            count = sum(data is not None for _, data in comic.read_pages())
+        assert count == expected
+        return tracemalloc.get_traced_memory()[1]
+    finally:
+        tracemalloc.stop()
+
+
+def test_a_repeated_page_is_let_go_after_its_last_repeat(unar: None, tmp_path: Path) -> None:
+    files: RarFiles = []
+    for name, data in large_pages(10):
+        files += [(name, data), (f"again-{name}", Copy(name))]
+    path = make_rar5(tmp_path / "x.cbr", files=files)
+
+    assert peak_of_reading(path, 20) < 10 * 1024**2
+
+
+def test_the_bytes_held_for_repeats_are_capped(
+    unar: None, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    pages = large_pages(10)
+    files: RarFiles = list(pages)
+    files += [(f"z-{name}", Copy(name)) for name, _ in pages]
+    path = make_rar5(tmp_path / "x.cbr", files=files)
+    monkeypatch.setattr(rar, "MAX_HELD_BYTES", 5 * 1024**2)
+
+    assert peak_of_reading(path, 20) < 14 * 1024**2
+    with open_comic(path) as comic:
+        data = dict(comic.read_pages())
+        assert [data[n] for n in range(20)] == [page for _, page in pages] * 2
+
+
+@pytest.fixture
+def storage_checks(monkeypatch: pytest.MonkeyPatch) -> list[Path]:
+    checks: list[Path] = []
+    check = rar.RarReader._check_storage
+
+    def record(reader: rar.RarReader) -> None:
+        checks.append(reader._path)
+        check(reader)
+
+    monkeypatch.setattr(rar.RarReader, "_check_storage", record)
+    return checks
+
+
+@pytest.mark.parametrize("make", RAR_MAKERS)
+def test_storage_is_checked_once_however_many_pages_are_bad(
+    make: Callable[..., Path],
+    unar: None,
+    tmp_path: Path,
+    storage_checks: list[Path],
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    # So that reading one page unpacks it with unar, as for a compressed archive.
+    monkeypatch.setattr(rar, "_is_stored", lambda info: False)
+    path = make(tmp_path / "x.cbr", pages=6, corrupt=("p2.png", "p3.png", "p5.png"))
+
+    with open_comic(path) as comic:
+        pages = dict(comic.read_pages())
+
+    assert [index for index in range(6) if pages[index] is None] == [1, 2, 4]
+    assert len(storage_checks) == 1
+
+
+def test_a_solid_rar_gives_up_at_its_first_bad_page(
+    unar: None, tmp_path: Path, started: list[subprocess.Popen[bytes]]
+) -> None:
+    # The pages are stored from last to first, so p3 is met after p5 and p4.
+    path = make_rar4(tmp_path / "x.cbr", pages=5, corrupt=("p3.png",), main_flags=0x08)
+
+    with open_comic(path) as comic:
+        pages = dict(comic.read_pages())
+
+    assert [index for index in range(5) if pages[index] is not None] == [3, 4]
+    # One run for the whole archive. Stored files are then read without unar.
+    assert len(started) == 1
+
+
+def test_a_solid_rar_starts_nothing_after_the_page_that_fails(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, started: list[subprocess.Popen[bytes]]
+) -> None:
+    fake_unar(tmp_path, "exit 1", monkeypatch)
+
+    with open_comic(DATA / "solid.cbr") as comic:
+        assert all(data is None for _, data in comic.read_pages())
+
+    assert len(started) == 2
+
+
+def test_reading_page_by_page_has_a_total_time_limit(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, started: list[subprocess.Popen[bytes]]
+) -> None:
+    fake_unar(tmp_path, "sleep 0.3", monkeypatch)
+    monkeypatch.setattr(rar, "FALLBACK_TIMEOUT", 0.5)
+
+    with open_comic(DATA / "rar5.cbr") as comic:
+        assert all(data is None for _, data in comic.read_pages())
+
+    # The whole-archive run, one page in full and one cut short.
+    assert len(started) <= 3
+
+
+@pytest.fixture
+def many_open_files() -> Iterator[None]:
+    """Enough open descriptors that the next one is numbered above 1024."""
+    soft, hard = resource.getrlimit(resource.RLIMIT_NOFILE)
+    resource.setrlimit(resource.RLIMIT_NOFILE, (max(soft, 2048), hard))
+    held = [os.open(os.devnull, os.O_RDONLY) for _ in range(1100)]
+    try:
+        yield
+    finally:
+        for descriptor in held:
+            os.close(descriptor)
+        resource.setrlimit(resource.RLIMIT_NOFILE, (soft, hard))
+
+
+def test_unpacking_works_with_more_than_1024_files_open(unar: None, many_open_files: None) -> None:
+    with open_comic(DATA / "rar5.cbr") as comic:
+        assert comic.read_page(0) == page_image_in_kit(0)
+
+
+def test_a_fault_of_our_own_is_not_blamed_on_the_comic(
+    unar: None, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    def broken() -> None:
+        raise ValueError("filedescriptor out of range")
+
+    with open_comic(DATA / "rar5.cbr") as comic:
+        monkeypatch.setattr(rar.selectors, "DefaultSelector", broken)
+        with pytest.raises(ToolError):
+            comic.read_page(0)

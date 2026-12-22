@@ -40,7 +40,11 @@ class UnreadableComic(Exception):  # noqa: N818 (the name the design uses)
         self.reason = reason
 
 
-class MissingToolError(RuntimeError):
+class ToolError(RuntimeError):
+    """Something of ours went wrong while reading. It says nothing about the comic."""
+
+
+class MissingToolError(ToolError):
     """A program Tankobox needs is not installed. It says nothing about the comic."""
 
 
@@ -161,7 +165,7 @@ def translated(stream: GuardedStream | None, reason: str) -> Iterator[None]:
     """
     try:
         yield
-    except UnreadableComic, MissingToolError:
+    except UnreadableComic, ToolError:
         _raise_failure(stream)
         raise
     except OSError as error:
@@ -217,6 +221,7 @@ class ComicReader(ABC):
         self._entries: list[Entry] = []
         self._info: Entry | None = None
         self.pages = []
+        self._closed = False
         self._running: list[Generator[tuple[int, bytes | None]]] = []
 
     def _set_entries(self, entries: list[Entry]) -> None:
@@ -256,7 +261,13 @@ class ComicReader(ABC):
     def _read(self, entry: Entry, limit: int) -> bytes:
         """The bytes of one entry, no more than ``limit`` of them."""
 
+    def _check_open(self) -> None:
+        """A mistake of the caller's, which must not come out as a damaged comic."""
+        if self._closed:
+            raise ValueError("the comic is closed")
+
     def read_page(self, index: int) -> bytes:
+        self._check_open()
         entry = self._entries[index]
         with self._translated():
             return self._read(entry, self.limits.max_page_bytes)
@@ -276,6 +287,7 @@ class ComicReader(ABC):
 
         A page that cannot be read gives None. Closing the reader ends an unfinished run.
         """
+        self._check_open()
         total = 0
         pages = self._read_pages()
         # Kept so that ``close`` can stop whatever is unpacking.
@@ -292,6 +304,7 @@ class ComicReader(ABC):
 
     def comicinfo(self) -> bytes | None:
         """The ``ComicInfo.xml`` inside, or None. Raises ``UnreadableComic`` if it is damaged."""
+        self._check_open()
         if self._info is None:
             return None
         with self._translated():
@@ -302,6 +315,7 @@ class ComicReader(ABC):
 
         The values come from the archive's index. Pages it has none for are read.
         """
+        self._check_open()
         sums = [(entry.size, entry.crc) for entry in self._entries]
         unknown = {i for i, (size, crc) in enumerate(sums) if size is None or crc is None}
         if unknown:
@@ -315,6 +329,7 @@ class ComicReader(ABC):
         return f"v1:{hashlib.sha256(text.encode()).hexdigest()}"
 
     def close(self) -> None:
+        self._closed = True
         for pages in self._running:
             pages.close()
         if self._stream is not None:

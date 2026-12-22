@@ -11,6 +11,7 @@ from tankobox.infrastructure.archives.base import (
     GuardedStream,
     Limits,
     MissingToolError,
+    ToolError,
     UnreadableComic,
     translated,
 )
@@ -25,6 +26,7 @@ __all__ = [
     "ComicSource",
     "Limits",
     "MissingToolError",
+    "ToolError",
     "UnreadableComic",
     "open_comic",
 ]

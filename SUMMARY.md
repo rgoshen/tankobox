@@ -1,5 +1,19 @@
 # Summary
 
+## [2026-12-22 15:44] Commit Summary
+
+**Change Type:** Fix
+**Scope:** archives
+
+**Summary:**
+RAR: repeated pages are let go after their last repeat and the bytes held are capped; reading page by page checks storage once, has a total time limit and stops at the first bad page of a solid archive; unar's output is waited for with selectors. A fault of our own, or use of a closed reader, is no longer reported as a damaged comic.
+
+**Rationale:**
+Each was measured or reproduced in review. select() fails above descriptor 1024; in a solid archive every page after a bad one would cost another full unpack.
+
+**References:**
+- TODO.md: Part B first usable version, plan Task 7
+
 ## [2026-12-22 15:43] Commit Summary
 
 **Change Type:** Fix
