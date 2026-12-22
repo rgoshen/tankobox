@@ -1,5 +1,19 @@
 # Summary
 
+## [2026-12-22 15:30] Commit Summary
+
+**Change Type:** Fix
+**Scope:** build
+
+**Summary:**
+Pin py7zr to the exact version.
+
+**Rationale:**
+The CB7 reader turns off py7zr's per-file checksum test and asks whether an archive is solid through parts py7zr does not document, so an upgrade must be deliberate.
+
+**References:**
+- TODO.md: Part B first usable version, plan Task 7
+
 ## [2026-12-22 15:29] Commit Summary
 
 **Change Type:** Feature
