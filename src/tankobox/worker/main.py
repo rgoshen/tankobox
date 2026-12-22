@@ -1,0 +1,160 @@
+"""Runs queued jobs, one thread per lane, until told to stop."""
+
+import logging
+import signal
+import threading
+import time
+from collections.abc import Callable, Mapping
+from datetime import timedelta
+from functools import partial
+from types import FrameType
+from typing import Any
+from uuid import uuid4
+
+from tankobox.application.jobs import (
+    Job,
+    JobContext,
+    JobQueue,
+    JobStopped,
+    Lane,
+    retry_while_locked,
+)
+from tankobox.config import Settings
+from tankobox.infrastructure.db import make_engine, session_factory
+
+log = logging.getLogger(__name__)
+
+# Must be safe to run again: a job interrupted by a restart starts over.
+Handler = Callable[[JobContext, dict[str, Any]], None]
+
+FAILED_MESSAGE = "Something went wrong. The log has the details."
+
+
+class Worker:
+    def __init__(
+        self,
+        queue: JobQueue,
+        handlers: Mapping[str, Handler],
+        *,
+        poll: float = 0.5,
+        heartbeat: float = 10.0,
+        stale_after: timedelta = timedelta(seconds=60),
+    ) -> None:
+        self._queue = queue
+        self._handlers = dict(handlers)
+        self._poll = poll
+        self._heartbeat = heartbeat
+        self._stale_after = stale_after
+        self._id = uuid4().hex
+        self._stopping = threading.Event()
+        self._stopped = threading.Event()
+        # The jobs being run now, by id. Changed by lane threads, read by others.
+        self._active: dict[int, Job] = {}
+        self._lock = threading.Lock()
+        self._lanes = [
+            threading.Thread(target=self._run_lane, args=(lane,), name=f"lane-{lane}", daemon=True)
+            for lane in Lane
+        ]
+        self._beats = threading.Thread(target=self._run_beats, name="heartbeat", daemon=True)
+
+    def start(self) -> None:
+        self._beat()
+        for thread in (self._beats, *self._lanes):
+            thread.start()
+
+    def stop(self, timeout: float = 10.0) -> None:
+        """Stops the lanes, queueing again any job that has not finished within ``timeout``."""
+        self._stopping.set()
+        deadline = time.monotonic() + timeout
+        for lane in self._lanes:
+            lane.join(max(0.0, deadline - time.monotonic()))
+        for job in self._jobs():
+            self._attempt(partial(self._queue.release, job))
+        self._stopped.set()
+        self._beats.join(timeout)
+
+    def _jobs(self) -> list[Job]:
+        with self._lock:
+            return list(self._active.values())
+
+    def _attempt(self, action: Callable[[], object]) -> None:
+        """Does a piece of upkeep, which must not end the thread if it fails."""
+        try:
+            action()
+        except Exception:
+            log.exception("could not update the job queue")
+
+    def _run_beats(self) -> None:
+        while not self._stopped.wait(self._heartbeat):
+            self._beat()
+
+    def _beat(self) -> None:
+        self._attempt(self._queue.worker_heartbeat)
+        for job in self._jobs():
+            self._attempt(partial(self._queue.heartbeat, job))
+        # After the heartbeats, so that a pause of the whole machine takes no job of ours.
+        self._attempt(partial(self._queue.recover_stale, self._stale_after))
+
+    def _run_lane(self, lane: Lane) -> None:
+        while not self._stopping.is_set():
+            try:
+                job = self._queue.claim(lane, self._id)
+                if job is not None:
+                    self._run_job(job)
+                    continue
+            except Exception:
+                log.exception("the %s lane could not reach the job queue", lane)
+            self._stopping.wait(self._poll)
+
+    def _run_job(self, job: Job) -> None:
+        with self._lock:
+            self._active[job.id] = job
+        try:
+            self._handle(job)
+        finally:
+            with self._lock:
+                del self._active[job.id]
+
+    def _handle(self, job: Job) -> None:
+        context = JobContext(self._queue, job, self._stopping, retry_wait=self._poll)
+        end = partial(self._queue.finish, job)
+        try:
+            if self._stopping.is_set():
+                raise JobStopped
+            self._handlers[job.kind](context, job.payload)
+        except JobStopped:
+            # Changes nothing if the job was cancelled or taken over.
+            end = partial(self._queue.release, job)
+        except BaseException:
+            log.exception("job %s (%s) failed", job.id, job.kind)
+            end = partial(self._queue.fail, job, FAILED_MESSAGE)
+
+        def write() -> None:
+            context.flush()
+            end()
+
+        retry_while_locked(write, self._stopping, self._poll)
+
+
+def run(handlers: Mapping[str, Handler], settings: Settings | None = None) -> None:
+    """The worker process: runs jobs until SIGTERM or Ctrl+C. The schema must be up to date."""
+    settings = settings or Settings()
+    logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s %(message)s")
+    received: list[int] = []
+
+    def note(signum: int, frame: FrameType | None) -> None:
+        received.append(signum)
+
+    previous = {number: signal.signal(number, note) for number in (signal.SIGTERM, signal.SIGINT)}
+    engine = make_engine(settings.database_path)
+    try:
+        worker = Worker(JobQueue(session_factory(engine)), handlers)
+        worker.start()
+        # Setting an event from a signal handler can deadlock, so this only looks at a list.
+        while not received:
+            time.sleep(0.2)
+        worker.stop()
+    finally:
+        engine.dispose()
+        for number, handler in previous.items():
+            signal.signal(number, handler)

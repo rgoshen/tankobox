@@ -1,5 +1,19 @@
 # Summary
 
+## [2026-12-22 16:04] Commit Summary
+
+**Change Type:** Feature
+**Scope:** jobs, worker
+
+**Summary:**
+A job queue in SQLite and a worker that runs it, one thread per lane: claiming, de-duplication, progress, failed items, cancelling, retrying, recovery of jobs whose worker died, and a clean stop on SIGTERM. A migration adds the queue's indexes.
+
+**Rationale:**
+Writes take the lock with BEGIN IMMEDIATE, so two processes can't claim or queue the same work twice. A claim is identified by job, worker and attempt, so a worker that was given up on can't change the job. Cancelling marks a running job cancelled at once, which needs no extra column. A handler that does not stop in time has its job queued again, without using up an attempt.
+
+**References:**
+- TODO.md: Part B first usable version, plan Task 8
+
 ## [2026-12-25 00:12] Commit Summary
 
 **Change Type:** Docs

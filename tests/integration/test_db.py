@@ -185,7 +185,7 @@ def add_migration(monkeypatch: pytest.MonkeyPatch, tmp_path: Path, body: str) ->
         "import sqlalchemy as sa\n"
         "from alembic import op\n"
         'revision = "9999"\n'
-        'down_revision = "0001"\n'
+        'down_revision = "0002"\n'
         "branch_labels = depends_on = None\n"
         f"def upgrade():\n{body}"
     )
@@ -251,5 +251,5 @@ def test_a_failed_upgrade_changes_nothing(
 
     assert "half_done" not in inspect(engine).get_table_names()
     with engine.connect() as c:
-        assert c.exec_driver_sql("SELECT version_num FROM alembic_version").scalar() == "0001"
+        assert c.exec_driver_sql("SELECT version_num FROM alembic_version").scalar() == "0002"
         assert c.exec_driver_sql("SELECT count(*) FROM job_item").scalar() == 0

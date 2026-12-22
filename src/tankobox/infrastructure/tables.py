@@ -12,6 +12,7 @@ from sqlalchemy import (
     Dialect,
     Enum,
     ForeignKey,
+    Index,
     Integer,
     MetaData,
     Text,
@@ -162,13 +163,15 @@ class ReadingProgress(Base):
 
 class Job(Base):
     __tablename__ = "job"
+    # For claiming the next job of a lane.
+    __table_args__ = (Index("ix_job_lane_state", "lane", "state"),)
 
     id: Mapped[int] = mapped_column(primary_key=True)
     kind: Mapped[str]
     payload: Mapped[dict[str, Any]] = mapped_column(JSON)
     lane: Mapped[str]
     state: Mapped[str] = mapped_column(default="queued")
-    dedupe_key: Mapped[str | None]
+    dedupe_key: Mapped[str | None] = mapped_column(index=True)
     worker_id: Mapped[str | None]
     heartbeat_at: Mapped[datetime | None]
     attempts: Mapped[int] = mapped_column(default=0)
@@ -184,7 +187,7 @@ class JobItem(Base):
     __tablename__ = "job_item"
 
     id: Mapped[int] = mapped_column(primary_key=True)
-    job_id: Mapped[int] = mapped_column(ForeignKey("job.id", ondelete="CASCADE"))
+    job_id: Mapped[int] = mapped_column(ForeignKey("job.id", ondelete="CASCADE"), index=True)
     item: Mapped[str]
     reason: Mapped[str]
 
