@@ -9,6 +9,7 @@ import zipfile
 from io import BytesIO
 from pathlib import Path
 
+import py7zr
 from PIL import Image, ImageDraw
 
 PAGE_SIZE = (300, 450)
@@ -68,4 +69,38 @@ def make_folder(path: Path, pages: int = 3, comicinfo: str | None = None) -> Pat
     path.mkdir()
     for name, data in comic_files(pages, comicinfo):
         (path / name).write_bytes(data)
+    return path
+
+
+def make_cb7(
+    path: Path,
+    pages: int = 3,
+    comicinfo: str | None = None,
+    *,
+    files: Files | None = None,
+    filters: list[dict[str, int]] | None = None,
+    password: str | None = None,
+) -> Path:
+    """Solid and compressed, as 7-Zip writes by default."""
+    if files is None:
+        files = comic_files(pages, comicinfo)
+    with py7zr.SevenZipFile(path, "w", filters=filters, password=password) as archive:
+        for name, data in files:
+            archive.writestr(data, name)
+    return path
+
+
+def make_pdf(
+    path: Path,
+    pages: int = 3,
+    comicinfo: str | None = None,
+    *,
+    sizes: list[tuple[int, int]] | None = None,
+) -> Path:
+    """One image per page, sized to render at 200 dpi as it was drawn. PDFs hold no comicinfo."""
+    images = [
+        Image.open(BytesIO(page_image(n, size)))
+        for n, size in enumerate(sizes or [PAGE_SIZE] * pages)
+    ]
+    images[0].save(path, "PDF", save_all=True, append_images=images[1:], resolution=200)
     return path

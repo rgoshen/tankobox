@@ -1,5 +1,19 @@
 # Summary
 
+## [2026-12-22 15:21] Commit Summary
+
+**Change Type:** Feature
+**Scope:** infrastructure/archives
+
+**Summary:**
+Read 7Z and PDF comics through a seekable stream.
+
+**Rationale:**
+py7zr pushes data into writers, so it runs on a thread that hands over one file at a time: a solid CB7 is unpacked once, in bounded memory, with nothing written to disk. Its own checksum test is turned off and done per file, so one bad page does not hide the rest. PDF pages are rendered under one lock, and a PDF is fingerprinted by its own bytes because rendering changes between PDFium versions.
+
+**References:**
+- TODO.md: Part B first usable version, plan Task 7
+
 ## [2026-12-22 15:19] Commit Summary
 
 **Change Type:** Feature

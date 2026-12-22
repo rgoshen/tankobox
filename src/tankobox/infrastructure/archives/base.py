@@ -94,14 +94,14 @@ def is_storage_failure(error: OSError) -> bool:
 class GuardedStream(io.RawIOBase):
     """Remembers a failure of the storage, because parsing libraries swallow or rewrap it.
 
-    ``zipfile`` reports a failed read as "not a zip file", for one. With ``silent``, a failed call
-    returns nothing instead of raising, for libraries that read through C callbacks.
+    ``zipfile`` reports a failed read as "not a zip file", for one. With ``silent`` set, a failed
+    call returns nothing instead of raising, for libraries that read through C callbacks.
     """
 
     def __init__(self, raw: BinaryIO, *, silent: bool = False) -> None:
         super().__init__()
         self._raw = raw
-        self._silent = silent
+        self.silent = silent
         self.failure: OSError | None = None
 
     def _call(self, action: Callable[[], int | bytes], nothing: int | bytes) -> int | bytes:
@@ -110,7 +110,7 @@ class GuardedStream(io.RawIOBase):
         except OSError as error:
             if is_storage_failure(error):
                 self.failure = error
-            if self._silent:
+            if self.silent:
                 return nothing
             raise
 

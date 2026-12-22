@@ -15,6 +15,8 @@ from tankobox.infrastructure.archives.base import (
     translated,
 )
 from tankobox.infrastructure.archives.folder import FolderReader
+from tankobox.infrastructure.archives.pdf import PdfReader
+from tankobox.infrastructure.archives.sevenzip import SevenZipReader
 from tankobox.infrastructure.archives.zip import ZipReader, open_index
 
 __all__ = [
@@ -27,6 +29,9 @@ __all__ = [
 ]
 
 _ZIP = (b"PK\x03\x04", b"PK\x05\x06")
+_7Z = b"7z\xbc\xaf\x27\x1c"
+# PDF readers accept a little junk before the header, so it may start anywhere in this much.
+_HEAD = 1024
 
 
 def open_comic(source: Path | ComicSource, limits: Limits | None = None) -> ComicReader:
@@ -54,9 +59,13 @@ def _reader(source: ComicSource, stream: GuardedStream, limits: Limits) -> Comic
         return ZipReader(archive, stream, limits)
     with translated(stream, "the file cannot be read"):
         stream.seek(0)
-        head = stream.read(1024)
+        head = stream.read(_HEAD)
     if head.startswith(_ZIP):
         if source.local_path is not None and (archive := open_index(stream)) is not None:
             return ZipReader(archive, stream, limits)
         raise UnreadableComic("the ZIP file is damaged")
+    if head.startswith(_7Z):
+        return SevenZipReader(stream, limits)
+    if b"%PDF-" in head:
+        return PdfReader(stream, limits)
     raise UnreadableComic("it is not a comic file Tankobox can read")
