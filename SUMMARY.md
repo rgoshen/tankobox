@@ -3,6 +3,23 @@
 ## [2026-12-22 16:58] Commit Summary
 
 **Change Type:** Fix
+**Scope:** archives
+
+**Summary:**
+A RAR fingerprint takes a repeated page's size and CRC from the file it repeats, without unpacking it.
+
+**Rationale:**
+Same value as before, and no time budget is spent on it.
+
+**Bug Fix Context:**
+A RAR with more than 64 MiB of different repeated pages could run out of its 300 s budget and be refused.
+
+**References:**
+- TODO.md: Part B first usable version, plan Task 11
+
+## [2026-12-22 16:58] Commit Summary
+
+**Change Type:** Fix
 **Scope:** storage
 
 **Summary:**
