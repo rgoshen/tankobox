@@ -11,7 +11,7 @@ Throwaway code on `spike/<name>` branches that are never merged. Only the findin
 - Task 1, repository and cover-grid spike: done, passed (`docs/spikes/cover-grid.md`: overscan 4, 300x450 thumbnails)
 - Task 2, ComicTagger spike: waiting on a Comic Vine key
 - Task 3, KCC and CBR spike: done (`docs/spikes/kcc-and-cbr.md`: `unar` usable; KCC needs PySide6 added and `bsdtar` or a pre-unpacked CBZ for CBR)
-- Task 4, cloud reading spike: done (`docs/spikes/cloud-reading.md`: range reads work; first scan about 3 hours; Google sign-in needs its own redirect handling)
+- Task 4, cloud reading spike: done (`docs/spikes/cloud-reading.md`: range reads work; first scan about 3 to 4 hours; Google sign-in needs its own redirect handling)
 
 **Tests:**
 None. Spikes are throwaway; each one ends with measured results in its findings document.

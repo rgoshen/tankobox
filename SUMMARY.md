@@ -1,5 +1,19 @@
 # Summary
 
+## [2026-12-22 14:44] Commit Summary
+
+**Change Type:** Docs
+**Scope:** docs/spikes
+
+**Summary:**
+Correct the cloud reading findings: the first scan is about 3 to 4 hours, not 3, depending on whether format detection costs one more request; `Storage.source(disk_path)` can stay; listing times are tied to `--checkers 4`; add what moves cost and the limits of the format count and the samples.
+
+**Rationale:**
+Review found an omitted request in the estimate, an unsupported interface change and unstated conditions.
+
+**References:**
+- TODO.md: Part A spikes, Task 4
+
 ## [2026-12-22 14:40] Commit Summary
 
 **Change Type:** Docs
