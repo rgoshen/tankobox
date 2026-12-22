@@ -1,5 +1,19 @@
 # Summary
 
+## [2026-12-22 13:41] Commit Summary
+
+**Change Type:** Docs
+**Scope:** docs/spikes
+
+**Summary:**
+Record the cover-grid spike: pass, row overscan 4, 300x450 WebP thumbnails, and what Tasks 12 and 15 need.
+
+**Rationale:**
+Later tasks take their grid and thumbnail settings from these measurements.
+
+**References:**
+- TODO.md: Part A spikes, Task 1
+
 ## [2026-12-22 12:23] Commit Summary
 
 **Change Type:** Docs

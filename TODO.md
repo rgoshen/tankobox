@@ -8,7 +8,7 @@ Prove the risky parts of Tankobox before building it (plan Tasks 1-4).
 **Approach:**
 Throwaway code on `spike/<name>` branches that are never merged. Only the findings in `docs/spikes/` are committed to `develop`.
 
-- Task 1, repository and cover-grid spike: in progress
+- Task 1, repository and cover-grid spike: done, passed (`docs/spikes/cover-grid.md`: overscan 4, 300x450 thumbnails)
 - Task 2, ComicTagger spike: waiting on a Comic Vine key
 - Task 3, KCC and CBR spike: not started
 - Task 4, cloud reading spike: not started
