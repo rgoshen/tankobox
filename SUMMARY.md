@@ -1,5 +1,19 @@
 # Summary
 
+## [2026-12-22 16:17] Commit Summary
+
+**Change Type:** Feature
+**Scope:** settings
+
+**Summary:**
+`TANKOBOX_TRUSTED_PROXIES` takes addresses or networks separated by commas, as well as a JSON list, and refuses anything else.
+
+**Rationale:**
+Writing JSON in a compose file is error-prone, and a host name or `*` would silently never match.
+
+**References:**
+- TODO.md: Part B first usable version, plan Task 9
+
 ## [2026-12-25 00:12] Commit Summary
 
 **Change Type:** Docs
