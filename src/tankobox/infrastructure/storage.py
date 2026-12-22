@@ -229,7 +229,8 @@ class _Tree:
     that, only the device is compared, which still changes when a share is mounted or unmounted.
 
     A share mounted below the root can drop between its parent's listing and its own. That shows
-    in the device alone, as numbers noted that long ago may since have been forgotten.
+    in the device alone, as numbers noted that long ago may since have been forgotten: what is
+    opened is then on the device of a folder above the share, not on the one it was listed on.
     """
 
     def __init__(self, root: Path) -> None:
@@ -258,12 +259,12 @@ class _Tree:
             raise StorageUnavailable(_CHANGED)
 
     def read(
-        self, folder: str, listed: os.stat_result | None, parent_device: int | None
+        self, folder: str, listed: os.stat_result | None, above: frozenset[int]
     ) -> tuple[list[tuple[str, os.stat_result]], int, int]:
         """``_examine`` for a folder, and the device it is on.
 
-        ``listed`` is what its parent's listing said it was, and ``parent_device`` where that
-        parent is.
+        ``listed`` is what its parent's listing said it was, and ``above`` the devices of the
+        folders from the root to that parent.
         """
         try:
             with _open_below(self._descriptor, folder) as descriptor:
@@ -282,9 +283,9 @@ class _Tree:
             if error.errno in (errno.ENOTDIR, errno.ELOOP):
                 raise StorageUnavailable(_CHANGED) from error
             raise _unavailable(error) from error
-        # A share mounted here that drops leaves the folder it was mounted on, which is on the
-        # parent's device, whatever it holds.
-        if listed is not None and listed.st_dev != parent_device and opened.st_dev == parent_device:
+        # A share that drops leaves the folder it was mounted on, or one below that of the same
+        # name, which is on the device of a folder further up, whatever it holds.
+        if listed is not None and opened.st_dev != listed.st_dev and opened.st_dev in above:
             raise StorageUnavailable(_CHANGED)
         return found, links, opened.st_dev
 
@@ -350,12 +351,12 @@ class LocalStorage:
     def _walk_tree(self, tree: _Tree, report: Callable[[Skipped], None]) -> Iterator[DiskFile]:
         seen: set[str] = set()
         links = 0
-        # Each folder to read, with what its parent's listing said and the parent's device.
-        pending: list[tuple[str, os.stat_result | None, int | None]] = [("", None, None)]
+        # Each folder to read, with what its parent's listing said and the devices above it.
+        pending: list[tuple[str, os.stat_result | None, frozenset[int]]] = [("", None, frozenset())]
         while pending:
-            folder, listed, parent_device = pending.pop()
+            folder, listed, above = pending.pop()
             # The whole folder is examined and checked before any of it is passed on.
-            found, skipped_links, device = tree.read(folder, listed, parent_device)
+            found, skipped_links, device = tree.read(folder, listed, above)
             links += skipped_links
             subfolders = []
             for name, status in found:
@@ -364,7 +365,7 @@ class LocalStorage:
                     printable = path.encode(errors="backslashreplace").decode()
                     report(Skipped(printable, "Its name is not valid UTF-8. Rename it."))
                 elif stat.S_ISDIR(status.st_mode):
-                    subfolders.append((path, status, device))
+                    subfolders.append((path, status, above | {device}))
                 elif (relative := _nfc(path)) in seen:
                     reason = (
                         "Another file has the same name, written with different Unicode"

@@ -825,3 +825,38 @@ def test_a_probe_that_a_read_only_folder_keeps_says_read_only(
 
     assert not access.writable
     assert "read-only" in str(access.reason)
+
+
+def test_a_dropped_share_is_noticed_below_a_folder_it_mirrors(
+    root: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The folder under the mount point has a subfolder of the same name as one on the share."""
+    sub = with_subfolder(root)
+    share = {sub.stat().st_ino, (sub / "inner").stat().st_ino}
+    mounted = True
+
+    def shown(status: os.stat_result) -> os.stat_result:
+        if not (mounted and status.st_ino in share):
+            return status
+        values = list(status[:10])
+        values[2] = status.st_dev + 1
+        return os.stat_result(values)
+
+    watch(monkeypatch)
+    real_stat, real_fstat, real_lstat = Watched.stat, os.fstat, Path.lstat
+    monkeypatch.setattr(
+        Watched,
+        "stat",
+        lambda entry, *, follow_symlinks=True: shown(
+            real_stat(entry, follow_symlinks=follow_symlinks)
+        ),
+    )
+    monkeypatch.setattr(os, "fstat", lambda descriptor: shown(real_fstat(descriptor)))
+    monkeypatch.setattr(Path, "lstat", lambda path: shown(real_lstat(path)))
+    walk = LocalStorage(root).walk()
+    assert [next(walk).relative_path, next(walk).relative_path] == ["a.cbz", "sub/b.cbz"]
+
+    mounted = False
+
+    with pytest.raises(StorageUnavailable, match="changed"):
+        list(walk)

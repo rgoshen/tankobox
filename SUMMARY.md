@@ -1,5 +1,22 @@
 # Summary
 
+## [2026-12-22 16:58] Commit Summary
+
+**Change Type:** Fix
+**Scope:** storage
+
+**Summary:**
+A walk now notices a dropped nested share even when the folder under the mount point mirrors one on the share.
+
+**Rationale:**
+Each folder is compared against the devices of all folders above it, not only its parent's.
+
+**Bug Fix Context:**
+The old check compared with the parent only, which was itself on the share's device.
+
+**References:**
+- TODO.md: Part B first usable version, plan Task 11
+
 ## [2026-12-25 09:00] Commit Summary
 
 **Change Type:** Docs
