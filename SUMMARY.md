@@ -3,6 +3,20 @@
 ## [2026-12-22 15:07] Commit Summary
 
 **Change Type:** Feature
+**Scope:** domain
+
+**Summary:**
+Parse metadata from comic paths, order pages naturally and rank metadata by source.
+
+**Rationale:**
+Names are read with flat patterns that run in linear time, because they are untrusted. Full-width forms are narrowed one character for one, so series names keep their original spelling. Locked fields never change, and only a file value that disagrees with a user or plugin value is a conflict.
+
+**References:**
+- TODO.md: Part B first usable version, plan Task 6
+
+## [2026-12-22 15:07] Commit Summary
+
+**Change Type:** Feature
 **Scope:** dev dependencies
 
 **Summary:**

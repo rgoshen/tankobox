@@ -4,7 +4,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## Status
 
-Tankobox is a self-hosted web app, shipped as one Docker image, for organizing, tagging, converting and reading comics and manga. Part A was approved on 2026-12-22; Part B is under way on `feature/libraries-and-reader`. Task 5 is done: the project setup, settings, core enums, database schema and CI exist, and the `tankobox` command only prints help. The rest of the commands and code layout below come from the plan and don't exist until the task that creates them is done. Update this file as they land.
+Tankobox is a self-hosted web app, shipped as one Docker image, for organizing, tagging, converting and reading comics and manga. Part A was approved on 2026-12-22; Part B is under way on `feature/libraries-and-reader`. Tasks 5 and 6 are done: the project setup, settings, core enums, database schema, CI, and the domain rules for filenames, page order and metadata ranking exist, and the `tankobox` command only prints help. The rest of the commands and code layout below come from the plan and don't exist until the task that creates them is done. Update this file as they land.
 
 - **Design spec** (what and why; approved): `docs/superpowers/specs/2026-12-22-tankobox-design.md`. Items marked **(call)** were the document author's choices, not Rick's.
 - **Current plan** (how, task by task): `docs/superpowers/plans/2026-12-22-libraries-and-reader.md`. It covers the spikes and the first usable version. Cloud storage, metadata editing and file changes, plugins, Comic Vine and smart lists each get a later plan, so don't build them early.

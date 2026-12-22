@@ -1,0 +1,161 @@
+# Full-width characters in these names are the point of the tests.
+# ruff: noqa: RUF001
+import time
+import unicodedata
+
+import pytest
+from hypothesis import given, settings
+from hypothesis import strategies as st
+
+from tankobox.domain.comic import LibraryType
+from tankobox.domain.filename import number_sort_key, parse_filename
+
+COMICS = LibraryType.COMICS
+MANGA = LibraryType.MANGA
+
+
+@pytest.mark.parametrize(
+    "path, kind, expected",
+    [
+        ("Saga 001 (2012).cbz", COMICS, {"Series": "Saga", "Number": "1", "Year": "2012"}),
+        (
+            "Batman #1.5 (2016) (Digital).cbr",
+            COMICS,
+            {"Series": "Batman", "Number": "1.5", "Year": "2016"},
+        ),
+        ("Amazing Spider-Man 10AU.cbz", COMICS, {"Series": "Amazing Spider-Man", "Number": "10AU"}),
+        ("X-Men 2099 003.cbz", COMICS, {"Series": "X-Men 2099", "Number": "3"}),
+        ("Saga (2012)/003.cbz", COMICS, {"Series": "Saga", "Number": "3", "Year": "2012"}),
+        ("One Piece v03.cbz", MANGA, {"Series": "One Piece", "Volume": "3"}),
+        ("One Piece v03 c021.cbz", MANGA, {"Series": "One Piece", "Volume": "3", "Number": "21"}),
+        ("Berserk Chapter 364.cbz", MANGA, {"Series": "Berserk", "Number": "364"}),
+        ("進撃の巨人 第01巻.cbz", MANGA, {"Series": "進撃の巨人", "Volume": "1"}),
+        ("Watchmen.pdf", COMICS, {"Series": "Watchmen"}),
+    ],
+)
+def test_parse_filename(path: str, kind: LibraryType, expected: dict[str, str]) -> None:
+    assert parse_filename(path, kind) == expected
+
+
+@pytest.mark.parametrize(
+    "path, kind, expected",
+    [
+        # A number with nothing before it is a title, not an issue.
+        ("003.cbz", COMICS, {"Series": "003"}),
+        ("1984 (1990).cbz", COMICS, {"Series": "1984", "Year": "1990"}),
+        ("One Piece/v03.cbz", MANGA, {"Series": "One Piece", "Volume": "3"}),
+        ("One Piece/v03/c021.cbz", MANGA, {"Series": "One Piece", "Number": "21"}),
+        ("Saga #000.5.cbz", COMICS, {"Series": "Saga", "Number": "0.5"}),
+        ("Saga/000.cbz", COMICS, {"Series": "Saga", "Number": "0"}),
+        (
+            "Saga 001 - Chapter 2.cbz",
+            COMICS,
+            {"Series": "Saga", "Number": "1", "Title": "Chapter 2"},
+        ),
+        ("Saga #7 - The Will.cbz", COMICS, {"Series": "Saga", "Number": "7", "Title": "The Will"}),
+        ("Saga - 007.cbz", COMICS, {"Series": "Saga", "Number": "7"}),
+        ("Spider-Man - Blue 002.cbz", COMICS, {"Series": "Spider-Man - Blue", "Number": "2"}),
+        ("Saga_001_(2012).cbz", COMICS, {"Series": "Saga", "Number": "1", "Year": "2012"}),
+        ("Batman v2 003.cbz", COMICS, {"Series": "Batman", "Volume": "2", "Number": "3"}),
+        ("X-Men 2099 v01.cbz", COMICS, {"Series": "X-Men 2099", "Volume": "1"}),
+        ("Spider-Man 3D.cbz", COMICS, {"Series": "Spider-Man 3D"}),
+        ("Saga ½.cbz", COMICS, {"Series": "Saga", "Number": "½"}),
+        ("[Group] Berserk v01 [Digital].cbz", MANGA, {"Series": "Berserk", "Volume": "1"}),
+        ("Berserk v03c021.cbz", MANGA, {"Series": "Berserk", "Volume": "3", "Number": "21"}),
+        ("Berserk c021v2.cbz", MANGA, {"Series": "Berserk", "Number": "21"}),
+        (
+            "Berserk Vol. 2 Ch. 10.5.cbz",
+            MANGA,
+            {"Series": "Berserk", "Volume": "2", "Number": "10.5"},
+        ),
+        ("Berserk 364.cbz", MANGA, {"Series": "Berserk", "Number": "364"}),
+        (
+            "ワンピース 第3巻 第21話.cbz",
+            MANGA,
+            {"Series": "ワンピース", "Volume": "3", "Number": "21"},
+        ),
+        ("ワンピース　第０３巻.cbz", MANGA, {"Series": "ワンピース", "Volume": "3"}),
+        (
+            "ワンピース（２０１２）１０５話.cbz",
+            MANGA,
+            {"Series": "ワンピース", "Number": "105", "Year": "2012"},
+        ),
+        ("２０世紀少年 ｖ０２.cbz", MANGA, {"Series": "２０世紀少年", "Volume": "2"}),
+        # A folder comic has no extension to remove.
+        ("Berserk/Berserk c10.5", MANGA, {"Series": "Berserk", "Number": "10.5"}),
+        ("(2012).cbz", COMICS, {"Series": "(2012)", "Year": "2012"}),
+    ],
+)
+def test_parse_other_names(path: str, kind: LibraryType, expected: dict[str, str]) -> None:
+    assert parse_filename(path, kind) == expected
+
+
+def test_decomposed_japanese_name_parses_like_composed() -> None:
+    name = "ワンピース ガイド 第1巻.cbz"
+    decomposed = unicodedata.normalize("NFD", name)
+    assert decomposed != name
+
+    assert parse_filename(decomposed, MANGA) == {"Series": "ワンピース ガイド", "Volume": "1"}
+
+
+@pytest.mark.parametrize(
+    "name",
+    [
+        "(" * 100_000,
+        "[(" * 50_000,
+        "1" * 100_000,
+        "1." * 50_000,
+        "v" * 100_000,
+        "vol" + " " * 100_000,
+        "第" + " " * 100_000,
+        "a " + "0" * 100_000 + " - b",
+        "- " * 50_000,
+        "#" * 100_000,
+    ],
+)
+def test_hostile_names_are_parsed_quickly(name: str) -> None:
+    started = time.perf_counter()
+
+    for kind in LibraryType:
+        parse_filename(f"{name}.cbz", kind)
+
+    # Linear parsing takes milliseconds; backtracking would take minutes.
+    assert time.perf_counter() - started < 5
+
+
+stems = st.one_of(
+    st.text(st.characters(exclude_characters="/"), min_size=1),
+    st.lists(
+        st.sampled_from(
+            [
+                *("v", "c", "ch", "vol.", "#", "第", "巻", "話", "0", "1", "½"),
+                *("(", ")", "[", "]", " ", "-", "_", ".", "A", "２", "\u3000", "\udcff"),
+            ]
+        ),
+        min_size=1,
+    ).map("".join),
+)
+
+
+@settings(derandomize=True, database=None, deadline=None, max_examples=500)
+@given(stem=stems, kind=st.sampled_from(list(LibraryType)))
+def test_any_name_gives_a_series(stem: str, kind: LibraryType) -> None:
+    assert parse_filename(f"{stem}.cbz", kind)["Series"]
+
+
+def test_half_issue_sorts_between_whole_ones() -> None:
+    assert number_sort_key("0") < number_sort_key("½") < number_sort_key("1")
+    assert number_sort_key("1") < number_sort_key("1.5")
+
+
+def test_numbers_sort_by_value() -> None:
+    ordered = ["-1", "0", "2", "10AU", "10.5", "11"]
+
+    assert sorted(reversed(ordered), key=number_sort_key) == ordered
+    assert number_sort_key("1½") == number_sort_key("1.5")
+    assert number_sort_key("１２") == number_sort_key("12")
+
+
+@pytest.mark.parametrize("missing", [None, "", "extra"])
+def test_missing_number_sorts_last(missing: str | None) -> None:
+    assert number_sort_key("999999") < number_sort_key(missing)
