@@ -1,5 +1,19 @@
 # Summary
 
+## [2026-12-22 13:58] Commit Summary
+
+**Change Type:** Docs
+**Scope:** docs/spikes
+
+**Summary:**
+Record the KCC and CBR spike: `unar` is usable for reading; KCC works in the image after adding PySide6-Essentials, but cannot open CBR with only `unar` and `7zip`.
+
+**Rationale:**
+Task 7 needs the RAR tool confirmed and Task 12 the unpacking cost. The findings also list what the plan should change: truncated CBR detection, RAR test files and a way to unpack once.
+
+**References:**
+- TODO.md: Part A spikes, Task 3
+
 ## [2026-12-22 13:44] Commit Summary
 
 **Change Type:** Docs
