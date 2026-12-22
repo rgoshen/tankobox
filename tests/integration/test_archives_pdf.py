@@ -88,13 +88,32 @@ def test_bad_files_are_unreadable_with_a_reason(
     assert error.value.reason
 
 
-def test_a_huge_pdf_page_is_drawn_smaller(tmp_path: Path) -> None:
-    path = make_blank_pdf(tmp_path / "x.pdf", 5000, 2500)
-
+def drawn_size(path: Path) -> tuple[int, int]:
     with open_comic(path) as comic:
-        image = Image.open(BytesIO(comic.read_page(0)))
+        return Image.open(BytesIO(comic.read_page(0))).size
 
-    assert image.size == (4096, 2048)
+
+# Sizes in points, of 1/72 inch: a 10 by 100 inch strip and a 22 by 17 inch spread.
+@pytest.mark.parametrize(
+    ("points", "pixels"),
+    [((720, 7200), (2000, 20000)), ((1584, 1224), (4400, 3400))],
+)
+def test_a_tall_or_wide_page_is_drawn_at_200_dpi(
+    points: tuple[int, int], pixels: tuple[int, int], tmp_path: Path
+) -> None:
+    assert drawn_size(make_blank_pdf(tmp_path / "x.pdf", *points)) == pixels
+
+
+def test_a_huge_pdf_page_is_drawn_smaller(tmp_path: Path) -> None:
+    # 13,889 by 6,945 pixels at 200 dpi, scaled to 50 megapixels.
+    assert drawn_size(make_blank_pdf(tmp_path / "x.pdf", 5000, 2500)) == (10000, 5000)
+
+
+def test_a_very_long_page_keeps_to_what_a_jpeg_can_hold(tmp_path: Path) -> None:
+    width, height = drawn_size(make_blank_pdf(tmp_path / "x.pdf", 72, 72_000))
+
+    assert 65_000 < height <= 65_500
+    assert width == pytest.approx(height / 1000, abs=1)
 
 
 def test_drawing_a_huge_page_holds_one_copy_of_it(tmp_path: Path) -> None:

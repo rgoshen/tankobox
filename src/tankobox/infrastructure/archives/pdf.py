@@ -18,9 +18,11 @@ from tankobox.infrastructure.archives.base import (
 )
 
 DPI = 200
-# A page larger than this many pixels on a side is drawn smaller. A comic page at 200 dpi is
-# about half of it.
-MAX_SIDE = 4096
+# A page of more pixels than this at 200 dpi is drawn smaller, to bound the memory: about 200 MB.
+# A 22 by 17 inch spread is 15 million, and a 10 by 100 inch strip 40 million.
+MAX_DRAWN_PIXELS = 50_000_000
+# The most a JPEG can hold on a side is 65,500. One less, since PDFium rounds sizes up.
+MAX_SIDE = 65_499
 # PDF sizes are in points of 1/72 inch.
 _SCALE = DPI / 72
 # PDFium is not thread-safe, so every call into it, closing included, holds this.
@@ -65,7 +67,11 @@ class PdfReader(ComicReader):
                 width, height = page.get_size()
                 if not (width > 0 and height > 0):
                     raise UnreadableComic("a page has no size")
-                scale = min(_SCALE, MAX_SIDE / max(width, height))
+                scale = min(
+                    _SCALE,
+                    math.sqrt(MAX_DRAWN_PIXELS / (width * height)),
+                    MAX_SIDE / max(width, height),
+                )
                 if math.ceil(width * scale) * math.ceil(height * scale) > self.limits.max_pixels:
                     raise UnreadableComic("a page is too large to draw")
                 # RGB with a spare byte is what Pillow can use where it is, without a copy.

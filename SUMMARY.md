@@ -3,6 +3,20 @@
 ## [2026-12-22 15:58] Commit Summary
 
 **Change Type:** Fix
+**Scope:** archives
+
+**Summary:**
+PDF pages are drawn at 200 dpi up to 50 megapixels and 65,500 pixels a side, instead of 4,096 on the longest side.
+
+**Rationale:**
+The side cap shrank vertical-scroll pages and spreads far below 200 dpi.
+
+**References:**
+- TODO.md: Part B first usable version, plan Task 7
+
+## [2026-12-22 15:58] Commit Summary
+
+**Change Type:** Fix
 **Scope:** comicinfo
 
 **Summary:**
