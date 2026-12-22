@@ -4,7 +4,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## Status
 
-Tankobox is a self-hosted web app, shipped as one Docker image, for organizing, tagging, converting and reading comics and manga. **The repository currently holds only planning documents and spike findings.** Part A was approved on 2026-12-22; Part B is under way on `feature/libraries-and-reader`. The commands and code layout below come from the plan and don't exist until the task that creates them is done. Update this file as they land.
+Tankobox is a self-hosted web app, shipped as one Docker image, for organizing, tagging, converting and reading comics and manga. Part A was approved on 2026-12-22; Part B is under way on `feature/libraries-and-reader`. Task 5 is done: the project setup, settings, core enums, database schema and CI exist, and the `tankobox` command only prints help. The rest of the commands and code layout below come from the plan and don't exist until the task that creates them is done. Update this file as they land.
 
 - **Design spec** (what and why; approved): `docs/superpowers/specs/2026-12-22-tankobox-design.md`. Items marked **(call)** were the document author's choices, not Rick's.
 - **Current plan** (how, task by task): `docs/superpowers/plans/2026-12-22-libraries-and-reader.md`. It covers the spikes and the first usable version. Cloud storage, metadata editing and file changes, plugins, Comic Vine and smart lists each get a later plan, so don't build them early.
@@ -25,28 +25,34 @@ Each plan task lists its files, interfaces, decisions and first failing tests. R
 - Part B (Tasks 5-18) is done on `feature/libraries-and-reader`, branched from `develop`.
 - Task 2 needs Rick's own Comic Vine key in `COMICVINE_API_KEY`. In Task 4, only Rick types the Apple sign-in into rclone; those details never go in chat, files or logs.
 
-## Commands (planned)
+## Commands
 
 ```bash
-# Python (from Task 5)
+# Python
+uv sync --locked                                            # set up .venv
 uv run pytest                                               # all tests
-uv run pytest tests/unit/test_filename.py -v                # one file
-uv run pytest tests/unit/test_filename.py::test_parse_filename -v   # one test
+uv run pytest tests/unit/test_config.py -v                  # one file
+uv run pytest tests/unit/test_config.py::test_empty_variable_keeps_the_default -v   # one test
 uv run pytest --cov=tankobox --cov-fail-under=80            # as CI runs it
 uv run ruff check && uv run ruff format --check
 uv run mypy --strict src
+uv run alembic revision -m "add ..."                        # new, empty migration to fill in
+uv export --locked --all-groups --no-emit-project --format requirements-txt -o /tmp/reqs.txt &&
+  uv run pip-audit --require-hashes --disable-pip -r /tmp/reqs.txt   # dependency audit, as CI runs it
 
-# Web app (from Task 14)
+# Web app (planned, from Task 14)
 pnpm --dir web test --run
 pnpm --dir web lint
 pnpm --dir web build
 
-# Container and end-to-end (from Tasks 17 and 18)
+# Container and end-to-end (planned, from Tasks 17 and 18)
 bash tests/e2e/test_container.sh
 pnpm --dir web e2e                                          # Playwright, against the real container
 ```
 
 RAR tests need `unar` installed. They skip locally without it but must run in CI.
+
+Database changes go in a new migration under `migrations/versions/`, and `infrastructure/tables.py` must match it (`test_models_match_migrations` checks). The schema is only ever changed through `upgrade()`, which runs all pending migrations in one transaction. The `comic_search` FTS5 table has no model.
 
 ## Architecture
 

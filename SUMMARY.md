@@ -2,6 +2,20 @@
 
 ## [2026-12-22 15:00] Commit Summary
 
+**Change Type:** Docs
+**Scope:** CLAUDE.md
+
+**Summary:**
+Describe the commands that now exist and how database changes are made.
+
+**Rationale:**
+Later tasks start from this file, so it has to separate what exists from what is planned.
+
+**References:**
+- TODO.md: Part B first usable version, plan Task 5
+
+## [2026-12-22 15:00] Commit Summary
+
 **Change Type:** Feature
 **Scope:** CI
 
