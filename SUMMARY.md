@@ -3,6 +3,20 @@
 ## [2026-12-22 16:23] Commit Summary
 
 **Change Type:** Feature
+**Scope:** cli, auth
+
+**Summary:**
+`tankobox reset-password` reads a new password twice from the terminal, changes it and ends every session, and says so if setup hasn't been done. CLAUDE.md is brought up to date.
+
+**Rationale:**
+The password is never an argument, which would show in the process list and shell history, and without a terminal it is refused rather than echoed. One write transaction makes it safe while the server runs.
+
+**References:**
+- TODO.md: Part B first usable version, plan Task 9
+
+## [2026-12-22 16:23] Commit Summary
+
+**Change Type:** Feature
 **Scope:** auth, web
 
 **Summary:**

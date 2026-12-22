@@ -86,6 +86,10 @@ class AuthService:
         with self._sessions() as session:
             return not _has_admin(session)
 
+    def admin_name(self) -> str | None:
+        with self._sessions() as session:
+            return session.scalar(select(Admin.username).limit(1))
+
     def issue_setup_code(self) -> str | None:
         """Makes a new code, replacing any earlier one. None once there is an admin."""
         code = "".join(secrets.choice(_CODE_ALPHABET) for _ in range(_CODE_LENGTH))
