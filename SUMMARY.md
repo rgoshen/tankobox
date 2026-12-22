@@ -1,5 +1,19 @@
 # Summary
 
+## [2026-12-22 15:07] Commit Summary
+
+**Change Type:** Feature
+**Scope:** dev dependencies
+
+**Summary:**
+Add Hypothesis, pinned in uv.lock, for property tests.
+
+**Rationale:**
+Filenames are untrusted and open-ended, so examples alone don't cover them. Hypothesis is MPL-2.0 and used only in tests.
+
+**References:**
+- TODO.md: Part B first usable version, plan Task 6
+
 ## [2026-12-22 15:01] Commit Summary
 
 **Change Type:** Docs
