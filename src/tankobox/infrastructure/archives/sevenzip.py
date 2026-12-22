@@ -8,7 +8,7 @@ Nothing is written to disk.
 import queue
 import threading
 import zlib
-from collections.abc import Iterator
+from collections.abc import Generator, Iterator
 from contextlib import closing
 
 import py7zr
@@ -195,7 +195,7 @@ class SevenZipReader(ComicReader):
                     return checked
         raise UnreadableComic("a file inside it is damaged")
 
-    def _read_pages(self) -> Iterator[tuple[int, bytes | None]]:
+    def _read_pages(self) -> Generator[tuple[int, bytes | None]]:
         wanted = {entry.key: index for index, entry in enumerate(self._entries)}
         try:
             with self._translated(), closing(self._unpack(None)) as files:  # type: ignore[type-var]

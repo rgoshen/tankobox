@@ -31,7 +31,7 @@ Test-first on `feature/libraries-and-reader`, following the plan. Approved 2026-
 As listed in each plan task, with at least 80% coverage on changed code.
 
 **Risks & Tradeoffs:**
-Compressed, solid and Blake2 RAR test files must be made once with the `rar` program (plan Task 7). Part A was measured on one fast Mac, so speed on a home server is still unproven.
+The compressed, solid and Blake2 RAR test files were made once with the `rar` program and are in `tests/data/`; changing them needs `rar` again. Part A was measured on one fast Mac, so speed on a home server is still unproven.
 
 ## [2026-12-25] Fix: Review comments on the pull requests
 

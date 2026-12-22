@@ -5,7 +5,10 @@ keeps the archive's order instead of page order fails.
 """
 
 import random
+import struct
 import zipfile
+import zlib
+from dataclasses import dataclass
 from io import BytesIO
 from pathlib import Path
 
@@ -103,4 +106,145 @@ def make_pdf(
         for n, size in enumerate(sizes or [PAGE_SIZE] * pages)
     ]
     images[0].save(path, "PDF", save_all=True, append_images=images[1:], resolution=200)
+    return path
+
+
+# RAR files below are stored, not compressed, because only the proprietary ``rar`` compresses.
+# Their headers need RAR 2.9 or later and end with a marker, as current comics do. The compressed,
+# solid and Blake2 kinds are committed in tests/data.
+
+
+@dataclass(frozen=True)
+class Copy:
+    """A RAR5 entry that refers to an earlier file instead of repeating it."""
+
+    target: str
+
+
+RarFiles = list[tuple[str, bytes | Copy]]
+
+
+def _rar4_block(kind: int, flags: int, body: bytes) -> bytes:
+    header = struct.pack("<BHH", kind, flags, 7 + len(body)) + body
+    return struct.pack("<H", zlib.crc32(header) & 0xFFFF) + header
+
+
+def _rar4_file(
+    name: str,
+    data: bytes,
+    flags: int = 0,
+    *,
+    kind: int = 0x74,
+    method: int = 0x30,
+    version: int = 29,
+    crc: int,
+) -> bytes:
+    raw = name.rstrip("/").encode()
+    # Packed size, size, Unix, CRC, DOS time, version needed, method, name length, mode.
+    fields = struct.pack(
+        "<LLBLLBBHL", len(data), len(data), 3, crc, 0x5A210000, version, method, len(raw), 0o100644
+    )
+    if name.endswith("/"):
+        flags |= 0x00E0
+    return _rar4_block(kind, 0x8000 | flags, fields + raw) + data
+
+
+def make_rar4(
+    path: Path,
+    pages: int = 3,
+    comicinfo: str | None = None,
+    *,
+    files: RarFiles | None = None,
+    corrupt: tuple[str, ...] = (),
+    encrypted: str | None = None,
+    end_marker: bool = True,
+    main_flags: int = 0,
+    comment: bool = False,
+    version: int = 29,
+) -> Path:
+    """``encrypted`` is "data" or "names". ``corrupt`` names files whose stored CRC is wrong."""
+    if files is None:
+        files = list(comic_files(pages, comicinfo))
+    if encrypted == "names":
+        main_flags |= 0x0080
+    out = b"Rar!\x1a\x07\x00" + _rar4_block(0x73, main_flags, bytes(6))
+    if comment:
+        # A compressed archive comment, which rarfile would unpack with an outside program.
+        out += _rar4_file("CMT", bytes(16), kind=0x7A, method=0x33, crc=0)
+    for name, data in files:
+        assert isinstance(data, bytes), "RAR4 has no file references"
+        flags = 0x0004 if encrypted == "data" else 0
+        crc = zlib.crc32(data) ^ (name in corrupt)
+        out += _rar4_file(name, data, flags, version=version, crc=crc)
+    if end_marker:
+        out += _rar4_block(0x7B, 0x4000, b"")
+    path.write_bytes(out)
+    return path
+
+
+def _vint(number: int) -> bytes:
+    out = bytearray()
+    while number >= 0x80:
+        out.append(number & 0x7F | 0x80)
+        number >>= 7
+    out.append(number)
+    return bytes(out)
+
+
+def _rar5_block(body: bytes) -> bytes:
+    header = _vint(len(body)) + body
+    return struct.pack("<L", zlib.crc32(header)) + header
+
+
+def make_rar5(
+    path: Path,
+    pages: int = 3,
+    comicinfo: str | None = None,
+    *,
+    files: RarFiles | None = None,
+    corrupt: tuple[str, ...] = (),
+    encrypted: str | None = None,
+    end_marker: bool = True,
+) -> Path:
+    if files is None:
+        files = list(comic_files(pages, comicinfo))
+    out = b"Rar!\x1a\x07\x01\x00"
+    if encrypted == "names":
+        # An encryption header: AES-256, no check value, key rounds and salt.
+        out += _rar5_block(_vint(4) + _vint(0) + _vint(0) + _vint(0) + b"\x0f" + bytes(16))
+    out += _rar5_block(_vint(1) + _vint(0) + _vint(0))
+    sizes: dict[str, int] = {}
+    for name, data in files:
+        extra = record = b""
+        stored = b""
+        file_flags = 0
+        if isinstance(data, Copy):
+            # Redirection record: a copy of another file.
+            target = data.target.encode()
+            record = _vint(5) + _vint(5) + _vint(0) + _vint(len(target)) + target
+            size = sizes[data.target]
+        else:
+            stored, size = data, len(data)
+            sizes[name] = size
+            if name.endswith("/"):
+                file_flags |= 0x01
+            else:
+                file_flags |= 0x04
+        if encrypted == "data":
+            record = _vint(1) + _vint(0) + _vint(0) + b"\x0f" + bytes(32)
+        if record:
+            extra = _vint(len(record)) + record
+        crc = b""
+        if file_flags & 0x04:
+            crc = struct.pack("<L", zlib.crc32(stored) ^ (name in corrupt))
+        raw = name.rstrip("/").encode()
+        body = _vint(2) + _vint(0x02 | (0x01 if extra else 0))
+        body += _vint(len(extra)) if extra else b""
+        body += _vint(len(stored)) + _vint(file_flags) + _vint(size) + _vint(0o100644) + crc
+        # Stored, made on Unix, then the name.
+        body += _vint(0) + _vint(1) + _vint(len(raw)) + raw + extra
+        out += _rar5_block(body) + stored
+    if end_marker:
+        out += _rar5_block(_vint(5) + _vint(0) + _vint(0))
+    path.write_bytes(out)
     return path

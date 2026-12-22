@@ -16,6 +16,7 @@ from tankobox.infrastructure.archives.base import (
 )
 from tankobox.infrastructure.archives.folder import FolderReader
 from tankobox.infrastructure.archives.pdf import PdfReader
+from tankobox.infrastructure.archives.rar import RarReader
 from tankobox.infrastructure.archives.sevenzip import SevenZipReader
 from tankobox.infrastructure.archives.zip import ZipReader, open_index
 
@@ -29,6 +30,7 @@ __all__ = [
 ]
 
 _ZIP = (b"PK\x03\x04", b"PK\x05\x06")
+_RAR = b"Rar!\x1a\x07"
 _7Z = b"7z\xbc\xaf\x27\x1c"
 # PDF readers accept a little junk before the header, so it may start anywhere in this much.
 _HEAD = 1024
@@ -64,6 +66,12 @@ def _reader(source: ComicSource, stream: GuardedStream, limits: Limits) -> Comic
         if source.local_path is not None and (archive := open_index(stream)) is not None:
             return ZipReader(archive, stream, limits)
         raise UnreadableComic("the ZIP file is damaged")
+    if head.startswith(_RAR):
+        if source.local_path is None:
+            raise UnreadableComic("a RAR file can only be read from a local copy")
+        # rarfile and unar open the file themselves.
+        stream.close()
+        return RarReader(source.local_path, limits)
     if head.startswith(_7Z):
         return SevenZipReader(stream, limits)
     if b"%PDF-" in head:

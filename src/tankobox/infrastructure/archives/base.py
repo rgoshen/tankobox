@@ -15,7 +15,7 @@ import logging
 import zlib
 from abc import ABC, abstractmethod
 from collections import defaultdict
-from collections.abc import Callable, Iterable, Iterator
+from collections.abc import Callable, Generator, Iterable, Iterator
 from contextlib import AbstractContextManager, contextmanager
 from dataclasses import dataclass
 from pathlib import Path
@@ -215,6 +215,7 @@ class ComicReader(ABC):
         self._entries: list[Entry] = []
         self._info: Entry | None = None
         self.pages = []
+        self._running: list[Generator[tuple[int, bytes | None]]] = []
 
     def _set_entries(self, entries: list[Entry]) -> None:
         """Check what the index declares, then keep the pages in reading order."""
@@ -264,21 +265,28 @@ class ComicReader(ABC):
         except UnreadableComic:
             return None
 
-    def _read_pages(self) -> Iterator[tuple[int, bytes | None]]:
+    def _read_pages(self) -> Generator[tuple[int, bytes | None]]:
         for index in range(len(self._entries)):
             yield index, self._page_or_none(index)
 
     def read_pages(self) -> Iterator[tuple[int, bytes | None]]:
         """Every page once with its index in ``pages``, in whatever order suits the archive.
 
-        A page that cannot be read gives None.
+        A page that cannot be read gives None. Closing the reader ends an unfinished run.
         """
         total = 0
-        for index, data in self._read_pages():
-            total += len(data or b"")
-            if total > self.limits.max_unpacked_bytes:
-                raise UnreadableComic("it unpacks to too much data")
-            yield index, data
+        pages = self._read_pages()
+        # Kept so that ``close`` can stop whatever is unpacking.
+        self._running.append(pages)
+        try:
+            for index, data in pages:
+                total += len(data or b"")
+                if total > self.limits.max_unpacked_bytes:
+                    raise UnreadableComic("it unpacks to too much data")
+                yield index, data
+        finally:
+            pages.close()
+            self._running.remove(pages)
 
     def comicinfo(self) -> bytes | None:
         """The ``ComicInfo.xml`` inside, or None. Raises ``UnreadableComic`` if it is damaged."""
@@ -305,6 +313,8 @@ class ComicReader(ABC):
         return f"v1:{hashlib.sha256(text.encode()).hexdigest()}"
 
     def close(self) -> None:
+        for pages in self._running:
+            pages.close()
         if self._stream is not None:
             self._stream.close()
 

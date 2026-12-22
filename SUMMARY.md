@@ -1,5 +1,19 @@
 # Summary
 
+## [2026-12-22 15:29] Commit Summary
+
+**Change Type:** Feature
+**Scope:** infrastructure/archives
+
+**Summary:**
+Read RAR comics, completing the supported formats. Closing a reader now stops any unfinished unpacking.
+
+**Rationale:**
+rarfile reads the index and uncompressed files; unar unpacks the rest to a pipe, once for a whole comic, with an idle time limit. A partly copied RAR is refused by the rule from the spike. rarfile is pinned because the rule, the headers and the Blake2 check use parts it does not document, and its comment unpacking is turned off as it starts a program with no time limit. Archives of several parts are refused.
+
+**References:**
+- TODO.md: Part B first usable version, plan Task 7
+
 ## [2026-12-22 15:21] Commit Summary
 
 **Change Type:** Feature

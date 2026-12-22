@@ -1,6 +1,9 @@
 import errno
 import hashlib
 import io
+import os
+import shutil
+import subprocess
 import threading
 import zipfile
 import zlib
@@ -11,19 +14,53 @@ from typing import BinaryIO
 
 import py7zr
 import pytest
+import rarfile
 from PIL import Image
 
-from factories import make_cb7, make_cbz, make_folder, make_pdf, page_image, page_name
+from factories import (
+    Copy,
+    comic_files,
+    make_cb7,
+    make_cbz,
+    make_folder,
+    make_pdf,
+    make_rar4,
+    make_rar5,
+    page_image,
+    page_name,
+)
 from tankobox.domain.comic import ComicFormat
-from tankobox.infrastructure.archives import ComicSource, Limits, UnreadableComic, open_comic
+from tankobox.infrastructure.archives import (
+    ComicSource,
+    Limits,
+    MissingToolError,
+    UnreadableComic,
+    open_comic,
+    rar,
+)
 
-MAKERS = [make_cbz, make_cb7, make_pdf, make_folder]
+MAKERS = [make_cbz, make_cb7, make_pdf, make_folder, make_rar4, make_rar5]
+RAR_MAKERS = [make_rar4, make_rar5]
+RAR_KINDS = ["rar4.cbr", "rar5.cbr", "solid.cbr", "blake2.cbr"]
+DATA = Path(__file__).parents[1] / "data"
 SMALL = Limits(max_entries=20, max_unpacked_bytes=2_000_000, max_page_bytes=1_000_000)
 
 
 def fingerprint(source: Path | ComicSource) -> str:
     with open_comic(source) as comic:
         return comic.fingerprint()
+
+
+def require_unar() -> None:
+    if shutil.which("unar") is None:
+        if os.environ.get("CI"):
+            pytest.fail("unar is not installed, and RAR tests must run in CI")
+        pytest.skip("unar is not installed; install it to run the RAR tests")
+
+
+@pytest.fixture
+def unar() -> None:
+    require_unar()
 
 
 class CountingStream(io.RawIOBase):
@@ -72,6 +109,8 @@ class CountingSource:
 
 @pytest.mark.parametrize("make", MAKERS)
 def test_reads_pages_in_order(make: Callable[..., Path], tmp_path: Path) -> None:
+    if make in RAR_MAKERS:
+        require_unar()
     with open_comic(make(tmp_path / "x", pages=12)) as comic:
         assert len(comic.pages) == 12
         assert Image.open(BytesIO(comic.read_page(11))).size == (300, 450)
@@ -82,6 +121,8 @@ def test_reads_pages_in_order(make: Callable[..., Path], tmp_path: Path) -> None
 
 @pytest.mark.parametrize("make", MAKERS)
 def test_read_pages_matches_read_page(make: Callable[..., Path], tmp_path: Path) -> None:
+    if make in RAR_MAKERS:
+        require_unar()
     with open_comic(make(tmp_path / "x", pages=12)) as comic:
         pages = list(comic.read_pages())
 
@@ -91,6 +132,8 @@ def test_read_pages_matches_read_page(make: Callable[..., Path], tmp_path: Path)
 
 @pytest.mark.parametrize("make", MAKERS)
 def test_reads_comicinfo(make: Callable[..., Path], tmp_path: Path) -> None:
+    if make in RAR_MAKERS:
+        require_unar()
     xml = "<ComicInfo><Series>S</Series></ComicInfo>"
     with open_comic(make(tmp_path / "x", comicinfo=xml)) as comic:
         expected = None if comic.format is ComicFormat.PDF else xml.encode()
@@ -577,3 +620,383 @@ def test_a_failing_disk_is_reported_for_7z_and_pdf(
 
     assert error.value.errno == errno.EIO
     assert stream.closed
+
+
+@pytest.mark.parametrize("name", RAR_KINDS)
+def test_every_rar_kind_has_the_same_fingerprint_as_its_cbz(name: str, unar: None) -> None:
+    with open_comic(DATA / name) as comic, open_comic(DATA / "same-pages.cbz") as cbz:
+        assert comic.format is ComicFormat.CBR
+        assert comic.fingerprint() == cbz.fingerprint()
+        assert comic.read_page(2) == cbz.read_page(2)
+        assert sorted(comic.read_pages()) == sorted(cbz.read_pages())
+
+
+@pytest.mark.parametrize("make", RAR_MAKERS)
+def test_a_stored_rar_fingerprint_matches_the_zip(
+    make: Callable[..., Path], tmp_path: Path
+) -> None:
+    cbr = make(tmp_path / "x.cbr", comicinfo="<ComicInfo/>")
+
+    assert fingerprint(cbr) == fingerprint(make_cbz(tmp_path / "x.cbz"))
+
+
+@pytest.fixture
+def started(monkeypatch: pytest.MonkeyPatch) -> list[subprocess.Popen[bytes]]:
+    """Every program the RAR reader starts."""
+    processes: list[subprocess.Popen[bytes]] = []
+    popen = subprocess.Popen
+
+    def record(*args: object, **kwargs: object) -> subprocess.Popen[bytes]:
+        process: subprocess.Popen[bytes] = popen(*args, **kwargs)  # type: ignore[call-overload]
+        processes.append(process)
+        return process
+
+    monkeypatch.setattr(rar.subprocess, "Popen", record)
+    return processes
+
+
+@pytest.mark.parametrize("name", RAR_KINDS)
+def test_read_pages_unpacks_a_rar_once(
+    name: str, unar: None, started: list[subprocess.Popen[bytes]]
+) -> None:
+    with open_comic(DATA / name) as comic:
+        assert len(list(comic.read_pages())) == 6
+
+    assert len(started) == 1
+    assert started[0].poll() is not None
+
+
+def test_a_blake2_fingerprint_unpacks_once(
+    unar: None, started: list[subprocess.Popen[bytes]]
+) -> None:
+    fingerprint(DATA / "blake2.cbr")
+
+    assert len(started) == 1
+
+
+@pytest.mark.parametrize("name", RAR_KINDS)
+def test_a_wrong_checksum_is_noticed(name: str, unar: None, tmp_path: Path) -> None:
+    """Damage inside compressed data, which only unpacking finds."""
+    data = bytearray((DATA / name).read_bytes())
+    with rarfile.RarFile(DATA / name) as archive:
+        third = archive.infolist()[2]
+        offset = third.data_offset + third.compress_size // 2
+    data[offset] ^= 0xFF
+    path = tmp_path / name
+    path.write_bytes(data)
+
+    with open_comic(path) as comic:
+        pages = dict(comic.read_pages())
+
+        assert sorted(pages) == list(range(6))
+        assert pages[2] is None
+        assert pages[0] == page_image_in_kit(0) and pages[1] == page_image_in_kit(1)
+        with pytest.raises(UnreadableComic):
+            comic.read_page(2)
+
+
+def page_image_in_kit(number: int) -> bytes:
+    with zipfile.ZipFile(DATA / "same-pages.cbz") as archive:
+        return archive.read(f"page-0{number + 1}.png")
+
+
+@pytest.mark.parametrize("make", RAR_MAKERS)
+def test_one_bad_page_does_not_stop_the_others_in_a_rar(
+    make: Callable[..., Path], tmp_path: Path, unar: None
+) -> None:
+    path = make(tmp_path / "x.cbr", corrupt=(page_name(1),))
+
+    with open_comic(path) as comic:
+        assert dict(comic.read_pages()) == {0: page_image(0), 1: None, 2: page_image(2)}
+
+
+def folder_rar(make: Callable[..., Path], path: Path) -> Path:
+    """Pages inside a folder entry, and in RAR5 one that repeats an earlier page."""
+    files: list[tuple[str, bytes | Copy]] = [("book/", b""), ("book/notes.txt", b"notes")]
+    files += [(f"book/{name}", data) for name, data in comic_files(3)]
+    if make is make_rar5:
+        files.append(("book/p4.png", Copy("book/p1.png")))
+    return make(path, files=files)
+
+
+@pytest.mark.parametrize("stored", [True, False])
+@pytest.mark.parametrize("make", RAR_MAKERS)
+def test_reads_a_rar_with_folders_and_repeated_files(
+    make: Callable[..., Path],
+    stored: bool,
+    tmp_path: Path,
+    unar: None,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    if not stored:
+        # Send every read through unar, as compressed files are, to check the numbering.
+        monkeypatch.setattr(rar, "_is_stored", lambda info: False)
+    expected = [page_image(0), page_image(1), page_image(2)]
+    if make is make_rar5:
+        expected.append(page_image(0))
+    same = make_cbz(tmp_path / "x.cbz", files=[(f"p{n}.png", d) for n, d in enumerate(expected)])
+
+    with open_comic(folder_rar(make, tmp_path / "x.cbr")) as comic:
+        assert [comic.read_page(n) for n in range(len(comic.pages))] == expected
+        assert [data for _, data in sorted(comic.read_pages())] == expected
+        assert comic.fingerprint() == fingerprint(same)
+
+
+def test_read_pages_unpacks_a_rar_with_repeated_files_once(
+    tmp_path: Path, unar: None, started: list[subprocess.Popen[bytes]]
+) -> None:
+    with open_comic(folder_rar(make_rar5, tmp_path / "x.cbr")) as comic:
+        assert all(data for _, data in comic.read_pages())
+
+    assert len(started) == 1
+
+
+def rar_blocks(path: Path) -> list[rarfile.RarInfo]:
+    blocks: list[rarfile.RarInfo] = []
+    rarfile.RarFile(path, info_callback=blocks.append)
+    return blocks
+
+
+@pytest.mark.parametrize("make", RAR_MAKERS)
+def test_cut_rar_is_unreadable(make: Callable[..., Path], tmp_path: Path) -> None:
+    full = make(tmp_path / "x.cbr")
+    main, first, second = rar_blocks(full)[:3]
+    main_end = main.data_offset + main.add_size
+    cuts = {
+        "inside a file": second.data_offset + second.add_size // 2,
+        "between files": first.data_offset + first.add_size,
+        "before the first file": main_end,
+        "inside the first header": main_end + 7,
+        "further inside the first header": main_end + 20,
+        "without only the end marker": rar_blocks(full)[-1].header_offset,
+    }
+    data = full.read_bytes()
+
+    for where, length in cuts.items():
+        path = tmp_path / "cut.cbr"
+        path.write_bytes(data[:length])
+        with pytest.raises(UnreadableComic), open_comic(path):
+            pytest.fail(f"opened a RAR cut {where}")
+
+
+def empty_rar4(folder: Path) -> Path:
+    return make_rar4(folder / "x.cbr", files=[])
+
+
+def empty_rar5(folder: Path) -> Path:
+    return make_rar5(folder / "x.cbr", files=[])
+
+
+def test_an_old_rar_needs_no_end_marker_but_must_not_be_cut_in_a_file(tmp_path: Path) -> None:
+    # RAR 2.x never wrote the marker, so only data running past the end shows a cut.
+    path = make_rar4(tmp_path / "x.cbr", version=20, end_marker=False)
+    with open_comic(path) as comic:
+        assert len(comic.pages) == 3
+
+    path.write_bytes(path.read_bytes()[:-10])
+
+    with pytest.raises(UnreadableComic) as error, open_comic(path):
+        pass
+    assert "cut off" in error.value.reason
+
+
+@pytest.mark.parametrize("make", [empty_rar4, empty_rar5])
+def test_a_rar_listing_no_files_is_unreadable(make: Callable[[Path], Path], tmp_path: Path) -> None:
+    with pytest.raises(UnreadableComic) as error, open_comic(make(tmp_path)):
+        pass
+
+    assert error.value.reason == "it has no files"
+
+
+@pytest.mark.parametrize("make", RAR_MAKERS)
+@pytest.mark.parametrize("encrypted", ["data", "names"])
+def test_encrypted_rar_is_unreadable(
+    make: Callable[..., Path], encrypted: str, tmp_path: Path
+) -> None:
+    path = make(tmp_path / "x.cbr", encrypted=encrypted)
+    with rarfile.RarFile(path) as archive:
+        assert archive.needs_password()
+        assert bool(archive.infolist()) == (encrypted == "data")
+
+    with pytest.raises(UnreadableComic) as error, open_comic(path):
+        pass
+
+    assert "password" in error.value.reason
+
+
+def volume_rar(folder: Path) -> Path:
+    return make_rar4(folder / "x.cbr", main_flags=0x0001)
+
+
+def crowded_rar(folder: Path) -> Path:
+    files: list[tuple[str, bytes | Copy]] = [(f"{n}.txt", b"") for n in range(30)]
+    return make_rar5(folder / "x.cbr", files=[*files, ("p1.png", page_image(0))])
+
+
+def bomb_rar(folder: Path) -> Path:
+    files: list[tuple[str, bytes | Copy]] = [("p1.png", bytes(900_000))]
+    files += [(f"p{n}.png", Copy("p1.png")) for n in range(2, 6)]
+    return make_rar5(folder / "x.cbr", files=files)
+
+
+def garbage_after_rar_signature(folder: Path) -> Path:
+    path = folder / "x.cbr"
+    path.write_bytes(b"Rar!\x1a\x07\x01\x00" + bytes(range(256)) * 4)
+    return path
+
+
+RAR_BAD_FILES = [
+    empty_rar4,
+    empty_rar5,
+    volume_rar,
+    crowded_rar,
+    bomb_rar,
+    garbage_after_rar_signature,
+]
+
+
+@pytest.mark.parametrize("bad", RAR_BAD_FILES)
+def test_bad_rar_files_are_unreadable_with_a_reason(
+    bad: Callable[[Path], Path], tmp_path: Path
+) -> None:
+    with pytest.raises(UnreadableComic) as error, open_comic(bad(tmp_path), SMALL) as comic:
+        comic.fingerprint()
+
+    assert error.value.reason
+
+
+def test_a_rar_without_a_local_copy_is_refused(tmp_path: Path) -> None:
+    source = CountingSource(make_rar5(tmp_path / "x.cbr")).source
+
+    with pytest.raises(UnreadableComic) as error, open_comic(source):
+        pass
+
+    assert "local" in error.value.reason
+
+
+def test_a_rar_comment_starts_no_program(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    def refuse(command: list[str]) -> None:
+        raise AssertionError(f"rarfile started {command}")
+
+    path = make_rar4(tmp_path / "x.cbr", comment=True)
+    monkeypatch.setattr(rarfile, "custom_popen", refuse)
+
+    with open_comic(path) as comic:
+        assert len(comic.pages) == 3
+
+
+@pytest.mark.parametrize("name", ["-v.cbr", "a *?[1] 'b'.cbr", "@list.cbr"])
+def test_a_rar_with_an_awkward_name_opens(name: str, unar: None, tmp_path: Path) -> None:
+    path = tmp_path / name
+    shutil.copy(DATA / "rar5.cbr", path)
+    relative = Path(os.path.relpath(path))
+
+    with open_comic(relative) as comic:
+        assert comic.read_page(1) == page_image_in_kit(1)
+        assert all(data for _, data in comic.read_pages())
+
+
+def fake_unar(folder: Path, script: str, monkeypatch: pytest.MonkeyPatch) -> None:
+    path = folder / "unar"
+    path.write_text(f"#!/bin/sh\n{script}\n")
+    path.chmod(0o755)
+    monkeypatch.setattr(rar, "UNAR", str(path))
+
+
+def test_a_program_that_hangs_is_stopped(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    started: list[subprocess.Popen[bytes]],
+) -> None:
+    fake_unar(tmp_path, "exec sleep 60", monkeypatch)
+    monkeypatch.setattr(rar, "UNAR_TIMEOUT", 0.2)
+
+    with open_comic(DATA / "rar5.cbr") as comic:
+        assert list(comic.read_pages()) == [(n, None) for n in range(6)]
+        with pytest.raises(UnreadableComic):
+            comic.read_page(0)
+
+    assert len(started) == 2
+    assert all(process.poll() is not None for process in started)
+
+
+def test_closing_early_stops_the_program(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    started: list[subprocess.Popen[bytes]],
+) -> None:
+    page = tmp_path / "page"
+    page.write_bytes(page_image_in_kit(0))
+    fake_unar(tmp_path, f'cat "{page}"; exec sleep 60', monkeypatch)
+
+    with open_comic(DATA / "rar5.cbr") as comic:
+        pages = comic.read_pages()
+        assert next(pages) == (0, page_image_in_kit(0))
+        pages.close()  # type: ignore[attr-defined]
+
+    assert started[0].poll() is not None
+
+
+def test_a_missing_unar_is_not_blamed_on_the_comic(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(rar, "UNAR", "no-such-unar")
+
+    with open_comic(DATA / "rar5.cbr") as comic, pytest.raises(MissingToolError):
+        list(comic.read_pages())
+
+
+@pytest.mark.parametrize("make", RAR_MAKERS)
+def test_a_rar_that_goes_away_is_not_called_damaged(
+    make: Callable[..., Path], tmp_path: Path, unar: None
+) -> None:
+    for read in (lambda c: c.read_page(0), lambda c: list(c.read_pages())):
+        path = make(tmp_path / "x.cbr")
+        with open_comic(path) as comic:
+            path.unlink()
+            with pytest.raises(FileNotFoundError):
+                read(comic)
+
+
+def test_a_compressed_rar_that_goes_away_is_not_called_damaged(unar: None, tmp_path: Path) -> None:
+    for read in (lambda c: c.read_page(0), lambda c: list(c.read_pages())):
+        path = tmp_path / "x.cbr"
+        shutil.copy(DATA / "rar5.cbr", path)
+        with open_comic(path) as comic:
+            path.unlink()
+            with pytest.raises(FileNotFoundError):
+                read(comic)
+
+
+def test_closing_the_reader_stops_an_unfinished_read_pages(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    started: list[subprocess.Popen[bytes]],
+) -> None:
+    page = tmp_path / "page"
+    page.write_bytes(page_image_in_kit(0))
+    fake_unar(tmp_path, f'cat "{page}"; exec sleep 60', monkeypatch)
+    before = threading.active_count()
+
+    with open_comic(DATA / "rar5.cbr") as comic:
+        rar_pages = comic.read_pages()
+        next(rar_pages)
+    with open_comic(make_cb7(tmp_path / "x.cb7", pages=12)) as comic:
+        seven_zip_pages = comic.read_pages()
+        next(seven_zip_pages)
+
+    assert started[0].poll() is not None
+    assert threading.active_count() == before
+
+
+def test_a_hang_while_reading_page_by_page_is_not_waited_out_for_every_page(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    started: list[subprocess.Popen[bytes]],
+) -> None:
+    # The whole-archive run gives nothing, then every single-file run hangs.
+    fake_unar(tmp_path, 'case "$*" in *-indexes*) exec sleep 60;; esac', monkeypatch)
+    monkeypatch.setattr(rar, "UNAR_TIMEOUT", 0.2)
+
+    with open_comic(DATA / "rar5.cbr") as comic:
+        assert list(comic.read_pages()) == [(n, None) for n in range(6)]
+
+    assert len(started) == 2

@@ -45,6 +45,8 @@ class PdfReader(ComicReader):
                 self._set_entries(
                     [Entry(f"page-{n + 1:04d}.jpg", None, None, n) for n in range(count)]
                 )
+                # Here, so that a failed read also closes the document under the lock.
+                stream.raise_failure()
             except BaseException:
                 self._document.close()
                 raise
