@@ -18,13 +18,13 @@ Both types means `linux/arm64` and `linux/amd64`. The Mac is arm64, so **every a
    - (c) add tests that only compare bytes and checksums, using the public archives (ISC licence): covers `unar`, but changes the planned tests.
 
    **Recommendation: (a) and (b).** If Rick prefers not to do (b), (a) and (c).
-3. **Task 12 needs a way to unpack once.** `ComicReader` only has `read_page`. A full `unar` unpack to a folder writes the archive's own file names, which Task 7 forbids. `unar -q -o - -- file.cbr` instead streams every file's bytes, in archive order, to standard output; split them using the sizes in the index. This matched on all 6 real CBRs and 8 test archives (including solid ones) by CRC, and on the Blake2 archive by its BLAKE2sp hashes. Recommendation: add a "read all pages" method built on this.
+3. **Task 12 needs a way to unpack once.** `ComicReader` only has `read_page`. A full `unar` unpack to a folder writes the archive's own file names, which Task 7 forbids. `unar -q -o - -- file.cbr` instead streams every file's bytes, in archive order, to standard output; split them using the sizes in the index. This matched on all 6 real CBRs and 8 test archives (including solid ones) by CRC, and on the Blake2 archive by its BLAKE2sp hashes. Recommendation: add a "read all pages" method to `ComicReader` for every format, since CB7 files can be solid too (CB7 was not tested); for RAR, build it on this stream.
 
 ## Setup
 
 - Image: `python:3.14-slim-trixie` (Python 3.14.11), `unar` 1.10.8, Debian `7zip` 25.01, KCC v13.0.4 (commit `42119da`) in its own environment. `rarfile` 4.5 and Pillow 13.0.0 ran the reading tests from a separate environment.
 - Mac with M5 Max; Docker 29.10.2 with 18 processors and 15.6 GiB of memory. All times are **single runs**.
-- Samples: 6 real CBRs (RAR4, 34-37 pages, 48-68 MiB, all JPEG pages) and 1 of 6 real CBZs for conversion, copied into a Docker volume under neutral names.
+- Samples: 6 real CBRs (RAR4, 34-37 pages, 48-68 MiB, all JPEG pages) and 1 of 6 real CBZs for conversion, copied into a Docker volume under neutral names. The sample CBRs came from a separate folder; the iCloud library in the [cloud reading spike](cloud-reading.md) had none by extension.
 - RAR5, solid, Blake2, encrypted and truncated cases used the public test archives in the `rarfile` 4.5 source package. They hold small text files, not images.
 - `rarfile` was limited to `unar`; `unrar`, `bsdtar` and `7zz` were absent, and a recorder confirmed that `unar` was the only program it started.
 - Code: `spikes/kcc-and-cbr/` on branch `spike/kcc-and-cbr`.
@@ -77,15 +77,17 @@ Nothing hung (60 s limit).
 | Cut between entries, RAR4 | **No error at all**, in either mode |
 | Cut copies of the RAR5 test archives | `errors="strict"` raised `BadRarFile` on opening, including at an entry boundary |
 
-Task 7 should call `needs_password()` first (a fingerprint would otherwise succeed for an encrypted comic). With the default `errors="stop"`, some cuts just return a shorter list.
+After opening, Task 7 should call `needs_password()` first, before any other check (a fingerprint would otherwise succeed for an encrypted comic). With the default `errors="stop"`, some cuts just return a shorter list.
 
 ### Detecting a cut CBR
 
-Requiring RAR's end-of-archive marker on every file would reject good old comics: RAR 2.x does not write it, and 3 test archives lack it. Tested rule, treating a CBR as unreadable if any of these is true:
+Requiring RAR's end-of-archive marker on every file would reject good old comics: RAR 2.x does not write it, and 3 test archives lack it. Rule: open with `errors="strict"` (if that raises, the file is unreadable), call `needs_password()` first (if true, it is unreadable as encrypted), then treat it as unreadable if any of these is true:
 
-1. opening with `errors="strict"` raises;
+1. it has no entries;
 2. any block's data runs past the end of the file;
 3. any entry needs RAR 2.9 or later (`extract_version >= 29`, true of all 6 real CBRs) **and** there is no end marker.
+
+Check 1 was added in review: a RAR4 file cut before its first entry (run with 7 and 20 bytes left) lists 0 entries and passes the other checks. None of the 41 public test archives that open has no entries without needing a password. The table below was measured without check 1.
 
 | Tested on | Result |
 |---|---|
@@ -185,12 +187,12 @@ Consequences of publishing an image:
 **Task 7**
 
 - Keep `unar`. Force it: `rarfile.tool_setup(unrar=False, unar=True, bsdtar=False, sevenzip=False, sevenzip2=False, force=True)`, so `rarfile` never picks another program.
-- Open with `errors="strict"`; apply the [cut-CBR rule](#detecting-a-cut-cbr); check `needs_password()`; sort pages naturally; compute CRCs for RAR5 references.
+- Open with `errors="strict"`; check `needs_password()` first; then apply the [cut-CBR rule](#detecting-a-cut-cbr); sort pages naturally; compute CRCs for RAR5 references.
 - `7zip` is no use for RAR. CB7 files are read by `py7zr`, so nothing in the first version needs `7zip`.
 
 **Task 12**
 
-- Unpack once, using the stream method (point 3). Read the stream in pieces and enforce `Limits` on bytes received (the spike held it all in memory).
+- Unpack once, through the "read all pages" method, which for RAR uses the stream method (point 3). Read the stream in pieces and enforce `Limits` on bytes received (the spike held it all in memory).
 - Check the total length against the sizes of non-reference entries, then each file by CRC-32, or, where the index has no CRC (Blake2, Review Focus 4), by `rarfile.Blake2SP` against `blake2sp_hash` (also undocumented). If a check fails, read page by page.
 
 **Task 17**

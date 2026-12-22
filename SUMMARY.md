@@ -1,5 +1,19 @@
 # Summary
 
+## [2026-12-22 14:48] Commit Summary
+
+**Change Type:** Docs
+**Scope:** docs/spikes
+
+**Summary:**
+Tidy the Part A findings: state when format detection costs a request, require a zero header offset before accepting a ZIP, add a no-entries check to the cut-CBR rule, put "read all pages" on every format, note what Task 2 must allow for, and update TODO status.
+
+**Rationale:**
+Review found an inaccurate condition and two checks that would have let wrong files through.
+
+**References:**
+- TODO.md: Part A spikes, Tasks 1-4
+
 ## [2026-12-22 14:44] Commit Summary
 
 **Change Type:** Docs

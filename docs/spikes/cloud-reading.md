@@ -47,6 +47,8 @@ The plan's approach holds. Plan 2 does not need the synced-folder fallback on th
 
 50 CBZs picked at random (fixed seed) from 32 folders. For each: the ZIP index, `ComicInfo.xml` and the first page in natural order, with 64 KiB blocks. All 50 succeeded, all 50 had `ComicInfo.xml`, no back-off was needed.
 
+For Task 2: because all 50 had `ComicInfo.xml`, its matching test must hide the embedded metadata from the matcher. Whether these files hold Comic Vine IDs was not checked.
+
 | Per comic | Median | Mean | 90th percentile | Largest |
 |---|---|---|---|---|
 | File size | 41 MiB | 73 MiB | 168 MiB | 761 MiB |
@@ -103,7 +105,7 @@ One median-size CBZ, 32.1 MiB, every CRC correct. **One run:**
 | Same, one at a time | 6,357 x 8.6 s | 15 h | |
 | Whole-file downloads for other formats | no CBR, CB7 or PDF by extension | 0 | 0 |
 
-**The extra request.** Plan Task 7 detects the format from the file's first bytes; the spike opened each file as a ZIP without doing that. A local test (made-up CBZ, same reader, 64 KiB blocks) showed that reading the first bytes costs no extra request when the first page is stored at the start of the file and is larger than one block, and one extra request when it is not. Where the real files store their first page was not recorded. The two "one more request" rows are scaled from the measurements, not measured.
+**The extra request.** Plan Task 7 detects the format from the file's first bytes; the spike opened each file as a ZIP without doing that. A local test (made-up CBZ, same reader, 64 KiB blocks) agrees with how the reader works: reading the first bytes costs no extra request when the first block is needed anyway (for example the first page or `ComicInfo.xml` is stored there), and one extra request otherwise. Where the real files store their first page was not recorded. The two "one more request" rows are scaled from the measurements, not measured.
 
 **Other formats.** "None" rests on file names. All 50 sampled `.cbz` files were ZIPs, which still allows up to about 6% of them to be something else (95% bound).
 
@@ -144,7 +146,7 @@ Options for plan 2 (none tested with a real Google account):
 ## What plan 2 and Tasks 7 and 10 should know
 
 - **Task 10 can keep `Storage.source(disk_path)`.** A cloud source needs the file's size, and can get it from the first range read, from its own `walk()` or from the stored size. For the first: `Range: bytes=-65536` returned `206` with `Content-Range: bytes 38937300-39002835/39002836` (run against rclone 1.76.1 serving a local file, not iCloud).
-- **Task 7 fits, with one adjustment for cloud files.** A seekable stream with a block cache is enough for `zipfile`; there is no `local_path`. Try the ZIP index first and read the first bytes only if that fails. That keeps the first scan near 3 hours instead of up to 4. Avoid anything that reads in many small separate passes.
+- **Task 7 fits, with one adjustment for cloud files.** A seekable stream with a block cache is enough for `zipfile`; there is no `local_path`. Try the ZIP index first, but accept the file as a ZIP only if the lowest entry `header_offset` is 0; otherwise read the first bytes. The check is needed because Python's `zipfile` accepts data in front of a ZIP: a file starting with a RAR or PDF signature and ending in a ZIP opened as a ZIP (run on Python 3.14.11, lowest offset 507 and 509; a plain ZIP gave 0). That keeps the first scan near 3 hours instead of up to 4. Avoid anything that reads in many small separate passes.
 - **Fingerprints come free for this library:** the ZIP index holds every page's size and CRC, so each CBZ can get its fingerprint at first scan. That also covers move detection for CBZ, given there are no checksums.
 - **A moved or renamed file has a new path**, so it is read again (about 3 requests) before its fingerprint can match. Renaming an 800-comic folder means about 800 re-reads.
 - **A CBR or PDF that was never downloaded has neither a fingerprint nor a checksum**, so design section 6's fallback for recognising its move does not work on iCloud. CB7 was not tested.
