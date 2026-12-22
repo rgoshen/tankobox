@@ -1,5 +1,19 @@
 # Summary
 
+## [2026-12-22 16:40] Commit Summary
+
+**Change Type:** Feature
+**Scope:** libraries, storage, web
+
+**Summary:**
+Libraries can be added, renamed, changed between comics and manga, scanned on request and removed, and their folders picked below `/libraries`. A `Storage` interface with a local implementation is the only way to library files. Libraries can't overlap, removing one touches no files and cancels its jobs, and migration 0003 records whether a folder can be written to.
+
+**Rationale:**
+Paths are stored relative to the libraries folder, and every use checks that they still lead inside it. Overlap is asked of the file system (same file), so its case rules apply without detecting them, and checked again in the transaction that adds the library. The write test's result is stored, and repeated when a scan is asked for, rather than guessed from permission bits on each listing.
+
+**References:**
+- TODO.md: Part B first usable version, plan Task 10
+
 ## [2026-12-22 16:36] Commit Summary
 
 **Change Type:** Fix

@@ -113,6 +113,9 @@ class Library(Base):
     connection_id: Mapped[int | None]
     root_path: Mapped[str]
     status: Mapped[LibraryStatus] = mapped_column(default=LibraryStatus.ONLINE)
+    # What the last write test found, and why not if it failed.
+    writable: Mapped[bool] = mapped_column(default=False)
+    writable_reason: Mapped[str | None]
 
 
 class Comic(Base):

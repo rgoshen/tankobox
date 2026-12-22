@@ -24,6 +24,8 @@ from starlette.responses import JSONResponse, Response
 from starlette.types import ASGIApp, Message, Receive, Scope, Send
 
 from tankobox.application.auth import AuthService, RateLimiter
+from tankobox.application.jobs import JobQueue
+from tankobox.application.libraries import LibraryError, LibraryService
 from tankobox.config import Settings
 from tankobox.infrastructure.db import make_engine, session_factory
 from tankobox.logs import configure_logging
@@ -34,7 +36,7 @@ from tankobox.web.deps import (
     Proxies,
     set_session_cookie,
 )
-from tankobox.web.routes import auth, health, setup
+from tankobox.web.routes import auth, health, libraries, setup
 
 log = logging.getLogger(__name__)
 
@@ -279,16 +281,20 @@ def create_app(settings: Settings) -> FastAPI:
     app.state.engine = make_engine(settings.database_path)
     app.state.sessions = session_factory(app.state.engine)
     app.state.auth = AuthService(app.state.sessions)
+    app.state.libraries = LibraryService(
+        app.state.sessions, JobQueue(app.state.sessions), settings.libraries_dir
+    )
     app.state.limiter = RateLimiter()
     app.state.hashing = HashingSlots()
     app.state.origin_log = _Throttle()
     app.state.database_ok = True
     app.state.proxies = Proxies(settings.trusted_proxies)
     app.add_exception_handler(RequestValidationError, _invalid_request)
+    app.add_exception_handler(LibraryError, libraries.library_error)
     # The last one added is the outermost.
     app.add_middleware(_Guard)
     app.add_middleware(_Shell)
-    for module in (setup, auth, health):
+    for module in (setup, auth, libraries, health):
         app.include_router(module.router)
     return app
 

@@ -4,7 +4,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## Status
 
-Tankobox is a self-hosted web app, shipped as one Docker image, for organizing, tagging, converting and reading comics and manga. Part A was approved on 2026-12-22; Part B is under way on `feature/libraries-and-reader`. Tasks 5 to 9 are done: the project setup, settings, core enums, database schema, CI, the domain rules for filenames, page order and metadata ranking, the archive and `ComicInfo.xml` readers, the job queue and worker, and the web app's setup, login and health routes exist. The `tankobox` command only has `reset-password` so far. The rest of the commands and code layout below come from the plan and don't exist until the task that creates them is done. Update this file as they land.
+Tankobox is a self-hosted web app, shipped as one Docker image, for organizing, tagging, converting and reading comics and manga. Part A was approved on 2026-12-22; Part B is under way on `feature/libraries-and-reader`. Tasks 5 to 10 are done: the project setup, settings, core enums, database schema, CI, the domain rules for filenames, page order and metadata ranking, the archive and `ComicInfo.xml` readers, the job queue and worker, and the web app's setup, login, health, library and folder picker routes exist. The `tankobox` command only has `reset-password` so far. The rest of the commands and code layout below come from the plan and don't exist until the task that creates them is done. Update this file as they land.
 
 - **Design spec** (what and why; approved): `docs/superpowers/specs/2026-12-22-tankobox-design.md`. Items marked **(call)** were the document author's choices, not Rick's.
 - **Current plan** (how, task by task): `docs/superpowers/plans/2026-12-22-libraries-and-reader.md`. It covers the spikes and the first usable version. Cloud storage, metadata editing and file changes, plugins, Comic Vine and smart lists each get a later plan, so don't build them early.
@@ -70,7 +70,7 @@ Layers are `domain` → `application` → `infrastructure`, with `web/` and `wor
 
 Two interfaces keep the rest of the code independent of where and how comics are stored:
 
-- **`Storage`** (`infrastructure/storage.py`): `storage_for(library)` is the only way other code reaches library files. Local folders come first; rclone-backed cloud storage is added in plan 2 and must pass the same contract tests.
+- **`Storage`** (`infrastructure/storage.py`): `storage_for(library, libraries_dir)` is the only way other code reaches library files; a library's `root_path` is relative to the libraries folder (`""` is all of it). Local folders come first; rclone-backed cloud storage is added in plan 2 and must pass the same contract tests.
 - **`open_comic`** (`infrastructure/archives/`): one `ComicReader` for every format. Callers handle only `UnreadableComic`. Format is detected from file contents, not the extension. An `OSError` from a reader means the storage failed, not that the comic is damaged. ZIP, 7Z and PDF readers must use only the seekable stream, so cloud files don't need a full download. A CB7 is read only if it uses COPY, LZMA, LZMA2 or BZip2 (with delta or BCJ filters), because `py7zr` cannot bound the other decoders.
 
 ## Rules that are easy to break

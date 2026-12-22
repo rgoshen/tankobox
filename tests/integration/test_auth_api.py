@@ -314,6 +314,12 @@ def test_the_api_description_is_available_to_code(settings: Settings) -> None:
         "log_out",
         "get_me",
         "get_health",
+        "list_folders",
+        "list_libraries",
+        "add_library",
+        "update_library",
+        "delete_library",
+        "scan_library",
     }
     assert "ErrorResponse" in schema["components"]["schemas"]
     assert "HTTPValidationError" not in schema["components"]["schemas"]
