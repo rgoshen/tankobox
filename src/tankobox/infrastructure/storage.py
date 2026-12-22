@@ -7,8 +7,11 @@ here changes a library, apart from the temporary file that ``probe_write`` creat
 import errno
 import logging
 import os
+import re
+import stat
 import unicodedata
-from collections.abc import Callable, Iterator
+from collections.abc import Callable, Iterable, Iterator
+from contextlib import contextmanager
 from dataclasses import dataclass
 from enum import StrEnum
 from pathlib import Path, PurePosixPath
@@ -22,6 +25,9 @@ from tankobox.infrastructure.tables import Library
 log = logging.getLogger(__name__)
 
 _PROBE_PREFIX = ".tankobox-probe-"
+_PROBE_NAME = re.compile(re.escape(_PROBE_PREFIX) + r"[0-9a-f]{32}")
+_PROBE_BYTES = b"tankobox"
+_FOLDER = os.O_RDONLY | os.O_DIRECTORY
 # Folders that NAS boxes and operating systems keep for themselves. Compared without case.
 _SYSTEM_NAMES = frozenset(
     name.casefold()
@@ -36,6 +42,7 @@ _SYSTEM_NAMES = frozenset(
     )
 )
 _PERMISSIONS = "Give the user set by PUID and PGID"
+_CHANGED = "The folder changed while it was being read."
 
 
 class StorageStatus(StrEnum):
@@ -90,16 +97,24 @@ class Storage(Protocol):
         never taken for the whole. What can't be listed for its name goes to ``skipped``, or to
         the log without one: a name that isn't UTF-8 (a folder's contents are then left out), or
         a file whose NFC path another file already has.
+
+        Ending normally means the listing is complete: a backend must raise instead if it loses
+        the storage, or a folder is replaced, part way.
         """
 
     def source(self, disk_path: str) -> ComicSource:
-        """A file, or a folder of images, to open with ``open_comic``."""
+        """A file, or a folder of images, to open with ``open_comic``.
+
+        Use it straight away. Where it leads is checked when it is made and on each ``open``,
+        but readers that open ``local_path`` themselves (RAR, image folders) don't check again.
+        """
 
     def probe_write(self) -> WriteAccess:
         """Tests whether files can be created and removed in the root."""
 
 
-def _is_ignored(name: str) -> bool:
+def is_ignored(name: str) -> bool:
+    """True for hidden names and system folders, which are never looked at."""
     return name.startswith(".") or name.casefold() in _SYSTEM_NAMES
 
 
@@ -141,6 +156,13 @@ def _write_failure(error: OSError) -> str:
     return f"Tankobox could not write to this folder: {error.strerror or 'unknown error'}."
 
 
+def _left_behind(name: str) -> str:
+    return (
+        f"Tankobox could not remove its test file {name} from this folder. {_PERMISSIONS}"
+        " permission to delete files in it."
+    )
+
+
 def _scan(directory: Path) -> list[os.DirEntry[str]]:
     """The whole of a folder's listing, or ``StorageUnavailable``."""
     try:
@@ -152,6 +174,104 @@ def _scan(directory: Path) -> list[os.DirEntry[str]]:
     except OSError as error:
         raise _unavailable(error) from error
     return entries
+
+
+def _number(status: os.stat_result) -> int:
+    return status.st_ino
+
+
+@contextmanager
+def _open_below(root: int, folder: str) -> Iterator[int]:
+    """Opens a folder below ``root`` one name at a time, so that no link is ever followed."""
+    descriptor = os.dup(root)
+    try:
+        for name in folder.split("/") if folder else []:
+            inner = os.open(name, _FOLDER | os.O_NOFOLLOW, dir_fd=descriptor)
+            os.close(descriptor)
+            descriptor = inner
+        yield descriptor
+    finally:
+        os.close(descriptor)
+
+
+def _examine(
+    entries: Iterable[os.DirEntry[str]],
+) -> tuple[list[tuple[str, os.stat_result]], int]:
+    """The files and folders in a listing with their details, and how many links it held."""
+    found = []
+    links = 0
+    for entry in entries:
+        if is_ignored(entry.name):
+            continue
+        try:
+            if entry.is_symlink():
+                links += 1
+                continue
+            # Opening a pipe or a device can hang, so only regular files are listed.
+            if not (entry.is_dir(follow_symlinks=False) or entry.is_file(follow_symlinks=False)):
+                continue
+            found.append((entry.name, entry.stat(follow_symlinks=False)))
+        except FileNotFoundError:
+            # Gone, if its folder is still there afterwards. The caller makes sure of that.
+            continue
+    return found, links
+
+
+class _Tree:
+    """A folder being walked.
+
+    A listing counts only if each folder is still the same one after it has been examined, so
+    that a share that drops is never read as files that were removed. Folders are told apart by
+    device and file number while held open, which keeps the number from being given away. Some
+    network and FUSE file systems give a new number each time even so; where the root shows
+    that, only the device is compared, which still changes when a share is mounted or unmounted.
+    """
+
+    def __init__(self, root: Path) -> None:
+        self._root = root
+        self._descriptor = os.open(root, _FOLDER)
+        self._numbered = True
+        self._numbered = self._same(root.stat(), os.fstat(self._descriptor))
+
+    def close(self) -> None:
+        os.close(self._descriptor)
+
+    def _same(self, one: os.stat_result, other: os.stat_result) -> bool:
+        if one.st_dev != other.st_dev:
+            return False
+        return not self._numbered or _number(one) == _number(other)
+
+    def check_root(self) -> None:
+        try:
+            now = self._root.stat()
+        except OSError as error:
+            raise _unavailable(error) from error
+        if not self._same(now, os.fstat(self._descriptor)):
+            raise StorageUnavailable(_CHANGED)
+
+    def read(
+        self, folder: str, listed: os.stat_result | None
+    ) -> tuple[list[tuple[str, os.stat_result]], int]:
+        """``_examine`` for a folder. ``listed`` is what its parent's listing said it was."""
+        try:
+            with _open_below(self._descriptor, folder) as descriptor:
+                # Without this the names can be read but none of the files.
+                os.stat(".", dir_fd=descriptor)
+                opened = os.fstat(descriptor)
+                with os.scandir(descriptor) as entries:
+                    found, links = _examine(sorted(entries, key=_listing_order))
+                now = (self._root / folder).lstat()
+                if not self._same(now, opened):
+                    raise StorageUnavailable(_CHANGED)
+        except StorageUnavailable:
+            raise
+        except OSError as error:
+            raise _unavailable(error) from error
+        # A share mounted here that drops leaves the empty folder it was mounted on. A folder
+        # that is different but has files in it was only replaced.
+        if not found and listed is not None and not self._same(listed, opened):
+            raise StorageUnavailable(_CHANGED)
+        return found, links
 
 
 def _log_skipped(item: Skipped) -> None:
@@ -187,7 +307,7 @@ class LocalStorage:
         root = self._root()
         names = []
         for entry in _scan(resolve_inside(root, path)):
-            if _is_ignored(entry.name) or not _is_utf8(entry.name):
+            if is_ignored(entry.name) or not _is_utf8(entry.name):
                 continue
             try:
                 if not entry.is_dir():
@@ -201,35 +321,34 @@ class LocalStorage:
 
     def walk(self, skipped: Callable[[Skipped], None] | None = None) -> Iterator[DiskFile]:
         report = skipped or _log_skipped
-        root = self._root()
+        try:
+            tree = _Tree(self._root())
+        except StorageUnavailable:
+            raise
+        except OSError as error:
+            raise _unavailable(error) from error
+        try:
+            yield from self._walk_tree(tree, report)
+        finally:
+            tree.close()
+
+    def _walk_tree(self, tree: _Tree, report: Callable[[Skipped], None]) -> Iterator[DiskFile]:
         seen: set[str] = set()
         links = 0
-        pending = [""]
+        pending: list[tuple[str, os.stat_result | None]] = [("", None)]
         while pending:
-            folder = pending.pop()
+            folder, listed = pending.pop()
+            # The whole folder is examined and checked before any of it is passed on.
+            found, skipped_links = tree.read(folder, listed)
+            links += skipped_links
             subfolders = []
-            for entry in _scan(root / folder):
-                if _is_ignored(entry.name):
-                    continue
-                path = f"{folder}/{entry.name}" if folder else entry.name
-                try:
-                    if entry.is_symlink():
-                        links += 1
-                        continue
-                    is_folder = entry.is_dir(follow_symlinks=False)
-                    # Opening a pipe or a device can hang, so only regular files are listed.
-                    if not is_folder and not entry.is_file(follow_symlinks=False):
-                        continue
-                    status = None if is_folder else entry.stat(follow_symlinks=False)
-                except FileNotFoundError:
-                    continue
-                except OSError as error:
-                    raise _unavailable(error) from error
-                if not _is_utf8(entry.name):
+            for name, status in found:
+                path = f"{folder}/{name}" if folder else name
+                if not _is_utf8(name):
                     printable = path.encode(errors="backslashreplace").decode()
                     report(Skipped(printable, "Its name is not valid UTF-8. Rename it."))
-                elif status is None:
-                    subfolders.append(path)
+                elif stat.S_ISDIR(status.st_mode):
+                    subfolders.append((path, status))
                 elif (relative := _nfc(path)) in seen:
                     reason = (
                         "Another file has the same name, written with different Unicode"
@@ -240,6 +359,7 @@ class LocalStorage:
                     seen.add(relative)
                     yield DiskFile(relative, path, status.st_size, status.st_mtime_ns)
             pending.extend(reversed(subfolders))
+        tree.check_root()
         if links:
             log.info("skipped %d symbolic link(s)", links)
 
@@ -253,28 +373,47 @@ class LocalStorage:
 
     def probe_write(self) -> WriteAccess:
         try:
-            probe = self._root() / f"{_PROBE_PREFIX}{uuid4().hex}"
+            root = self._root()
+            # A test file that could not be removed, or was left by a crash, goes first.
+            for left in self._leftovers(root):
+                if not self._remove(left):
+                    return WriteAccess(False, _left_behind(left.name))
+            probe = root / f"{_PROBE_PREFIX}{uuid4().hex}"
             # Exclusive, so that it can never be a file that was already there.
             descriptor = os.open(probe, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
         except StorageUnavailable as error:
             return WriteAccess(False, error.reason)
         except OSError as error:
             return WriteAccess(False, _write_failure(error))
+        failure = None
         try:
             try:
-                os.close(descriptor)
+                # An empty file can be made on a full disk or past a quota.
+                if os.write(descriptor, _PROBE_BYTES) != len(_PROBE_BYTES):
+                    raise OSError(errno.ENOSPC, os.strerror(errno.ENOSPC))
             finally:
-                self._remove(probe)
+                os.close(descriptor)
         except OSError as error:
-            return WriteAccess(False, _write_failure(error))
-        return WriteAccess(True)
+            failure = _write_failure(error)
+        if not self._remove(probe):
+            failure = _left_behind(probe.name)
+        return WriteAccess(failure is None, failure)
 
-    def _remove(self, probe: Path) -> None:
+    def _leftovers(self, root: Path) -> list[Path]:
+        with os.scandir(root) as entries:
+            return [
+                root / entry.name
+                for entry in entries
+                if _PROBE_NAME.fullmatch(entry.name) and entry.is_file(follow_symlinks=False)
+            ]
+
+    def _remove(self, probe: Path) -> bool:
         try:
             probe.unlink(missing_ok=True)
         except OSError:
             log.warning("the test file %s could not be removed", probe.name)
-            raise
+            return False
+        return True
 
 
 def storage_for(library: Library, libraries_dir: Path) -> Storage:

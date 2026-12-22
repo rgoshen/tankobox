@@ -1,4 +1,5 @@
 import errno
+import itertools
 import logging
 import os
 import socket
@@ -478,6 +479,28 @@ def test_the_probe_is_removed_when_closing_it_fails(
     assert list(root.iterdir()) == []
 
 
+def test_the_write_test_writes_something(root: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    def full(descriptor: int, data: bytes) -> int:
+        raise OSError(errno.ENOSPC, os.strerror(errno.ENOSPC))
+
+    monkeypatch.setattr("tankobox.infrastructure.storage.os.write", full)
+
+    access = LocalStorage(root).probe_write()
+
+    assert not access.writable
+    assert "No space left" in str(access.reason)
+    assert list(root.iterdir()) == []
+
+
+def test_a_write_that_stops_short_is_a_full_disk(
+    root: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr("tankobox.infrastructure.storage.os.write", lambda *args: 1)
+
+    assert "No space left" in str(LocalStorage(root).probe_write().reason)
+    assert list(root.iterdir()) == []
+
+
 def test_a_probe_that_cannot_be_removed_is_not_counted_as_writable(
     root: Path, monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture
 ) -> None:
@@ -487,6 +510,229 @@ def test_a_probe_that_cannot_be_removed_is_not_counted_as_writable(
     with monkeypatch.context() as patch:
         patch.setattr(Path, "unlink", refuse)
         access = LocalStorage(root).probe_write()
+        (left,) = root.iterdir()
+        again = LocalStorage(root).probe_write()
 
-    assert not access.writable
+        # Named, so that it can be removed by hand, and no second one is made.
+        assert list(root.iterdir()) == [left]
+
+    for result in (access, again):
+        assert not result.writable
+        assert left.name in str(result.reason)
     assert "could not be removed" in caplog.text
+    # Once it can be, it is.
+    assert LocalStorage(root).probe_write().writable
+    assert list(root.iterdir()) == []
+
+
+def test_only_its_own_test_files_are_cleared_away(root: Path) -> None:
+    (root / ".tankobox-probe-notes").write_bytes(b"not ours")
+    (root / f".tankobox-probe-{'0' * 32}").write_bytes(b"left by a crash")
+    (root / f".tankobox-probe-{'1' * 32}").mkdir()
+
+    assert LocalStorage(root).probe_write().writable
+    assert sorted(path.name for path in root.iterdir()) == [
+        f".tankobox-probe-{'1' * 32}",
+        ".tankobox-probe-notes",
+    ]
+
+
+# A share that drops, or a folder that is replaced, while it is being walked
+
+
+class Watched:
+    """A real listing entry that runs a hook before it is examined."""
+
+    def __init__(self, entry: os.DirEntry[str], before: Callable[[str], None]) -> None:
+        self.name = entry.name
+        self._entry = entry
+        self._before = before
+
+    def is_symlink(self) -> bool:
+        return self._entry.is_symlink()
+
+    def is_dir(self, *, follow_symlinks: bool = True) -> bool:
+        return self._entry.is_dir(follow_symlinks=follow_symlinks)
+
+    def is_file(self, *, follow_symlinks: bool = True) -> bool:
+        return self._entry.is_file(follow_symlinks=follow_symlinks)
+
+    def stat(self, *, follow_symlinks: bool = True) -> os.stat_result:
+        self._before(self.name)
+        return self._entry.stat(follow_symlinks=follow_symlinks)
+
+
+def watch(
+    monkeypatch: pytest.MonkeyPatch,
+    before_stat: Callable[[str], None] = lambda name: None,
+    after_listing: Callable[[], None] = lambda: None,
+) -> None:
+    real = os.scandir
+
+    class Listing:
+        def __init__(self, target: int | Path) -> None:
+            with real(target) as found:
+                self._entries = [Watched(entry, before_stat) for entry in found]
+            after_listing()
+
+        def __enter__(self) -> Self:
+            return self
+
+        def __exit__(self, *args: object) -> None:
+            return None
+
+        def __iter__(self) -> Iterator[Watched]:
+            return iter(self._entries)
+
+    monkeypatch.setattr("tankobox.infrastructure.storage.os.scandir", Listing)
+
+
+def drop_share(root: Path) -> None:
+    """What an unmount leaves behind: an empty folder where the files were."""
+    root.rename(root.with_name("dropped"))
+    root.mkdir()
+
+
+def twelve(root: Path) -> None:
+    for number in range(12):
+        (root / f"{number:02}.cbz").write_bytes(b"x")
+
+
+@pytest.mark.parametrize("at", ["00.cbz", "05.cbz", "11.cbz"])
+def test_a_share_lost_while_a_folder_is_examined_is_not_a_listing(
+    root: Path, monkeypatch: pytest.MonkeyPatch, at: str
+) -> None:
+    twelve(root)
+    lost = False
+
+    def lose(name: str) -> None:
+        nonlocal lost
+        if name == at and not lost:
+            drop_share(root)
+            lost = True
+        if lost:
+            # From here on every file seems to have vanished.
+            raise FileNotFoundError(errno.ENOENT, "gone")
+
+    watch(monkeypatch, before_stat=lose)
+    found: list[DiskFile] = []
+
+    with pytest.raises(StorageUnavailable):
+        found.extend(LocalStorage(root).walk())
+    assert found == []
+
+
+@pytest.mark.parametrize("after", [1, 2, 12])
+def test_a_share_lost_between_files_is_not_a_listing(root: Path, after: int) -> None:
+    twelve(root)
+    walk = LocalStorage(root).walk()
+    for _ in range(after):
+        next(walk)
+
+    drop_share(root)
+
+    with pytest.raises(StorageUnavailable):
+        list(walk)
+
+
+def test_a_share_lost_after_the_last_file_was_examined_is_noticed(
+    root: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    twelve(root)
+    watch(monkeypatch, before_stat=lambda name: drop_share(root) if name == "11.cbz" else None)
+
+    with pytest.raises(StorageUnavailable):
+        list(LocalStorage(root).walk())
+
+
+def with_subfolder(root: Path) -> Path:
+    (root / "a.cbz").write_bytes(b"a")
+    (root / "sub" / "inner").mkdir(parents=True)
+    (root / "sub" / "b.cbz").write_bytes(b"b")
+    (root / "sub" / "inner" / "c.cbz").write_bytes(b"c")
+    return root / "sub"
+
+
+def test_a_share_lost_before_a_subfolder_is_listed_is_noticed(root: Path) -> None:
+    with_subfolder(root)
+    walk = LocalStorage(root).walk()
+    assert next(walk).relative_path == "a.cbz"
+
+    drop_share(root)
+
+    with pytest.raises(StorageUnavailable):
+        list(walk)
+
+
+def test_a_share_mounted_below_the_root_that_drops_is_noticed(root: Path) -> None:
+    sub = with_subfolder(root)
+    walk = LocalStorage(root).walk()
+    next(walk)
+
+    drop_share(sub)
+
+    with pytest.raises(StorageUnavailable, match="changed"):
+        list(walk)
+
+
+def test_a_subfolder_replaced_by_one_with_files_is_listed(root: Path) -> None:
+    sub = with_subfolder(root)
+    walk = LocalStorage(root).walk()
+    next(walk)
+
+    sub.rename(root.parent / "old")
+    sub.mkdir()
+    (sub / "new.cbz").write_bytes(b"n")
+
+    assert paths(walk) == ["sub/new.cbz"]
+
+
+@pytest.mark.parametrize("swapped", ["sub", "sub/inner"])
+def test_a_folder_swapped_for_a_link_is_not_followed(
+    root: Path, tmp_path: Path, swapped: str
+) -> None:
+    with_subfolder(root)
+    (tmp_path / "secret" / "inner").mkdir(parents=True)
+    (tmp_path / "secret" / "inner" / "s.cbz").write_bytes(b"s")
+    walk = LocalStorage(root).walk()
+    next(walk)
+    if swapped == "sub/inner":
+        next(walk)
+
+    # The folder that is about to be listed, or one on the way to it.
+    (root / "sub").rename(tmp_path / "old")
+    (root / "sub").symlink_to(tmp_path / "secret")
+
+    found: list[DiskFile] = []
+    with pytest.raises(StorageUnavailable):
+        found.extend(walk)
+    assert found == []
+
+
+def test_a_folder_replaced_while_it_is_listed_is_noticed(
+    root: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    sub = with_subfolder(root)
+    listed = 0
+
+    def replace() -> None:
+        nonlocal listed
+        listed += 1
+        if listed == 2:
+            drop_share(sub)
+
+    watch(monkeypatch, after_listing=replace)
+
+    with pytest.raises(StorageUnavailable, match="changed"):
+        list(LocalStorage(root).walk())
+
+
+def test_file_numbers_that_never_repeat_do_not_stop_a_walk(
+    root: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    with_subfolder(root)
+    (root / "empty").mkdir()
+    numbers = itertools.count()
+    monkeypatch.setattr("tankobox.infrastructure.storage._number", lambda status: next(numbers))
+
+    assert paths(LocalStorage(root).walk()) == ["a.cbz", "sub/b.cbz", "sub/inner/c.cbz"]

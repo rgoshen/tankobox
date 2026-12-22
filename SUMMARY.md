@@ -1,5 +1,22 @@
 # Summary
 
+## [2026-12-22 16:48] Commit Summary
+
+**Change Type:** Fix
+**Scope:** storage
+
+**Summary:**
+A walk ends normally only if every folder stayed the same one while it was examined; folders are opened a name at a time without following links; the write test writes bytes, and a test file it can't remove is named and not added to.
+
+**Rationale:**
+Folders are compared by device and file number while held open, and by device alone where a file system renumbers them, so a doubtful listing is refused rather than read as removed files.
+
+**Bug Fix Context:**
+A share that unmounted mid-folder looked like files vanishing, so the walk returned a partial list, which a scan would have taken for removals.
+
+**References:**
+- TODO.md: Part B first usable version, plan Task 10
+
 ## [2026-12-22 16:41] Commit Summary
 
 **Change Type:** Fix
