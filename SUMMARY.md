@@ -1,5 +1,19 @@
 # Summary
 
+## [2026-12-22 15:00] Commit Summary
+
+**Change Type:** Fix
+**Scope:** build
+
+**Summary:**
+Keep ruff and pytest out of the data/ folder at the top of the repository.
+
+**Rationale:**
+It holds private comics and test kits. tests/data/ stays included.
+
+**References:**
+- TODO.md: Part B first usable version, plan Task 5
+
 ## [2026-12-22 14:59] Commit Summary
 
 **Change Type:** Feature

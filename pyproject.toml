@@ -18,6 +18,10 @@ tankobox = "tankobox.cli:main"
 requires = ["hatchling==1.33.0"]
 build-backend = "hatchling.build"
 
+# Name what goes in, so private files beside the code can never be packaged.
+[tool.hatch.build.targets.sdist]
+only-include = ["src", "tests", "migrations", "README.md", "pyproject.toml", "uv.lock"]
+
 [tool.hatch.build.targets.wheel]
 packages = ["src/tankobox"]
 
@@ -31,19 +35,24 @@ script_location = "%(here)s/migrations"
 [tool.ruff]
 line-length = 100
 src = ["src", "tests"]
-# Ruff also formats code blocks in Markdown; the planning documents are left as written.
-extend-exclude = ["*.md", "spikes"]
+# Only our own code. Markdown is left out because ruff would rewrite the planning documents,
+# and the other folders at the top of the repository hold private or throwaway files.
+include = ["pyproject.toml", "src/**/*.py", "tests/**/*.py", "migrations/**/*.py"]
+# "./data" is the private folder at the top of the repository, not tests/data.
+extend-exclude = ["./data", "spikes"]
 
 [tool.ruff.lint]
 select = ["E", "W", "F", "I", "UP", "B", "SIM", "PTH", "N", "RUF"]
 
 [tool.mypy]
+files = ["src"]
 python_version = "3.14"
 strict = true
 plugins = ["pydantic.mypy"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
+norecursedirs = [".*", "build", "data", "dist", "node_modules", "spikes"]
 addopts = ["--strict-markers", "--strict-config"]
 filterwarnings = ["error"]
 markers = ["slow: tests that take a long time, such as scale tests"]
