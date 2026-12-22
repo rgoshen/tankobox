@@ -6,7 +6,6 @@ import threading
 from io import BytesIO
 
 import pypdfium2  # type: ignore[import-untyped]
-from PIL import Image
 
 from tankobox.domain.comic import ComicFormat
 from tankobox.infrastructure.archives.base import (
@@ -19,6 +18,9 @@ from tankobox.infrastructure.archives.base import (
 )
 
 DPI = 200
+# A page larger than this many pixels on a side is drawn smaller. A comic page at 200 dpi is
+# about half of it.
+MAX_SIDE = 4096
 # PDF sizes are in points of 1/72 inch.
 _SCALE = DPI / 72
 # PDFium is not thread-safe, so every call into it, closing included, holds this.
@@ -52,24 +54,26 @@ class PdfReader(ComicReader):
                 raise
 
     def _read(self, entry: Entry, limit: int) -> bytes:
-        image = self._render(entry)
-        buffer = BytesIO()
-        image.save(buffer, "JPEG", quality=90)
-        return self._join([buffer.getvalue()], limit)
+        return self._join([self._render(entry)], limit)
 
-    def _render(self, entry: Entry) -> Image.Image:
+    def _render(self, entry: Entry) -> bytes:
+        """The page as a JPEG."""
         assert isinstance(entry.key, int)
         with _PDFIUM:
             page = self._document[entry.key]
             try:
                 width, height = page.get_size()
-                pixels = math.ceil(width * _SCALE) * math.ceil(height * _SCALE)
-                if not (width > 0 and height > 0 and pixels <= self.limits.max_pixels):
+                if not (width > 0 and height > 0):
+                    raise UnreadableComic("a page has no size")
+                scale = min(_SCALE, MAX_SIDE / max(width, height))
+                if math.ceil(width * scale) * math.ceil(height * scale) > self.limits.max_pixels:
                     raise UnreadableComic("a page is too large to draw")
-                bitmap = page.render(scale=_SCALE)
+                # RGB with a spare byte is what Pillow can use where it is, without a copy.
+                bitmap = page.render(scale=scale, rev_byteorder=True, prefer_bgrx=True)
                 try:
-                    image: Image.Image = bitmap.to_pil().convert("RGB")
-                    return image
+                    buffer = BytesIO()
+                    bitmap.to_pil().save(buffer, "JPEG", quality=90)
+                    return buffer.getvalue()
                 finally:
                     bitmap.close()
             finally:

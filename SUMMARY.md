@@ -6,6 +6,20 @@
 **Scope:** archives
 
 **Summary:**
+PDF pages are at most 4096 pixels on a side and are saved from PDFium's own bitmap without copies.
+
+**Rationale:**
+A 193-megapixel page took over 2 GB; a comic page at 200 dpi is about half of the new cap.
+
+**References:**
+- TODO.md: Part B first usable version, plan Task 7
+
+## [2026-12-22 15:47] Commit Summary
+
+**Change Type:** Fix
+**Scope:** archives
+
+**Summary:**
 ZIP names without the UTF-8 mark are read as UTF-8, then cp932, then cp437; the end record is checked before the index is parsed; and the start-at-the-first-entry rule now applies only to cloud files, local ones being checked for a shifted index.
 
 **Rationale:**

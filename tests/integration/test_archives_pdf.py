@@ -1,6 +1,8 @@
 """Reading PDF comics."""
 
 import hashlib
+import subprocess
+import sys
 from collections.abc import Callable
 from io import BytesIO
 from pathlib import Path
@@ -13,6 +15,7 @@ from archive_support import (
     fingerprint,
 )
 from factories import (
+    make_blank_pdf,
     make_pdf,
     page_image,
 )
@@ -83,3 +86,30 @@ def test_bad_files_are_unreadable_with_a_reason(
         comic.fingerprint()
 
     assert error.value.reason
+
+
+def test_a_huge_pdf_page_is_drawn_smaller(tmp_path: Path) -> None:
+    path = make_blank_pdf(tmp_path / "x.pdf", 5000, 2500)
+
+    with open_comic(path) as comic:
+        image = Image.open(BytesIO(comic.read_page(0)))
+
+    assert image.size == (4096, 2048)
+
+
+def test_drawing_a_huge_page_holds_one_copy_of_it(tmp_path: Path) -> None:
+    path = make_blank_pdf(tmp_path / "x.pdf", 3600, 3600)
+    script = (
+        "import resource, sys\n"
+        "from pathlib import Path\n"
+        "from tankobox.infrastructure.archives import open_comic\n"
+        "with open_comic(Path(sys.argv[1])) as comic:\n"
+        "    comic.read_page(0)\n"
+        "peak = resource.getrusage(resource.RUSAGE_SELF).ru_maxrss\n"
+        "print(peak if sys.platform == 'darwin' else peak * 1024)\n"
+    )
+
+    # Its own process, since the memory is PDFium's and Pillow's, not Python's.
+    output = subprocess.check_output([sys.executable, "-c", script, str(path)], text=True)
+
+    assert int(output) < 400 * 1024**2
