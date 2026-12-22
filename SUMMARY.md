@@ -2,6 +2,20 @@
 
 ## [2026-12-22 16:18] Commit Summary
 
+**Change Type:** Refactor
+**Scope:** db, jobs
+
+**Summary:**
+The write transaction the job queue used is now `write_transaction` in the database module.
+
+**Rationale:**
+Setting up the admin account needs the same guarantee: what a transaction reads can't change before it writes.
+
+**References:**
+- TODO.md: Part B first usable version, plan Task 9
+
+## [2026-12-22 16:18] Commit Summary
+
 **Change Type:** Feature
 **Scope:** logging, worker
 
