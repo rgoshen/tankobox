@@ -130,7 +130,7 @@ class Worker:
             end = partial(self._queue.fail, job, FAILED_MESSAGE)
 
         def write() -> None:
-            context.flush()
+            context.flush_last()
             end()
 
         retry_while_locked(write, self._stopping, self._poll)

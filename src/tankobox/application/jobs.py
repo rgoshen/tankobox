@@ -95,6 +95,11 @@ def _running(job: Job) -> tuple[ColumnElement[bool], ...]:
     return (*_claimed_by(job), JobRow.state == JobState.RUNNING)
 
 
+def _storable(text: str) -> str:
+    """SQLite refuses the surrogates in a Linux filename that isn't UTF-8, so they are escaped."""
+    return text.encode("utf-8", "backslashreplace").decode()
+
+
 def _utcnow() -> datetime:
     return datetime.now(UTC)
 
@@ -197,11 +202,12 @@ class JobQueue:
             JobRow.state.in_((JobState.RUNNING, JobState.CANCELLED)),
             done=done,
             total=total,
-            message=message,
+            message=_storable(message),
         )
 
     def item_failed(self, job: Job, item: str, reason: str) -> None:
         """Records a failure. A repeated job reporting an item again replaces the reason."""
+        item, reason = _storable(item), _storable(reason)
         with self._write() as session:
             if session.scalar(select(JobRow.id).where(*_claimed_by(job))) is None:
                 return
@@ -215,7 +221,7 @@ class JobQueue:
             session.execute(update(JobRow).where(*_running(job)).values(state=state))
 
     def fail(self, job: Job, message: str) -> None:
-        self._set(*_running(job), state=JobState.FAILED, message=message)
+        self._set(*_running(job), state=JobState.FAILED, message=_storable(message))
 
     def release(self, job: Job) -> None:
         """Queues a running job again because the worker is stopping. Uses up no attempt."""
@@ -353,6 +359,19 @@ class JobContext:
     def flush(self) -> None:
         if self._unwritten is not None:
             self._queue.progress(self._job, *self._unwritten)
+            self._unwritten = None
+
+    def flush_last(self) -> None:
+        """Writes what is left at the end of a job, giving it up if it can never be written.
+
+        Raises only while the database is locked, so that a failed write can't stop the job ending.
+        """
+        try:
+            self.flush()
+        except Exception as error:
+            if isinstance(error, OperationalError) and _is_locked(error):
+                raise
+            log.exception("job %s: its last progress could not be saved", self._job.id)
             self._unwritten = None
 
     def item_failed(self, item: str, reason: str) -> None:

@@ -1,5 +1,22 @@
 # Summary
 
+## [2026-12-22 16:11] Commit Summary
+
+**Change Type:** Fix
+**Scope:** jobs
+
+**Summary:**
+Progress messages, failed items and reasons are escaped so they can always be stored, and a final progress write that fails is dropped instead of stopping the job from ending.
+
+**Rationale:**
+A filename that is not UTF-8 can't be written to SQLite. Escaping at the queue keeps every handler safe.
+
+**Bug Fix Context:**
+The final write raised before the job's end state was set, so the job stayed running, was recovered and ran three times.
+
+**References:**
+- TODO.md: Part B first usable version, plan Task 8
+
 ## [2026-12-22 16:04] Commit Summary
 
 **Change Type:** Feature

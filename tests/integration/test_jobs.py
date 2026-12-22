@@ -674,3 +674,69 @@ def test_sigterm_stops_the_worker_cleanly(tmp_path: Path) -> None:
     assert (job.state, job.attempts) == (JobState.QUEUED, 0)
     assert signal.getsignal(signal.SIGTERM) == before
     engine.dispose()
+
+
+# Names that are not valid text, and writes that fail for good
+
+# Linux gives a filename that is not UTF-8 to Python with surrogates, which SQLite refuses.
+BAD_NAME = "caf\udce9.cbz"
+
+
+@pytest.mark.parametrize("fails", [False, True], ids=["returns", "raises"])
+def test_a_message_that_is_not_valid_text_is_stored(
+    queue: JobQueue, worker: StartWorker, fails: bool
+) -> None:
+    def handle(context: JobContext, payload: dict[str, Any]) -> None:
+        context.progress(1, 3, "first")
+        context.progress(2, 3, BAD_NAME)
+        if fails:
+            raise ValueError("broke")
+
+    job_id = queue.enqueue("scan", {}, Lane.SCAN)
+    worker({"scan": handle})
+    wait_for_state(queue, job_id, JobState.FAILED if fails else JobState.DONE)
+
+    job = get(queue, job_id)
+    assert (job.done, job.attempts) == (2, 1)
+    if not fails:
+        assert job.message == "caf\\udce9.cbz"
+
+
+def test_a_failed_item_with_a_name_that_is_not_valid_text_is_listed(
+    queue: JobQueue, worker: StartWorker
+) -> None:
+    def handle(context: JobContext, payload: dict[str, Any]) -> None:
+        context.item_failed(BAD_NAME, f"cannot read {BAD_NAME}")
+        context.item_failed(BAD_NAME, f"cannot open {BAD_NAME}")
+
+    job_id = queue.enqueue("scan", {}, Lane.SCAN)
+    worker({"scan": handle})
+    wait_for_state(queue, job_id, JobState.DONE_WITH_ERRORS)
+
+    assert queue.failures(job_id) == [("caf\\udce9.cbz", "cannot open caf\\udce9.cbz")]
+
+
+@pytest.mark.parametrize("fails", [False, True], ids=["returns", "raises"])
+def test_progress_that_cannot_be_saved_does_not_stop_the_job_ending(
+    queue: JobQueue,
+    worker: StartWorker,
+    monkeypatch: pytest.MonkeyPatch,
+    caplog: pytest.LogCaptureFixture,
+    fails: bool,
+) -> None:
+    def handle(context: JobContext, payload: dict[str, Any]) -> None:
+        context.progress(1, 3)
+        monkeypatch.setattr(queue, "progress", refuse)
+        context.progress(2, 3)  # Held back, so only the final write tries it.
+        if fails:
+            raise ValueError("broke")
+
+    def refuse(*args: Any) -> None:
+        raise OperationalError("", {}, Exception("disk I/O error"))
+
+    job_id = queue.enqueue("scan", {}, Lane.SCAN)
+    worker({"scan": handle})
+    wait_for_state(queue, job_id, JobState.FAILED if fails else JobState.DONE)
+
+    assert get(queue, job_id).attempts == 1
+    assert "could not be saved" in caplog.text
