@@ -3,6 +3,23 @@
 ## [2026-12-22 16:11] Commit Summary
 
 **Change Type:** Fix
+**Scope:** jobs, worker
+
+**Summary:**
+A worker no longer recovers its own running jobs, heartbeats far in the future count as stale, and a cancelled job that keeps running is logged once. A test now races recovery against finishing in two processes.
+
+**Rationale:**
+After the machine sleeps or the clock moves back, a live job could be taken back, or a dead worker look alive. A hung handler otherwise blocks its lane without a sign.
+
+**Bug Fix Context:**
+Recovery compared heartbeats in one direction only and included the caller's own jobs.
+
+**References:**
+- TODO.md: Part B first usable version, plan Task 8
+
+## [2026-12-22 16:11] Commit Summary
+
+**Change Type:** Fix
 **Scope:** jobs
 
 **Summary:**

@@ -15,6 +15,7 @@ from tankobox.application.jobs import (
     Job,
     JobContext,
     JobQueue,
+    JobState,
     JobStopped,
     Lane,
     retry_while_locked,
@@ -39,12 +40,19 @@ class Worker:
         poll: float = 0.5,
         heartbeat: float = 10.0,
         stale_after: timedelta = timedelta(seconds=60),
+        cancel_grace: float = 30.0,
     ) -> None:
         self._queue = queue
         self._handlers = dict(handlers)
         self._poll = poll
         self._heartbeat = heartbeat
         self._stale_after = stale_after
+        self._cancel_grace = cancel_grace
+        # When each running job was first seen cancelled, and which have been warned about.
+        # Used by the heartbeat only.
+        # Claims are keyed by job id and attempt.
+        self._cancelled_at: dict[tuple[int, int], float] = {}
+        self._warned: set[tuple[int, int]] = set()
         self._id = uuid4().hex
         self._stopping = threading.Event()
         self._stopped = threading.Event()
@@ -90,10 +98,28 @@ class Worker:
 
     def _beat(self) -> None:
         self._attempt(self._queue.worker_heartbeat)
-        for job in self._jobs():
+        jobs = self._jobs()
+        for job in jobs:
             self._attempt(partial(self._queue.heartbeat, job))
-        # After the heartbeats, so that a pause of the whole machine takes no job of ours.
-        self._attempt(partial(self._queue.recover_stale, self._stale_after))
+            self._attempt(partial(self._watch_cancelled, job))
+        # Our own are left out: a pause of the machine can age them before a heartbeat lands.
+        self._attempt(partial(self._queue.recover_stale, self._stale_after, own=jobs))
+
+    def _watch_cancelled(self, job: Job) -> None:
+        """Warns once if a cancelled job's handler carries on, as it holds up its lane."""
+        claim = (job.id, job.attempts)
+        current = self._queue.get(job.id)
+        if claim in self._warned or current is None or current.state is not JobState.CANCELLED:
+            return
+        since = self._cancelled_at.setdefault(claim, time.monotonic())
+        if time.monotonic() - since >= self._cancel_grace:
+            self._warned.add(claim)
+            log.warning(
+                "job %s (%s) was cancelled but still running; its %s lane is waiting for it",
+                job.id,
+                job.kind,
+                job.lane,
+            )
 
     def _run_lane(self, lane: Lane) -> None:
         while not self._stopping.is_set():

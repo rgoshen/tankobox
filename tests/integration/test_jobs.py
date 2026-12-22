@@ -147,14 +147,29 @@ while job := queue.claim(Lane.SCAN, sys.argv[2]):
 
 def test_two_processes_never_claim_the_same_job(queue: JobQueue, tmp_path: Path) -> None:
     ids = {queue.enqueue("scan", {}, Lane.SCAN) for _ in range(100)}
+    database = str(tmp_path / "tankobox.db")
+
+    outputs = together([CLAIMER, database, "a"], [CLAIMER, database, "b"])
+
+    claimed = [int(line) for output in outputs for line in output.split()]
+    assert len(claimed) == 100
+    assert set(claimed) == ids
+
+
+def together(*commands: list[str]) -> list[str]:
+    """Runs scripts in processes that start their work together, and returns their output.
+
+    Each command is a script and its arguments. A script prints "ready", then reads a line
+    before it begins.
+    """
     processes = [
         subprocess.Popen(
-            [sys.executable, "-c", CLAIMER, str(tmp_path / "tankobox.db"), name],
+            [sys.executable, "-c", *command],
             stdin=subprocess.PIPE,
             stdout=subprocess.PIPE,
             text=True,
         )
-        for name in ("a", "b")
+        for command in commands
     ]
     for process in processes:
         assert process.stdout is not None
@@ -164,11 +179,73 @@ def test_two_processes_never_claim_the_same_job(queue: JobQueue, tmp_path: Path)
         process.stdin.write("go\n")
         process.stdin.flush()
     outputs = [process.communicate(timeout=30)[0] for process in processes]
+    assert [process.returncode for process in processes] == [0] * len(processes)
+    return outputs
 
-    assert [process.returncode for process in processes] == [0, 0]
-    claimed = [int(line) for output in outputs for line in output.split()]
-    assert len(claimed) == 100
-    assert set(claimed) == ids
+
+# Claims with a clock an hour behind, so every claim it makes can be taken back at once.
+FINISHER = """
+import sys
+from datetime import UTC, datetime, timedelta
+from pathlib import Path
+from tankobox.application.jobs import JobQueue, JobState, Lane
+from tankobox.infrastructure.db import make_engine, session_factory
+
+queue = JobQueue(
+    session_factory(make_engine(Path(sys.argv[1]))),
+    clock=lambda: datetime.now(UTC) - timedelta(hours=1),
+)
+print("ready", flush=True)
+sys.stdin.readline()
+while job := queue.claim(Lane.SCAN, "finisher"):
+    queue.finish(job)
+    print(job.id, int(queue.get(job.id).state is JobState.DONE), flush=True)
+"""
+
+RECOVERER = """
+import sys, time
+from datetime import timedelta
+from pathlib import Path
+from sqlalchemy import text
+from tankobox.application.jobs import JobQueue
+from tankobox.infrastructure.db import make_engine, session_factory
+
+engine = make_engine(Path(sys.argv[1]))
+queue = JobQueue(session_factory(engine))
+unfinished = text("SELECT count(*) FROM job WHERE state IN ('queued', 'running')")
+print("ready", flush=True)
+sys.stdin.readline()
+recovered = 0
+while True:
+    recovered += queue.recover_stale(timedelta(seconds=60))
+    with engine.connect() as connection:
+        if not connection.execute(unfinished).scalar():
+            break
+    time.sleep(0.001)
+print(recovered)
+"""
+
+
+def test_recovery_and_finishing_in_two_processes_do_not_undo_each_other(
+    queue: JobQueue, tmp_path: Path
+) -> None:
+    ids = [queue.enqueue("scan", {}, Lane.SCAN) for _ in range(200)]
+    database = str(tmp_path / "tankobox.db")
+
+    finished, count = together([FINISHER, database], [RECOVERER, database])
+    recovered = int(count)
+
+    done: set[int] = set()
+    for line in finished.splitlines():
+        job_id, is_done = map(int, line.split())
+        assert job_id not in done, "a finished job was run again"
+        if is_done:
+            done.add(job_id)
+    jobs = [get(queue, job_id) for job_id in ids]
+    assert {job.state for job in jobs} <= {JobState.DONE, JobState.FAILED}
+    assert done == {job.id for job in jobs if job.state is JobState.DONE}
+    # Each recovery took back exactly one claim.
+    assert recovered == sum(job.attempts - (job.state is JobState.DONE) for job in jobs)
 
 
 def test_same_dedupe_key_returns_the_waiting_job(queue: JobQueue) -> None:
@@ -740,3 +817,95 @@ def test_progress_that_cannot_be_saved_does_not_stop_the_job_ending(
 
     assert get(queue, job_id).attempts == 1
     assert "could not be saved" in caplog.text
+
+
+# A clock that moves, and handlers that hang
+
+
+def test_a_worker_does_not_take_back_its_own_job(queue: JobQueue, clock: Clock) -> None:
+    queue.enqueue("scan", {}, Lane.SCAN)
+    queue.enqueue("scan", {}, Lane.LONG)
+    mine = claim(queue)
+    other = claim(queue, Lane.LONG, "other")
+    clock.advance(61)
+
+    assert queue.recover_stale(STALE, own=[mine]) == 1
+    assert get(queue, mine.id).state is JobState.RUNNING
+    assert get(queue, other.id).state is JobState.QUEUED
+
+
+def test_a_worker_keeps_its_job_when_its_heartbeat_cannot_be_written(
+    queue: JobQueue, clock: Clock, worker: StartWorker, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    started, release = threading.Event(), threading.Event()
+    looked: list[int] = []
+    real = queue.recover_stale
+
+    def recover(*args: Any, **kwargs: Any) -> int:
+        looked.append(real(*args, **kwargs))
+        return looked[-1]
+
+    def refuse(job: Job) -> None:
+        raise locked()
+
+    def handle(context: JobContext, payload: dict[str, Any]) -> None:
+        started.set()
+        assert release.wait(10)
+
+    monkeypatch.setattr(queue, "heartbeat", refuse)
+    monkeypatch.setattr(queue, "recover_stale", recover)
+    job_id = queue.enqueue("scan", {}, Lane.SCAN)
+    worker({"scan": handle}, heartbeat=0.01)
+    assert started.wait(5)
+
+    clock.advance(3600)
+    before = len(looked)
+    wait_until(lambda: len(looked) >= before + 3)
+
+    assert (get(queue, job_id).state, get(queue, job_id).attempts) == (JobState.RUNNING, 1)
+    release.set()
+    wait_for_state(queue, job_id, JobState.DONE)
+
+
+def test_heartbeats_from_the_far_future_are_stale(
+    queue: JobQueue, engine: Engine, clock: Clock
+) -> None:
+    job_id = queue.enqueue("scan", {}, Lane.SCAN)
+    claim(queue)
+    queue.worker_heartbeat()
+
+    clock.advance(-59)
+    assert queue.recover_stale(STALE) == 0
+    with Session(engine) as session:
+        assert worker_is_alive(session, now=clock())
+    clock.advance(-2)
+    with Session(engine) as session:
+        assert not worker_is_alive(session, now=clock())
+    assert queue.recover_stale(STALE) == 1
+    assert get(queue, job_id).state is JobState.QUEUED
+
+
+def test_a_cancelled_job_that_keeps_running_is_warned_about_once(
+    queue: JobQueue, worker: StartWorker, caplog: pytest.LogCaptureFixture
+) -> None:
+    started, release = threading.Event(), threading.Event()
+
+    def handle(context: JobContext, payload: dict[str, Any]) -> None:
+        started.set()
+        assert release.wait(10)
+
+    def warnings() -> int:
+        return caplog.text.count("cancelled but still running")
+
+    job_id = queue.enqueue("scan", {}, Lane.SCAN)
+    worker({"scan": handle}, heartbeat=0.01, cancel_grace=0.05)
+    assert started.wait(5)
+    time.sleep(0.1)
+    assert warnings() == 0
+
+    queue.cancel(job_id)
+    wait_until(lambda: warnings() == 1)
+    time.sleep(0.05)  # several more beats
+
+    assert warnings() == 1
+    release.set()

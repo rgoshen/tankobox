@@ -6,14 +6,14 @@ The web process adds and reads jobs. The worker process claims and runs them.
 import logging
 import threading
 import time
-from collections.abc import Callable, Iterator
+from collections.abc import Callable, Iterator, Sequence
 from contextlib import contextmanager
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 from enum import StrEnum
 from typing import Any
 
-from sqlalchemy import ColumnElement, delete, select, update
+from sqlalchemy import ColumnElement, and_, delete, or_, select, update
 from sqlalchemy.exc import OperationalError
 from sqlalchemy.orm import Session, sessionmaker
 
@@ -125,7 +125,11 @@ class JobQueue:
     def enqueue(
         self, kind: str, payload: dict[str, Any], lane: Lane, dedupe_key: str | None = None
     ) -> int:
-        """Adds a job, or returns the one with the same key that has not started yet."""
+        """Adds a job, or returns the oldest one with the same key that has not started yet.
+
+        Two unstarted jobs can still share a key, when a running one is queued again after
+        another was added. That is harmless, as handlers are safe to repeat.
+        """
         with self._write() as session:
             if dedupe_key is not None:
                 waiting = session.scalar(
@@ -255,13 +259,22 @@ class JobQueue:
             row.attempts = row.done = row.total = 0
             row.message = ""
 
-    def recover_stale(self, older_than: timedelta) -> int:
-        """Takes back running jobs whose worker has stopped reporting, and counts them."""
+    def recover_stale(self, older_than: timedelta, own: Sequence[Job] = ()) -> int:
+        """Takes back running jobs whose worker has stopped reporting, and counts them.
+
+        A heartbeat that far in the future is stale too: the clock has been moved back.
+        ``own`` are the claims the caller is still running, which are left alone.
+        """
         with self._write() as session:
+            now = self._clock()
             stale = session.scalars(
                 select(JobRow).where(
                     JobRow.state == JobState.RUNNING,
-                    JobRow.heartbeat_at < self._clock() - older_than,
+                    or_(
+                        JobRow.heartbeat_at < now - older_than,
+                        JobRow.heartbeat_at > now + older_than,
+                    ),
+                    *[~and_(*_claimed_by(job)) for job in own],
                 )
             ).all()
             for row in stale:
@@ -292,7 +305,8 @@ def worker_is_alive(
     beat = session.scalar(select(Setting.value).where(Setting.key == HEARTBEAT_KEY))
     if beat is None:
         return False
-    return (now or _utcnow()) - datetime.fromisoformat(beat) <= max_age
+    # Either way round, so that a clock moved back doesn't keep a dead worker alive.
+    return abs((now or _utcnow()) - datetime.fromisoformat(beat)) <= max_age
 
 
 def retry_while_locked(write: Callable[[], object], stopping: threading.Event, wait: float) -> bool:
