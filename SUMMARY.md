@@ -2,6 +2,20 @@
 
 ## [2026-12-22 15:00] Commit Summary
 
+**Change Type:** Feature
+**Scope:** CI
+
+**Summary:**
+Add separate jobs for ruff check, ruff format, mypy, pytest with coverage and pip-audit, on pull requests and on pushes to main and develop.
+
+**Rationale:**
+Actions are pinned by commit and the token can only read. The audit checks the hashed export of uv.lock, so it covers exactly what is installed. The test job installs unar so RAR tests run.
+
+**References:**
+- TODO.md: Part B first usable version, plan Task 5
+
+## [2026-12-22 15:00] Commit Summary
+
 **Change Type:** Fix
 **Scope:** build
 
