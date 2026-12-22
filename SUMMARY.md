@@ -1,5 +1,19 @@
 # Summary
 
+## [2026-12-22 15:45] Commit Summary
+
+**Change Type:** CI
+**Scope:** dependencies
+
+**Summary:**
+pip-audit ignores exactly GHSA-rr9w-vmjp-9cg9 (CVE-2026-137940), in CI and in the command CLAUDE.md gives.
+
+**Rationale:**
+Pillow 13.0.0 is the latest release with no fix, and the advisory is in ImageMath, which Tankobox does not use. Approved by the owner; TODO.md tracks removing it.
+
+**References:**
+- TODO.md: Part B first usable version, plan Task 7
+
 ## [2026-12-22 15:44] Commit Summary
 
 **Change Type:** Fix

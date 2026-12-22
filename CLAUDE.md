@@ -39,7 +39,8 @@ uv run ruff check && uv run ruff format --check
 uv run mypy --strict src
 uv run alembic revision -m "add ..."                        # new, empty migration to fill in
 uv export --locked --all-groups --no-emit-project --format requirements-txt -o /tmp/reqs.txt &&
-  uv run pip-audit --require-hashes --disable-pip -r /tmp/reqs.txt   # dependency audit, as CI runs it
+  uv run pip-audit --require-hashes --disable-pip -r /tmp/reqs.txt \
+    --ignore-vuln GHSA-rr9w-vmjp-9cg9                        # dependency audit, as CI runs it
 
 # Web app (planned, from Task 14)
 pnpm --dir web test --run
