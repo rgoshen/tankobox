@@ -18,7 +18,27 @@ FIELDS = frozenset(
 )
 
 
-_DECLARED_ENCODING = re.compile(rb"""<\?xml[^>]*?encoding\s*=\s*["']([A-Za-z0-9._-]+)["']""")
+# The encodings real files declare, by Python's name for each, and the codec to read it with.
+# The file chooses the name, and some of Python's codecs take minutes on a small input, so no
+# other is ever run.
+_ENCODINGS = {
+    name: name
+    for name in ("utf-8", "utf-16", "utf-16-le", "utf-16-be", "ascii", "iso8859-1", "cp1252")
+} | {
+    "cp932": "cp932",
+    # What Windows calls Shift-JIS has more characters than the standard does.
+    "shift_jis": "cp932",
+    "euc_jp": "euc_jp",
+    "gb2312": "gb18030",
+    "gbk": "gb18030",
+    "gb18030": "gb18030",
+    "big5": "big5",
+    "cp950": "cp950",
+    "euc_kr": "cp949",
+    "cp949": "cp949",
+}
+# A declaration can only be at the very start.
+_DECLARATION = re.compile(rb"""<\?xml[^>]*?encoding\s*=\s*["']([A-Za-z0-9._-]+)["']""")
 
 
 class _NoDoctype(ElementTree.TreeBuilder):
@@ -28,30 +48,35 @@ class _NoDoctype(ElementTree.TreeBuilder):
         raise UnreadableComic("ComicInfo.xml has a DOCTYPE, which is not allowed")
 
 
-def _parse(xml: bytes | str) -> ElementTree.Element:
-    parser = ElementTree.XMLParser(target=_NoDoctype())
-    parser.feed(xml)
-    root: ElementTree.Element = parser.close()
-    return root
-
-
 def _decode(xml: bytes) -> str:
-    """``xml`` as text, for an encoding the parser cannot read itself, such as Shift-JIS."""
-    declared = _DECLARED_ENCODING.search(xml[:200])
+    """``xml`` as text.
+
+    The parser is always given text. Left to read bytes, it would run whichever codec the file
+    names.
+    """
+    if xml.startswith((codecs.BOM_UTF16_LE, codecs.BOM_UTF16_BE)):
+        return xml.decode("utf-16")
+    # UTF-16 without a mark shows as a zero byte beside the first "<".
+    if xml.startswith(b"<\0"):
+        return xml.decode("utf-16-le")
+    if xml.startswith(b"\0<"):
+        return xml.decode("utf-16-be")
+    xml = xml.removeprefix(codecs.BOM_UTF8)
+    declared = _DECLARATION.match(xml)
     if declared is None:
-        raise ValueError("no encoding is declared")
-    encoding = codecs.lookup(declared[1].decode("ascii")).name
-    # What Windows calls Shift-JIS has more characters than the standard does.
-    return xml.decode("cp932" if encoding == "shift_jis" else encoding)
+        return xml.decode("utf-8")
+    encoding = _ENCODINGS.get(codecs.lookup(declared[1].decode("ascii")).name)
+    if encoding is None:
+        raise UnreadableComic("ComicInfo.xml uses a text encoding that is not supported")
+    return xml.decode(encoding)
 
 
 def parse_comicinfo(xml: bytes) -> dict[str, str]:
     """The known fields that have a value, keyed by element name."""
     try:
-        try:
-            root = _parse(xml)
-        except ValueError:
-            root = _parse(_decode(xml))
+        parser = ElementTree.XMLParser(target=_NoDoctype())
+        parser.feed(_decode(xml))
+        root: ElementTree.Element = parser.close()
     except (ElementTree.ParseError, LookupError, ValueError) as error:
         raise UnreadableComic("ComicInfo.xml is not valid XML") from error
     # Some writers put every element in a default namespace.

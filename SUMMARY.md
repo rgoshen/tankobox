@@ -1,5 +1,19 @@
 # Summary
 
+## [2026-12-22 15:58] Commit Summary
+
+**Change Type:** Fix
+**Scope:** comicinfo
+
+**Summary:**
+Only the usual text encodings are read, and the parser is always given decoded text, so no other codec is ever run.
+
+**Rationale:**
+The file chooses the encoding, and punycode is quadratic: a 5 KB CBZ took over a minute and a half of CPU.
+
+**References:**
+- TODO.md: Part B first usable version, plan Task 7
+
 ## [2026-12-22 15:51] Commit Summary
 
 **Change Type:** Test

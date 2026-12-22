@@ -1,3 +1,9 @@
+import codecs
+import encodings.idna
+import encodings.punycode
+from collections.abc import Callable, Iterator
+from typing import Any
+
 import pytest
 
 from tankobox.infrastructure.archives import UnreadableComic
@@ -91,4 +97,79 @@ def test_bytes_that_are_not_the_declared_encoding_are_refused() -> None:
     xml = b'<?xml version="1.0" encoding="Shift_JIS"?><ComicInfo><Title>\x81 </Title></ComicInfo>'
 
     with pytest.raises(UnreadableComic):
+        parse_comicinfo(xml)
+
+
+def declaring(encoding: str, body: str = "<ComicInfo><Title>T</Title></ComicInfo>") -> str:
+    return f'<?xml version="1.0" encoding="{encoding}"?>{body}'
+
+
+@pytest.mark.parametrize(
+    ("declared", "codec"),
+    [
+        ("UTF-8", "utf-8"),
+        ("utf-8", "utf-8-sig"),
+        ("UTF-16", "utf-16"),
+        ("UTF-16", "utf-16-le"),
+        ("UTF-16BE", "utf-16-be"),
+        ("us-ascii", "ascii"),
+        ("ISO-8859-1", "latin-1"),
+        ("windows-1252", "cp1252"),
+        ("cp932", "cp932"),
+        ("EUC-JP", "euc_jp"),
+        ("GB2312", "gbk"),
+        ("GBK", "gbk"),
+        ("GB18030", "gb18030"),
+        ("Big5", "big5"),
+        ("EUC-KR", "euc_kr"),
+    ],
+)
+def test_the_usual_encodings_are_read(declared: str, codec: str) -> None:
+    assert parse_comicinfo(declaring(declared).encode(codec)) == {"Title": "T"}
+
+
+@pytest.fixture
+def decodings(monkeypatch: pytest.MonkeyPatch) -> Iterator[list[str]]:
+    """Which of these codecs were run. ``spy`` stands for any codec Python may have."""
+    ran: list[str] = []
+
+    def record(name: str, real: Callable[..., Any]) -> Callable[..., Any]:
+        def run(*args: Any) -> Any:
+            ran.append(name)
+            return real(*args)
+
+        return run
+
+    def search(name: str) -> codecs.CodecInfo | None:
+        if name != "spy":
+            return None
+        latin = codecs.lookup("latin-1")
+        return codecs.CodecInfo(latin.encode, record("spy", latin.decode), name="spy")
+
+    codecs.register(search)
+    punycode = encodings.punycode.punycode_decode
+    monkeypatch.setattr(encodings.punycode, "punycode_decode", record("punycode", punycode))
+    monkeypatch.setattr(encodings.idna, "ToUnicode", record("idna", encodings.idna.ToUnicode))
+    yield ran
+    codecs.unregister(search)
+
+
+@pytest.mark.parametrize(
+    "declared",
+    ["punycode", "idna", "unicode_escape", "raw_unicode_escape", "rot13", "utf-7", "spy"],
+)
+def test_an_unusual_encoding_is_refused_without_being_run(
+    declared: str, decodings: list[str]
+) -> None:
+    with pytest.raises(UnreadableComic) as error:
+        parse_comicinfo(declaring(declared).encode("ascii"))
+
+    assert error.value.reason == "ComicInfo.xml uses a text encoding that is not supported"
+    assert decodings == []
+
+
+def test_a_declaration_is_found_however_long_it_is() -> None:
+    xml = f'<?xml version="1.0"{" " * 500}encoding="punycode"?><ComicInfo/>'.encode()
+
+    with pytest.raises(UnreadableComic, match="encoding"):
         parse_comicinfo(xml)
