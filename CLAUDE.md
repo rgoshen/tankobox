@@ -70,7 +70,7 @@ Layers are `domain` → `application` → `infrastructure`, with `web/` and `wor
 Two interfaces keep the rest of the code independent of where and how comics are stored:
 
 - **`Storage`** (`infrastructure/storage.py`): `storage_for(library)` is the only way other code reaches library files. Local folders come first; rclone-backed cloud storage is added in plan 2 and must pass the same contract tests.
-- **`open_comic`** (`infrastructure/archives/`): one `ComicReader` for every format. Callers handle only `UnreadableComic`. Format is detected from file contents, not the extension. An `OSError` from a reader means the storage failed, not that the comic is damaged. ZIP, 7Z and PDF readers must use only the seekable stream, so cloud files don't need a full download.
+- **`open_comic`** (`infrastructure/archives/`): one `ComicReader` for every format. Callers handle only `UnreadableComic`. Format is detected from file contents, not the extension. An `OSError` from a reader means the storage failed, not that the comic is damaged. ZIP, 7Z and PDF readers must use only the seekable stream, so cloud files don't need a full download. A CB7 is read only if it uses COPY, LZMA, LZMA2 or BZip2 (with delta or BCJ filters), because `py7zr` cannot bound the other decoders.
 
 ## Rules that are easy to break
 

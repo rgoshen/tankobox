@@ -1,5 +1,19 @@
 # Summary
 
+## [2026-12-22 15:49] Commit Summary
+
+**Change Type:** Docs
+**Scope:** CLAUDE.md
+
+**Summary:**
+Records which 7Z compression methods are read.
+
+**Rationale:**
+A later task that reports unreadable comics needs to know this is by design.
+
+**References:**
+- TODO.md: Part B first usable version, plan Task 7
+
 ## [2026-12-22 15:47] Commit Summary
 
 **Change Type:** Fix
