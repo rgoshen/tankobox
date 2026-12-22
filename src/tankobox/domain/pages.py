@@ -42,9 +42,16 @@ def _natural(part: str) -> list[tuple[int, str]]:
     ]
 
 
+def _order(name: str) -> list[tuple[list[tuple[int, str]], list[tuple[int, str]], str]]:
+    *folders, file = _parts(name)
+    stem, _, extension = file.rpartition(".")
+    # A folder's own spelling keeps "ch1" and "ch01" apart. The extension is compared after the
+    # stem, so that "p1" comes before "p1.5".
+    return [(_natural(folder), [], folder) for folder in folders] + [
+        (_natural(stem), _natural(extension), "")
+    ]
+
+
 def page_entries(names: Iterable[str]) -> list[str]:
     """The images in ``names``, in reading order and spelled as they were given."""
-    return sorted(
-        filter(_is_page, names),
-        key=lambda name: ([_natural(part) for part in _parts(name)], name),
-    )
+    return sorted(filter(_is_page, names), key=lambda name: (_order(name), name))

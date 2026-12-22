@@ -1,5 +1,19 @@
 # Summary
 
+## [2026-12-22 15:11] Commit Summary
+
+**Change Type:** Fix
+**Scope:** domain
+
+**Summary:**
+Fix a crash sorting negative fractions, stabilise page order for dotted, bracketed and zero-padded names, and read more volume and issue forms: folder volumes, manga bracket and unspaced numbers, negative and suffixed issues. Ranges and "c2c" notes are no longer misread.
+
+**Rationale:**
+Page order feeds Task 7's fingerprints, so it has to be settled before anything is stored. A manga number written straight after Japanese text counts as a chapter, like other bare numbers; a bracketed one counts as a volume only when the name has no other number.
+
+**References:**
+- TODO.md: Part B first usable version, plan Task 6
+
 ## [2026-12-22 15:07] Commit Summary
 
 **Change Type:** Feature

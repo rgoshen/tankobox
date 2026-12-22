@@ -50,5 +50,17 @@ def test_very_long_digit_runs_are_ordered() -> None:
     assert page_entries([longer, shorter]) == [shorter, longer]
 
 
+def test_a_longer_name_follows_the_one_it_extends() -> None:
+    names = ["p1.5.jpg", "Page 5 (2).jpg", "p1.jpg", "Page 5.jpg"]
+
+    assert page_entries(names) == ["p1.jpg", "p1.5.jpg", "Page 5.jpg", "Page 5 (2).jpg"]
+
+
+def test_folders_with_the_same_number_stay_together() -> None:
+    names = ["ch1/2.jpg", "ch01/1.jpg", "ch1/1.jpg", "ch01/2.jpg"]
+
+    assert page_entries(names) == ["ch01/1.jpg", "ch01/2.jpg", "ch1/1.jpg", "ch1/2.jpg"]
+
+
 def test_order_does_not_depend_on_input_order() -> None:
     assert page_entries(["1.jpg", "01.jpg"]) == page_entries(["01.jpg", "1.jpg"])

@@ -1,5 +1,6 @@
 # Full-width characters in these names are the point of the tests.
 # ruff: noqa: RUF001
+import math
 import time
 import unicodedata
 
@@ -44,7 +45,40 @@ def test_parse_filename(path: str, kind: LibraryType, expected: dict[str, str]) 
         ("003.cbz", COMICS, {"Series": "003"}),
         ("1984 (1990).cbz", COMICS, {"Series": "1984", "Year": "1990"}),
         ("One Piece/v03.cbz", MANGA, {"Series": "One Piece", "Volume": "3"}),
-        ("One Piece/v03/c021.cbz", MANGA, {"Series": "One Piece", "Number": "21"}),
+        (
+            "One Piece/v03/c021.cbz",
+            MANGA,
+            {"Series": "One Piece", "Volume": "3", "Number": "21"},
+        ),
+        (
+            "One Piece/Volume 03/001.cbz",
+            MANGA,
+            {"Series": "One Piece", "Volume": "3", "Number": "1"},
+        ),
+        ("One Piece v03/001.cbz", MANGA, {"Series": "One Piece", "Volume": "3", "Number": "1"}),
+        ("Batman v2/Batman 001.cbz", COMICS, {"Series": "Batman", "Volume": "2", "Number": "1"}),
+        ("One Piece/v03/One Piece v04.cbz", MANGA, {"Series": "One Piece", "Volume": "4"}),
+        # "c2c" is a scan note (cover to cover), not a chapter or part of the number.
+        ("Gantz 001 c2c.cbz", MANGA, {"Series": "Gantz", "Number": "1"}),
+        ("Batman 050 (2018) c2c.cbz", COMICS, {"Series": "Batman", "Number": "50", "Year": "2018"}),
+        # A range is not a title.
+        ("One Piece v01-03.cbz", MANGA, {"Series": "One Piece", "Volume": "1"}),
+        ("One Piece v01-v03.cbz", MANGA, {"Series": "One Piece", "Volume": "1"}),
+        ("Berserk c001 - 008.cbz", MANGA, {"Series": "Berserk", "Number": "1"}),
+        ("進撃の巨人(1).cbz", MANGA, {"Series": "進撃の巨人", "Volume": "1"}),
+        ("進撃の巨人 (01).cbz", MANGA, {"Series": "進撃の巨人", "Volume": "1"}),
+        ("進撃の巨人（０２） (Digital).cbz", MANGA, {"Series": "進撃の巨人", "Volume": "2"}),
+        ("進撃の巨人 (2012).cbz", MANGA, {"Series": "進撃の巨人", "Year": "2012"}),
+        # A repeated download's "(1)" is not a volume.
+        ("Berserk c021 (1).cbz", MANGA, {"Series": "Berserk", "Number": "21"}),
+        ("Saga (1).cbz", COMICS, {"Series": "Saga"}),
+        # Japanese is often written with no space before the number.
+        ("進撃の巨人01.cbz", MANGA, {"Series": "進撃の巨人", "Number": "1"}),
+        ("ワンピース１２.cbz", MANGA, {"Series": "ワンピース", "Number": "12"}),
+        ("Catch22.cbz", MANGA, {"Series": "Catch22"}),
+        ("Spider-Man #-1.cbz", COMICS, {"Series": "Spider-Man", "Number": "-1"}),
+        ("Spider-Man #-001.cbz", COMICS, {"Series": "Spider-Man", "Number": "-1"}),
+        ("Avengers 24.NOW.cbz", COMICS, {"Series": "Avengers", "Number": "24.NOW"}),
         ("Saga #000.5.cbz", COMICS, {"Series": "Saga", "Number": "0.5"}),
         ("Saga/000.cbz", COMICS, {"Series": "Saga", "Number": "0"}),
         (
@@ -111,6 +145,12 @@ def test_decomposed_japanese_name_parses_like_composed() -> None:
         "a " + "0" * 100_000 + " - b",
         "- " * 50_000,
         "#" * 100_000,
+        "#-" * 50_000,
+        "c1c " * 25_000,
+        "進" + "1" * 100_000 + "x",
+        "進1." * 30_000,
+        "(1) " * 25_000,
+        "a/" * 50_000 + "001",
     ],
 )
 def test_hostile_names_are_parsed_quickly(name: str) -> None:
@@ -154,6 +194,24 @@ def test_numbers_sort_by_value() -> None:
     assert sorted(reversed(ordered), key=number_sort_key) == ordered
     assert number_sort_key("1½") == number_sort_key("1.5")
     assert number_sort_key("１２") == number_sort_key("12")
+
+
+def test_negative_fractions_sort_before_zero() -> None:
+    assert number_sort_key("-½") == -0.5
+    assert number_sort_key("-1½") == -1.5
+
+
+numbers = st.one_of(
+    st.text(),
+    st.text(st.sampled_from("-.0123456789½¼¾ １２－٣²"), max_size=20),
+    st.sampled_from(["9" * 100_000, "-" + "9" * 100_000, "-½", "-", "."]),
+)
+
+
+@settings(derandomize=True, database=None, deadline=None, max_examples=500)
+@given(number=numbers)
+def test_any_text_has_a_sort_key(number: str) -> None:
+    assert not math.isnan(number_sort_key(number))
 
 
 @pytest.mark.parametrize("missing", [None, "", "extra"])
