@@ -3,6 +3,20 @@
 ## [2026-12-22 15:47] Commit Summary
 
 **Change Type:** Fix
+**Scope:** archives
+
+**Summary:**
+Page order no longer depends on how accents are stored, and ComicInfo.xml is found beside pages whose names use backslashes.
+
+**Rationale:**
+Raw spellings broke ties in the order; both places now split names the same way.
+
+**References:**
+- TODO.md: Part B first usable version, plan Task 7
+
+## [2026-12-22 15:47] Commit Summary
+
+**Change Type:** Fix
 **Scope:** comicinfo
 
 **Summary:**

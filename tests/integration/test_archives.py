@@ -225,3 +225,11 @@ def test_using_a_closed_reader_is_not_blamed_on_the_comic(
 
     with pytest.raises(ValueError, match="closed"):
         comic.read_page(0)
+
+
+def test_comicinfo_is_found_beside_pages_named_with_backslashes(tmp_path: Path) -> None:
+    files = [("ch\\p1.png", page_image(0)), ("ch\\ComicInfo.xml", b"<ComicInfo/>")]
+    path = make_cbz(tmp_path / "x.cbz", files=files)
+
+    with open_comic(path) as comic:
+        assert comic.comicinfo() == b"<ComicInfo/>"

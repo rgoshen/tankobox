@@ -20,12 +20,13 @@ def plain(text: str) -> str:
     return text.translate(_PLAIN)
 
 
-def _parts(name: str) -> list[str]:
+def split_name(name: str) -> list[str]:
+    """The folders and file name in ``name``. Archivers on Windows may use backslashes."""
     return name.replace("\\", "/").split("/")
 
 
 def _is_page(name: str) -> bool:
-    parts = _parts(name)
+    parts = split_name(name)
     if any(part == "__MACOSX" or part.startswith(".") for part in parts):
         return False
     _, dot, extension = parts[-1].rpartition(".")
@@ -35,23 +36,28 @@ def _is_page(name: str) -> bool:
 def _natural(part: str) -> list[tuple[int, str]]:
     # Splitting on digit runs puts text at even positions and digits at odd ones. Digits compare by
     # length and then spelling, which is numeric order without converting a run of any length.
-    pieces = _DIGITS.split(plain(unicodedata.normalize("NFC", part)).casefold())
+    pieces = _DIGITS.split(plain(_nfc(part)).casefold())
     return [
         (len(digits := piece.lstrip("0")), digits) if index % 2 else (0, piece)
         for index, piece in enumerate(pieces)
     ]
 
 
+def _nfc(text: str) -> str:
+    # macOS stores accented and kana characters decomposed, which must not change the order.
+    return unicodedata.normalize("NFC", text)
+
+
 def _order(name: str) -> list[tuple[list[tuple[int, str]], list[tuple[int, str]], str]]:
-    *folders, file = _parts(name)
+    *folders, file = split_name(name)
     stem, _, extension = file.rpartition(".")
     # A folder's own spelling keeps "ch1" and "ch01" apart. The extension is compared after the
     # stem, so that "p1" comes before "p1.5".
-    return [(_natural(folder), [], folder) for folder in folders] + [
+    return [(_natural(folder), [], _nfc(folder)) for folder in folders] + [
         (_natural(stem), _natural(extension), "")
     ]
 
 
 def page_entries(names: Iterable[str]) -> list[str]:
     """The images in ``names``, in reading order and spelled as they were given."""
-    return sorted(filter(_is_page, names), key=lambda name: (_order(name), name))
+    return sorted(filter(_is_page, names), key=lambda name: (_order(name), _nfc(name), name))

@@ -1,5 +1,7 @@
 import unicodedata
 
+import pytest
+
 from tankobox.domain.pages import page_entries
 
 KINDS = ("jpg", "jpeg", "png", "webp", "gif", "avif", "jxl", "bmp")
@@ -64,3 +66,12 @@ def test_folders_with_the_same_number_stay_together() -> None:
 
 def test_order_does_not_depend_on_input_order() -> None:
     assert page_entries(["1.jpg", "01.jpg"]) == page_entries(["01.jpg", "1.jpg"])
+
+
+@pytest.mark.parametrize("names", [["Ÿ.png", "ÿ.png"], ["Ÿ/1.png", "ÿ/1.png"]])
+def test_order_is_the_same_however_the_accents_are_stored(names: list[str]) -> None:
+    decomposed = [unicodedata.normalize("NFD", name) for name in names]
+
+    ordered = [unicodedata.normalize("NFC", name) for name in page_entries(decomposed)]
+
+    assert ordered == page_entries(names)

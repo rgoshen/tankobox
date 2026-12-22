@@ -23,7 +23,7 @@ from types import TracebackType
 from typing import BinaryIO, Self
 
 from tankobox.domain.comic import ComicFormat
-from tankobox.domain.pages import page_entries
+from tankobox.domain.pages import page_entries, split_name
 
 log = logging.getLogger(__name__)
 
@@ -197,12 +197,12 @@ def in_page_order(entries: Iterable[Entry]) -> list[Entry]:
 
 def _comicinfo_entry(entries: Iterable[Entry]) -> Entry | None:
     found = [
-        entry
-        for entry in entries
-        if (parts := entry.name.split("/"))[-1].lower() == "comicinfo.xml"
+        (len(parts), number, entry)
+        for number, entry in enumerate(entries)
+        if (parts := split_name(entry.name))[-1].lower() == "comicinfo.xml"
         and not any(part == "__MACOSX" or part.startswith(".") for part in parts)
     ]
-    return min(found, key=lambda entry: entry.name.count("/"), default=None)
+    return min(found, key=lambda item: item[:2])[2] if found else None
 
 
 class ComicReader(ABC):
