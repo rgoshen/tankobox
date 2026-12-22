@@ -11,15 +11,20 @@ Both types means `linux/arm64` and `linux/amd64`. The Mac is arm64, so **every a
 
 ## What to decide or change before Part B
 
-1. **A half-copied CBR can look like a complete, shorter comic** (Task 7, Review Focus 2). A copy of a real CBR cut between two entries opened with no error: 19 of 38 entries, all readable. All 6 real CBRs end with RAR's "end of archive" marker and the cut copy would not. Recommendation: treat a CBR without the marker as unreadable. The risk is rejecting a good archive written by a tool that omits it, which was not tested.
-2. **Task 7's RAR test files cannot be made as planned.** It asks for small RAR4, RAR5, solid and Blake2 files built from our own images. Writing RAR needs the proprietary `rar` program, which was not installed. Either Rick creates them once with a licensed or trial copy, or the tests use the public test archives from `rarfile` (text files, not images).
-3. **Task 12 needs a way to unpack once.** `ComicReader` only has `read_page`. A full `unar` unpack to a folder writes the archive's own file names, which Task 7 forbids. `unar -q -o - -- file.cbr` instead streams every file's bytes, in archive order, to standard output; split them using the sizes in the index. This matched every checksum on all 6 real CBRs and 8 test archives (including solid ones). Recommendation: add a "read all pages" method built on this.
+1. **A partly copied CBR usually looks like a complete, shorter comic** (Task 7; Review Focus 2, pinned in Task 11). A real CBR cut at 10%, 50% or 90% opened with no error, even with `errors="strict"`, listing 4, 16 and 31 of 38 entries. The fingerprint comes from the index, so a scan would record a shorter comic for almost any partial copy. Recommendation: use the rule in [Detecting a cut CBR](#detecting-a-cut-cbr).
+2. **Task 7's RAR test files can only partly be made as planned.** Small *stored* (uncompressed) RAR4 and RAR5 files of image pages can be written in plain Python; `rarfile`, `unar` and the stream method below read them. `rarfile` reads stored entries itself, so they do not test `unar` through it. Compressed and solid files need the proprietary `rar` program, and writing Blake2 files was not tried. The public test archives in `rarfile` hold text, not image pages with a matching CBZ, so Task 7's tests as written cannot use them. Options:
+   - (a) generate stored files only: no new tools, but compressed, solid and Blake2 reading goes untested;
+   - (b) also have Rick create compressed, solid and Blake2 files from test images once, with a licensed or trial `rar`: covers the plan's tests;
+   - (c) add tests that only compare bytes and checksums, using the public archives (ISC licence): covers `unar`, but changes the planned tests.
+
+   **Recommendation: (a) and (b).** If Rick prefers not to do (b), (a) and (c).
+3. **Task 12 needs a way to unpack once.** `ComicReader` only has `read_page`. A full `unar` unpack to a folder writes the archive's own file names, which Task 7 forbids. `unar -q -o - -- file.cbr` instead streams every file's bytes, in archive order, to standard output; split them using the sizes in the index. This matched on all 6 real CBRs and 8 test archives (including solid ones) by CRC, and on the Blake2 archive by its BLAKE2sp hashes. Recommendation: add a "read all pages" method built on this.
 
 ## Setup
 
 - Image: `python:3.14-slim-trixie` (Python 3.14.11), `unar` 1.10.8, Debian `7zip` 25.01, KCC v13.0.4 (commit `42119da`) in its own environment. `rarfile` 4.5 and Pillow 13.0.0 ran the reading tests from a separate environment.
-- Mac with M5 Max; Docker 29.10.2 with 18 processors and 15.6 GB of memory. All times are **single runs**.
-- Samples: 6 real CBRs (RAR4, 34-37 pages, 48-68 MB, all JPEG pages) and 1 of 6 real CBZs for conversion, copied into a Docker volume under neutral names.
+- Mac with M5 Max; Docker 29.10.2 with 18 processors and 15.6 GiB of memory. All times are **single runs**.
+- Samples: 6 real CBRs (RAR4, 34-37 pages, 48-68 MiB, all JPEG pages) and 1 of 6 real CBZs for conversion, copied into a Docker volume under neutral names.
 - RAR5, solid, Blake2, encrypted and truncated cases used the public test archives in the `rarfile` 4.5 source package. They hold small text files, not images.
 - `rarfile` was limited to `unar`; `unrar`, `bsdtar` and `7zz` were absent, and a recorder confirmed that `unar` was the only program it started.
 - Code: `spikes/kcc-and-cbr/` on branch `spike/kcc-and-cbr`.
@@ -42,7 +47,7 @@ None of the 6 real CBRs is solid. (`lsar` prints "solid stream" fields for every
 | Unpack everything once, to a folder | 0.51-0.72 s | 0.71-0.93 s |
 | Unpack everything once, as a stream | 0.54-0.76 s | 0.74-0.98 s |
 
-- Unpacking once is about 2 times faster than page by page on arm64 and 8-10 times faster under emulation. **Task 12's approach is right.**
+- Unpacking once is about 2 times faster than page by page on arm64 and 7.6-9.6 times faster under emulation. **Task 12's approach is right.**
 - For solid archives `rarfile` gives `unar` the whole archive for every page, so page-by-page time should grow with the square of the page count. This comes from reading its code; no large solid comic was available to time.
 - Every index held a CRC for every page. A fingerprint built from it equalled the fingerprint of a CBZ made from the same pages.
 - **The archive's own file order was not page order in any of the 6.** Task 7's natural sort is required.
@@ -58,7 +63,7 @@ Results were the same on both types. 36 of 42 readable archives passed every che
 | 1 with a malicious symlink | `unar` reported failure on full unpack (the archive is a security test) |
 | 1 self-extracting | `unar` did not recognise it on full unpack; `rarfile` read it |
 
-For the RAR5 references, Task 7 should compute the CRC from the bytes; "no CRC" is not the only case. The stream method above was not tried on them.
+For the RAR5 references, Task 7 should compute the CRC from the bytes; "no CRC" is not the only case. The stream leaves reference entries out (2,048 bytes sent of 18,432 listed in one archive), so splitting it must skip them and reuse the target's bytes.
 
 ### Encrypted and truncated
 
@@ -68,10 +73,30 @@ Nothing hung (60 s limit).
 |---|---|
 | File contents encrypted | Lists entries; reading raises `PasswordRequired` |
 | Contents and file list encrypted | No error, **lists 0 entries**; `needs_password()` is true |
-| Cut in the middle of a file | `errors="strict"` sometimes raises `BadRarFile` on opening. The real CBR copy (cut at 10%, 50%, 90%) opened with no error either way; only reading the cut file raised it |
-| Cut between entries (RAR4) | **No error at all** |
+| Cut in the middle of a file, RAR4 | The real CBR copy opened with no error, even with `errors="strict"`; only reading the cut file raised `BadRarFile` |
+| Cut between entries, RAR4 | **No error at all**, in either mode |
+| Cut copies of the RAR5 test archives | `errors="strict"` raised `BadRarFile` on opening, including at an entry boundary |
 
-Task 7 should call `needs_password()` first (a fingerprint would otherwise succeed for an encrypted comic), and use the end marker from point 1. With the default `errors="stop"`, some cuts just return a shorter list.
+Task 7 should call `needs_password()` first (a fingerprint would otherwise succeed for an encrypted comic). With the default `errors="stop"`, some cuts just return a shorter list.
+
+### Detecting a cut CBR
+
+Requiring RAR's end-of-archive marker on every file would reject good old comics: RAR 2.x does not write it, and 3 test archives lack it. Tested rule, treating a CBR as unreadable if any of these is true:
+
+1. opening with `errors="strict"` raises;
+2. any block's data runs past the end of the file;
+3. any entry needs RAR 2.9 or later (`extract_version >= 29`, true of all 6 real CBRs) **and** there is no end marker.
+
+| Tested on | Result |
+|---|---|
+| 6 intact real CBRs and 42 intact test archives (RAR 1.5 to RAR5) | 0 rejected |
+| 2 real CBRs, 58 cuts each (in files, in headers, between all entries) | 0 missed. `strict` alone missed 48 of each 58 |
+| 4 RAR5 test archives, 44 cuts | 0 missed |
+| 7 other RAR4 and older test archives | 1 between-entry cut missed in each of 2 (entries marked RAR 2.0 and 1.5) |
+
+**Still not caught:** a cut between entries when every entry left says less than 2.9. That means RAR 1.5 and 2.x, but also some uncompressed entries from newer tools (two test archives say 2.0 yet have the marker). Damage inside a file's data is found only on reading. A copy pre-allocated at full size was not tried. The rule also rejects a copy missing only the 7-byte marker, though its pages are complete.
+
+`rarfile` has no dedicated accessor for the marker, but no parsing is needed: `RarFile(info_callback=...)` passes every header to a callback, including the end marker (`h.type == rarfile.RAR_BLOCK_ENDARC`), for RAR4 and RAR5. That constant and the `data_offset`, `add_size` and `volume_file` fields used for check 2 are undocumented, so pin `rarfile` and test them.
 
 ### Other programs tried
 
@@ -94,18 +119,18 @@ If `unar` had to be replaced, `bsdtar` handles these common files but not solid 
 
 ### Conversions
 
-Run as a non-root user with no network. Options: `-c 2 -r 0 -b 0`. Profile `KPW5` (Kindle Paperwhite 5), except KEPUB, which needs a Kobo profile (`KoL`). Source CBZ: 24.7 MB, 18 pages, one a two-page spread, so 19 output pages are expected.
+Run as a non-root user with no network. Options: `-c 2 -r 0 -b 0`. Profile `KPW5` (Kindle Paperwhite 5), except KEPUB, which needs a Kobo profile (`KoL`). Source CBZ: 24.7 MiB, 18 pages, one a two-page spread, so 19 output pages are expected.
 
 | Input → output | arm64 | amd64 (emulated) | Output | Pages |
 |---|---|---|---|---|
-| CBZ → CBZ | 1.6 s | 3.3 s | 6.8 MB | 19 |
-| CBZ → EPUB | 1.4 s | 3.4 s | 7.0 MB | 19 |
-| CBZ → KEPUB | 1.6 s | 3.3 s | 7.3 MB | 19 |
-| CBZ → PDF | 1.5 s | 3.3 s | 6.8 MB | 19 |
+| CBZ → CBZ | 1.6 s | 3.3 s | 6.8 MiB | 19 |
+| CBZ → EPUB | 1.4 s | 3.4 s | 7.0 MiB | 19 |
+| CBZ → KEPUB | 1.6 s | 3.3 s | 7.3 MiB | 19 |
+| CBZ → PDF | 1.5 s | 3.3 s | 6.8 MiB | 19 |
 | CBR → CBZ, without `bsdtar` | fails | fails | none | |
-| CBR → CBZ, with `bsdtar` (37 pages, 62.4 MB) | 1.9 s | 4.2 s | 20.4 MB | 38 |
+| CBR → CBZ, with `bsdtar` (37 pages, 62.4 MiB) | 1.9 s | 4.2 s | 20.4 MiB | 38 |
 
-"Valid" means: the file opens, has the expected page count and its images decode (PDF pages render). For EPUB and KEPUB also: `mimetype` first and uncompressed, the package file lists only files that exist, and the XML parses. EPUBCheck was not run and nothing was tried on an e-reader. A read-only container with a temporary `/tmp` also converted to EPUB (arm64).
+"Valid" means: the file opens, has the expected page count and its images decode (PDF pages render). For EPUB and KEPUB also: `mimetype` first and uncompressed, the package file lists only files that exist, and the XML parses. EPUBCheck was not run and nothing was tried on an e-reader. The KEPUB output had no `koboSpan` markup: it is a fixed-layout EPUB named `.kepub.epub`. A read-only container with a temporary `/tmp` also converted to EPUB (arm64).
 
 ### Memory
 
@@ -113,12 +138,12 @@ KCC starts one worker per processor, so memory grows with the machine. CBZ → C
 
 | Limit | Peak | Time |
 |---|---|---|
-| none (18 processors) | 2.5 GB | 1.6 s |
-| 4 processors | 0.74 GB | 1.6 s |
-| 2 (`PYTHON_CPU_COUNT=2`) | 0.48 GB | 2.2 s |
-| 1 processor | 0.55 GB | 3.6 s |
+| none (18 processors) | 2,519 MiB | 1.6 s |
+| 4 processors | 741 MiB | 1.6 s |
+| 2 (`PYTHON_CPU_COUNT=2`) | 477 MiB | 2.2 s |
+| 1 processor | 545 MiB | 3.6 s |
 
-Under emulation with no limit the peak was 2.8-3.0 GB. The converter should set `PYTHON_CPU_COUNT` to a small number.
+Under emulation with no limit the peak was 2,820-2,987 MiB. The converter should set `PYTHON_CPU_COUNT` to a small number.
 
 ## Image size
 
@@ -160,12 +185,13 @@ Consequences of publishing an image:
 **Task 7**
 
 - Keep `unar`. Force it: `rarfile.tool_setup(unrar=False, unar=True, bsdtar=False, sevenzip=False, sevenzip2=False, force=True)`, so `rarfile` never picks another program.
-- Sort pages naturally; check `needs_password()`; check the end marker (point 1); compute CRCs for RAR5 references.
+- Open with `errors="strict"`; apply the [cut-CBR rule](#detecting-a-cut-cbr); check `needs_password()`; sort pages naturally; compute CRCs for RAR5 references.
 - `7zip` is no use for RAR. CB7 files are read by `py7zr`, so nothing in the first version needs `7zip`.
 
 **Task 12**
 
-- Unpack once, using the stream method (point 3). Check the stream length and each CRC, and fall back to page-by-page reading if they disagree.
+- Unpack once, using the stream method (point 3). Read the stream in pieces and enforce `Limits` on bytes received (the spike held it all in memory).
+- Check the total length against the sizes of non-reference entries, then each file by CRC-32, or, where the index has no CRC (Blake2, Review Focus 4), by `rarfile.Blake2SP` against `blake2sp_hash` (also undocumented). If a check fails, read page by page.
 
 **Task 17**
 

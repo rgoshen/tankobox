@@ -1,5 +1,19 @@
 # Summary
 
+## [2026-12-22 14:06] Commit Summary
+
+**Change Type:** Docs
+**Scope:** docs/spikes
+
+**Summary:**
+Correct the KCC and CBR findings: replace the end-marker rule with a tested one, state that most partial CBR copies open without error, restate the RAR test file options, specify the stream unpack checks, and fix units and ratios.
+
+**Rationale:**
+Review showed the blanket rule would reject valid old comics and that several statements were untested, incomplete or mislabelled.
+
+**References:**
+- TODO.md: Part A spikes, Task 3
+
 ## [2026-12-22 13:58] Commit Summary
 
 **Change Type:** Docs
