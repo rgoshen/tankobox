@@ -24,9 +24,26 @@ _VOLUMES = (
     re.compile(rf"(?:第\s*)?(?<![0-9.])({_DIGITS})\s*巻"),
 )
 _CHAPTERS = (
-    # A digit may come before "c", as in "v03c021", but not after its digits, as in "c2c".
-    re.compile(rf"(?<![A-Za-z])(?:(?:chapter|chap\.?|ch\.?)\s*|c)({_DIGITS})(?![0-9c])", re.I),
+    # A digit may come before "c", as in "v03c021". A "c" after the digits is only allowed when it
+    # starts another chapter, as in "c001c002" and unlike "c2c".
+    re.compile(
+        rf"(?<![A-Za-z])(?:(?:chapter|chap\.?|ch\.?)\s*|c)({_DIGITS})(?![0-9]|c(?![0-9]))", re.I
+    ),
     re.compile(rf"(?:第\s*)?(?<![0-9.])({_DIGITS})\s*話"),
+)
+# A folder holding a whole set names it as a total ("全34巻") or a range ("v01-10", "第1-34巻").
+# A marker on the far side of the dash only counts if the near side has one too, so that
+# "Kaiju No. 8 - v03" stays a single volume.
+_MARK = r"(?:volume|vol\.?|v\.?|第)\s*"
+# Hyphen, en and em dash, wave dash and tilde. A full-width tilde is already a plain one.
+_TO = r"\s*[-\u2013\u2014\u301c~]\s*"
+_SETS = re.compile(
+    rf"全\s*{_DIGITS}(?:\s*巻)?"
+    rf"|(?:(?<![A-Za-z]){_MARK}{_DIGITS}(?:\s*巻)?{_TO}(?:{_MARK})?"
+    rf"|(?<![0-9.]){_DIGITS}\s*巻{_TO}(?:{_MARK})?"
+    rf"|(?<![0-9.]){_DIGITS}{_TO})"
+    rf"{_DIGITS}(?:\s*巻)?(?![0-9A-Za-z])",
+    re.I,
 )
 # Only "#" can introduce a negative issue; elsewhere a dash is a separator.
 _HASH_ISSUE = re.compile(rf"#\s*(-?{_ISSUE})(?![0-9A-Za-z])")
@@ -69,10 +86,11 @@ def parse_filename(relative_path: str, library_type: LibraryType) -> dict[str, s
     folder_series, folder_year, folder_volume = _from_folders(folders)
     if not series:
         series, year = folder_series, year or folder_year
-    volume_number = volume[2] if volume else folder_volume
+    volume_number = volume[2] if volume else None
     # "Title (2)" is a volume, but beside a chapter "(1)" is more likely a repeated download.
     if is_manga and not (volume_number or number):
         volume_number = note_number
+    volume_number = volume_number or folder_volume
 
     fields: dict[str, str] = {}
     fields["Series"] = series or _clean(shown) or stem.strip() or stem or name
@@ -165,9 +183,18 @@ def _from_folders(folders: list[str]) -> tuple[str, str | None, str | None]:
     for folder in reversed(folders):
         shown, shadow, year, _ = _strip_brackets(folder)
         volume = _find(_VOLUMES, shadow)
+        end = len(shown)
         if volume:
-            volume_number = volume_number or volume[2]
-        if series := _clean(shown[: volume[0]] if volume else shown):
+            start, stop, value = volume
+            for found in _SETS.finditer(shadow):
+                # The volume belongs to a whole set, so it says nothing about this file.
+                if found.start() < stop and start < found.end():
+                    end = found.start()
+                    break
+            else:
+                end = start
+                volume_number = volume_number or value
+        if series := _clean(shown[:end]):
             return series, year, volume_number
     return "", None, volume_number
 

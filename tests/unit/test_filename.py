@@ -124,6 +124,57 @@ def test_parse_other_names(path: str, kind: LibraryType, expected: dict[str, str
     assert parse_filename(path, kind) == expected
 
 
+@pytest.mark.parametrize(
+    "path, kind, expected",
+    [
+        # A folder naming a whole set says nothing about which volume a file is.
+        ("進撃の巨人 全34巻/進撃の巨人(5).cbz", MANGA, {"Series": "進撃の巨人", "Volume": "5"}),
+        ("進撃の巨人 第1-34巻/進撃の巨人(5).cbz", MANGA, {"Series": "進撃の巨人", "Volume": "5"}),
+        ("One Piece v01-10/One Piece c050.cbz", MANGA, {"Series": "One Piece", "Number": "50"}),
+        ("Saga v01-09 (2012)/Saga 050.cbz", COMICS, {"Series": "Saga", "Number": "50"}),
+        ("Saga v01-09 (2012)/050.cbz", COMICS, {"Series": "Saga", "Number": "50", "Year": "2012"}),
+        ("進撃の巨人 全34巻/001.cbz", MANGA, {"Series": "進撃の巨人", "Number": "1"}),
+        ("進撃の巨人 全 34巻/c002.cbz", MANGA, {"Series": "進撃の巨人", "Number": "2"}),
+        ("One Piece Vol. 1 - Vol. 10/c050.cbz", MANGA, {"Series": "One Piece", "Number": "50"}),
+        ("進撃の巨人 第1巻-第34巻/c002.cbz", MANGA, {"Series": "進撃の巨人", "Number": "2"}),
+        # A number in the title beside a single volume is not a range.
+        (
+            "Kaiju No. 8 - v03/c001.cbz",
+            MANGA,
+            {"Series": "Kaiju No. 8", "Volume": "3", "Number": "1"},
+        ),
+        # A range away from the volume leaves it alone.
+        (
+            "Saga 1-3 Omnibus v05/c001.cbz",
+            MANGA,
+            {"Series": "Saga 1-3 Omnibus", "Volume": "5", "Number": "1"},
+        ),
+        # The file's own volume beats the folder's; a repeated download's "(1)" does not.
+        ("Berserk v02/Berserk (5).cbz", MANGA, {"Series": "Berserk", "Volume": "5"}),
+        (
+            "Berserk v02/Berserk c021 (1).cbz",
+            MANGA,
+            {"Series": "Berserk", "Volume": "2", "Number": "21"},
+        ),
+        ("Naruto c001c002.cbz", MANGA, {"Series": "Naruto", "Number": "1"}),
+    ],
+)
+def test_parse_sets_and_folder_volumes(
+    path: str, kind: LibraryType, expected: dict[str, str]
+) -> None:
+    assert parse_filename(path, kind) == expected
+
+
+@pytest.mark.parametrize("dash", ["-", "\u2013", "\u2014", "\u301c", "\uff5e", "~"])
+@pytest.mark.parametrize(
+    "folder", ["進撃の巨人 第1{}34巻", "進撃の巨人 v01{}34", "進撃の巨人 1巻 {} 34巻"]
+)
+def test_any_dash_makes_a_range(folder: str, dash: str) -> None:
+    path = f"{folder.format(dash)}/c050.cbz"
+
+    assert parse_filename(path, MANGA) == {"Series": "進撃の巨人", "Number": "50"}
+
+
 def test_decomposed_japanese_name_parses_like_composed() -> None:
     name = "ワンピース ガイド 第1巻.cbz"
     decomposed = unicodedata.normalize("NFD", name)
@@ -151,6 +202,10 @@ def test_decomposed_japanese_name_parses_like_composed() -> None:
         "進1." * 30_000,
         "(1) " * 25_000,
         "a/" * 50_000 + "001",
+        "1 - " * 25_000,
+        "v1" + " " * 100_000 + "x/v1",
+        "全" + " " * 100_000 + "v1/v1",
+        "1巻" + " " * 100_000 + "/x",
     ],
 )
 def test_hostile_names_are_parsed_quickly(name: str) -> None:

@@ -1,5 +1,19 @@
 # Summary
 
+## [2026-12-22 15:13] Commit Summary
+
+**Change Type:** Fix
+**Scope:** domain
+
+**Summary:**
+Ignore a folder volume that belongs to a total or range naming a whole set, let a file's own bracketed volume beat the folder's, and read "c001c002" as chapter 1.
+
+**Rationale:**
+A folder such as "v01-10" or "全34巻" describes the set, so using it gave every file inside the same wrong volume. An unknown volume is better than a wrong one. A marker after the dash counts only when the number before it has one, so a numbered title beside a single volume is not taken for a range.
+
+**References:**
+- TODO.md: Part B first usable version, plan Task 6
+
 ## [2026-12-22 15:11] Commit Summary
 
 **Change Type:** Fix
