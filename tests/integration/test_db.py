@@ -1,0 +1,255 @@
+import shutil
+from datetime import UTC, datetime, timedelta, timezone
+from pathlib import Path
+
+import pytest
+from alembic.autogenerate import compare_metadata
+from alembic.runtime.migration import MigrationContext
+from sqlalchemy import Engine, func, inspect, select, text
+from sqlalchemy.exc import IntegrityError, OperationalError, StatementError
+from sqlalchemy.orm import Session
+
+from tankobox.domain.comic import (
+    ComicFormat,
+    FileStatus,
+    LibraryStatus,
+    Source,
+)
+from tankobox.infrastructure import db
+from tankobox.infrastructure.db import upgrade
+from tankobox.infrastructure.tables import (
+    Admin,
+    Base,
+    Comic,
+    ComicField,
+    Job,
+    JobItem,
+    Library,
+    LoginSession,
+    ReadingProgress,
+    Setting,
+    include_name,
+)
+
+
+def comic_row(library: Library, path: str) -> Comic:
+    return Comic(
+        library_id=library.id,
+        relative_path=path,
+        disk_path=path,
+        format=ComicFormat.CBZ,
+        size=1,
+        mtime_ns=1,
+    )
+
+
+def test_connections_use_wal_and_foreign_keys(engine: Engine) -> None:
+    with engine.connect() as c:
+        assert c.exec_driver_sql("PRAGMA journal_mode").scalar() == "wal"
+        assert c.exec_driver_sql("PRAGMA foreign_keys").scalar() == 1
+        assert c.exec_driver_sql("PRAGMA busy_timeout").scalar() == 5000
+
+
+def test_upgrade_creates_every_table(engine: Engine) -> None:
+    upgrade(engine)
+    assert {
+        "library",
+        "comic",
+        "comic_field",
+        "reading_progress",
+        "job",
+        "job_item",
+        "admin",
+        "session",
+        "setting",
+        "comic_search",
+    } <= set(inspect(engine).get_table_names())
+
+
+def test_upgrade_can_run_again(engine: Engine) -> None:
+    upgrade(engine)
+    upgrade(engine)
+
+
+def test_models_match_migrations(engine: Engine) -> None:
+    upgrade(engine)
+    with engine.connect() as connection:
+        context = MigrationContext.configure(connection, opts={"include_name": include_name})
+        assert compare_metadata(context, Base.metadata) == []
+
+
+def test_same_path_twice_in_a_library_is_rejected(session: Session, library: Library) -> None:
+    session.add_all([comic_row(library, "a.cbz"), comic_row(library, "a.cbz")])
+    with pytest.raises(IntegrityError):
+        session.flush()
+
+
+def test_a_new_library_is_local_and_online(session: Session, library: Library) -> None:
+    session.refresh(library)
+    assert library.location == "local"
+    assert library.connection_id is None
+    assert library.status is LibraryStatus.ONLINE
+
+
+def test_a_comic_can_be_listed_before_it_is_read(session: Session, library: Library) -> None:
+    before = datetime.now(UTC)
+    comic = comic_row(library, "a.cbz")
+    session.add(comic)
+    session.commit()
+
+    assert comic.fingerprint is None
+    assert comic.page_count is None
+    assert comic.file_status is FileStatus.PRESENT
+    assert comic.added_at.tzinfo is UTC
+    assert before <= comic.added_at <= datetime.now(UTC)
+
+
+def test_field_source_keeps_its_rank(session: Session, library: Library) -> None:
+    comic = comic_row(library, "a.cbz")
+    session.add(comic)
+    session.flush()
+    session.add(ComicField(comic_id=comic.id, name="Series", value="Saga", source=Source.PLUGIN))
+    session.commit()
+
+    field = session.scalars(select(ComicField)).one()
+    assert field.source is Source.PLUGIN
+    assert field.source > Source.FILE
+    assert field.locked is False
+
+
+def test_times_are_stored_in_utc(session: Session) -> None:
+    tokyo = timezone(timedelta(hours=9))
+    session.add(LoginSession(token_hash="h", expires_at=datetime(2030, 1, 1, 9, 0, tzinfo=tokyo)))
+    session.commit()
+
+    stored = session.execute(text("SELECT expires_at FROM session")).scalar_one()
+    assert stored.startswith("2030-01-01 00:00:00")
+    assert session.scalars(select(LoginSession)).one().expires_at == datetime(
+        2030, 1, 1, tzinfo=UTC
+    )
+
+
+def test_a_time_without_a_zone_is_refused(session: Session) -> None:
+    session.add(LoginSession(token_hash="h", expires_at=datetime(2030, 1, 1)))
+    with pytest.raises(StatementError, match="time zone"):
+        session.flush()
+
+
+def test_jobs_admin_and_settings_round_trip(session: Session) -> None:
+    job = Job(kind="scan", payload={"library_id": 1}, lane="scan")
+    session.add_all([job, Admin(username="admin", password_hash="x")])
+    session.add(Setting(key="worker_heartbeat", value="now"))
+    session.flush()
+    session.add(JobItem(job_id=job.id, item="a.cbz", reason="damaged"))
+    session.commit()
+
+    assert job.payload == {"library_id": 1}
+    assert (job.state, job.attempts, job.done, job.total, job.message) == ("queued", 0, 0, 0, "")
+    assert job.dedupe_key is None
+    assert job.worker_id is None
+    assert job.heartbeat_at is None
+
+
+def test_removing_a_library_removes_its_records(session: Session, library: Library) -> None:
+    comic = comic_row(library, "a.cbz")
+    session.add(comic)
+    session.flush()
+    session.add_all(
+        [
+            ComicField(comic_id=comic.id, name="Series", value="Saga", source=Source.FILE),
+            ReadingProgress(comic_id=comic.id, last_page=3, last_read_at=datetime.now(UTC)),
+        ]
+    )
+    session.commit()
+
+    session.delete(library)
+    session.commit()
+
+    for table in (Comic, ComicField, ReadingProgress):
+        assert session.scalar(select(func.count()).select_from(table)) == 0
+
+
+def test_search_ignores_case_and_accents(session: Session) -> None:
+    session.execute(text("INSERT INTO comic_search (rowid, series) VALUES (1, 'Astérix')"))
+    found = session.execute(
+        text("SELECT rowid FROM comic_search WHERE comic_search MATCH 'asterix'")
+    ).scalars()
+    assert list(found) == [1]
+
+
+def add_migration(monkeypatch: pytest.MonkeyPatch, tmp_path: Path, body: str) -> None:
+    """Gives upgrade() a copy of the migrations with one more revision at the end."""
+    copy = tmp_path / "migrations"
+    shutil.copytree(db.migrations_dir(), copy, ignore=shutil.ignore_patterns("__pycache__"))
+    (copy / "versions" / "9999_test.py").write_text(
+        "import sqlalchemy as sa\n"
+        "from alembic import op\n"
+        'revision = "9999"\n'
+        'down_revision = "0001"\n'
+        "branch_labels = depends_on = None\n"
+        f"def upgrade():\n{body}"
+    )
+    monkeypatch.setattr(db, "migrations_dir", lambda: copy)
+
+
+def test_rebuilding_a_table_keeps_the_rows_that_point_at_it(
+    session: Session,
+    library: Library,
+    engine: Engine,
+    monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Path,
+) -> None:
+    comic = comic_row(library, "a.cbz")
+    session.add(comic)
+    session.flush()
+    session.add(ComicField(comic_id=comic.id, name="Series", value="Saga", source=Source.USER))
+    session.commit()
+    session.close()
+
+    add_migration(
+        monkeypatch,
+        tmp_path,
+        '    with op.batch_alter_table("comic", recreate="always") as batch:\n'
+        '        batch.add_column(sa.Column("note", sa.String()))\n',
+    )
+    upgrade(engine)
+
+    with engine.connect() as c:
+        assert c.exec_driver_sql("SELECT count(*) FROM comic_field").scalar() == 1
+        assert c.exec_driver_sql("PRAGMA foreign_keys").scalar() == 1
+
+
+@pytest.mark.parametrize(
+    "body, error",
+    [
+        (
+            '    op.create_table("half_done", sa.Column("id", sa.Integer()))\n'
+            '    op.execute("SELECT * FROM no_such_table")\n',
+            OperationalError,
+        ),
+        (
+            '    op.create_table("half_done", sa.Column("id", sa.Integer()))\n'
+            '    op.execute("INSERT INTO job_item (job_id, item, reason)'
+            " VALUES (99, 'a', 'b')\")\n",
+            RuntimeError,
+        ),
+    ],
+    ids=["failed statement", "broken reference"],
+)
+def test_a_failed_upgrade_changes_nothing(
+    engine: Engine,
+    monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Path,
+    body: str,
+    error: type[Exception],
+) -> None:
+    upgrade(engine)
+    add_migration(monkeypatch, tmp_path, body)
+
+    with pytest.raises(error):
+        upgrade(engine)
+
+    assert "half_done" not in inspect(engine).get_table_names()
+    with engine.connect() as c:
+        assert c.exec_driver_sql("SELECT version_num FROM alembic_version").scalar() == "0001"
+        assert c.exec_driver_sql("SELECT count(*) FROM job_item").scalar() == 0

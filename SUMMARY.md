@@ -1,5 +1,19 @@
 # Summary
 
+## [2026-12-22 14:59] Commit Summary
+
+**Change Type:** Feature
+**Scope:** domain, infrastructure, migrations
+
+**Summary:**
+Add the core enums, the SQLite engine (WAL, foreign keys, 5 s busy timeout), the schema with its first migration and the FTS5 search table, and a test that keeps domain/ free of outside imports.
+
+**Rationale:**
+upgrade() runs in one BEGIN IMMEDIATE transaction with foreign keys off and checked afterwards: sqlite3 would otherwise commit each schema change on its own, and a later table rebuild would delete the rows that reference the table. Times go through a type that requires a zone and stores UTC. The wheel carries migrations/ inside the package.
+
+**References:**
+- TODO.md: Part B first usable version, plan Task 5
+
 ## [2026-12-22 14:57] Commit Summary
 
 **Change Type:** Feature
