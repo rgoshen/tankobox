@@ -289,3 +289,4 @@ node_modules/
 .superpowers/
 /config
 /spikes/data
+/data/

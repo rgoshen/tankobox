@@ -17,6 +17,7 @@ Each plan task lists its files, interfaces, decisions and first failing tests. R
 - GitFlow: `main` is protected by convention, `develop` is the integration branch, and work happens on `feature/`, `bugfix/` or `spike/` branches.
 - Conventional Commits, with no co-author or AI-generation lines. Prepend an entry to `SUMMARY.md` before every commit.
 - Commit locally. Push or open a pull request only when Rick says so.
+- `data/` is ignored by git and private. It holds Rick's sample comics (`data/tankobox-samples`: never change them or print their names) and the script and images used to make RAR test files (`data/tankobox-rar-kit`). `tests/data/` is different: it is committed and holds only generated files.
 
 ## Order of work
 

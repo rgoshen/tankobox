@@ -1,5 +1,19 @@
 # Summary
 
+## [2026-12-22 15:01] Commit Summary
+
+**Change Type:** Docs
+**Scope:** .gitignore, CLAUDE.md
+
+**Summary:**
+Ignore `/data/`, which holds private sample comics and the kit for making RAR test files, and say how to treat it.
+
+**Rationale:**
+Keeps working files beside the project without risking them in a public repository. The rule is anchored to the root so `tests/data/` stays tracked.
+
+**References:**
+- TODO.md: Part B first usable version
+
 ## [2026-12-22 15:00] Commit Summary
 
 **Change Type:** Docs
