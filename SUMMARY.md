@@ -1,5 +1,19 @@
 # Summary
 
+## [2026-12-22 14:56] Commit Summary
+
+**Change Type:** Feature
+**Scope:** build, cli
+
+**Summary:**
+Set up the Python project: uv with a locked dependency set, the src layout, the tankobox entry point, and ruff, mypy, pytest and coverage settings.
+
+**Rationale:**
+Hatchling builds the package because a later commit has to place the migrations, which live outside src, inside the wheel. The entry point only prints help until later tasks add commands.
+
+**References:**
+- TODO.md: Part B first usable version, plan Task 5
+
 ## [2026-12-25 09:00] Commit Summary
 
 **Change Type:** Docs

@@ -1,0 +1,58 @@
+[project]
+name = "tankobox"
+version = "0.1.0"
+description = "Self-hosted web app for organizing and reading comics and manga"
+readme = "README.md"
+requires-python = ">=3.14,<3.15"
+dependencies = [
+    "alembic>=1.20.1",
+    "pydantic>=2.14.4",
+    "pydantic-settings>=2.16.4",
+    "sqlalchemy>=2.1",
+]
+
+[project.scripts]
+tankobox = "tankobox.cli:main"
+
+[build-system]
+requires = ["hatchling==1.33.0"]
+build-backend = "hatchling.build"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/tankobox"]
+
+[tool.ruff]
+line-length = 100
+src = ["src", "tests"]
+# Ruff also formats code blocks in Markdown; the planning documents are left as written.
+extend-exclude = ["*.md", "spikes"]
+
+[tool.ruff.lint]
+select = ["E", "W", "F", "I", "UP", "B", "SIM", "PTH", "N", "RUF"]
+
+[tool.mypy]
+python_version = "3.14"
+strict = true
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = ["--strict-markers", "--strict-config"]
+filterwarnings = ["error"]
+markers = ["slow: tests that take a long time, such as scale tests"]
+
+[tool.coverage.run]
+branch = true
+source = ["tankobox"]
+
+[tool.coverage.report]
+show_missing = true
+fail_under = 80
+
+[dependency-groups]
+dev = [
+    "mypy>=2.5.0",
+    "pip-audit>=2.10.1",
+    "pytest>=9.2.0",
+    "pytest-cov>=7.1.0",
+    "ruff>=0.17.8",
+]
