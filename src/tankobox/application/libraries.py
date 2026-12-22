@@ -20,6 +20,7 @@ from tankobox.infrastructure.storage import (
     LocalStorage,
     StorageStatus,
     StorageUnavailable,
+    is_ignored,
     storage_for,
 )
 from tankobox.infrastructure.tables import Comic, Library
@@ -27,6 +28,7 @@ from tankobox.infrastructure.tables import Comic, Library
 log = logging.getLogger(__name__)
 
 _OUTSIDE = "That path is not inside the libraries folder."
+_HIDDEN = "Tankobox skips hidden and system folders, so that can't be a library."
 
 
 class LibraryError(Exception):
@@ -175,26 +177,46 @@ class LibraryService:
         with self._sessions() as session:
             return _infos(session)
 
-    def _refuse_overlap(self, session: Session, target: Path) -> None:
-        query = select(Library.name, Library.root_path).where(Library.location == "local")
-        for name, root_path in session.execute(query):
+    def _local_libraries(self, session: Session) -> list[tuple[str, str]]:
+        """The name and path of every library in the libraries folder."""
+        query = (
+            select(Library.name, Library.root_path)
+            .where(Library.location == "local")
+            .order_by(Library.id)
+        )
+        return [(name, path) for name, path in session.execute(query)]
+
+    def _refuse_overlap(self, libraries: list[tuple[str, str]], path: str) -> None:
+        _, target = self._resolve(path)
+        for name, root_path in libraries:
             other = (self._root / root_path).resolve()
             if _contains(other, target) or _contains(target, other):
                 raise OverlappingLibrary(
                     f"That folder overlaps the library “{name}”. Libraries can't share folders."
                 )
 
+    def _checked_folder(self, typed: str) -> str:
+        """Where a new library really is, which is what gets checked and stored."""
+        tidied, target = self._resolve(typed)
+        if any(is_ignored(part) for part in tidied.split("/") if part):
+            raise UnusableFolder(_HIDDEN)
+        relative = target.relative_to(self._root.resolve()).as_posix()
+        return "" if relative == "." else relative
+
     def add(self, name: str, type: LibraryType, path: str) -> LibraryInfo:
-        path, target = self._resolve(path)
+        path = self._checked_folder(path)
         # Refuses a folder that is missing or can't be read.
         self._subfolders(path)
         # Checked before the write test too, so that it isn't run in another library.
         with self._sessions() as session:
-            self._refuse_overlap(session, target)
+            checked = self._local_libraries(session)
+        self._refuse_overlap(checked, path)
         access = LocalStorage(self._root / path, within=self._root).probe_write()
         with write_transaction(self._sessions) as session:
-            # Again, where no other request can add a library before this one.
-            self._refuse_overlap(session, target)
+            # Again if another request has changed the libraries since, where no more can.
+            # Otherwise the file system isn't asked while the database is locked.
+            if (current := self._local_libraries(session)) != checked:
+                self._refuse_overlap(current, path)
             row = Library(
                 name=name,
                 type=type,

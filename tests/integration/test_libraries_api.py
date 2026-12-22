@@ -9,10 +9,11 @@ import pytest
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
 from sqlalchemy import Engine, event, func, select, text
+from sqlalchemy.exc import OperationalError
 
 from tankobox.application.jobs import Job, JobContext, JobQueue, JobState, JobStopped, Lane
 from tankobox.config import Settings
-from tankobox.domain.comic import ComicFormat, FileStatus
+from tankobox.domain.comic import ComicFormat, FileStatus, LibraryType
 from tankobox.infrastructure.db import session_factory, upgrade, write_transaction
 from tankobox.infrastructure.storage import LocalStorage, WriteAccess
 from tankobox.infrastructure.tables import Comic, Library
@@ -292,6 +293,81 @@ def test_two_overlapping_libraries_added_at_once_cannot_both_succeed(
 
     assert sorted(codes) == [201, 409]
     assert len(listed(admin_client)) == 1
+
+
+def test_the_file_system_is_not_asked_while_the_database_is_locked(
+    admin_client: TestClient, libraries: Path, engine: Engine, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    added(admin_client, libraries, "a")
+    make(libraries, "b")
+    locked: list[bool] = []
+
+    def watched(outer: Path, inner: Path) -> bool:
+        with engine.connect() as connection:
+            connection.exec_driver_sql("PRAGMA busy_timeout=0")
+            try:
+                connection.exec_driver_sql("BEGIN IMMEDIATE")
+                locked.append(False)
+            except OperationalError:
+                locked.append(True)
+            connection.rollback()
+            connection.exec_driver_sql("PRAGMA busy_timeout=5000")
+        return False
+
+    monkeypatch.setattr("tankobox.application.libraries._contains", watched)
+
+    assert add(admin_client, "b").status_code == 201
+    assert locked and not any(locked)
+
+
+def test_a_library_is_stored_as_the_folder_that_was_checked(
+    admin_client: TestClient, libraries: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    make(libraries, "a", "b")
+    (libraries / "link").symlink_to(libraries / "a")
+    probe = LocalStorage.probe_write
+
+    def retarget_first(storage: LocalStorage) -> WriteAccess:
+        (libraries / "link").unlink()
+        (libraries / "link").symlink_to(libraries / "b")
+        return probe(storage)
+
+    monkeypatch.setattr(LocalStorage, "probe_write", retarget_first)
+
+    assert add(admin_client, "link").json()["path"] == "a"
+
+
+def test_a_recheck_looks_at_where_the_folder_leads_now(
+    admin_client: TestClient, libraries: Path, engine: Engine, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    make(libraries, "a", "b/inner")
+    probe = LocalStorage.probe_write
+
+    def change_meanwhile(storage: LocalStorage) -> WriteAccess:
+        access = probe(storage)
+        with write_transaction(session_factory(engine)) as session:
+            session.add(Library(name="Other", type=LibraryType.COMICS, root_path="b"))
+        (libraries / "a").rmdir()
+        # Now inside the other library, which the first path's parents don't show.
+        (libraries / "a").symlink_to(libraries / "b" / "inner")
+        return access
+
+    monkeypatch.setattr(LocalStorage, "probe_write", change_meanwhile)
+
+    assert add(admin_client, "a").status_code == 409
+
+
+@pytest.mark.parametrize("path", [".hidden", "ok/.hidden/x", "#recycle", "ok/@eaDir", "lost+found"])
+def test_a_hidden_or_system_folder_cannot_be_a_library(
+    admin_client: TestClient, libraries: Path, path: str
+) -> None:
+    make(libraries, path)
+
+    response = add(admin_client, path)
+
+    assert response.status_code == 422
+    assert "hidden" in response.json()["detail"]
+    assert listed(admin_client) == []
 
 
 @needs_permissions

@@ -3,6 +3,23 @@
 ## [2026-12-22 16:48] Commit Summary
 
 **Change Type:** Fix
+**Scope:** libraries
+
+**Summary:**
+A new library is stored as the folder its path leads to, hidden and system folders are refused, and the file system is asked about overlap inside the write lock only if the libraries changed meanwhile. TODO.md notes for the README that overlapping host mounts can't be detected.
+
+**Rationale:**
+The stored path is the one that was checked, and a slow share can't hold the database locked.
+
+**Bug Fix Context:**
+Overlap checks ran under the write lock, and a link retargeted during an add could leave the stored path leading somewhere unchecked.
+
+**References:**
+- TODO.md: Part B first usable version, plan Task 10
+
+## [2026-12-22 16:48] Commit Summary
+
+**Change Type:** Fix
 **Scope:** storage
 
 **Summary:**
