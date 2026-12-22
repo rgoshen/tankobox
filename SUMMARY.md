@@ -1,5 +1,22 @@
 # Summary
 
+## [2026-12-22 13:44] Commit Summary
+
+**Change Type:** Fix
+**Scope:** .gitignore
+
+**Summary:**
+Restore the carriage return in the `Icon` and `.HFS+ Private Directory Data` ignore patterns.
+
+**Rationale:**
+An earlier text-mode edit turned the carriage returns into line feeds, which split both patterns.
+
+**Bug Fix Context:**
+The file was rewritten with newline translation. It was repaired with a byte-level edit.
+
+**References:**
+- TODO.md: Part A spikes, Task 1
+
 ## [2026-12-22 13:41] Commit Summary
 
 **Change Type:** Docs
