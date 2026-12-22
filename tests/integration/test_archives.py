@@ -1,0 +1,365 @@
+import errno
+import hashlib
+import io
+import zipfile
+import zlib
+from collections.abc import Callable
+from io import BytesIO
+from pathlib import Path
+from typing import BinaryIO
+
+import pytest
+from PIL import Image
+
+from factories import make_cbz, make_folder, page_image, page_name
+from tankobox.domain.comic import ComicFormat
+from tankobox.infrastructure.archives import ComicSource, Limits, UnreadableComic, open_comic
+
+MAKERS = [make_cbz, make_folder]
+SMALL = Limits(max_entries=20, max_unpacked_bytes=2_000_000, max_page_bytes=1_000_000)
+
+
+def fingerprint(source: Path | ComicSource) -> str:
+    with open_comic(source) as comic:
+        return comic.fingerprint()
+
+
+class CountingStream(io.RawIOBase):
+    def __init__(self, path: Path, source: CountingSource) -> None:
+        super().__init__()
+        self._file = path.open("rb", buffering=0)
+        self._source = source
+
+    def read(self, size: int = -1) -> bytes:
+        data = self._file.read(size) or b""
+        self._source.bytes_read += len(data)
+        return data
+
+    def seek(self, offset: int, whence: int = 0) -> int:
+        return self._file.seek(offset, whence)
+
+    def tell(self) -> int:
+        return self._file.tell()
+
+    def readable(self) -> bool:
+        return True
+
+    def seekable(self) -> bool:
+        return True
+
+    def close(self) -> None:
+        self._file.close()
+        super().close()
+
+
+class CountingSource:
+    """A comic with no local path, as in the cloud, that counts what is read from it."""
+
+    def __init__(self, path: Path) -> None:
+        self.path = path
+        self.size = path.stat().st_size
+        self.bytes_read = 0
+        self.streams: list[BinaryIO] = []
+        self.source = ComicSource(path.name, self._open, None)
+
+    def _open(self) -> BinaryIO:
+        stream = CountingStream(self.path, self)
+        self.streams.append(stream)  # type: ignore[arg-type]
+        return stream  # type: ignore[return-value]
+
+
+@pytest.mark.parametrize("make", MAKERS)
+def test_reads_pages_in_order(make: Callable[..., Path], tmp_path: Path) -> None:
+    with open_comic(make(tmp_path / "x", pages=12)) as comic:
+        assert len(comic.pages) == 12
+        assert Image.open(BytesIO(comic.read_page(11))).size == (300, 450)
+        if comic.format is not ComicFormat.PDF:
+            assert comic.pages == [page_name(n) for n in range(12)]
+            assert [comic.read_page(n) for n in range(12)] == [page_image(n) for n in range(12)]
+
+
+@pytest.mark.parametrize("make", MAKERS)
+def test_read_pages_matches_read_page(make: Callable[..., Path], tmp_path: Path) -> None:
+    with open_comic(make(tmp_path / "x", pages=12)) as comic:
+        pages = list(comic.read_pages())
+
+        assert sorted(index for index, _ in pages) == list(range(12))
+        assert all(data == comic.read_page(index) for index, data in pages)
+
+
+@pytest.mark.parametrize("make", MAKERS)
+def test_reads_comicinfo(make: Callable[..., Path], tmp_path: Path) -> None:
+    xml = "<ComicInfo><Series>S</Series></ComicInfo>"
+    with open_comic(make(tmp_path / "x", comicinfo=xml)) as comic:
+        expected = None if comic.format is ComicFormat.PDF else xml.encode()
+        assert comic.comicinfo() == expected
+        assert len(comic.pages) == 3
+
+
+def test_comicinfo_is_none_when_there_is_none(tmp_path: Path) -> None:
+    with open_comic(make_cbz(tmp_path / "x.cbz")) as comic:
+        assert comic.comicinfo() is None
+
+
+def test_the_comicinfo_nearest_the_top_wins(tmp_path: Path) -> None:
+    files = [
+        ("__MACOSX/ComicInfo.xml", b"mac"),
+        ("a/b/ComicInfo.xml", b"deep"),
+        ("a/comicinfo.xml", b"near"),
+        ("a/p1.png", page_image(0)),
+    ]
+    with open_comic(make_cbz(tmp_path / "x.cbz", files=files)) as comic:
+        assert comic.comicinfo() == b"near"
+
+
+def test_the_fingerprint_is_sizes_and_crcs_in_reading_order(tmp_path: Path) -> None:
+    pages = [page_image(n) for n in range(3)]
+    text = "".join(f"{len(page)}:{zlib.crc32(page):08x}\n" for page in pages)
+    expected = f"v1:{hashlib.sha256(text.encode()).hexdigest()}"
+
+    assert fingerprint(make_cbz(tmp_path / "x.cbz")) == expected
+    assert fingerprint(make_folder(tmp_path / "folder")) == expected
+
+
+def test_fingerprint_ignores_name_and_metadata(tmp_path: Path) -> None:
+    a = make_cbz(tmp_path / "a.cbz")
+    b = make_cbz(tmp_path / "b.cbz", comicinfo="<ComicInfo/>", compression=zipfile.ZIP_DEFLATED)
+
+    assert fingerprint(a) == fingerprint(b)
+    assert fingerprint(a) != fingerprint(make_cbz(tmp_path / "c.cbz", pages=4))
+
+
+def test_cbz_index_and_cover_read_a_small_part_of_the_file(tmp_path: Path) -> None:
+    path = make_cbz(tmp_path / "big.cbz", pages=200, size=(64, 64), noise=True)
+    source = CountingSource(path)
+
+    with open_comic(source.source) as comic:
+        assert comic.format is ComicFormat.CBZ
+        comic.fingerprint()
+        comic.read_page(0)
+
+    assert source.bytes_read < source.size * 0.05
+    assert all(stream.closed for stream in source.streams)
+
+
+def test_zip_named_cbr_opens(tmp_path: Path) -> None:
+    with open_comic(make_cbz(tmp_path / "x.cbr")) as comic:
+        assert comic.format is ComicFormat.CBZ
+
+
+@pytest.mark.parametrize("prefix", [b"Rar!\x1a\x07\x00", b"%PDF-1.7\n", b"junk"])
+@pytest.mark.parametrize("local", [True, False])
+def test_cloud_file_is_a_zip_only_when_it_starts_as_one(
+    prefix: bytes, local: bool, tmp_path: Path
+) -> None:
+    path = tmp_path / "x"
+    path.write_bytes(prefix + bytes(500) + make_cbz(tmp_path / "inner.cbz").read_bytes())
+    source = path if local else CountingSource(path).source
+    assert zipfile.is_zipfile(path)
+
+    with pytest.raises(UnreadableComic), open_comic(source) as comic:
+        assert comic.format is not ComicFormat.CBZ
+        raise UnreadableComic("opened as another format")
+
+
+def truncated_zip(folder: Path) -> Path:
+    path = make_cbz(folder / "x.cbz")
+    path.write_bytes(path.read_bytes()[: path.stat().st_size // 2])
+    return path
+
+
+def truncated_zip_holding_a_zip(folder: Path) -> Path:
+    inner = make_cbz(folder / "inner.cbz").read_bytes()
+    files = [("p1.png", page_image(0)), ("extra.zip", inner), ("p2.png", page_image(1))]
+    path = make_cbz(folder / "x.cbz", files=files)
+    path.write_bytes(path.read_bytes()[: path.read_bytes().rindex(b"p2.png") - 100])
+    assert zipfile.is_zipfile(path)
+    return path
+
+
+def empty_file(folder: Path) -> Path:
+    path = folder / "x.cbz"
+    path.write_bytes(b"")
+    return path
+
+
+def text_file(folder: Path) -> Path:
+    path = folder / "x.cbz"
+    path.write_text("not a comic")
+    return path
+
+
+def zip_without_images(folder: Path) -> Path:
+    return make_cbz(folder / "x.cbz", files=[("readme.txt", b"hello")])
+
+
+def empty_folder(folder: Path) -> Path:
+    path = folder / "x"
+    path.mkdir()
+    return path
+
+
+def set_zip_field(path: Path, local: int, central: int, value: bytes) -> Path:
+    """Overwrite a header field of every entry, at its offset in each kind of header."""
+    data = bytearray(path.read_bytes())
+    for signature, offset in ((b"PK\x03\x04", local), (b"PK\x01\x02", central)):
+        start = data.find(signature)
+        while start != -1:
+            data[start + offset : start + offset + len(value)] = value
+            start = data.find(signature, start + 4)
+    path.write_bytes(data)
+    return path
+
+
+def encrypted_zip(folder: Path) -> Path:
+    return set_zip_field(make_cbz(folder / "x.cbz"), 6, 8, b"\x01\x00")
+
+
+def too_many_entries(folder: Path) -> Path:
+    files = [(f"{n}.txt", b"") for n in range(30)] + [("p1.png", page_image(0))]
+    return make_cbz(folder / "x.cbz", files=files)
+
+
+def zip_bomb(folder: Path) -> Path:
+    files = [(f"p{n}.png", bytes(900_000)) for n in range(5)]
+    return make_cbz(folder / "x.cbz", files=files, compression=zipfile.ZIP_DEFLATED)
+
+
+def oversized_page(folder: Path) -> Path:
+    files = [("p1.png", bytes(1_100_000))]
+    return make_cbz(folder / "x.cbz", files=files, compression=zipfile.ZIP_DEFLATED)
+
+
+def bzip2_zip(folder: Path) -> Path:
+    # Python unpacks bzip2 without bound, so a tiny entry could fill the memory.
+    return make_cbz(folder / "x.cbz", compression=zipfile.ZIP_BZIP2)
+
+
+def garbage_after_zip_signature(folder: Path) -> Path:
+    path = folder / "x.cbz"
+    path.write_bytes(b"PK\x03\x04" + bytes(range(256)) * 4)
+    return path
+
+
+BAD_FILES = [
+    truncated_zip,
+    truncated_zip_holding_a_zip,
+    empty_file,
+    text_file,
+    zip_without_images,
+    empty_folder,
+    encrypted_zip,
+    too_many_entries,
+    zip_bomb,
+    oversized_page,
+    bzip2_zip,
+    garbage_after_zip_signature,
+]
+
+
+@pytest.mark.parametrize("bad", BAD_FILES)
+def test_bad_files_are_unreadable_with_a_reason(
+    bad: Callable[[Path], Path], tmp_path: Path
+) -> None:
+    with pytest.raises(UnreadableComic) as error, open_comic(bad(tmp_path), SMALL) as comic:
+        comic.fingerprint()
+
+    assert error.value.reason
+
+
+def test_one_bad_page_does_not_stop_the_others(tmp_path: Path) -> None:
+    path = make_cbz(tmp_path / "x.cbz")
+    data = bytearray(path.read_bytes())
+    start = data.index(page_image(1))
+    data[start + 50] ^= 0xFF
+    path.write_bytes(data)
+
+    with open_comic(path) as comic:
+        pages = dict(comic.read_pages())
+
+        assert pages == {0: page_image(0), 1: None, 2: page_image(2)}
+        with pytest.raises(UnreadableComic):
+            comic.read_page(1)
+
+
+def test_a_page_that_unpacks_past_its_declared_size_is_cut_there(tmp_path: Path) -> None:
+    path = make_cbz(
+        tmp_path / "x.cbz", files=[("p1.png", bytes(5000))], compression=zipfile.ZIP_DEFLATED
+    )
+    set_zip_field(path, 22, 24, (100).to_bytes(4, "little"))
+
+    with open_comic(path) as comic, pytest.raises(UnreadableComic):
+        comic.read_page(0)
+
+
+def test_read_pages_stops_at_the_total_really_unpacked(tmp_path: Path) -> None:
+    folder = make_folder(tmp_path / "x")
+    total = sum(file.stat().st_size for file in folder.iterdir())
+
+    with open_comic(folder, Limits(max_unpacked_bytes=total)) as comic:
+        (folder / page_name(1)).write_bytes(bytes(total))
+        with pytest.raises(UnreadableComic):
+            list(comic.read_pages())
+
+
+def test_a_folder_page_that_grew_past_the_limit_is_not_read(tmp_path: Path) -> None:
+    folder = make_folder(tmp_path / "x")
+    with open_comic(folder, SMALL) as comic:
+        (folder / page_name(1)).write_bytes(bytes(1_100_000))
+
+        assert dict(comic.read_pages())[1] is None
+
+
+def test_a_folder_lists_only_its_own_real_files(tmp_path: Path) -> None:
+    folder = make_folder(tmp_path / "x")
+    (folder / "sub").mkdir()
+    (folder / "sub" / "p9.png").write_bytes(page_image(8))
+    (tmp_path / "outside.png").write_bytes(page_image(7))
+    (folder / "p4.png").symlink_to(tmp_path / "outside.png")
+
+    with open_comic(folder) as comic:
+        assert comic.format is ComicFormat.FOLDER
+        assert comic.pages == ["p1.png", "p2.png", "p3.png"]
+
+
+def test_a_file_that_is_gone_is_not_called_damaged(tmp_path: Path) -> None:
+    with pytest.raises(FileNotFoundError):
+        open_comic(tmp_path / "missing.cbz")
+
+
+def test_a_folder_page_that_is_gone_is_not_called_damaged(tmp_path: Path) -> None:
+    folder = make_folder(tmp_path / "x")
+    with open_comic(folder) as comic:
+        (folder / page_name(1)).unlink()
+
+        with pytest.raises(FileNotFoundError):
+            list(comic.read_pages())
+
+
+class FailingStream(BytesIO):
+    """A share that drops out after ``allowed`` reads."""
+
+    def __init__(self, data: bytes, allowed: int) -> None:
+        super().__init__(data)
+        self.allowed = allowed
+
+    def read(self, size: int | None = -1) -> bytes:
+        if self.allowed == 0:
+            raise OSError(errno.EIO, "I/O error")
+        self.allowed -= 1
+        return super().read(size)
+
+
+@pytest.mark.parametrize("allowed", range(6))
+def test_a_failing_disk_is_not_called_a_damaged_file(allowed: int, tmp_path: Path) -> None:
+    data = make_cbz(tmp_path / "x.cbz").read_bytes()
+    stream = FailingStream(data, allowed)
+    source = ComicSource("x.cbz", lambda: stream, None)
+
+    with pytest.raises(OSError) as error, open_comic(source) as comic:
+        comic.read_page(0)
+        comic.read_page(1)
+        list(comic.read_pages())
+
+    assert error.value.errno == errno.EIO
+    assert stream.closed

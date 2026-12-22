@@ -6,8 +6,12 @@ readme = "README.md"
 requires-python = ">=3.14,<3.15"
 dependencies = [
     "alembic>=1.20.1",
+    "pillow>=13.0.0",
+    "py7zr>=1.1.4",
     "pydantic>=2.14.4",
     "pydantic-settings>=2.16.4",
+    "pypdfium2>=5.16.0",
+    "rarfile==4.5",
     "sqlalchemy>=2.1",
 ]
 

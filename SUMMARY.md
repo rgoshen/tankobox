@@ -1,5 +1,19 @@
 # Summary
 
+## [2026-12-22 15:19] Commit Summary
+
+**Change Type:** Feature
+**Scope:** infrastructure/archives
+
+**Summary:**
+Read ZIP comics and image folders, chosen by the file's first bytes.
+
+**Rationale:**
+A ZIP is accepted only if its first entry is at offset 0, because Python opens a ZIP found behind other data. Only stored and deflated entries are read, since Python unpacks the other methods without bound. Storage failures are remembered by the stream wrapper, as zipfile reports them as a bad file.
+
+**References:**
+- TODO.md: Part B first usable version, plan Task 7
+
 ## [2026-12-22 15:18] Commit Summary
 
 **Change Type:** Feature

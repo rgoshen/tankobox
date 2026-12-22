@@ -1,11 +1,62 @@
-"""Reading comic files of every format through one interface."""
+"""Reading comic files of every format through one interface.
+
+``open_comic`` picks the reader from the file's first bytes, never from its extension.
+"""
+
+from pathlib import Path
 
 from tankobox.infrastructure.archives.base import (
     ComicReader,
     ComicSource,
+    GuardedStream,
     Limits,
     MissingToolError,
     UnreadableComic,
+    translated,
 )
+from tankobox.infrastructure.archives.folder import FolderReader
+from tankobox.infrastructure.archives.zip import ZipReader, open_index
 
-__all__ = ["ComicReader", "ComicSource", "Limits", "MissingToolError", "UnreadableComic"]
+__all__ = [
+    "ComicReader",
+    "ComicSource",
+    "Limits",
+    "MissingToolError",
+    "UnreadableComic",
+    "open_comic",
+]
+
+_ZIP = (b"PK\x03\x04", b"PK\x05\x06")
+
+
+def open_comic(source: Path | ComicSource, limits: Limits | None = None) -> ComicReader:
+    """Open a comic for reading. A ``Path`` is a local file or folder of images.
+
+    Raises ``UnreadableComic`` for a file that is not a usable comic, and ``OSError`` when the
+    storage fails (see ``base``). The reader must be closed, which using it in ``with`` does.
+    """
+    if isinstance(source, Path):
+        source = ComicSource.local(source)
+    limits = limits or Limits()
+    if source.local_path is not None and source.local_path.is_dir():
+        return FolderReader(source.local_path, limits)
+    stream = GuardedStream(source.open())
+    try:
+        return _reader(source, stream, limits)
+    except BaseException:
+        stream.close()
+        raise
+
+
+def _reader(source: ComicSource, stream: GuardedStream, limits: Limits) -> ComicReader:
+    # A cloud file is nearly always a ZIP, and asking for its index first saves a request.
+    if source.local_path is None and (archive := open_index(stream)) is not None:
+        return ZipReader(archive, stream, limits)
+    with translated(stream, "the file cannot be read"):
+        stream.seek(0)
+        head = stream.read(1024)
+    if head.startswith(_ZIP):
+        if source.local_path is not None and (archive := open_index(stream)) is not None:
+            return ZipReader(archive, stream, limits)
+        raise UnreadableComic("the ZIP file is damaged")
+    raise UnreadableComic("it is not a comic file Tankobox can read")
