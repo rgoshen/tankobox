@@ -253,3 +253,14 @@ def test_a_failed_upgrade_changes_nothing(
     with engine.connect() as c:
         assert c.exec_driver_sql("SELECT version_num FROM alembic_version").scalar() == "0002"
         assert c.exec_driver_sql("SELECT count(*) FROM job_item").scalar() == 0
+
+
+def test_failed_statements_do_not_report_their_values(session: Session) -> None:
+    session.add_all(
+        [Admin(username="a", password_hash="x"), Admin(username="a", password_hash="y")]
+    )
+
+    with pytest.raises(IntegrityError) as failure:
+        session.commit()
+
+    assert "parameters hidden" in str(failure.value)

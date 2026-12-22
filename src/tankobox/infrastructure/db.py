@@ -11,7 +11,8 @@ from sqlalchemy.pool import ConnectionPoolEntry
 
 
 def make_engine(path: Path) -> Engine:
-    engine = create_engine(URL.create("sqlite", database=str(path)))
+    # Values in a statement can be secrets, and errors that quote them end up in the log.
+    engine = create_engine(URL.create("sqlite", database=str(path)), hide_parameters=True)
     event.listen(engine, "connect", _set_pragmas)
     return engine
 

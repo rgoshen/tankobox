@@ -1,5 +1,19 @@
 # Summary
 
+## [2026-12-22 16:18] Commit Summary
+
+**Change Type:** Feature
+**Scope:** logging, worker
+
+**Summary:**
+One setup function writes each log record, uvicorn's included, as a JSON line on standard output. The worker uses it, and database errors no longer quote the values of a statement.
+
+**Rationale:**
+JSON escaping stops text from outside forging log lines, with only the standard library. Statement values can include password hashes and session hashes.
+
+**References:**
+- TODO.md: Part B first usable version, plan Task 9
+
 ## [2026-12-22 16:17] Commit Summary
 
 **Change Type:** Feature
