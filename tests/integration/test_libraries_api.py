@@ -264,12 +264,14 @@ def test_overlap_ignores_case_where_the_file_system_does(
 def test_overlap_with_a_library_that_is_away_is_cautious(
     admin_client: TestClient, libraries: Path, name: str
 ) -> None:
-    added(admin_client, libraries, name)
+    added(admin_client, libraries, f"{name}/Series")
+    (libraries / name / "Series").rmdir()
     (libraries / name).rmdir()
+    # Only the parent comes back, under another spelling: the library itself stays away.
     other = unicodedata.normalize("NFC", name).lower()
-    make(libraries, f"{other}/sub")
+    make(libraries, other)
 
-    assert add(admin_client, f"{other}/sub").status_code == 409
+    assert add(admin_client, other).status_code == 409
 
 
 def test_two_overlapping_libraries_added_at_once_cannot_both_succeed(

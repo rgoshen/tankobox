@@ -1,5 +1,19 @@
 # Summary
 
+## [2026-12-22 16:41] Commit Summary
+
+**Change Type:** Fix
+**Scope:** libraries tests
+
+**Summary:**
+The test for overlap with a library that is away now keeps the library away on a file system that ignores case.
+
+**Rationale:**
+Recreating the same folder under another case brought the old one back on macOS, so the test never reached the comparison it was for.
+
+**References:**
+- TODO.md: Part B first usable version, plan Task 10
+
 ## [2026-12-22 16:40] Commit Summary
 
 **Change Type:** Feature
