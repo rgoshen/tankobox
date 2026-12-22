@@ -1,5 +1,19 @@
 # Summary
 
+## [2026-12-22 15:39] Commit Summary
+
+**Change Type:** Refactor
+**Scope:** tests
+
+**Summary:**
+Split the archive tests by format, with shared helpers in tests/archive_support.py.
+
+**Rationale:**
+Review asked for it; one file had passed 1000 lines. No test changed.
+
+**References:**
+- TODO.md: Part B first usable version, plan Task 7
+
 ## [2026-12-22 15:30] Commit Summary
 
 **Change Type:** Fix
