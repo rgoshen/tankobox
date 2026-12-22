@@ -1,5 +1,22 @@
 # Summary
 
+## [2026-12-22 16:53] Commit Summary
+
+**Change Type:** Fix
+**Scope:** storage, libraries
+
+**Summary:**
+A forced unmount at the final check is now StorageUnavailable rather than a raw OSError; a dropped mount below the root is told by the folder being back on its parent's device; a folder swapped mid-walk is reported as changed; a read-only probe leftover says read-only; links into hidden folders and to names that aren't UTF-8 are refused.
+
+**Rationale:**
+The nested-mount check uses devices only, so an empty folder on a file system that forgets inode numbers can't fail every scan.
+
+**Bug Fix Context:**
+After a forced unmount the mount point can still be read but the held descriptor can't, and that call was outside the error handling.
+
+**References:**
+- TODO.md: Part B first usable version, plan Task 10
+
 ## [2026-12-22 16:48] Commit Summary
 
 **Change Type:** Fix

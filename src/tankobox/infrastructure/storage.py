@@ -11,7 +11,7 @@ import re
 import stat
 import unicodedata
 from collections.abc import Callable, Iterable, Iterator
-from contextlib import contextmanager
+from contextlib import contextmanager, suppress
 from dataclasses import dataclass
 from enum import StrEnum
 from pathlib import Path, PurePosixPath
@@ -118,7 +118,8 @@ def is_ignored(name: str) -> bool:
     return name.startswith(".") or name.casefold() in _SYSTEM_NAMES
 
 
-def _is_utf8(name: str) -> bool:
+def is_utf8(name: str) -> bool:
+    """False for a name the file system holds that can't be stored or sent."""
     try:
         name.encode()
     except UnicodeEncodeError:
@@ -225,6 +226,9 @@ class _Tree:
     device and file number while held open, which keeps the number from being given away. Some
     network and FUSE file systems give a new number each time even so; where the root shows
     that, only the device is compared, which still changes when a share is mounted or unmounted.
+
+    A share mounted below the root can drop between its parent's listing and its own. That shows
+    in the device alone, as numbers noted that long ago may since have been forgotten.
     """
 
     def __init__(self, root: Path) -> None:
@@ -234,7 +238,9 @@ class _Tree:
         self._numbered = self._same(root.stat(), os.fstat(self._descriptor))
 
     def close(self) -> None:
-        os.close(self._descriptor)
+        # After a forced unmount even this can fail, and it changes nothing about the listing.
+        with suppress(OSError):
+            os.close(self._descriptor)
 
     def _same(self, one: os.stat_result, other: os.stat_result) -> bool:
         if one.st_dev != other.st_dev:
@@ -243,16 +249,21 @@ class _Tree:
 
     def check_root(self) -> None:
         try:
-            now = self._root.stat()
+            # After a forced unmount the path still works but the descriptor doesn't.
+            same = self._same(self._root.stat(), os.fstat(self._descriptor))
         except OSError as error:
             raise _unavailable(error) from error
-        if not self._same(now, os.fstat(self._descriptor)):
+        if not same:
             raise StorageUnavailable(_CHANGED)
 
     def read(
-        self, folder: str, listed: os.stat_result | None
-    ) -> tuple[list[tuple[str, os.stat_result]], int]:
-        """``_examine`` for a folder. ``listed`` is what its parent's listing said it was."""
+        self, folder: str, listed: os.stat_result | None, parent_device: int | None
+    ) -> tuple[list[tuple[str, os.stat_result]], int, int]:
+        """``_examine`` for a folder, and the device it is on.
+
+        ``listed`` is what its parent's listing said it was, and ``parent_device`` where that
+        parent is.
+        """
         try:
             with _open_below(self._descriptor, folder) as descriptor:
                 # Without this the names can be read but none of the files.
@@ -266,12 +277,15 @@ class _Tree:
         except StorageUnavailable:
             raise
         except OSError as error:
+            # A link or a file where a folder was listed.
+            if error.errno in (errno.ENOTDIR, errno.ELOOP):
+                raise StorageUnavailable(_CHANGED) from error
             raise _unavailable(error) from error
-        # A share mounted here that drops leaves the empty folder it was mounted on. A folder
-        # that is different but has files in it was only replaced.
-        if not found and listed is not None and not self._same(listed, opened):
+        # A share mounted here that drops leaves the folder it was mounted on, which is on the
+        # parent's device, whatever it holds.
+        if listed is not None and listed.st_dev != parent_device and opened.st_dev == parent_device:
             raise StorageUnavailable(_CHANGED)
-        return found, links
+        return found, links, opened.st_dev
 
 
 def _log_skipped(item: Skipped) -> None:
@@ -307,7 +321,7 @@ class LocalStorage:
         root = self._root()
         names = []
         for entry in _scan(resolve_inside(root, path)):
-            if is_ignored(entry.name) or not _is_utf8(entry.name):
+            if is_ignored(entry.name) or not is_utf8(entry.name):
                 continue
             try:
                 if not entry.is_dir():
@@ -335,20 +349,21 @@ class LocalStorage:
     def _walk_tree(self, tree: _Tree, report: Callable[[Skipped], None]) -> Iterator[DiskFile]:
         seen: set[str] = set()
         links = 0
-        pending: list[tuple[str, os.stat_result | None]] = [("", None)]
+        # Each folder to read, with what its parent's listing said and the parent's device.
+        pending: list[tuple[str, os.stat_result | None, int | None]] = [("", None, None)]
         while pending:
-            folder, listed = pending.pop()
+            folder, listed, parent_device = pending.pop()
             # The whole folder is examined and checked before any of it is passed on.
-            found, skipped_links = tree.read(folder, listed)
+            found, skipped_links, device = tree.read(folder, listed, parent_device)
             links += skipped_links
             subfolders = []
             for name, status in found:
                 path = f"{folder}/{name}" if folder else name
-                if not _is_utf8(name):
+                if not is_utf8(name):
                     printable = path.encode(errors="backslashreplace").decode()
                     report(Skipped(printable, "Its name is not valid UTF-8. Rename it."))
                 elif stat.S_ISDIR(status.st_mode):
-                    subfolders.append((path, status))
+                    subfolders.append((path, status, device))
                 elif (relative := _nfc(path)) in seen:
                     reason = (
                         "Another file has the same name, written with different Unicode"
@@ -376,8 +391,8 @@ class LocalStorage:
             root = self._root()
             # A test file that could not be removed, or was left by a crash, goes first.
             for left in self._leftovers(root):
-                if not self._remove(left):
-                    return WriteAccess(False, _left_behind(left.name))
+                if reason := self._remove(left):
+                    return WriteAccess(False, reason)
             probe = root / f"{_PROBE_PREFIX}{uuid4().hex}"
             # Exclusive, so that it can never be a file that was already there.
             descriptor = os.open(probe, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
@@ -395,8 +410,7 @@ class LocalStorage:
                 os.close(descriptor)
         except OSError as error:
             failure = _write_failure(error)
-        if not self._remove(probe):
-            failure = _left_behind(probe.name)
+        failure = self._remove(probe) or failure
         return WriteAccess(failure is None, failure)
 
     def _leftovers(self, root: Path) -> list[Path]:
@@ -407,13 +421,16 @@ class LocalStorage:
                 if _PROBE_NAME.fullmatch(entry.name) and entry.is_file(follow_symlinks=False)
             ]
 
-    def _remove(self, probe: Path) -> bool:
+    def _remove(self, probe: Path) -> str | None:
+        """Why the test file is still there, or None once it has gone."""
         try:
             probe.unlink(missing_ok=True)
-        except OSError:
+        except OSError as error:
             log.warning("the test file %s could not be removed", probe.name)
-            return False
-        return True
+            if error.errno == errno.EROFS:
+                return _write_failure(error)
+            return _left_behind(probe.name)
+        return None
 
 
 def storage_for(library: Library, libraries_dir: Path) -> Storage:

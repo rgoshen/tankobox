@@ -370,6 +370,34 @@ def test_a_hidden_or_system_folder_cannot_be_a_library(
     assert listed(admin_client) == []
 
 
+def test_a_link_to_a_hidden_folder_cannot_be_a_library(
+    admin_client: TestClient, libraries: Path
+) -> None:
+    make(libraries, ".hid/x")
+    (libraries / "vis").symlink_to(libraries / ".hid")
+
+    for path in ("vis", "vis/x"):
+        response = add(admin_client, path)
+        assert response.status_code == 422
+        assert "hidden" in response.json()["detail"]
+    assert listed(admin_client) == []
+
+
+def test_a_link_to_a_folder_whose_name_is_not_utf8_is_refused(
+    admin_client: TestClient, libraries: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # Faked, as not every file system can hold such a name.
+    monkeypatch.setattr(
+        "tankobox.application.libraries.resolve_inside",
+        lambda root, path: root.resolve() / "bad-\udcff",
+    )
+
+    response = add(admin_client, "link")
+
+    assert response.status_code == 422
+    assert "UTF-8" in response.json()["detail"]
+
+
 @needs_permissions
 def test_read_only_folder_is_accepted_with_reason(
     admin_client: TestClient, libraries: Path, lock: Callable[[Path, int], None]

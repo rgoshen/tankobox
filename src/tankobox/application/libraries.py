@@ -21,6 +21,7 @@ from tankobox.infrastructure.storage import (
     StorageStatus,
     StorageUnavailable,
     is_ignored,
+    is_utf8,
     storage_for,
 )
 from tankobox.infrastructure.tables import Comic, Library
@@ -28,6 +29,7 @@ from tankobox.infrastructure.tables import Comic, Library
 log = logging.getLogger(__name__)
 
 _OUTSIDE = "That path is not inside the libraries folder."
+_NOT_UTF8 = "That folder's name is not valid UTF-8. Rename it."
 _HIDDEN = "Tankobox skips hidden and system folders, so that can't be a library."
 
 
@@ -198,10 +200,14 @@ class LibraryService:
     def _checked_folder(self, typed: str) -> str:
         """Where a new library really is, which is what gets checked and stored."""
         tidied, target = self._resolve(typed)
-        if any(is_ignored(part) for part in tidied.split("/") if part):
-            raise UnusableFolder(_HIDDEN)
         relative = target.relative_to(self._root.resolve()).as_posix()
-        return "" if relative == "." else relative
+        relative = "" if relative == "." else relative
+        if not is_utf8(relative):
+            raise UnusableFolder(_NOT_UTF8)
+        # As typed, and as it really is: a link can lead into a hidden folder.
+        if any(is_ignored(part) for part in f"{tidied}/{relative}".split("/") if part):
+            raise UnusableFolder(_HIDDEN)
+        return relative
 
     def add(self, name: str, type: LibraryType, path: str) -> LibraryInfo:
         path = self._checked_folder(path)

@@ -664,15 +664,51 @@ def test_a_share_lost_before_a_subfolder_is_listed_is_noticed(root: Path) -> Non
         list(walk)
 
 
-def test_a_share_mounted_below_the_root_that_drops_is_noticed(root: Path) -> None:
+def on_another_device(monkeypatch: pytest.MonkeyPatch, folder: str) -> None:
+    """Makes a parent's listing say that ``folder`` in it is a mounted share."""
+    real = Watched.stat
+
+    def mounted(entry: Watched, *, follow_symlinks: bool = True) -> os.stat_result:
+        status = real(entry, follow_symlinks=follow_symlinks)
+        if entry.name != folder:
+            return status
+        values = list(status[:10])
+        values[2] = status.st_dev + 1
+        return os.stat_result(values)
+
+    watch(monkeypatch)
+    monkeypatch.setattr(Watched, "stat", mounted)
+
+
+@pytest.mark.parametrize("stray", [False, True], ids=["empty", "stray file"])
+def test_a_share_mounted_below_the_root_that_drops_is_noticed(
+    root: Path, monkeypatch: pytest.MonkeyPatch, stray: bool
+) -> None:
     sub = with_subfolder(root)
+    on_another_device(monkeypatch, "sub")
     walk = LocalStorage(root).walk()
     next(walk)
 
+    # What is left is the folder it was mounted on, which is on its parent's device.
     drop_share(sub)
+    if stray:
+        (sub / "stray.txt").write_bytes(b"x")
 
     with pytest.raises(StorageUnavailable, match="changed"):
         list(walk)
+
+
+def test_an_empty_folder_that_only_changed_its_number_is_listed(root: Path) -> None:
+    (root / "a.cbz").write_bytes(b"a")
+    (root / "empty").mkdir()
+    walk = LocalStorage(root).walk()
+    next(walk)
+
+    # As on a file system that forgets numbers: the same device, another number.
+    (root / "empty").rename(root.parent / "old")
+    (root / "empty").mkdir()
+
+    assert list(walk) == []
 
 
 def test_a_subfolder_replaced_by_one_with_files_is_listed(root: Path) -> None:
@@ -704,7 +740,7 @@ def test_a_folder_swapped_for_a_link_is_not_followed(
     (root / "sub").symlink_to(tmp_path / "secret")
 
     found: list[DiskFile] = []
-    with pytest.raises(StorageUnavailable):
+    with pytest.raises(StorageUnavailable, match="changed"):
         found.extend(walk)
     assert found == []
 
@@ -736,3 +772,56 @@ def test_file_numbers_that_never_repeat_do_not_stop_a_walk(
     monkeypatch.setattr("tankobox.infrastructure.storage._number", lambda status: next(numbers))
 
     assert paths(LocalStorage(root).walk()) == ["a.cbz", "sub/b.cbz", "sub/inner/c.cbz"]
+
+
+@pytest.mark.parametrize("code", [errno.EBADF, errno.ESTALE, errno.EIO, errno.ENOTCONN])
+@pytest.mark.parametrize("files", [1, 3], ids=["a subfolder to read", "the final check"])
+def test_a_descriptor_that_stops_working_makes_the_storage_unavailable(
+    root: Path, monkeypatch: pytest.MonkeyPatch, code: int, files: int
+) -> None:
+    with_subfolder(root)
+    walk = LocalStorage(root).walk()
+    for _ in range(files):
+        next(walk)
+
+    def fail(descriptor: int) -> os.stat_result:
+        raise OSError(code, os.strerror(code))
+
+    with monkeypatch.context() as patch:
+        patch.setattr("tankobox.infrastructure.storage.os.fstat", fail)
+        with pytest.raises(StorageUnavailable):
+            list(walk)
+
+
+def test_failing_to_close_the_root_does_not_matter(
+    root: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    (root / "a.cbz").write_bytes(b"a")
+    walk = LocalStorage(root).walk()
+    next(walk)
+    real_close = os.close
+
+    def fail(descriptor: int) -> None:
+        real_close(descriptor)
+        raise OSError(errno.EBADF, "Bad file descriptor")
+
+    with monkeypatch.context() as patch:
+        patch.setattr("tankobox.infrastructure.storage.os.close", fail)
+        assert list(walk) == []
+
+
+@pytest.mark.parametrize("left_behind", [False, True], ids=["new probe", "old probe"])
+def test_a_probe_that_a_read_only_folder_keeps_says_read_only(
+    root: Path, monkeypatch: pytest.MonkeyPatch, left_behind: bool
+) -> None:
+    def read_only(self: Path, missing_ok: bool = False) -> None:
+        raise OSError(errno.EROFS, "Read-only file system")
+
+    if left_behind:
+        (root / f".tankobox-probe-{'0' * 32}").write_bytes(b"")
+    with monkeypatch.context() as patch:
+        patch.setattr(Path, "unlink", read_only)
+        access = LocalStorage(root).probe_write()
+
+    assert not access.writable
+    assert "read-only" in str(access.reason)
