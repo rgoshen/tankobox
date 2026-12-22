@@ -1,5 +1,19 @@
 # Summary
 
+## [2026-12-22 15:42] Commit Summary
+
+**Change Type:** Fix
+**Scope:** archives
+
+**Summary:**
+A 7z's header is read and checked before py7zr sees it: only COPY, LZMA, LZMA2, BZip2 and the delta and BCJ filters are accepted, and the header's size, block count and file count are bounded (Limits.max_index_bytes).
+
+**Rationale:**
+py7zr ignores max_length for Zstandard, Deflate and Deflate64, so one block could fill the memory, and it lists every file before anything can be asked of it. Checking per call keeps py7zr's globals untouched.
+
+**References:**
+- TODO.md: Part B first usable version, plan Task 7
+
 ## [2026-12-22 15:39] Commit Summary
 
 **Change Type:** Refactor

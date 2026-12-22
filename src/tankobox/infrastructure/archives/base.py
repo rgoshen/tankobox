@@ -50,6 +50,8 @@ class Limits:
     max_unpacked_bytes: int = 8 * 1024**3
     max_page_bytes: int = 256 * 1024**2
     max_pixels: int = 200_000_000
+    # An archive's own list of its files, which is read whole before anything in it.
+    max_index_bytes: int = 4 * 1024**2
 
 
 @dataclass(frozen=True)

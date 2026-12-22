@@ -22,6 +22,7 @@ from tankobox.infrastructure.archives.base import (
     Limits,
     UnreadableComic,
 )
+from tankobox.infrastructure.archives.sevenzip_header import check_header
 
 _PROTECTED = "it is password protected"
 
@@ -112,6 +113,7 @@ class SevenZipReader(ComicReader):
 
     def _open(self) -> py7zr.SevenZipFile:
         assert self._stream is not None
+        check_header(self._stream, self.limits)
         self._stream.seek(0)
         try:
             return py7zr.SevenZipFile(

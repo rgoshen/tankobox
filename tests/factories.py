@@ -93,6 +93,47 @@ def make_cb7(
     return path
 
 
+def sevenzip_number(value: int) -> bytes:
+    """A number in a 7z header, in its longest form."""
+    return b"\xff" + value.to_bytes(8, "little")
+
+
+def make_raw_7z(path: Path, next_header: bytes, packed: bytes = b"") -> Path:
+    """A 7z written byte by byte, to declare what no archiver would."""
+    start = struct.pack("<QQI", len(packed), len(next_header), zlib.crc32(next_header))
+    head = b"7z\xbc\xaf\x27\x1c\x00\x04" + struct.pack("<I", zlib.crc32(start)) + start
+    path.write_bytes(head + packed + next_header)
+    return path
+
+
+def make_7z_with_packed_header(
+    path: Path, method: bytes, packed: bytes, declared: int, properties: bytes = b""
+) -> Path:
+    """A 7z whose header is compressed with ``method`` and claims to unpack to ``declared``."""
+    coder = bytes([len(method) | (0x20 if properties else 0)]) + method
+    if properties:
+        coder += sevenzip_number(len(properties)) + properties
+    pack_info = (
+        b"\x06"
+        + sevenzip_number(0)
+        + sevenzip_number(1)
+        + b"\x09"
+        + sevenzip_number(len(packed))
+        + b"\x00"
+    )
+    unpack_info = (
+        b"\x07\x0b"
+        + sevenzip_number(1)
+        + b"\x00"
+        + sevenzip_number(1)
+        + coder
+        + b"\x0c"
+        + sevenzip_number(declared)
+        + b"\x00"
+    )
+    return make_raw_7z(path, b"\x17" + pack_info + unpack_info + b"\x00", packed)
+
+
 def make_pdf(
     path: Path,
     pages: int = 3,
