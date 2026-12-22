@@ -39,7 +39,7 @@ This plan covers the spikes and step 1 of spec section 14. The other five steps 
 - Logs contain no secrets.
 - No code is copied from ComicRackCE.
 - Test first; at least 80% coverage on changed code.
-- GitFlow: `main`, `develop`, and work on `feature/libraries-and-reader`. Conventional Commits. No co-author or AI-generation lines. Prepend an entry to `SUMMARY.md` before every commit.
+- GitFlow: `main`, `develop`, and work on `feature/libraries-and-reader`. Conventional Commits. No co-author or AI-generation lines. Push only with Rick's go-ahead. Prepend an entry to `SUMMARY.md` before every commit.
 
 ## Review Focus
 
@@ -87,17 +87,18 @@ docs/spikes/                     what each spike taught us
 
 # Part A: Spikes
 
-Spikes are throwaway. They live on `spike/<name>` branches that are never merged. Only the findings document is kept. No tests are needed.
+Spikes are throwaway. They live on `spike/<name>` branches that are never merged. Only the findings document is kept. No tests are needed. The repository is public, so findings give counts, sizes and timings, never titles or paths from Rick's library.
 
 ### Task 1: Repository and cover-grid spike
 
 **Files:**
-- Existing: `README.md` (commit it as it is)
-- Create: `.gitignore`, `SUMMARY.md`, `TODO.md`, `docs/spikes/cover-grid.md`
+- Existing: `README.md`, `CLAUDE.md` (commit as they are)
+- Modify: `.gitignore`
+- Create: `SUMMARY.md`, `TODO.md`, `docs/spikes/cover-grid.md`
 
 - [ ] **Step 1: Set up the repository**
 
-`git init -b main`. The ignore file covers `.venv`, `node_modules`, `dist`, `.env`, `/config`, `/spikes/data`. Commit the design, this plan and the project files as `docs: add design and first plan`. Then create `develop`, and `spike/cover-grid` from it.
+The repository already exists, with `main` on GitHub at `rgoshen/tankobox` (public). Create `develop` from `main`. On `develop`, make sure `.gitignore` covers `.venv`, `node_modules`, `dist`, `.env`, `.DS_Store`, `.serena`, `.remember`, `/config` and `/spikes/data`, and that it does **not** ignore `web/src/lib/`. Commit the remaining project files as `docs: add project guidance and tracking files`. Then create `spike/cover-grid` from `develop`.
 
 - [ ] **Step 2: Build the test page**
 
@@ -149,7 +150,7 @@ It records what worked per processor, image size, timings, and the licences of `
 
 ### Task 4: Cloud reading spike
 
-**Rick signs in himself.** He types his Apple password and two-factor code straight into rclone in his own terminal. They never go in chat, a file in the repository, or a log.
+**Only Rick signs in.** Rick types the Apple password and two-factor code straight into rclone in a separate terminal. They never go in chat, a file in the repository, or a log.
 
 **Files:**
 - Create: `docs/spikes/cloud-reading.md`
@@ -750,9 +751,9 @@ test("no serious axe violations on setup, library, comic and reader pages")
 
 - [ ] **Step 2: Run them.** `pnpm --dir web e2e`. Fix what fails, adding a unit test for each bug found.
 - [ ] **Step 3: Write the documents** from the templates in `~/.claude/templates/`. The README keeps its "Why Tankobox?" section, replaces the planning status, and covers install, sharing folders on Mac and Linux, `PUID`/`PGID`, HTTPS through a proxy, password reset and running tests.
-- [ ] **Step 4: Try it with real files.** Rick points it at a **read-only** mount of his own library and reports anything wrong.
+- [ ] **Step 4: Try it with real files.** Rick points it at a **read-only** mount of a real library and reports anything wrong.
 - [ ] **Step 5: Run the full suite.** Expected: all pass, with coverage at least 80%.
-- [ ] **Step 6: Commit.** `docs: add install guide, architecture and decisions`. Then open a pull request into `develop` once Rick has chosen where the repository is hosted.
+- [ ] **Step 6: Commit.** `docs: add install guide, architecture and decisions`. Then, with Rick's go-ahead, push and open a pull request into `develop` on GitHub.
 
 ---
 

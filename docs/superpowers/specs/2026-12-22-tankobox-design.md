@@ -326,7 +326,7 @@ The metadata interface is generic so another source, such as Metron, can be adde
 
 ## 15. Open points and risks
 
-- **Licence:** version 1 is planned for Rick's own use first. **(call)** Tankobox's own licence is undecided. It must be settled before the image is published, because KCC depends on PyMuPDF, whose licence terms need checking, and CBR tools can have their own terms. Private use isn't held up by this.
+- **Licence:** version 1 is planned for Rick's own use first. **(call)** The source is on GitHub, but Tankobox's own licence is undecided, so others have no stated right to reuse it. It must be settled before the image is published, because KCC depends on PyMuPDF, whose licence terms need checking, and CBR tools can have their own terms. Private use isn't held up by this.
 - **iCloud** access is unofficial and Apple can break it at any time. rclone rates it among its less mature connections. If spike 4 fails, a synced local folder is the fallback for iCloud.
 - **Comic Vine** can refuse access at any time. All other features must work without it.
 - **Large first-time tagging will be slow.** Full credits need one request per issue, so 20,000 issues would take at least 100 hours. The UI must show an estimate.
