@@ -1,5 +1,19 @@
 # Summary
 
+## [2026-12-23 03:44] Commit Summary
+
+**Change Type:** Feature
+**Scope:** reader
+
+**Summary:**
+Fit page, fit width, fit height and zoom from 50% to 400%, with panning by drag, wheel and arrow keys where the page is larger than the window; Space and Page Down read down a tall page before turning. A sharper picture is asked for on zooming in and replaces the old one once decoded. Mode, fit and zoom are remembered per library type, a switched direction per comic.
+
+**Rationale:**
+While a page is wider than the window the left and right arrows and a finger only pan, so that neither ever turns by accident; Page keys, buttons and clicks still turn. A direction is switched because one comic's details are wrong or missing, so it is kept for that comic alone.
+
+**References:**
+- TODO.md: Feature, Part B first usable version (plan Task 16)
+
 ## [2026-12-25 01:36] Commit Summary
 
 **Change Type:** Fix

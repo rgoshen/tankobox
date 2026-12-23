@@ -13,6 +13,8 @@ interface Options {
   onSwipe: (towards: 'left' | 'right') => void
   /** Unset where a finger moves the page instead. */
   swipes: boolean
+  /** A mouse drawn across the page with its button down, by this much since the last time. */
+  onDrag: (dx: number, dy: number) => void
 }
 
 interface Gesture {
@@ -20,11 +22,13 @@ interface Gesture {
   x: number
   y: number
   moved: boolean
+  /** Where a drag of the mouse has got to. */
+  last: [number, number]
   /** A second finger came down: a pinch, which is the browser's. */
   pinch: boolean
 }
 
-export function useGestures({ onTap, onSwipe, swipes }: Options) {
+export function useGestures({ onTap, onSwipe, onDrag, swipes }: Options) {
   const gesture = useRef<Gesture>(undefined)
 
   const at = (event: PointerEvent) => {
@@ -44,9 +48,17 @@ export function useGestures({ onTap, onSwipe, swipes }: Options) {
         return
       }
       const { pointerId: id, clientX: x, clientY: y } = event
-      gesture.current = { id, x, y, moved: false, pinch: false }
+      gesture.current = { id, x, y, moved: false, last: [x, y], pinch: false }
     },
-    onPointerMove: (event: PointerEvent) => void at(event),
+    onPointerMove: (event: PointerEvent) => {
+      const found = at(event)
+      if (!found?.now.moved || event.pointerType !== 'mouse' || !(event.buttons & 1)) return
+      // So that the drag goes on outside the window.
+      event.currentTarget.setPointerCapture?.(event.pointerId)
+      const [x, y] = found.now.last
+      found.now.last = [event.clientX, event.clientY]
+      onDrag(event.clientX - x, event.clientY - y)
+    },
     onPointerUp: (event: PointerEvent) => {
       const found = at(event)
       if (!found || !swipes || found.now.pinch || event.pointerType === 'mouse') return

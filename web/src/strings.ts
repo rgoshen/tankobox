@@ -281,6 +281,12 @@ export const strings = {
     view: 'View',
     two: 'Two pages',
     rightToLeft: 'Right to left',
+    size: 'Size on screen',
+    fitPage: 'Fit page',
+    fitWidth: 'Fit width',
+    fitHeight: 'Fit height',
+    zoomOut: 'Zoom out',
+    zoomIn: 'Zoom in',
   },
   notFound: {
     title: 'Page not found',

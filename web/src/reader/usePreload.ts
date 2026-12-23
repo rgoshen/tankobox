@@ -161,13 +161,30 @@ export interface Wanted {
 
 const key = (pages: Wanted[]) => JSON.stringify(pages.map((page) => page.url))
 
-/** Fetches the pages on screen, then ``ahead``. What is on screen stays until every page of
- * ``current`` has arrived or failed, so that there is no blank moment between them. */
-export function usePreload(current: Wanted[], ahead: string[]) {
+/** A loader that lives as long as the reader does. */
+export function useLoader(): PageLoader {
   const [loader] = useState(() => new PageLoader())
   useSyncExternalStore(loader.subscribe, loader.changes)
   useEffect(() => () => loader.dispose(), [loader])
+  return loader
+}
 
+/** The narrowest of the server's widths that covers ``css`` pixels and whose picture is held
+ * already, or else the one to ask for. So a smaller size, or a little resizing, asks for
+ * nothing. */
+export function heldWidth(
+  loader: PageLoader,
+  url: (width: number) => string,
+  css: number,
+): number {
+  const needed = pickWidth(css, window.devicePixelRatio)
+  const held = widthValues.find((w) => w >= needed && loader.get(url(w))?.state === 'ready')
+  return held ?? needed
+}
+
+/** Fetches the pages on screen, then ``ahead``. What is on screen stays until every page of
+ * ``current`` has arrived or failed, so that there is no blank moment between them. */
+export function usePreload(loader: PageLoader, current: Wanted[], ahead: string[]) {
   const ready = current.every(({ url }) => (loader.get(url)?.state ?? 'loading') !== 'loading')
   const [last, setLast] = useState<Wanted[]>([])
   if (ready && key(last) !== key(current)) setLast(current)
@@ -182,5 +199,5 @@ export function usePreload(current: Wanted[], ahead: string[]) {
     loader.want(urls, keep)
   }, [loader, wanted])
 
-  return { loader, shown, ready }
+  return { shown, ready }
 }

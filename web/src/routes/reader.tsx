@@ -8,6 +8,7 @@ import {
   useEffect,
   useRef,
   useState,
+  useSyncExternalStore,
 } from 'react'
 
 import { ApiError, request } from '../api'
@@ -18,15 +19,14 @@ import { resumeAt } from '../reader/resume'
 import { openPages } from '../reader/storage'
 import {
   buildSpreads,
-  type Direction,
   everyPage,
   fitPages,
-  type Mode,
   spreadAt,
   TALL,
 } from '../reader/spreads'
+import { useChoices, useDirection, ZOOMS } from '../reader/useChoices'
 import { useGestures } from '../reader/useGestures'
-import { pickWidth, sameFile, usePreload, type Wanted } from '../reader/usePreload'
+import { heldWidth, sameFile, useLoader, usePreload, type Wanted } from '../reader/usePreload'
 import { useProgress } from '../reader/useProgress'
 import { type Action, useReaderKeys } from '../reader/useReaderKeys'
 import { errorText, strings } from '../strings'
@@ -36,6 +36,9 @@ type Comic = Schemas['ComicDetail']
 // The spreads fetched ahead of the one on screen, and behind it.
 const AHEAD = 2
 const BEHIND = 1
+// How far a key pans, as a share of the window.
+const PAN = 0.1
+const PAGE_DOWN = 0.9
 
 export function Reader() {
   const { comicId } = useParams({ strict: false })
@@ -111,6 +114,15 @@ const measureStage = (stage: HTMLDivElement | null) => ({
   height: stage?.clientHeight || window.innerHeight,
 })
 
+const pinchListener = (changed: () => void) => {
+  window.visualViewport?.addEventListener('resize', changed)
+  return () => window.visualViewport?.removeEventListener('resize', changed)
+}
+
+/** Whether the browser's own pinch has zoomed the page, which is then its to move about. */
+const usePinched = () =>
+  useSyncExternalStore(pinchListener, () => (window.visualViewport?.scale ?? 1) > 1.01)
+
 /** The size of what the pages are drawn on. */
 function useStageSize(stage: React.RefObject<HTMLDivElement | null>) {
   const [size, setSize] = useState(() => measureStage(stage.current))
@@ -170,8 +182,8 @@ function Book({ comic, library }: { comic: Comic; library: Library | undefined }
   // Whether two pages have been asked for where they can't be paired.
   const [asked, setAsked] = useState(false)
 
-  const [mode, setMode] = useState<Mode>('single')
-  const [direction, setDirection] = useState<Direction>(comic.reading_direction)
+  const [{ mode, fit, zoom }, choose] = useChoices(library?.type)
+  const [direction, setDirection] = useDirection(comic)
   // The page the person is at. The spread on screen is the one that holds it.
   const router = useRouter()
   const [entry] = useState(() => router.history.location.state.__TSR_key ?? '')
@@ -209,29 +221,33 @@ function Book({ comic, library }: { comic: Comic; library: Library | undefined }
   const drawn = (indexes: number[]) =>
     fitPages(
       indexes.map((index) => pages?.[index] ?? TALL),
-      'zoom',
-      100,
+      fit,
+      zoom,
       stageSize,
     )
+  const loader = useLoader()
   const wanted = (indexes: number[] = []): Wanted[] => {
     const size = drawn(indexes)
     return indexes.map((index, n) => {
-      const width = pickWidth(size[n]!.width, window.devicePixelRatio)
-      return {
-        index,
-        url: `/api/comics/${comic.id}/pages/${index}?width=${width}&v=${comic.fingerprint}`,
-      }
+      const url = (width: number) =>
+        `/api/comics/${comic.id}/pages/${index}?width=${width}&v=${comic.fingerprint}`
+      return { index, url: url(heldWidth(loader, url, size[n]!.width)) }
     })
   }
   const nearby = [
     ...Array.from({ length: AHEAD }, (_, n) => spreads[at + n + 1]),
     ...Array.from({ length: BEHIND }, (_, n) => spreads[at - n - 1]),
   ]
-  const { loader, shown, ready } = usePreload(
+  const { shown, ready } = usePreload(
+    loader,
     wanted(spread),
     nearby.flatMap((indexes) => wanted(indexes).map((page) => page.url)),
   )
   const shownSizes = drawn(shown.map((page) => page.index))
+  // Whether what is on screen is larger than the window, and so is moved about in it.
+  const wider = shownSizes.reduce((sum, size) => sum + size.width, 0) > stageSize.width + 1
+  const taller = (shownSizes[0]?.height ?? 0) > stageSize.height + 1
+  const pinched = usePinched()
 
   // A new page starts at its top, on the side it is read from.
   const first = shown[0]?.index
@@ -287,11 +303,29 @@ function Book({ comic, library }: { comic: Comic; library: Library | undefined }
   const rtl = direction === 'rtl'
   const towards = (side: 'left' | 'right') => turn((side === 'right') !== rtl ? 1 : -1)
 
+  const pan = (across: number, down: number) =>
+    stage.current!.scrollBy({
+      left: Math.round(across * stageSize.width),
+      top: Math.round(down * stageSize.height),
+    })
+  // Down the page first, then on to the next.
+  const readOn = (by: 1 | -1) => {
+    const { scrollTop, clientHeight, scrollHeight } = stage.current!
+    const more = by > 0 ? scrollTop + clientHeight < scrollHeight - 2 : scrollTop > 2
+    if (more) pan(0, by * PAGE_DOWN)
+    else turn(by)
+  }
+
   const close = useClose(comic.id)
   useReaderKeys((action: Action) => {
-    if (action === 'left' || action === 'right') towards(action)
-    else if (action === 'forward') turn(1)
-    else if (action === 'back') turn(-1)
+    if (action === 'left' || action === 'right') {
+      if (wider) pan(action === 'left' ? -PAN : PAN, 0)
+      else towards(action)
+    } else if (action === 'up' || action === 'down') {
+      if (!taller) return false
+      pan(0, action === 'up' ? -PAN : PAN)
+    } else if (action === 'forward') readOn(1)
+    else if (action === 'back') readOn(-1)
     else if (action === 'first') go(0)
     else if (action === 'last') go(spreads.length - 1)
     else if (action === 'escape') close()
@@ -299,7 +333,10 @@ function Book({ comic, library }: { comic: Comic; library: Library | undefined }
     return true
   })
   const gestures = useGestures({
-    swipes: true,
+    swipes: !wider && !pinched,
+    onDrag: (dx, dy) => {
+      if (wider || taller) stage.current!.scrollBy(0 - dx, 0 - dy)
+    },
     // A finger drawn leftwards brings in what is on the right.
     onSwipe: (side) => towards(side === 'left' ? 'right' : 'left'),
     onTap: (place) => {
@@ -317,6 +354,17 @@ function Book({ comic, library }: { comic: Comic; library: Library | undefined }
   if (rtl) buttons.reverse()
   // On a small window all but the place, Previous, Next and View are put away.
   const [open, setOpen] = useState(false)
+  // From fit width or height, a step goes on from the zoom last used.
+  const zoomButton = (label: string, sign: string, to: number | undefined) => (
+    <button
+      type="button"
+      aria-label={label}
+      aria-disabled={to === undefined}
+      onClick={() => to !== undefined && choose({ fit: 'zoom', zoom: to })}
+    >
+      {sign}
+    </button>
+  )
 
   return (
     <main className="reader">
@@ -326,6 +374,9 @@ function Book({ comic, library }: { comic: Comic; library: Library | undefined }
         role="region"
         aria-label={text.pagesOf(title)}
         tabIndex={0}
+        // What a finger does here: see styles.css.
+        data-touch={pinched ? 'browser' : wider ? 'pan' : 'turn'}
+        data-grab={wider || taller || undefined}
         {...gestures}
       >
         {shown.length === 0 && <p className="loading">{strings.loading}</p>}
@@ -408,7 +459,7 @@ function Book({ comic, library }: { comic: Comic; library: Library | undefined }
             aria-pressed={mode === 'double'}
             aria-disabled={unsized || undefined}
             // Where pages can't be paired, asking for two says why.
-            onClick={() => (unsized ? setAsked(true) : setMode(mode === 'double' ? 'single' : 'double'))}
+            onClick={() => (unsized ? setAsked(true) : choose({ mode: mode === 'double' ? 'single' : 'double' }))}
           >
             {text.two}
           </button>
@@ -419,6 +470,30 @@ function Book({ comic, library }: { comic: Comic; library: Library | undefined }
           >
             {text.rightToLeft}
           </button>
+          </div>
+          <div className="shown-how" role="group" aria-label={text.size}>
+            <button
+              type="button"
+              aria-pressed={fit === 'zoom' && zoom === 100}
+              onClick={() => choose({ fit: 'zoom', zoom: 100 })}
+            >
+              {text.fitPage}
+            </button>
+            {(['width', 'height'] as const).map((to) => (
+              <button
+                key={to}
+                type="button"
+                aria-pressed={fit === to}
+                onClick={() => choose({ fit: to })}
+              >
+                {to === 'width' ? text.fitWidth : text.fitHeight}
+              </button>
+            ))}
+            <span className="zoom">
+              {zoomButton(text.zoomOut, '−', ZOOMS.findLast((step) => step < zoom))}
+              <span data-testid="zoom">{`${zoom}%`}</span>
+              {zoomButton(text.zoomIn, '+', ZOOMS.find((step) => step > zoom))}
+            </span>
           </div>
         </div>
       </div>

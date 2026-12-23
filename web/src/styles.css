@@ -723,6 +723,32 @@ select {
   user-select: none;
 }
 
+/* Wider than the window: a finger moves it either way. */
+.stage[data-touch='pan'] {
+  touch-action: manipulation;
+}
+
+/* Zoomed by the browser's pinch: all of it is the browser's. */
+.stage[data-touch='browser'] {
+  touch-action: auto;
+}
+
+.stage[data-grab] {
+  cursor: grab;
+}
+
+.zoom {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.25rem;
+}
+
+.zoom [data-testid] {
+  min-width: 3.5rem;
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+}
+
 .stage:focus-visible {
   outline-offset: -3px;
 }
