@@ -1,0 +1,1136 @@
+"""The scanner. A wrong result here makes comics look lost, or moves progress to another comic."""
+
+import errno
+import hashlib
+import os
+import re
+import shutil
+import threading
+import unicodedata
+from collections.abc import Callable
+from datetime import UTC, datetime
+from pathlib import Path
+from typing import Any
+
+import pytest
+from sqlalchemy import Engine, event, select
+
+from factories import (
+    comic_files,
+    make_cbz,
+    make_folder,
+    make_rar5,
+    page_image,
+)
+from tankobox.application import images, scanning
+from tankobox.application.images import cover_path
+from tankobox.application.jobs import Job, JobContext, JobQueue, JobState, JobStopped, Lane
+from tankobox.application.libraries import LibraryService, NothingToConfirm
+from tankobox.config import Settings
+from tankobox.domain.comic import (
+    ComicFormat,
+    FileStatus,
+    LibraryStatus,
+    LibraryType,
+    Source,
+)
+from tankobox.infrastructure.archives import MissingToolError, NeedsLocalFile, open_comic
+from tankobox.infrastructure.db import session_factory, upgrade
+from tankobox.infrastructure.safe_path import PathOutsideRoot
+from tankobox.infrastructure.storage import LocalStorage
+from tankobox.infrastructure.tables import Comic, ComicField, Library, ReadingProgress
+
+
+class Env:
+    """A library on disk, its database and a way to scan it."""
+
+    def __init__(self, engine: Engine, tmp_path: Path) -> None:
+        self.engine = engine
+        self.sessions = session_factory(engine)
+        self.queue = JobQueue(self.sessions)
+        self.settings = Settings(
+            config_dir=tmp_path / "config", libraries_dir=tmp_path / "libraries"
+        )
+        self.root = self.settings.libraries_dir / "comics"
+        self.root.mkdir(parents=True)
+        self.service = LibraryService(self.sessions, self.queue, self.settings.libraries_dir)
+        with self.sessions.begin() as session:
+            library = Library(name="Comics", type=LibraryType.COMICS, root_path="comics")
+            session.add(library)
+            session.flush()
+            self.library_id = library.id
+
+    def scan(self) -> Job:
+        self.queue.enqueue("scan", {"library_id": self.library_id}, Lane.SCAN)
+        job = self.queue.claim(Lane.SCAN, "test")
+        assert job is not None
+        context = JobContext(self.queue, job, threading.Event(), progress_interval=0)
+        try:
+            scanning.scan_library(
+                context, job.payload, sessions=self.sessions, settings=self.settings
+            )
+        except BaseException:
+            self.queue.cancel(job.id)
+            raise
+        self.queue.finish(job)
+        finished = self.queue.get(job.id)
+        assert finished is not None
+        return finished
+
+    def comics(self) -> dict[str, Comic]:
+        with self.sessions() as session:
+            return {comic.relative_path: comic for comic in session.scalars(select(Comic))}
+
+    def library(self) -> Library:
+        with self.sessions() as session:
+            library = session.get(Library, self.library_id)
+            assert library is not None
+            return library
+
+    def fields(self, path: str) -> dict[str, tuple[str, Source]]:
+        comic = self.comics()[path]
+        with self.sessions() as session:
+            rows = session.scalars(select(ComicField).where(ComicField.comic_id == comic.id))
+            return {row.name: (row.value, row.source) for row in rows}
+
+    def read(self, path: str, page: int) -> None:
+        with self.sessions.begin() as session:
+            session.merge(
+                ReadingProgress(
+                    comic_id=self.comics()[path].id, last_page=page, last_read_at=datetime.now(UTC)
+                )
+            )
+
+    def progress(self) -> dict[int, int]:
+        with self.sessions() as session:
+            return {row.comic_id: row.last_page for row in session.scalars(select(ReadingProgress))}
+
+    def state(self) -> object:
+        """Everything a scan decides, for comparing one way of getting there with another."""
+        with self.sessions() as session:
+            fields = sorted(
+                (row.comic_id, row.name, row.value, row.source)
+                for row in session.scalars(select(ComicField))
+            )
+        comics = {
+            comic.id: (path, comic.disk_path, comic.fingerprint, comic.file_status, comic.size)
+            for path, comic in self.comics().items()
+        }
+        library = self.library()
+        return comics, fields, self.progress(), library.status, library.pending_missing
+
+
+@pytest.fixture
+def env(engine: Engine, tmp_path: Path) -> Env:
+    upgrade(engine)
+    return Env(engine, tmp_path)
+
+
+def book(path: Path, seed: int, pages: int = 3, comicinfo: str | None = None) -> Path:
+    """A CBZ whose pages, and so fingerprint, belong to ``seed``."""
+    path.parent.mkdir(parents=True, exist_ok=True)
+    files = [(f"p{n}.png", page_image(seed * 100 + n)) for n in range(pages)]
+    if comicinfo is not None:
+        files.append(("ComicInfo.xml", comicinfo.encode()))
+    return make_cbz(path, files=files)
+
+
+def info(**fields: str) -> str:
+    return "<ComicInfo>" + "".join(f"<{k}>{v}</{k}>" for k, v in fields.items()) + "</ComicInfo>"
+
+
+def tree(root: Path) -> dict[str, tuple[int, str]]:
+    return {
+        str(path.relative_to(root)): (
+            path.stat().st_mtime_ns,
+            hashlib.sha256(path.read_bytes()).hexdigest() if path.is_file() else "",
+        )
+        for path in sorted(root.rglob("*"))
+    }
+
+
+def statuses(env: Env) -> dict[str, FileStatus]:
+    return {path: comic.file_status for path, comic in env.comics().items()}
+
+
+def ids(env: Env) -> dict[str, int]:
+    return {path: comic.id for path, comic in env.comics().items()}
+
+
+def drop_share(root: Path) -> None:
+    """What an unmount leaves behind: an empty folder where the files were."""
+    root.rename(root.with_name("dropped"))
+    root.mkdir()
+
+
+@pytest.fixture
+def spy_open(monkeypatch: pytest.MonkeyPatch) -> list[str]:
+    opened: list[str] = []
+
+    def record(source: Any, limits: Any = None) -> Any:
+        opened.append(source.name)
+        return open_comic(source, limits)
+
+    monkeypatch.setattr(scanning, "open_comic", record)
+    return opened
+
+
+# What a scan reads
+
+
+def test_a_new_comic_is_added_with_its_metadata_and_cover(env: Env) -> None:
+    book(env.root / "Saga" / "Saga 002.cbz", 1, comicinfo=info(Publisher="Image", Number="2"))
+
+    job = env.scan()
+
+    assert job.state is JobState.DONE
+    (comic,) = env.comics().values()
+    assert (comic.relative_path, comic.format, comic.page_count) == (
+        "Saga/Saga 002.cbz",
+        ComicFormat.CBZ,
+        3,
+    )
+    assert comic.file_status is FileStatus.PRESENT
+    assert comic.fingerprint is not None
+    assert (comic.series_sort, comic.number_sort, comic.volume_sort) == ("saga", 2, float("inf"))
+    assert (comic.size, comic.mtime_ns) == (
+        (env.root / "Saga" / "Saga 002.cbz").stat().st_size,
+        (env.root / "Saga" / "Saga 002.cbz").stat().st_mtime_ns,
+    )
+    assert env.fields("Saga/Saga 002.cbz") == {
+        "Series": ("Saga", Source.FILENAME),
+        "Number": ("2", Source.FILE),
+        "Publisher": ("Image", Source.FILE),
+    }
+    assert cover_path(env.settings.config_dir, comic.fingerprint).is_file()
+
+
+def test_a_scan_changes_no_library_files(env: Env) -> None:
+    book(env.root / "a.cbz", 1)
+    make_folder(env.root / "folder")
+    (env.root / "bad.cbz").write_bytes(b"junk")
+    before = tree(env.root)
+
+    env.scan()
+
+    assert tree(env.root) == before
+
+
+def test_scan_makes_covers_in_one_open(env: Env, spy_open: list[str]) -> None:
+    for number in range(8):
+        book(env.root / f"{number}.cbz", number)
+
+    env.scan()
+
+    assert sorted(spy_open) == [f"{number}.cbz" for number in range(8)]
+    for comic in env.comics().values():
+        assert comic.fingerprint is not None
+        assert cover_path(env.settings.config_dir, comic.fingerprint).is_file()
+
+
+def test_a_second_scan_opens_nothing_and_asks_the_database_little(
+    env: Env, spy_open: list[str]
+) -> None:
+    statements: list[str] = []
+    event.listen(env.engine, "before_cursor_execute", lambda *args: statements.append(args[2]))
+
+    def second_scan() -> int:
+        env.scan()
+        spy_open.clear()
+        statements.clear()
+        env.scan()
+        assert spy_open == []
+        return len(statements)
+
+    book(env.root / "0.cbz", 0)
+    few = second_scan()
+    for number in range(1, 40):
+        book(env.root / f"{number}.cbz", number)
+
+    assert second_scan() == few < 30
+
+
+@pytest.mark.parametrize("problem", ["full disk", "bad page"])
+def test_failed_cover_leaves_the_comic_present(
+    env: Env, monkeypatch: pytest.MonkeyPatch, problem: str
+) -> None:
+    if problem == "full disk":
+
+        def full(*args: object) -> Path:
+            raise OSError(errno.ENOSPC, "No space left on device")
+
+        monkeypatch.setattr(scanning, "save_cover", full)
+        book(env.root / "a.cbz", 1)
+    else:
+        make_cbz(env.root / "a.cbz", files=[("p1.png", b"not an image")])
+
+    job = env.scan()
+
+    assert job.state is JobState.DONE
+    assert statuses(env) == {"a.cbz": FileStatus.PRESENT}
+
+
+def test_bad_file_does_not_stop_the_scan(env: Env) -> None:
+    (env.root / "bad.cbz").write_bytes(b"junk")
+    for number in range(3):
+        book(env.root / f"{number}.cbz", number)
+
+    job = env.scan()
+
+    assert job.state is JobState.DONE_WITH_ERRORS
+    ((item, reason),) = env.queue.failures(job.id)
+    assert item == "bad.cbz"
+    assert str(env.root) not in reason
+    bad = env.comics()["bad.cbz"]
+    assert (bad.file_status, bad.fingerprint) == (FileStatus.UNREADABLE, None)
+    assert bad.status_reason == reason
+    assert env.fields("bad.cbz")["Series"] == ("bad", Source.FILENAME)
+    assert list(statuses(env).values()).count(FileStatus.PRESENT) == 3
+
+
+def test_a_damaged_comicinfo_is_reported_and_the_comic_still_read(env: Env) -> None:
+    book(env.root / "a.cbz", 1, comicinfo="<ComicInfo")
+
+    job = env.scan()
+
+    assert job.state is JobState.DONE_WITH_ERRORS
+    assert statuses(env) == {"a.cbz": FileStatus.PRESENT}
+    assert env.queue.failures(job.id)[0][0] == "a.cbz"
+
+
+def test_image_folder_rules(env: Env) -> None:
+    make_folder(env.root / "three", pages=3)
+    make_folder(env.root / "two", pages=2)
+    make_folder(env.root / "covered", files=[("cover.jpg", page_image(1))])
+    for number in range(3):
+        (env.root / "covered" / f"extra{number}.jpg").write_bytes(page_image(number))
+    book(env.root / "covered" / "x.cbz", 2)
+    make_folder(env.root / "series", pages=3)
+    make_folder(env.root / "series" / "ch1", files=comic_files(4))
+    make_folder(env.root / "series" / "ch2", files=comic_files(5))
+    for number in range(3):
+        (env.root / f"loose{number}.jpg").write_bytes(page_image(number))
+
+    env.scan()
+
+    assert sorted(env.comics()) == ["covered/x.cbz", "series/ch1", "series/ch2", "three"]
+    assert env.comics()["three"].format is ComicFormat.FOLDER
+    assert env.comics()["three"].page_count == 3
+
+
+@pytest.mark.parametrize("change", ["replaced", "added", "comicinfo"])
+def test_a_changed_image_folder_is_read_again(env: Env, change: str) -> None:
+    folder = make_folder(env.root / "book", pages=3)
+    env.scan()
+    before = env.comics()["book"]
+    old = (folder / "p1.png").stat()
+
+    if change == "replaced":
+        # The same size and an older time, which a newest-time signature would miss.
+        data = bytearray(page_image(0))
+        data[-5] ^= 1
+        (folder / "p1.png").write_bytes(data)
+        os.utime(folder / "p1.png", ns=(old.st_atime_ns, old.st_mtime_ns - 1))
+    elif change == "added":
+        (folder / "p4.png").write_bytes(page_image(3))
+    else:
+        (folder / "ComicInfo.xml").write_text(info(Publisher="Image"))
+    env.scan()
+
+    after = env.comics()["book"]
+    assert after.id == before.id
+    assert (after.size, after.mtime_ns) != (before.size, before.mtime_ns)
+
+
+def test_ignored_folders_and_links(env: Env, tmp_path: Path) -> None:
+    outside = tmp_path / "outside"
+    book(outside / "secret.cbz", 9)
+    book(env.root / "a.cbz", 1)
+    for hidden in (".tankobox-trash", ".hidden", "@eaDir"):
+        book(env.root / hidden / "b.cbz", 2)
+    (env.root / "link").symlink_to(outside)
+    (env.root / "link.cbz").symlink_to(outside / "secret.cbz")
+
+    env.scan()
+
+    assert list(env.comics()) == ["a.cbz"]
+
+
+def test_two_spellings_of_one_name_are_reported(env: Env) -> None:
+    composed = unicodedata.normalize("NFC", "が")
+    for folder in (composed, unicodedata.normalize("NFD", composed)):
+        (env.root / folder).mkdir(exist_ok=True)
+    if len(list(env.root.iterdir())) == 1:
+        pytest.skip("this file system takes both spellings for one name")
+    for number, folder in enumerate(sorted(env.root.iterdir())):
+        book(folder / "a.cbz", number)
+
+    job = env.scan()
+
+    assert job.state is JobState.DONE_WITH_ERRORS
+    assert len(env.comics()) == 1
+    env.scan()
+    assert list(statuses(env).values()) == [FileStatus.PRESENT]
+
+
+# Moves
+
+
+def test_moved_comic_keeps_progress(env: Env) -> None:
+    book(env.root / "Saga 001.cbz", 1)
+    env.scan()
+    env.read("Saga 001.cbz", 2)
+    (before,) = env.comics().values()
+
+    (env.root / "Image").mkdir()
+    (env.root / "Saga 001.cbz").rename(env.root / "Image" / "Paper Girls 007.cbz")
+    job = env.scan()
+
+    assert job.state is JobState.DONE
+    (after,) = env.comics().values()
+    assert (after.id, after.relative_path, after.disk_path) == (
+        before.id,
+        "Image/Paper Girls 007.cbz",
+        "Image/Paper Girls 007.cbz",
+    )
+    assert env.progress() == {before.id: 2}
+    # What came from the old name is gone, and the new name is read.
+    assert env.fields(after.relative_path) == {
+        "Series": ("Paper Girls", Source.FILENAME),
+        "Number": ("7", Source.FILENAME),
+    }
+    assert after.series_sort == "paper girls"
+
+
+def test_a_move_keeps_edits_and_drops_only_filename_values(env: Env) -> None:
+    book(env.root / "Saga 001 (2012).cbz", 1, comicinfo=info(Publisher="Image"))
+    env.scan()
+    (comic,) = env.comics().values()
+    with env.sessions.begin() as session:
+        session.merge(
+            ComicField(
+                comic_id=comic.id, name="Number", value="one", source=Source.USER, locked=True
+            )
+        )
+
+    (env.root / "Saga 001 (2012).cbz").rename(env.root / "Other.cbz")
+    env.scan()
+
+    assert env.fields("Other.cbz") == {
+        "Series": ("Other", Source.FILENAME),
+        "Number": ("one", Source.USER),
+        "Publisher": ("Image", Source.FILE),
+    }
+
+
+def test_renumbering_files_keeps_each_comic_with_its_pages(env: Env) -> None:
+    book(env.root / "01.cbz", 1)
+    book(env.root / "02.cbz", 2)
+    env.scan()
+    first, second = ids(env)["01.cbz"], ids(env)["02.cbz"]
+    env.read("01.cbz", 1)
+    env.read("02.cbz", 2)
+
+    (env.root / "02.cbz").rename(env.root / "03.cbz")
+    (env.root / "01.cbz").rename(env.root / "02.cbz")
+    job = env.scan()
+
+    assert job.state is JobState.DONE
+    assert ids(env) == {"02.cbz": first, "03.cbz": second}
+    assert env.progress() == {first: 1, second: 2}
+
+
+def test_swapping_two_names_swaps_the_comics(env: Env) -> None:
+    book(env.root / "a.cbz", 1, pages=3)
+    book(env.root / "b.cbz", 2, pages=4)
+    env.scan()
+    before = ids(env)
+
+    (env.root / "a.cbz").rename(env.root / "t")
+    (env.root / "b.cbz").rename(env.root / "a.cbz")
+    (env.root / "t").rename(env.root / "b.cbz")
+    env.scan()
+
+    assert ids(env) == {"a.cbz": before["b.cbz"], "b.cbz": before["a.cbz"]}
+    assert {path: c.page_count for path, c in env.comics().items()} == {"a.cbz": 4, "b.cbz": 3}
+    assert set(statuses(env).values()) == {FileStatus.PRESENT}
+
+
+def test_a_comic_renamed_over_another_takes_the_path(env: Env) -> None:
+    book(env.root / "01.cbz", 1)
+    book(env.root / "02.cbz", 2)
+    env.scan()
+    first, second = ids(env)["01.cbz"], ids(env)["02.cbz"]
+    env.read("01.cbz", 1)
+    env.read("02.cbz", 2)
+
+    (env.root / "02.cbz").replace(env.root / "01.cbz")
+    env.scan()
+
+    comics = {comic.id: comic for comic in env.comics().values()}
+    assert comics[second].relative_path == "01.cbz"
+    assert comics[second].file_status is FileStatus.PRESENT
+    assert comics[first].file_status is FileStatus.MISSING
+    # It must not point at the other comic's file.
+    assert comics[first].disk_path != "01.cbz"
+    assert env.progress() == {first: 1, second: 2}
+
+    # The one that was overwritten is found again if its file comes back.
+    book(env.root / "back.cbz", 1)
+    env.scan()
+
+    assert ids(env) == {"01.cbz": second, "back.cbz": first}
+    assert set(statuses(env).values()) == {FileStatus.PRESENT}
+
+
+def test_a_changed_file_with_no_match_keeps_its_id(env: Env) -> None:
+    book(env.root / "a.cbz", 1)
+    env.scan()
+    env.read("a.cbz", 2)
+    before = env.comics()["a.cbz"]
+
+    book(env.root / "a.cbz", 5, pages=4)
+    env.scan()
+
+    after = env.comics()["a.cbz"]
+    assert (after.id, after.page_count) == (before.id, 4)
+    assert after.fingerprint != before.fingerprint
+    assert env.progress() == {before.id: 2}
+
+
+def test_an_identical_copy_is_a_new_comic(env: Env) -> None:
+    book(env.root / "a.cbz", 1)
+    env.scan()
+
+    shutil.copy(env.root / "a.cbz", env.root / "b.cbz")
+    env.scan()
+
+    assert len(set(ids(env).values())) == 2
+    assert set(statuses(env).values()) == {FileStatus.PRESENT}
+
+
+def test_nfd_and_nfc_names_are_one_comic(env: Env) -> None:
+    composed = unicodedata.normalize("NFC", "が.cbz")
+    decomposed = unicodedata.normalize("NFD", composed)
+    book(env.root / composed, 1)
+    env.scan()
+    (before,) = env.comics().values()
+
+    (env.root / composed).rename(env.root / "t")
+    (env.root / "t").rename(env.root / decomposed)
+    assert [path.name for path in env.root.iterdir()] == [decomposed]
+    job = env.scan()
+
+    assert job.state is JobState.DONE
+    (after,) = env.comics().values()
+    assert (after.id, after.file_status) == (before.id, FileStatus.PRESENT)
+    assert (after.relative_path, after.disk_path) == (composed, decomposed)
+    source = LocalStorage(env.root).source(after.disk_path)
+    with open_comic(source) as comic:
+        assert comic.read_page(0)
+
+
+def test_renaming_a_large_folder_asks_nothing(env: Env) -> None:
+    for number in range(30):
+        book(env.root / "old" / f"{number:02}.cbz", number)
+    env.scan()
+    before = {path.removeprefix("old/"): number for path, number in ids(env).items()}
+
+    (env.root / "old").rename(env.root / "new")
+    env.scan()
+
+    assert {path.removeprefix("new/"): number for path, number in ids(env).items()} == before
+    assert env.library().pending_missing == 0
+    assert set(statuses(env).values()) == {FileStatus.PRESENT}
+
+
+# Partial copies
+
+
+def cbr(path: Path) -> Path:
+    return make_rar5(path, pages=4)
+
+
+@pytest.mark.parametrize("make", [lambda path: book(path, 1), cbr], ids=["cbz", "cbr"])
+def test_partly_copied_file_recovers(
+    env: Env, make: Callable[[Path], Path], tmp_path: Path
+) -> None:
+    whole = make(tmp_path / "whole").read_bytes()
+    path = env.root / "a.cbz"
+    path.write_bytes(whole[: len(whole) * 2 // 3])
+
+    job = env.scan()
+
+    assert job.state is JobState.DONE_WITH_ERRORS
+    before = env.comics()["a.cbz"]
+    assert before.file_status is FileStatus.UNREADABLE
+
+    path.write_bytes(whole)
+    assert env.scan().state is JobState.DONE
+
+    after = env.comics()["a.cbz"]
+    assert (after.id, after.file_status, after.status_reason) == (
+        before.id,
+        FileStatus.PRESENT,
+        None,
+    )
+
+
+def test_an_unchanged_unreadable_file_is_read_again(env: Env, spy_open: list[str]) -> None:
+    (env.root / "bad.cbz").write_bytes(b"junk")
+    env.scan()
+
+    job = env.scan()
+
+    assert spy_open == ["bad.cbz", "bad.cbz"]
+    assert job.state is JobState.DONE_WITH_ERRORS
+
+
+def test_a_comic_that_becomes_damaged_keeps_everything(env: Env) -> None:
+    book(env.root / "a.cbz", 1, comicinfo=info(Publisher="Image"))
+    env.scan()
+    env.read("a.cbz", 2)
+    before = env.comics()["a.cbz"]
+    fields = env.fields("a.cbz")
+    whole = (env.root / "a.cbz").read_bytes()
+
+    (env.root / "a.cbz").write_bytes(whole[:200])
+    env.scan()
+
+    after = env.comics()["a.cbz"]
+    assert after.file_status is FileStatus.UNREADABLE
+    assert after.status_reason
+    assert (after.id, after.fingerprint, after.page_count) == (
+        before.id,
+        before.fingerprint,
+        before.page_count,
+    )
+    assert env.fields("a.cbz") == fields
+    assert env.progress() == {before.id: 2}
+
+
+def test_a_copy_still_arriving_at_the_old_name_does_not_take_the_progress(env: Env) -> None:
+    """02 is renamed to 03, and a new 02 is still being copied when the scan runs."""
+    book(env.root / "02.cbz", 2)
+    env.scan()
+    env.read("02.cbz", 2)
+    original = ids(env)["02.cbz"]
+    (env.root / "02.cbz").rename(env.root / "03.cbz")
+    arriving = book(env.root.parent / "arriving.cbz", 7).read_bytes()
+    (env.root / "02.cbz").write_bytes(arriving[:100])
+
+    env.scan()
+    (env.root / "02.cbz").write_bytes(arriving)
+    env.scan()
+
+    assert ids(env)["03.cbz"] == original
+    assert ids(env)["02.cbz"] != original
+    assert env.progress() == {original: 2}
+
+
+def test_a_comic_moved_by_copying_keeps_its_progress(env: Env) -> None:
+    """A move to another disk is a copy, then a delete, and a scan can see it half done."""
+    book(env.root / "a.cbz", 1)
+    env.scan()
+    env.read("a.cbz", 2)
+    original = ids(env)["a.cbz"]
+    whole = (env.root / "a.cbz").read_bytes()
+    (env.root / "b.cbz").write_bytes(whole[:100])
+    env.scan()
+
+    (env.root / "b.cbz").write_bytes(whole)
+    (env.root / "a.cbz").unlink()
+    env.scan()
+
+    assert ids(env) == {"b.cbz": original}
+    assert statuses(env) == {"b.cbz": FileStatus.PRESENT}
+    assert env.progress() == {original: 2}
+
+
+# Failures that say nothing about the comic
+
+
+def fail_on(monkeypatch: pytest.MonkeyPatch, name: str, error: Exception) -> None:
+    def failing(source: Any, limits: Any = None) -> Any:
+        if source.name == name:
+            raise error
+        return open_comic(source, limits)
+
+    monkeypatch.setattr(scanning, "open_comic", failing)
+
+
+@pytest.mark.parametrize(
+    "error",
+    [
+        PermissionError(errno.EACCES, "Permission denied", "/secret/place"),
+        FileNotFoundError(errno.ENOENT, "No such file", "/secret/place"),
+        MissingToolError("unar is not installed"),
+        NeedsLocalFile("a RAR file can only be read from a local copy"),
+        PathOutsideRoot("/secret/place"),
+        RuntimeError("a fault of ours at /secret/place"),
+    ],
+    ids=["permission", "vanished", "no tool", "needs a copy", "leads outside", "our fault"],
+)
+def test_a_file_that_cannot_be_read_keeps_its_record(
+    env: Env, monkeypatch: pytest.MonkeyPatch, error: Exception
+) -> None:
+    book(env.root / "a.cbz", 1)
+    book(env.root / "b.cbz", 2)
+    env.scan()
+    before = env.state()
+    book(env.root / "a.cbz", 3, pages=4)
+    book(env.root / "new.cbz", 4)
+    fail_on(monkeypatch, "a.cbz", error)
+
+    job = env.scan()
+
+    assert job.state is JobState.DONE_WITH_ERRORS
+    ((item, reason),) = env.queue.failures(job.id)
+    assert item == "a.cbz"
+    assert "/" not in reason
+    comics = env.comics()
+    assert comics["a.cbz"].file_status is FileStatus.PRESENT
+    assert comics["a.cbz"].page_count == 3
+    assert "new.cbz" in comics
+    assert env.library().status is LibraryStatus.ONLINE
+    assert before != env.state()
+
+
+@pytest.mark.parametrize(
+    "error",
+    [OSError(errno.EIO, "I/O error"), FileNotFoundError(errno.ENOENT, "gone")],
+    ids=["io error", "files gone"],
+)
+def test_share_lost_mid_scan_marks_nothing_missing(
+    env: Env, monkeypatch: pytest.MonkeyPatch, error: OSError
+) -> None:
+    for number in range(5):
+        book(env.root / f"{number}.cbz", number)
+    env.scan()
+    (env.root / "0.cbz").unlink()
+    for number in range(5, 12):
+        book(env.root / f"{number}.cbz", number)
+
+    def lost(source: Any, limits: Any = None) -> Any:
+        if env.root.exists() and any(env.root.iterdir()):
+            drop_share(env.root)
+        raise error
+
+    monkeypatch.setattr(scanning, "open_comic", lost)
+    job = env.scan()
+
+    assert env.library().status is LibraryStatus.OFFLINE
+    assert FileStatus.MISSING not in statuses(env).values()
+    assert env.library().pending_missing == 0
+    assert len(env.comics()) == 5
+    assert job.state is JobState.DONE_WITH_ERRORS
+    # It stops there, without reporting every file as broken.
+    assert [item for item, _ in env.queue.failures(job.id)] == ["Comics"]
+
+
+def test_a_share_lost_that_looks_like_damage_records_none(
+    env: Env, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    book(env.root / "a.cbz", 1)
+    env.scan()
+    book(env.root / "b.cbz", 2)
+
+    def lost(source: Any, limits: Any = None) -> Any:
+        drop_share(env.root)
+        raise scanning.UnreadableComic("the ZIP file is damaged")
+
+    monkeypatch.setattr(scanning, "open_comic", lost)
+    env.scan()
+
+    assert env.library().status is LibraryStatus.OFFLINE
+    assert statuses(env) == {"a.cbz": FileStatus.PRESENT}
+
+
+def test_a_share_lost_after_reading_marks_nothing_missing(
+    env: Env, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    book(env.root / "a.cbz", 1)
+    book(env.root / "b.cbz", 2)
+    env.scan()
+    (env.root / "a.cbz").unlink()
+    book(env.root / "c.cbz", 3)
+    real = scanning.save_cover
+
+    def last_thing(*args: Any) -> Path:
+        path = real(*args)
+        drop_share(env.root)
+        return path
+
+    monkeypatch.setattr(scanning, "save_cover", last_thing)
+    env.scan()
+
+    assert env.library().status is LibraryStatus.OFFLINE
+    assert FileStatus.MISSING not in statuses(env).values()
+
+
+@pytest.mark.parametrize("gone", ["emptied", "removed"])
+def test_an_unreachable_library_is_offline_and_recovers(env: Env, gone: str) -> None:
+    book(env.root / "a.cbz", 1)
+    env.scan()
+    before = ids(env)
+
+    env.root.rename(env.root.with_name("away"))
+    if gone == "emptied":
+        env.root.mkdir()
+    job = env.scan()
+
+    assert env.library().status is LibraryStatus.OFFLINE
+    assert statuses(env) == {"a.cbz": FileStatus.PRESENT}
+    ((item, reason),) = env.queue.failures(job.id)
+    assert item == "Comics"
+    assert str(env.root.parent) not in reason
+
+    if gone == "emptied":
+        env.root.rmdir()
+    env.root.with_name("away").rename(env.root)
+    env.scan()
+
+    assert env.library().status is LibraryStatus.ONLINE
+    assert ids(env) == before
+
+
+def test_returning_comic_becomes_present_again(env: Env, tmp_path: Path) -> None:
+    book(env.root / "a.cbz", 1)
+    book(env.root / "b.cbz", 2)
+    env.scan()
+    env.read("a.cbz", 1)
+    before = ids(env)
+
+    (env.root / "a.cbz").rename(tmp_path / "away.cbz")
+    env.scan()
+    assert statuses(env)["a.cbz"] is FileStatus.MISSING
+
+    (tmp_path / "away.cbz").rename(env.root / "a.cbz")
+    env.scan()
+
+    assert statuses(env)["a.cbz"] is FileStatus.PRESENT
+    assert ids(env) == before
+    assert env.progress() == {before["a.cbz"]: 1}
+
+
+def test_a_missing_comic_is_found_under_another_name(env: Env, tmp_path: Path) -> None:
+    book(env.root / "a.cbz", 1)
+    book(env.root / "b.cbz", 2)
+    env.scan()
+    original = ids(env)["a.cbz"]
+    (env.root / "a.cbz").rename(tmp_path / "away.cbz")
+    env.scan()
+
+    (tmp_path / "away.cbz").rename(env.root / "z.cbz")
+    env.scan()
+
+    assert ids(env)["z.cbz"] == original
+    assert statuses(env)["z.cbz"] is FileStatus.PRESENT
+
+
+@pytest.mark.parametrize("known", ["a\udcff.cbz", "clash"])
+def test_a_known_comic_the_walk_cannot_list_is_not_missing(
+    env: Env, monkeypatch: pytest.MonkeyPatch, known: str
+) -> None:
+    book(env.root / "a.cbz", 1)
+    book(env.root / "sub" / "b.cbz", 2)
+    env.scan()
+    real = LocalStorage.walk
+
+    def walk(storage: LocalStorage, skipped: Any = None) -> Any:
+        for file in real(storage, skipped):
+            if file.relative_path != "sub/b.cbz":
+                yield file
+        skipped(scanning.Skipped("sub", "Its name is not valid UTF-8. Rename it."))
+
+    monkeypatch.setattr(LocalStorage, "walk", walk)
+    job = env.scan()
+
+    assert statuses(env)["sub/b.cbz"] is FileStatus.PRESENT
+    assert env.queue.failures(job.id) == [("sub", "Its name is not valid UTF-8. Rename it.")]
+
+
+# Confirmation
+
+
+def thirty(env: Env) -> None:
+    for number in range(30):
+        book(env.root / f"{number:02}.cbz", number)
+    env.scan()
+
+
+def remove(env: Env, count: int) -> None:
+    for number in range(count):
+        (env.root / f"{number:02}.cbz").unlink()
+
+
+def missing(env: Env) -> int:
+    return list(statuses(env).values()).count(FileStatus.MISSING)
+
+
+def test_many_vanished_comics_wait_to_be_confirmed(env: Env) -> None:
+    thirty(env)
+    remove(env, 12)
+
+    env.scan()
+
+    assert (missing(env), env.library().pending_missing) == (0, 12)
+    assert env.service.libraries()[0].pending_missing == 12
+
+    env.scan()
+    assert (missing(env), env.library().pending_missing) == (0, 12)
+
+
+def test_confirming_marks_them_on_the_next_scan(env: Env) -> None:
+    thirty(env)
+    remove(env, 12)
+    env.scan()
+
+    job_id = env.service.confirm_missing(env.library_id)
+
+    queued = env.queue.get(job_id)
+    assert queued is not None
+    assert (queued.kind, queued.state) == ("scan", JobState.QUEUED)
+    env.queue.cancel(job_id)
+    env.scan()
+    assert (missing(env), env.library().pending_missing) == (12, 0)
+    assert env.library().approved_missing is None
+
+
+def test_more_gone_than_confirmed_asks_again(env: Env) -> None:
+    thirty(env)
+    remove(env, 12)
+    env.scan()
+    env.service.confirm_missing(env.library_id)
+    (env.root / "20.cbz").unlink()
+
+    env.scan()
+
+    assert (missing(env), env.library().pending_missing) == (0, 13)
+    assert env.library().approved_missing is None
+
+
+def test_comics_that_come_back_clear_the_question(env: Env, tmp_path: Path) -> None:
+    thirty(env)
+    shutil.copytree(env.root, tmp_path / "copy")
+    remove(env, 12)
+    env.scan()
+
+    shutil.copytree(tmp_path / "copy", env.root, dirs_exist_ok=True)
+    env.scan()
+
+    assert (missing(env), env.library().pending_missing) == (0, 0)
+    with pytest.raises(NothingToConfirm):
+        env.service.confirm_missing(env.library_id)
+
+
+def test_new_comics_do_not_answer_the_question(env: Env) -> None:
+    thirty(env)
+    remove(env, 12)
+    env.scan()
+    for number in range(100, 160):
+        book(env.root / f"{number}.cbz", number)
+    env.scan()
+    env.scan()
+
+    assert (missing(env), env.library().pending_missing) == (0, 12)
+
+
+# Library type
+
+
+def test_a_change_of_type_reads_the_names_again_without_opening(
+    env: Env, spy_open: list[str]
+) -> None:
+    book(env.root / "Saga v02 c003.cbz", 1)
+    env.scan()
+    spy_open.clear()
+    assert "Number" not in env.fields("Saga v02 c003.cbz")
+
+    env.service.update(env.library_id, type=LibraryType.MANGA)
+    env.scan()
+
+    assert spy_open == []
+    assert env.fields("Saga v02 c003.cbz")["Number"] == ("3", Source.FILENAME)
+    assert env.comics()["Saga v02 c003.cbz"].number_sort == 3
+
+    env.service.update(env.library_id, type=LibraryType.COMICS)
+    env.scan()
+
+    assert "Number" not in env.fields("Saga v02 c003.cbz")
+    assert env.comics()["Saga v02 c003.cbz"].number_sort == float("inf")
+
+
+# Interruption
+
+
+def busy_library(env: Env) -> None:
+    """One of everything: moves, a swap, a change, damage, new files and vanished ones."""
+    for number in range(8):
+        book(env.root / f"{number}.cbz", number)
+    env.scan()
+    for number in range(8):
+        env.read(f"{number}.cbz", number)
+    (env.root / "1.cbz").rename(env.root / "moved.cbz")
+    (env.root / "2.cbz").rename(env.root / "t")
+    (env.root / "3.cbz").rename(env.root / "2.cbz")
+    (env.root / "t").rename(env.root / "3.cbz")
+    book(env.root / "4.cbz", 40)
+    (env.root / "5.cbz").write_bytes(b"junk")
+    (env.root / "6.cbz").unlink()
+    book(env.root / "new.cbz", 50)
+
+
+def test_a_scan_cancelled_at_any_write_ends_up_the_same(
+    engine: Engine, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    upgrade(engine)
+    monkeypatch.setattr(scanning, "BATCH", 1)
+    # One at a time, so that new comics get the same ids however often it is run.
+    monkeypatch.setattr(scanning, "READERS", 1)
+    env = Env(engine, tmp_path)
+    real = JobContext.raise_if_cancelled
+    stop_at = 0
+    calls = 0
+
+    def check(context: JobContext, session: Any = None) -> None:
+        nonlocal calls
+        calls += 1
+        if calls == stop_at:
+            raise JobStopped
+        real(context, session)
+
+    monkeypatch.setattr(JobContext, "raise_if_cancelled", check)
+
+    def outcome(stop: int) -> object:
+        nonlocal stop_at, calls
+        with env.sessions.begin() as session:
+            for comic in session.scalars(select(Comic)):
+                session.delete(comic)
+        shutil.rmtree(env.root)
+        env.root.mkdir()
+        stop_at = 0
+        busy_library(env)
+        stop_at, calls = stop, 0
+        if stop:
+            with pytest.raises(JobStopped):
+                env.scan()
+            assert FileStatus.MISSING not in statuses(env).values()
+            stop_at = 0
+        env.scan()
+        return comparable(env)
+
+    expected = outcome(0)
+    total = calls
+    assert total >= 10
+    for stop in range(1, total + 1):
+        assert outcome(stop) == expected, f"stopped at check {stop} of {total}"
+
+
+def comparable(env: Env) -> object:
+    """``state`` without ids, which differ between two runs."""
+    progress = env.progress()
+    return sorted(
+        repr(
+            (
+                re.sub(r"^/[0-9]+/", "/", path),
+                comic.file_status,
+                comic.fingerprint,
+                progress.get(comic.id),
+                sorted(env.fields(path).items()),
+            )
+        )
+        for path, comic in env.comics().items()
+    )
+
+
+@pytest.mark.parametrize("fail", [1, 2, 3])
+def test_a_crash_in_the_last_step_changes_nothing_there(
+    env: Env, monkeypatch: pytest.MonkeyPatch, fail: int
+) -> None:
+    """The moves and the missing marks go in one transaction."""
+    book(env.root / "a.cbz", 1)
+    book(env.root / "b.cbz", 2)
+    book(env.root / "c.cbz", 3)
+    env.scan()
+    (env.root / "a.cbz").rename(env.root / "t")
+    (env.root / "b.cbz").rename(env.root / "a.cbz")
+    (env.root / "t").rename(env.root / "b.cbz")
+    (env.root / "c.cbz").unlink()
+    before = env.state()
+    calls = 0
+    real = scanning.merge_scan
+
+    def crash(*args: Any) -> Any:
+        nonlocal calls
+        calls += 1
+        if calls == fail:
+            raise RuntimeError("boom")
+        return real(*args)
+
+    if fail < 3:
+        monkeypatch.setattr(scanning, "merge_scan", crash)
+    else:
+
+        def late(*args: Any) -> bool:
+            raise RuntimeError("boom")
+
+        monkeypatch.setattr(scanning, "may_mark_missing", late)
+
+    with pytest.raises(RuntimeError):
+        env.scan()
+
+    assert env.state() == before
+
+
+def test_a_removed_library_is_not_written_to(env: Env, monkeypatch: pytest.MonkeyPatch) -> None:
+    book(env.root / "a.cbz", 1)
+    real = scanning.save_cover
+
+    def removed(*args: Any) -> Path:
+        env.service.delete(env.library_id)
+        # SQLite gives the next library the same id.
+        with env.sessions.begin() as session:
+            session.add(Library(name="Next", type=LibraryType.COMICS, root_path="next"))
+        return real(*args)
+
+    monkeypatch.setattr(scanning, "save_cover", removed)
+
+    with pytest.raises(JobStopped):
+        env.scan()
+
+    assert env.comics() == {}
+
+
+def test_a_library_that_no_longer_exists_is_left(env: Env) -> None:
+    env.service.delete(env.library_id)
+
+    assert env.scan().state is JobState.DONE
+
+
+def test_covers_are_not_made_twice(env: Env, monkeypatch: pytest.MonkeyPatch) -> None:
+    book(env.root / "a.cbz", 1)
+    env.scan()
+    made: list[object] = []
+    monkeypatch.setattr(scanning, "make_cover", lambda reader: made.append(reader) or b"")
+
+    shutil.copy(env.root / "a.cbz", env.root / "b.cbz")
+    env.scan()
+
+    assert made == []
+    assert images.COVER_SIZE == (300, 450)
+
+
+def test_the_worker_scans_every_library_by_itself(env: Env) -> None:
+    """Offline ones too, so that they recover without being asked."""
+    book(env.root / "a.cbz", 1)
+    with env.sessions.begin() as session:
+        session.get_one(Library, env.library_id).status = LibraryStatus.OFFLINE
+
+    scanning.queue_all_scans(env.sessions, env.queue)
+    scanning.queue_all_scans(env.sessions, env.queue)
+
+    job = env.queue.claim(Lane.SCAN, "test")
+    assert job is not None
+    assert (job.kind, job.payload) == ("scan", {"library_id": env.library_id})
+    assert env.queue.claim(Lane.SCAN, "test") is None

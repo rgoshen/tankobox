@@ -116,6 +116,10 @@ class Library(Base):
     # What the last write test found, and why not if it failed.
     writable: Mapped[bool] = mapped_column(default=False)
     writable_reason: Mapped[str | None]
+    # Comics a scan found gone and is waiting for the user to confirm, and how many the user
+    # has confirmed for the next scan.
+    pending_missing: Mapped[int] = mapped_column(default=0)
+    approved_missing: Mapped[int | None]
 
 
 class Comic(Base):
@@ -139,6 +143,8 @@ class Comic(Base):
     series_sort: Mapped[str | None]
     volume_sort: Mapped[float | None]
     number_sort: Mapped[float | None]
+    # The library type the values from the file's name were worked out for.
+    filename_type: Mapped[LibraryType | None]
 
 
 class ComicField(Base):

@@ -3,6 +3,20 @@
 ## [2026-12-22 17:08] Commit Summary
 
 **Change Type:** Feature
+**Scope:** scanning, libraries
+
+**Summary:**
+The scan job: lists, reads changed files four at a time, follows moved comics by fingerprint, and marks comics missing last. Adds confirm-missing and migration 0004.
+
+**Rationale:**
+Anything that could be wrong about a comic waits for one final transaction, after the library is checked again. A comic whose file another now has keeps its record under a path no file can have.
+
+**References:**
+- TODO.md: Part B first usable version, plan Task 11
+
+## [2026-12-22 17:08] Commit Summary
+
+**Change Type:** Feature
 **Scope:** images
 
 **Summary:**

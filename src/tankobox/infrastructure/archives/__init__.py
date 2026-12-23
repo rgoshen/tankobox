@@ -11,6 +11,7 @@ from tankobox.infrastructure.archives.base import (
     GuardedStream,
     Limits,
     MissingToolError,
+    NeedsLocalFile,
     ToolError,
     UnreadableComic,
     translated,
@@ -26,6 +27,7 @@ __all__ = [
     "ComicSource",
     "Limits",
     "MissingToolError",
+    "NeedsLocalFile",
     "ToolError",
     "UnreadableComic",
     "open_comic",
@@ -77,7 +79,7 @@ def _reader(source: ComicSource, stream: GuardedStream, limits: Limits) -> Comic
         raise UnreadableComic("the ZIP file is damaged")
     if head.startswith(_RAR):
         if source.local_path is None:
-            raise UnreadableComic("a RAR file can only be read from a local copy")
+            raise NeedsLocalFile("a RAR file can only be read from a local copy")
         # rarfile and unar open the file themselves.
         stream.close()
         return RarReader(source.local_path, limits)

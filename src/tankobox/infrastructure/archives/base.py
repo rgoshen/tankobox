@@ -40,6 +40,10 @@ class UnreadableComic(Exception):  # noqa: N818 (the name the design uses)
         self.reason = reason
 
 
+class NeedsLocalFile(UnreadableComic):
+    """This kind of comic can't be read from a stream. It says nothing about the file."""
+
+
 class ToolError(RuntimeError):
     """Something of ours went wrong while reading. It says nothing about the comic."""
 

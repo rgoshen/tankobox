@@ -54,6 +54,11 @@ class UnusableFolder(LibraryError):  # noqa: N818
     pass
 
 
+class NothingToConfirm(LibraryError):  # noqa: N818
+    def __init__(self) -> None:
+        super().__init__("No comics are waiting to be confirmed as gone.")
+
+
 @dataclass(frozen=True)
 class LibraryInfo:
     id: int
@@ -64,8 +69,8 @@ class LibraryInfo:
     writable: bool
     writable_reason: str | None
     comic_count: int
-    # Comics waiting for the user to confirm that they are gone. The scanner will count them.
-    pending_missing: int = 0
+    # Comics a scan found gone, waiting for the user to confirm it.
+    pending_missing: int
 
 
 @dataclass(frozen=True)
@@ -131,6 +136,7 @@ def _infos(session: Session, library_id: int | None = None) -> list[LibraryInfo]
             row.writable,
             row.writable_reason,
             count,
+            row.pending_missing,
         )
         for row, count in session.execute(query)
     ]
@@ -280,4 +286,16 @@ class LibraryService:
             row = _row(session, library_id)
             if access is not None:
                 row.writable, row.writable_reason = access.writable, access.reason
+            return queue_scan(self._queue, session, library_id)
+
+    def confirm_missing(self, library_id: int) -> int:
+        """Accepts that the waiting comics are gone, and queues the scan that will mark them.
+
+        The scan looks at the disk again, and marks them only if no more are gone than now.
+        """
+        with write_transaction(self._sessions) as session:
+            row = _row(session, library_id)
+            if not row.pending_missing:
+                raise NothingToConfirm
+            row.approved_missing = row.pending_missing
             return queue_scan(self._queue, session, library_id)
