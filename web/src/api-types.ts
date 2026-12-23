@@ -625,6 +625,8 @@ export interface components {
             reader?: string | null;
             /** Sequence */
             sequence?: number | null;
+            /** V */
+            v?: string | null;
             /** Age */
             age?: number | null;
             /**
@@ -1891,6 +1893,15 @@ export interface operations {
             };
             /** @description Not Found */
             404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CodedErrorResponse"];
+                };
+            };
+            /** @description Conflict */
+            409: {
                 headers: {
                     [name: string]: unknown;
                 };

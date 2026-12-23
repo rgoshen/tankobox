@@ -4,7 +4,8 @@
  * again, after ever longer waits, until it is, a newer one takes its place, or the page is left.
  * Only the newest is kept, so none is ever queued. Each request carries the saver's name and a
  * rising count, so that the server ignores one that arrives after a later one, and every one goes
- * on if the tab is closed.
+ * on if the tab is closed. It also names the file the page is in, and the server stores nothing
+ * once it knows of another, which is treated as a changed page is.
  */
 import { type QueryClient, useQueryClient } from '@tanstack/react-query'
 import { useEffect, useState, useSyncExternalStore } from 'react'
@@ -247,7 +248,8 @@ export class Saver {
       return place
     }
     // Another file: its end is not the old one's, so nothing may finish it.
-    return place.page < (now.page_count ?? 0) - 1 ? { ...place, finished: false } : undefined
+    if (place.page >= (now.page_count ?? 0) - 1) return undefined
+    return { ...place, finished: false, fingerprint: now.fingerprint ?? place.fingerprint }
   }
 
   private async send(place: Place, check: boolean): Promise<void> {
@@ -272,6 +274,7 @@ export class Saver {
         json: {
           page: allowed.page,
           finished: allowed.finished || undefined,
+          v: allowed.fingerprint,
           reader: this.name,
           sequence: ++this.sequence,
           // Worked out as each attempt is written out, so that a retried one is older.
@@ -296,6 +299,10 @@ export class Saver {
       // A comic that is gone has no place to keep, and nor has someone signed out.
       if (error instanceof ApiError && (error.status === 404 || error.status === 401)) {
         return this.settle()
+      }
+      // The file is another one now, which asking for the comic shows the reader.
+      if (!check && error instanceof ApiError && error.code === 'file_changed') {
+        return this.send(place, true)
       }
       const full = error instanceof ApiError && error.code === 'disk_full'
       this.cause = full ? errorText(error) : undefined

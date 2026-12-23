@@ -1,5 +1,22 @@
 # Summary
 
+## [2026-12-23 09:34] Commit Summary
+
+**Change Type:** Fix
+**Scope:** reading progress
+
+**Summary:**
+`PUT /api/comics/{id}/progress` takes an optional `v`, the fingerprint of the file the page is in. If the comic has another file now it answers 409 `file_changed` and stores nothing. The reader sends it, and on that answer asks for the comic, so it reloads as for a changed page.
+
+**Rationale:**
+The check is made in the write transaction that stores, so a scan can't change the file between the two. Without `v` the route behaves as before, and marking as read or unread sends none. The reader keeps its own check.
+
+**Bug Fix Context:**
+Only the web reader guarded against a page number from a replaced file: a direct request with page 4 of an old 6-page file marked its 3-page replacement finished.
+
+**References:**
+- TODO.md: Feature, Part B first usable version (plan Task 18)
+
 ## [2026-12-23 09:32] Commit Summary
 
 **Change Type:** Fix

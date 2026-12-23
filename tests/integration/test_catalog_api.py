@@ -532,6 +532,41 @@ def test_bad_progress_is_refused(api: Catalog, body: dict[str, Any]) -> None:
     assert response.status_code == 422
 
 
+def test_a_page_of_a_replaced_file_is_refused(api: Catalog) -> None:
+    api.add("a.cbz", pages=6)
+    api.scan()
+    comic_id = api.id("a.cbz")
+    url = f"/api/comics/{comic_id}/progress"
+    old = api.get(f"/api/comics/{comic_id}")["fingerprint"]
+    assert api.client.put(url, json={"page": 1, "v": old}).status_code == 200
+    api.add("a.cbz", pages=3)
+    api.scan()
+
+    response = api.client.put(url, json={"page": 4, "v": old, "reader": "tab", "sequence": 9})
+
+    assert (response.status_code, response.json()["code"]) == (409, "file_changed")
+    with api.sessions() as session:
+        stored = session.get_one(ReadingProgress, comic_id)
+        assert (stored.last_page, stored.finished, stored.reader) == (1, False, None)
+
+
+def test_a_page_of_the_file_that_is_there_is_stored(api: Catalog) -> None:
+    api.add("a.cbz", pages=3)
+    api.scan()
+    comic_id = api.id("a.cbz")
+    current = api.get(f"/api/comics/{comic_id}")["fingerprint"]
+
+    response = api.client.put(f"/api/comics/{comic_id}/progress", json={"page": 2, "v": current})
+
+    assert (response.status_code, response.json()["finished"]) == (200, True)
+
+
+def test_a_fingerprint_for_an_unknown_comic_is_still_not_found(api: Catalog) -> None:
+    response = api.client.put("/api/comics/9/progress", json={"page": 1, "v": "v1:gone"})
+
+    assert response.status_code == 404
+
+
 def test_progress_and_removal_of_an_unknown_comic(api: Catalog) -> None:
     assert api.client.put("/api/comics/9/progress", json={"page": 1}).status_code == 404
     assert api.client.delete("/api/comics/9").status_code == 404
