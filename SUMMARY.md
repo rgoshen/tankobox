@@ -1,5 +1,19 @@
 # Summary
 
+## [2026-12-22 18:34] Commit Summary
+
+**Change Type:** Fix
+**Scope:** images
+
+**Summary:**
+close() kills a running unar, so shutdown does not wait for a hung one, and is safe to call again. An unpack nobody waits for gives way when another with a request can't start. Large pages are drawn on a thread of their own.
+
+**Rationale:**
+Shutdown took 59 s with a hung unar, two unwatched CB7 unpacks delayed a third comic by 8 s, and large pages held every drawing thread while waiting their turn.
+
+**References:**
+- TODO.md: Part B first usable version, plan Task 12
+
 ## [2026-12-22 18:30] Commit Summary
 
 **Change Type:** Fix

@@ -55,6 +55,10 @@ class ToolError(RuntimeError):
     """Something of ours went wrong while reading. It says nothing about the comic."""
 
 
+class AbortedError(ToolError):
+    """The reader was told to stop, from another thread."""
+
+
 class MissingToolError(ToolError):
     """A program Tankobox needs is not installed. It says nothing about the comic."""
 
@@ -355,6 +359,11 @@ class ComicReader(ABC):
         """
         found = self._summed.get(index)
         return found is None or found == (len(data), zlib.crc32(data))
+
+    def abort(self) -> None:
+        """Stops, from another thread, whatever is being waited for, which then raises
+        ``AbortedError``. Only a program that unpacks can hang, so most readers do nothing."""
+        return None
 
     def close(self) -> None:
         self._closed = True

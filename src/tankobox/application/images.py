@@ -14,12 +14,14 @@ import time
 from collections import OrderedDict
 from collections.abc import Callable, Iterator
 from concurrent.futures import Future, ThreadPoolExecutor
+from contextlib import contextmanager
 from dataclasses import asdict, dataclass
 from pathlib import Path
 
 from sqlalchemy.exc import OperationalError
 from sqlalchemy.orm import Session, sessionmaker
 
+from tankobox.application import image_drawing
 from tankobox.application.comic_files import (
     ComicRef,
     check_still_there,
@@ -31,6 +33,7 @@ from tankobox.application.image_drawing import (
     MEDIA_TYPES,
     PLACEHOLDER,
     PLACEHOLDER_SIZE,
+    PageImage,
     Served,
     convert,
     cover_path,
@@ -58,6 +61,7 @@ from tankobox.application.libraries import queue_scan
 from tankobox.config import Settings
 from tankobox.domain.comic import ComicFormat, FileStatus
 from tankobox.infrastructure.archives import (
+    AbortedError,
     ComicReader,
     Limits,
     MissingToolError,
@@ -74,7 +78,8 @@ log = logging.getLogger(__name__)
 
 CACHE_BYTES = 2 * 1024**3
 UNPACKS_AT_ONCE = 2
-# Images decoded or resized at once. The large ones also take turns.
+# Images decoded or resized at once. The large ones have a thread of their own, so that those
+# waiting their turn leave the others free.
 _DRAWING_AT_ONCE = min(4, os.cpu_count() or 1)
 # Cover jobs waiting to be run. Older ones are dropped, as scrolling has left them behind.
 MAX_QUEUED_COVERS = 100
@@ -105,6 +110,13 @@ class _Unpack:
         self.passed: set[int] = set()
         self.waiting: dict[int, Future[bytes | None]] = {}
         self.sizes: Future[tuple[list[PageSize], bool]] = Future()
+        # How many requests are waiting on it now, and whether a thread has taken it up.
+        self.listeners = 0
+        self.started = False
+
+
+class _GaveWayError(Exception):
+    """An unpack that nobody waited for stopped, to let one that somebody does run."""
 
 
 class ImageService:
@@ -134,17 +146,24 @@ class ImageService:
         self._sizes: OrderedDict[str, tuple[list[PageSize], bool, float]] = OrderedDict()
         self._unpackers = ThreadPoolExecutor(UNPACKS_AT_ONCE, thread_name_prefix="unpack")
         self._drawers = ThreadPoolExecutor(_DRAWING_AT_ONCE, thread_name_prefix="image")
+        self._large_drawer = ThreadPoolExecutor(1, thread_name_prefix="image-large")
+        # The comics open for unpacking, to be stopped when closing.
+        self._readers: set[ComicReader] = set()
 
     @property
     def closed(self) -> bool:
         return self._closed
 
     def close(self) -> None:
-        """Stops unpacking after the page in hand, and waits for the threads to end."""
+        """Stops unpacking and waits for the threads to end. Safe to call again."""
         with self._lock:
             self._closed = True
+            readers = list(self._readers)
+        for reader in readers:
+            reader.abort()
         self._unpackers.shutdown(cancel_futures=True)
         self._drawers.shutdown()
+        self._large_drawer.shutdown()
         with self._lock:
             unstarted, self._unpacks = list(self._unpacks.values()), {}
         for unpack in unstarted:
@@ -166,10 +185,11 @@ class ImageService:
         if ref.status is FileStatus.UNREADABLE or ref.fingerprint is None:
             raise ComicUnreadableError
 
-    async def _draw[T](self, work: Callable[[], T]) -> T:
+    async def _draw[T](self, work: Callable[[], T], *, large: bool = False) -> T:
         if self._closed:
             raise ShuttingDownError
-        return await asyncio.get_running_loop().run_in_executor(self._drawers, work)
+        drawers = self._large_drawer if large else self._drawers
+        return await asyncio.get_running_loop().run_in_executor(drawers, work)
 
     async def page(self, ref: ComicRef, index: int, width: int | None) -> Served:
         """The page, no wider than ``width``, or the placeholder if it can't be shown."""
@@ -183,15 +203,27 @@ class ImageService:
         original = await self._original(ref, index)
         if original is None:
             return _BROKEN
-        return await self._draw(lambda: self._shape(ref, index, width, original))
-
-    def _shape(self, ref: ComicRef, index: int, width: int | None, original: bytes) -> Served:
-        info = probe(original)
+        info = await self._draw(lambda: probe(original))
         if info is None or not showable(info, self.limits.max_pixels):
             return _BROKEN
+        # Animations are left whole, as resizing would keep only the first frame.
+        resizing = width is not None and width < info.width and not info.animated
+        if not resizing:
+            if info.format != "BMP":
+                return Served(original, MEDIA_TYPES[info.format])
+            name = f"{index}-web"
+            if (made := await asyncio.to_thread(self.cache.get, ref.key, name)) is not None:
+                return await self._draw(lambda: _as_served(made))
+        return await self._draw(
+            lambda: self._shape(ref, index, width if resizing else None, original, info),
+            large=info.width * info.height > image_drawing.LARGE_PIXELS,
+        )
+
+    def _shape(
+        self, ref: ComicRef, index: int, width: int | None, original: bytes, info: PageImage
+    ) -> Served:
         try:
-            # Animations are left whole, as resizing would keep only the first frame.
-            if width is not None and width < info.width and not info.animated:
+            if width is not None:
                 made = resize(original, info, width)
                 if made is not None:
                     self.cache.put(ref.key, f"{index}-{width}", made)
@@ -204,13 +236,8 @@ class ImageService:
         return Served(original, MEDIA_TYPES[info.format])
 
     def _converted(self, ref: ComicRef, index: int, original: bytes) -> Served:
-        name = f"{index}-web"
-        if (made := self.cache.get(ref.key, name)) is not None:
-            kind = probe(made)
-            assert kind is not None
-            return Served(made, MEDIA_TYPES[kind.format])
         served = convert(original)
-        self.cache.put(ref.key, name, served.data)
+        self.cache.put(ref.key, f"{index}-web", served.data)
         return served
 
     async def _original(self, ref: ComicRef, index: int) -> bytes | None:
@@ -221,14 +248,26 @@ class ImageService:
             data = await asyncio.to_thread(self.cache.get, ref.key, name)
             if data is not None:
                 return data
-            waiting = self._want(ref, index)
-            if waiting is not None:
-                # Shielded: a request that gives up must not cancel what others wait for.
-                return await asyncio.shield(asyncio.wrap_future(waiting))
+            wanted = self._want(ref, index)
+            if wanted is not None:
+                return await self._listen(*wanted)
         raise FileUnavailableError
 
-    def _want(self, ref: ComicRef, index: int) -> Future[bytes | None] | None:
-        """What will give the page. None if it is in the cache after all."""
+    async def _listen[T](self, unpack: _Unpack | None, waiting: Future[T]) -> T:
+        """Waits, counted among the unpack's listeners, which ``_want`` or the like added to."""
+        try:
+            # Shielded: a request that gives up must not cancel what others wait for.
+            return await asyncio.shield(asyncio.wrap_future(waiting))
+        finally:
+            if unpack is not None:
+                with self._lock:
+                    unpack.listeners -= 1
+
+    def _want(
+        self, ref: ComicRef, index: int
+    ) -> tuple[_Unpack | None, Future[bytes | None]] | None:
+        """What will give the page, and from which unpack. None if it is in the cache after
+        all."""
         name = str(index)
         with self._lock:
             if self._closed:
@@ -241,12 +280,13 @@ class ImageService:
                 if self._is_bad(ref, index):
                     bad: Future[bytes | None] = Future()
                     bad.set_result(None)
-                    return bad
+                    return None, bad
                 # One page only, if the cache can't hold the comic, is failing to, or has lost
                 # this page.
                 alone = unpack is not None or ref.fingerprint in self._too_big or self.cache.failing
                 unpack = self._unpack_for(ref, index if alone else None)
-            return unpack.waiting.setdefault(index, Future())
+            unpack.listeners += 1
+            return unpack, unpack.waiting.setdefault(index, Future())
 
     def _unpack_for(self, ref: ComicRef, only: int | None) -> _Unpack:
         """The unpack under way, or a new one. The lock is held."""
@@ -265,9 +305,15 @@ class ImageService:
 
     def _run(self, key: tuple[int, str, int | None], unpack: _Unpack) -> None:
         error: Exception
+        with self._lock:
+            unpack.started = True
         try:
+            if self._give_way(unpack):
+                return
             self._unpack(unpack)
             error = FileUnavailableError()
+        except _GaveWayError:
+            return
         except ImageError as known:
             error = known
         except Exception as unknown:
@@ -286,6 +332,34 @@ class ImageService:
         if not unpack.sizes.done():
             unpack.sizes.set_exception(error)
 
+    def _give_way(self, unpack: _Unpack) -> bool:
+        """Drops the unpack if nobody waits for it, and one that somebody does wait for has no
+        thread to run on. Its pages so far stay in the cache."""
+        assert unpack.ref.fingerprint is not None
+        with self._lock:
+            if unpack.listeners or self._closed:
+                return False
+            others = self._unpacks.values()
+            if sum(other.started for other in others) < UNPACKS_AT_ONCE:
+                return False
+            if not any(other.listeners and not other.started for other in others):
+                return False
+            del self._unpacks[(unpack.ref.id, unpack.ref.fingerprint, unpack.only)]
+            return True
+
+    @contextmanager
+    def _reading(self, comic: ComicReader) -> Iterator[None]:
+        """Lets ``close`` stop the reader."""
+        with self._lock:
+            if self._closed:
+                raise ShuttingDownError
+            self._readers.add(comic)
+        try:
+            yield
+        finally:
+            with self._lock:
+                self._readers.discard(comic)
+
     def _unpack(self, unpack: _Unpack) -> None:
         ref = unpack.ref
         assert ref.fingerprint is not None
@@ -295,7 +369,7 @@ class ImageService:
             try:
                 source = ref.storage.source(ref.disk_path)
                 before = _file_stamp(source.local_path)
-                with open_comic(source, self.limits) as comic:
+                with open_comic(source, self.limits) as comic, self._reading(comic):
                     if comic.fingerprint() != ref.fingerprint:
                         self._changed(ref)
                     for index, data in self._read(comic, unpack):
@@ -313,6 +387,10 @@ class ImageService:
                         else:
                             sizes[index] = PageSize(index, info.width, info.height)
                         self._give(unpack, index, data)
+                        if self._give_way(unpack):
+                            raise _GaveWayError
+            except AbortedError as error:
+                raise ShuttingDownError from error
             except PathOutsideRoot as error:
                 raise OutsideLibraryError from error
             except MissingToolError as error:
@@ -405,8 +483,9 @@ class ImageService:
             known = self._sizes.get(ref.fingerprint)
             if known is not None and known[2] > time.monotonic():
                 return known[0], known[1]
-            waiting = self._unpack_for(ref, None).sizes
-        return await asyncio.shield(asyncio.wrap_future(waiting))
+            unpack = self._unpack_for(ref, None)
+            unpack.listeners += 1
+        return await self._listen(unpack, unpack.sizes)
 
     # Covers
 
@@ -442,6 +521,12 @@ class ImageService:
                 raise DiskFullError from error
             raise
         return None
+
+
+def _as_served(converted: bytes) -> Served:
+    info = probe(converted)
+    assert info is not None
+    return Served(converted, MEDIA_TYPES[info.format])
 
 
 def _page(comic: ComicReader, index: int) -> bytes | None:

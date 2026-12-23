@@ -1217,3 +1217,87 @@ def test_every_bad_page_of_a_comic_is_remembered(
     assert_placeholder(admin_client.get(url(comic, 1)))
 
     assert len(reads) == read
+
+
+# Slow work does not hold up what is wanted now
+
+
+def test_closing_stops_an_unar_that_has_hung(
+    admin_client: TestClient,
+    folder: Path,
+    scan: Scanned,
+    service: ImageService,
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    require_unar()
+    shutil.copy(DATA / "solid.cbr", folder / "s.cbr")
+    comic = scan()["s.cbr"]
+    started = tmp_path / "started"
+    hung = tmp_path / "hung-unar"
+    hung.write_text(f"#!/bin/sh\ntouch '{started}'\nexec sleep 30\n")
+    hung.chmod(0o755)
+    monkeypatch.setattr(rar, "UNAR", str(hung))
+
+    with ThreadPoolExecutor(1) as pool:
+        waiting = pool.submit(admin_client.get, url(comic, 0))
+        while not started.exists():
+            time.sleep(0.01)
+        before = time.monotonic()
+        service.close()
+        assert time.monotonic() - before < 10
+        assert error_of(waiting.result(10)) == (503, "shutting_down")
+    service.close()  # asked again, as a server that lost patience may
+
+
+def test_an_unpack_nobody_waits_for_gives_way(
+    admin_client: TestClient, folder: Path, scan: Scanned, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    for n in range(3):
+        make_cbz(folder / f"{n}.cbz", pages=40, size=(100 + n, 150))
+    comics = scan()
+    real = ZipReader.read_page
+
+    def slow(reader: ZipReader, index: int) -> bytes:
+        if index:
+            time.sleep(0.2)
+        return real(reader, index)
+
+    monkeypatch.setattr(ZipReader, "read_page", slow)
+    for name in ("0.cbz", "1.cbz"):
+        assert admin_client.get(url(comics[name], 0)).status_code == 200
+
+    before = time.monotonic()
+    assert admin_client.get(url(comics["2.cbz"], 0)).status_code == 200
+
+    assert time.monotonic() - before < 3  # the others had 8 seconds left
+
+
+def test_large_pages_do_not_hold_up_small_ones(
+    admin_client: TestClient, folder: Path, scan: Scanned, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    make_cbz(folder / "large.cbz", pages=6, size=(1000, 1500))
+    make_cbz(folder / "small.cbz", pages=1, size=(900, 100))
+    comics = scan()
+    monkeypatch.setattr(image_drawing, "LARGE_PIXELS", 1_000_000)
+    release = threading.Event()
+    real = images.resize
+
+    def held(data: bytes, info: image_drawing.PageImage, width: int) -> bytes | None:
+        if info.width == 1000:
+            assert release.wait(30)
+        return real(data, info, width)
+
+    monkeypatch.setattr(images, "resize", held)
+
+    with ThreadPoolExecutor(7) as pool:
+        large = [
+            pool.submit(admin_client.get, url(comics["large.cbz"], n, width=800)) for n in range(6)
+        ]
+        time.sleep(0.5)
+        small = pool.submit(admin_client.get, url(comics["small.cbz"], 0, width=800))
+        try:
+            assert small.result(10).status_code == 200
+        finally:
+            release.set()
+        assert [r.result(30).status_code for r in large] == [200] * 6

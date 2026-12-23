@@ -6,6 +6,7 @@
 from pathlib import Path
 
 from tankobox.infrastructure.archives.base import (
+    AbortedError,
     ComicReader,
     ComicSource,
     GuardedStream,
@@ -24,6 +25,7 @@ from tankobox.infrastructure.archives.sevenzip import SevenZipReader
 from tankobox.infrastructure.archives.zip import ZipReader, open_index
 
 __all__ = [
+    "AbortedError",
     "ComicReader",
     "ComicSource",
     "Limits",

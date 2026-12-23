@@ -139,7 +139,7 @@ def test_an_image_is_shrunk_before_it_is_converted(
 def test_only_one_large_cover_is_decoded_at_a_time(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    monkeypatch.setattr(image_drawing, "_LARGE_PIXELS", 10)
+    monkeypatch.setattr(image_drawing, "LARGE_PIXELS", 10)
     data = encoded(Image.new("RGB", (40, 60), "red"))
     path = make_cbz(tmp_path / "x.cbz", files=[("p1.png", data)])
     lock = threading.Lock()

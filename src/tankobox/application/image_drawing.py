@@ -23,7 +23,7 @@ _QUALITY = 80
 # at work, and each pixel costs a number of bytes while it is drawn.
 COVER_MAX_PIXELS = 40_000_000
 # Above this an image is decoded only while no other large one is.
-_LARGE_PIXELS = 16_000_000
+LARGE_PIXELS = 16_000_000
 _large = threading.Lock()
 # Named, so that Pillow never tries one of its other parsers, some of which run programs.
 _FORMATS = ("JPEG", "PNG", "WEBP", "GIF", "AVIF", "BMP")
@@ -48,7 +48,7 @@ def make_cover(reader: ComicReader) -> bytes:
             pixels = image.width * image.height
             if pixels > reader.limits.max_pixels:
                 raise UnreadableComic("the cover is too large to draw")
-            with _large if pixels > _LARGE_PIXELS else nullcontext():
+            with _large if pixels > LARGE_PIXELS else nullcontext():
                 cover = _draw(image)
     except OSError, MemoryError, UnreadableComic:
         raise
@@ -233,7 +233,7 @@ def resize(data: bytes, info: PageImage, width: int) -> bytes | None:
         pixels = image.width * image.height
         if pixels > MAX_RESIZE_PIXELS:
             return None
-        with _large if pixels > _LARGE_PIXELS else nullcontext():
+        with _large if pixels > LARGE_PIXELS else nullcontext():
             profile = image.info.get("icc_profile") if image.mode in ("RGB", "L") else None
             small = _resizable(image).resize(stored, Image.Resampling.LANCZOS, reducing_gap=3.0)
             if info.orientation in _TURNS:
@@ -247,7 +247,7 @@ def convert(data: bytes) -> Served:
     """A format browsers may not show, losslessly in one they do."""
     with (
         Image.open(BytesIO(data), formats=_FORMATS) as image,
-        _large if image.width * image.height > _LARGE_PIXELS else nullcontext(),
+        _large if image.width * image.height > LARGE_PIXELS else nullcontext(),
     ):
         image.load()
         if max(image.size) > _WEBP_SIDE:
