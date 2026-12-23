@@ -1,5 +1,19 @@
 # Summary
 
+## [2026-12-22 20:38] Commit Summary
+
+**Change Type:** Fix
+**Scope:** events
+
+**Summary:**
+A dropped stream's connection is aborted. Tests now cover the watched jobs, old unfinished jobs, finished jobs leaving the list, and readings made before a stream.
+
+**Rationale:**
+Returning from a stalled response left the socket open: uvicorn logged an error and SIGTERM waited for it. ASGI cannot abort a connection, so the server subclass does.
+
+**References:**
+- TODO.md: Part B first usable version, plan Task 13
+
 ## [2026-12-22 20:35] Commit Summary
 
 **Change Type:** Fix

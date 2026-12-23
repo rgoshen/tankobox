@@ -66,6 +66,9 @@ class EventHub:
         self._read = read
         self.listeners = 0
         self.stopping = False
+        # Closes the connection from an address at once, if the server can. ASGI has no way to
+        # ask for that, so whatever runs the app provides it.
+        self.abort: Callable[[object], None] = lambda client: None
         self._polls = 0
         self._latest: _Snapshot | None = None
         self._changed = asyncio.Event()
@@ -191,6 +194,10 @@ class EventStream(Response):
                     await self._stream(send)
                 except TimeoutError:
                     log.info("a live connection was given up, as its reader stopped reading")
+                    # Returning alone would leave it open for as long as the reader likes, as
+                    # what is buffered for it is waited for. The abort is seen by ``watch``.
+                    hub.abort(scope.get("client"))
+                    await anyio.sleep(_STEP_SECONDS)
                 tasks.cancel_scope.cancel()
         finally:
             hub.listeners -= 1

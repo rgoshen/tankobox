@@ -28,6 +28,7 @@ from tankobox.config import Settings
 from tankobox.domain.comic import LibraryType
 from tankobox.infrastructure.db import session_factory, upgrade
 from tankobox.infrastructure.tables import Library
+from tankobox.web import app as web_app
 from tankobox.web import events
 from tankobox.web.app import create_app
 
@@ -340,6 +341,144 @@ def test_a_reader_that_goes_or_stalls_gives_up_its_place(
         "http.response.start",
         "http.response.body",
     ]
+
+
+def finished_jobs(queue: JobQueue, count: int) -> list[int]:
+    ids = [queue.enqueue("purge", {"number": n}, Lane.LONG) for n in range(count)]
+    for job_id in ids:
+        queue.cancel(job_id)
+    return ids
+
+
+def job(job_id: int) -> Callable[[str, dict[str, Any]], bool]:
+    return lambda name, data: name == "job" and data["id"] == job_id
+
+
+def test_a_stream_reports_an_unfinished_job_older_than_the_newest(
+    server: str, token: str, queue: JobQueue
+) -> None:
+    old = queue.enqueue("scan", {"library_id": 1}, Lane.SCAN)
+    finished_jobs(queue, 25)
+
+    with stream(server, token) as events_:
+        assert events_.until(job(old))["state"] == "queued"
+
+
+def test_a_stream_reports_how_an_old_job_it_was_showing_ended(
+    server: str, token: str, queue: JobQueue
+) -> None:
+    queue.enqueue("scan", {"library_id": 1}, Lane.SCAN)
+    old = queue.claim(Lane.SCAN, "test")
+    assert old is not None
+    finished_jobs(queue, 25)
+
+    with stream(server, token) as events_:
+        assert events_.until(job(old.id))["state"] == "running"
+        queue.finish(old)
+
+        assert events_.until(job(old.id))["state"] == "done"
+
+
+def test_a_finished_job_that_drops_from_the_newest_is_not_reported_removed(
+    server: str, token: str, queue: JobQueue
+) -> None:
+    (first,) = finished_jobs(queue, 1)
+
+    with stream(server, token) as events_:
+        events_.until(job(first))
+        seen: list[dict[str, Any]] = []
+        # A removal comes with the reading that drops it, so a second round shows any.
+        for _ in range(2):
+            marker = finished_jobs(queue, 25)[-1]
+            while (event_ := events_.next()) and not job(marker)(*event_):
+                seen.append(event_[1])
+
+    assert not [data for data in seen if data.get("removed")]
+
+
+def test_a_new_stream_is_not_given_a_reading_made_before_it(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setattr(events, "POLL_SECONDS", 0.3)
+    value = "old"
+    sent: list[bytes] = []
+
+    def read(watched: Collection[int]) -> events.Reading:
+        return events.Reading({1: events.Entry(value)}, {}, frozenset({"s"}))
+
+    async def main() -> None:
+        nonlocal value
+        hub = events.EventHub(read)
+        hub.listeners = 1
+        running = asyncio.create_task(hub.run())
+        await hub.after(0)
+        value = "new"
+
+        async def receive() -> Message:
+            await anyio.sleep_forever()
+
+        async def send(message: Message) -> None:
+            if b"data: " in message.get("body", b""):
+                sent.append(message["body"])
+                hub.stop()
+
+        with anyio.fail_after(5):
+            await events.EventStream(hub, "s")({"type": "http"}, receive, send)
+        await running
+
+    anyio.run(main)
+
+    assert b"data: new" in sent[0]
+
+
+def test_the_connection_of_a_reader_that_stops_reading_is_closed(
+    app: FastAPI, token: str, monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture
+) -> None:
+    monkeypatch.setattr(events, "SEND_SECONDS", 0.5)
+    signed_in = frozenset({app.state.auth.token_hash(token)})
+    reads = 0
+
+    def read(watched: Collection[int]) -> events.Reading:
+        nonlocal reads
+        reads += 1
+        # New each time, and far more than the buffers on the way hold.
+        return events.Reading({1: events.Entry(f"{reads}" + "x" * 4_000_000)}, {}, signed_in)
+
+    app.state.events._read = read
+    with socket.socket() as free:
+        free.bind(("127.0.0.1", 0))
+        port = free.getsockname()[1]
+    config = uvicorn.Config(app, host="127.0.0.1", port=port, log_config=None)
+    server = web_app._Server(config, app.state.events)
+    thread = threading.Thread(target=server.run, daemon=True)
+    thread.start()
+    try:
+        until = time.monotonic() + 10
+        while not server.started:
+            assert time.monotonic() < until
+            time.sleep(0.01)
+        with socket.socket() as reader:
+            reader.setsockopt(socket.SOL_SOCKET, socket.SO_RCVBUF, 4096)
+            reader.connect(("127.0.0.1", port))
+            reader.sendall(
+                f"GET /api/events HTTP/1.1\r\nHost: x\r\nCookie: tankobox_session={token}\r\n"
+                "\r\n".encode()
+            )
+            until = time.monotonic() + 5
+            while not server.server_state.connections:
+                assert time.monotonic() < until
+                time.sleep(0.01)
+            # Without reading any of it.
+            while server.server_state.connections and time.monotonic() < until:
+                time.sleep(0.05)
+            assert not server.server_state.connections
+            assert app.state.events.listeners == 0
+    finally:
+        app.state.events.stop()
+        server.should_exit = True
+        thread.join(10)
+
+    assert not [r for r in caplog.records if r.levelname == "ERROR"]
 
 
 def test_reads_that_fail_are_logged_once_and_tried_again(

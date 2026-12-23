@@ -348,6 +348,13 @@ class _Server(uvicorn.Server):
     def __init__(self, config: uvicorn.Config, events: EventHub) -> None:
         super().__init__(config)
         self._events = events
+        events.abort = self._abort
+
+    def _abort(self, client: object) -> None:
+        for connection in list(self.server_state.connections):
+            if client is not None and getattr(connection, "client", None) == client:
+                # Drops what is waiting to be sent, unlike close().
+                connection.transport.abort()
 
     def handle_exit(self, sig: int, frame: FrameType | None) -> None:
         self._events.stop()
