@@ -2,12 +2,16 @@
 the drawing and the JPEG XL decoder.
 """
 
+from contextlib import AbstractContextManager
 from dataclasses import dataclass
+from enum import Enum
+from pathlib import Path
 from typing import Protocol
 
 from tankobox.application.ports.folders import LibraryLocation
 from tankobox.application.ports.jobs import JobRepositories
 from tankobox.domain.comic import FileStatus
+from tankobox.domain.image_rules import PageImage, Served
 
 
 @dataclass(frozen=True)
@@ -37,3 +41,97 @@ class ImageRepositories(JobRepositories, Protocol):
 
     @property
     def comic_files(self) -> ComicFileRepository: ...
+
+
+class Put(Enum):
+    """What became of a file that was to be cached. Only ``STORED`` is true."""
+
+    STORED = "stored"
+    NO_ROOM = "no room"
+    # The disk failed, which says nothing about how large the comic is.
+    FAILED = "failed"
+
+    def __bool__(self) -> bool:
+        return self is Put.STORED
+
+
+class PageCache(Protocol):
+    """Unpacked and resized pages, a folder of files for each comic, by its key.
+
+    It is limited in size, so anything in it may be gone when it is next asked for, and a disk
+    that fails only means that nothing is kept. Safe to use from several threads.
+    """
+
+    @property
+    def failing(self) -> bool:
+        """Whether a write failed lately and none has worked since."""
+
+    def pinned(self, key: str) -> AbstractContextManager[None]:
+        """Keeps the comic from being removed while it is being worked on."""
+
+    def has(self, key: str, name: str) -> bool: ...
+
+    def get(self, key: str, name: str) -> bytes | None: ...
+
+    def put(self, key: str, name: str, data: bytes) -> Put:
+        """Stores the file in one step, or leaves nothing and says why."""
+
+    def discard(self, key: str) -> None:
+        """Removes a comic's files, whether or not it is in use."""
+
+
+class CoverStore(Protocol):
+    """Where covers are kept, by fingerprint."""
+
+    def path(self, fingerprint: str) -> Path:
+        """Where the cover is, if it has been made. What is noted of it goes beside it."""
+
+    def save(self, fingerprint: str, webp: bytes) -> Path:
+        """Writes the cover in one step, so that it is never seen half written."""
+
+
+class PixelLimit(Protocol):
+    @property
+    def max_pixels(self) -> int: ...
+
+
+class CoverSource(Protocol):
+    """An open comic, as far as drawing its cover needs one."""
+
+    @property
+    def limits(self) -> PixelLimit: ...
+
+    def read_page(self, index: int) -> bytes: ...
+
+    def unchanged(self, index: int, data: bytes) -> bool:
+        """Whether the page is the one the comic's fingerprint was made from."""
+
+
+class Drawing(Protocol):
+    """Decodes and draws a comic's images, which are untrusted.
+
+    It raises what reading a comic raises, and ``OSError`` for a damaged image or a failed disk.
+    """
+
+    def make_cover(self, reader: CoverSource) -> bytes:
+        """The first page as a WebP within the cover's size."""
+
+    def probe(self, data: bytes) -> PageImage | None:
+        """Reads the header only. None if it is not an image that can be shown."""
+
+    def resize(self, data: bytes, info: PageImage, width: int) -> bytes | None:
+        """The image as a JPEG ``width`` wide. None if it is too large to resize."""
+
+    def convert(self, data: bytes) -> Served:
+        """A format browsers may not show, losslessly in one they do."""
+
+    def decoder(self) -> str:
+        """Names the version that draws, noted with a cover that could not be drawn."""
+
+
+class JxlDecoder(Protocol):
+    def to_png(self, data: bytes, max_pixels: int) -> bytes:
+        """The image as a PNG, unless it moves or holds more than ``max_pixels``."""
+
+    def abort(self) -> None:
+        """Stops what is running, and refuses anything after."""

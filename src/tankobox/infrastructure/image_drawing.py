@@ -16,11 +16,11 @@ from typing import Any
 
 from PIL import Image, ImageFile, ImageOps
 
+from tankobox.application.ports.images import CoverSource
 from tankobox.domain import image_rules
 from tankobox.domain.image_rules import PageImage, Served
 from tankobox.infrastructure.archives import (
     AbortedError,
-    ComicReader,
     Limits,
     MissingToolError,
     PageChangedError,
@@ -44,7 +44,7 @@ _TRANSPARENT = ("RGBA", "RGBa", "LA", "La", "PA")
 Image.MAX_IMAGE_PIXELS = Limits().max_pixels
 
 
-def make_cover(reader: ComicReader, stopped: Callable[[], bool] = lambda: False) -> bytes:
+def make_cover(reader: CoverSource, stopped: Callable[[], bool] = lambda: False) -> bytes:
     """The first page as a WebP within ``COVER_SIZE``, never cropped or enlarged.
 
     ``stopped`` ends a wait for a decoder, with ``AbortedError``.
@@ -243,3 +243,38 @@ def convert(data: bytes) -> Served:
         if max(ready.size) > _WEBP_SIDE:
             return Served(_encode(ready, "PNG"), "image/png")
         return Served(_encode(ready, "WEBP", lossless=True), "image/webp")
+
+
+# Behind the application's ports. Each method calls the function of the same name.
+
+
+class CoverFiles:
+    """The covers kept below ``config_dir``."""
+
+    def __init__(self, config_dir: Path) -> None:
+        self._config_dir = config_dir
+
+    def path(self, fingerprint: str) -> Path:
+        return cover_path(self._config_dir, fingerprint)
+
+    def save(self, fingerprint: str, webp: bytes) -> Path:
+        return save_cover(self._config_dir, fingerprint, webp)
+
+
+class PillowDrawing:
+    """``jxl`` reads the headers of JPEG XL images, which Pillow can't."""
+
+    def __init__(self, jxl: Jxl) -> None:
+        self._jxl = jxl
+
+    def make_cover(self, reader: CoverSource) -> bytes:
+        return make_cover(reader)
+
+    def probe(self, data: bytes) -> PageImage | None:
+        return probe(data, self._jxl)
+
+    def resize(self, data: bytes, info: PageImage, width: int) -> bytes | None:
+        return resize(data, info, width)
+
+    def convert(self, data: bytes) -> Served:
+        return convert(data)

@@ -14,26 +14,15 @@ import time
 from collections import Counter, OrderedDict
 from collections.abc import Iterator
 from contextlib import contextmanager, suppress
-from enum import Enum
 from pathlib import Path
+
+from tankobox.application.ports.images import Put
 
 log = logging.getLogger(__name__)
 
 _PART = ".tmp"
 # How long after a failed write the disk is taken to be still failing.
 _FAILING_SECONDS = 60.0
-
-
-class Put(Enum):
-    """What became of a file that was to be cached. Only ``STORED`` is true."""
-
-    STORED = "stored"
-    NO_ROOM = "no room"
-    # The disk failed, which says nothing about how large the comic is.
-    FAILED = "failed"
-
-    def __bool__(self) -> bool:
-        return self is Put.STORED
 
 
 class PageCache:

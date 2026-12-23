@@ -44,6 +44,7 @@ from tankobox.application.image_errors import (
 )
 from tankobox.application.jobs import JobQueue, Lane
 from tankobox.application.libraries import queue_scan
+from tankobox.application.ports.images import Put
 from tankobox.application.ports.unit_of_work import DatabaseFull
 from tankobox.config import Settings
 from tankobox.domain import image_rules
@@ -66,7 +67,7 @@ from tankobox.infrastructure.image_drawing import (
     resize,
 )
 from tankobox.infrastructure.jxl import Jxl
-from tankobox.infrastructure.page_cache import PageCache, Put
+from tankobox.infrastructure.page_cache import PageCache
 from tankobox.infrastructure.safe_path import PathOutsideRoot
 from tankobox.infrastructure.unit_of_work import SqliteRepositories
 

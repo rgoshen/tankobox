@@ -1,5 +1,19 @@
 # Summary
 
+## [2026-12-22 23:44] Commit Summary
+
+**Change Type:** Refactor
+**Scope:** images
+
+**Summary:**
+Adds `PageCache`, `CoverStore`, `Drawing` and `JxlDecoder` to `application/ports/images.py`, with `Put` moved there from the page cache, and the `CoverFiles` and `PillowDrawing` adapters.
+
+**Rationale:**
+Each has only what serving images and making covers call. The adapters call the existing functions, and the cache and the JPEG XL tool already match their ports.
+
+**References:**
+- TODO.md: Refactor, application ports, phase 5
+
 ## [2026-12-22 23:43] Commit Summary
 
 **Change Type:** Refactor
