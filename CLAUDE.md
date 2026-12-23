@@ -38,7 +38,7 @@ uv run pytest tests/integration/test_scan_fuzz.py           # random scans; run 
 uv run pytest tests/unit/test_config.py::test_empty_variable_keeps_the_default -v   # one test
 uv run pytest --cov=tankobox --cov-fail-under=80            # as CI runs it
 uv run ruff check && uv run ruff format --check
-uv run mypy --strict src
+uv run mypy --strict src tests/memory_uow.py             # the fakes are checked against the ports
 uv run alembic revision -m "add ..."                        # new, empty migration to fill in
 uv export --locked --all-groups --no-emit-project --format requirements-txt -o /tmp/reqs.txt &&
   uv run pip-audit --require-hashes --disable-pip -r /tmp/reqs.txt \

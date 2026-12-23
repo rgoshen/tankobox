@@ -1,5 +1,19 @@
 # Summary
 
+## [2026-12-22 21:53] Commit Summary
+
+**Change Type:** Refactor
+**Scope:** application ports, infrastructure
+
+**Summary:**
+The unit of work, `DatabaseUnavailable` with its subclass `DatabaseBusy`, and the login repositories, with their SQLite implementation, an in-memory one for tests and contract tests run against both. Nothing uses them yet.
+
+**Rationale:**
+Repositories hang off one transaction, so what must be atomic is one `write()` block. The unit of work is generic, so a service sees only the repositories it names. mypy now checks the in-memory version against the ports too, and it locks and refuses as SQLite does. SQLAlchemy's operational errors are translated in one place, around the whole transaction, so entry and commit are covered.
+
+**References:**
+- TODO.md: Refactor, application ports, phase 1
+
 ## [2026-12-22 21:52] Commit Summary
 
 **Change Type:** Docs

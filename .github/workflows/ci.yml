@@ -56,7 +56,7 @@ jobs:
           version: ${{ env.UV_VERSION }}
           python-version: ${{ env.PYTHON_VERSION }}
       - run: uv sync --locked
-      - run: uv run mypy --strict src
+      - run: uv run mypy --strict src tests/memory_uow.py
 
   test:
     name: pytest
