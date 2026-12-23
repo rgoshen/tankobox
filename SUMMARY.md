@@ -1,5 +1,19 @@
 # Summary
 
+## [2026-12-23 03:46] Commit Summary
+
+**Change Type:** Feature
+**Scope:** reader
+
+**Summary:**
+F and a button fill the screen where the browser can, and Escape leaves full screen before it leaves the reader. A dialog lists the keys. The controls go after three seconds without the mouse or a finger, never while one has the focus, and the middle of the page shows or hides them.
+
+**Rationale:**
+A button tapped with a finger stays hovered, so only a mouse keeps the controls up by being over them; they also stay while View is open. The list of keys starts at its title, not scrolled to its button. A click on a control leaves the focus on the page, so that the control can go and the arrows keep turning. The full screen button is left out where the browser has none, as on an iPhone.
+
+**References:**
+- TODO.md: Feature, Part B first usable version (plan Task 16)
+
 ## [2026-12-23 03:44] Commit Summary
 
 **Change Type:** Feature

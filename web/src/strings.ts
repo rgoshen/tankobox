@@ -287,6 +287,21 @@ export const strings = {
     fitHeight: 'Fit height',
     zoomOut: 'Zoom out',
     zoomIn: 'Zoom in',
+    fullScreen: 'Full screen',
+    keys: {
+      open: 'Keys',
+      title: 'Keys',
+      done: 'Done',
+      list: [
+        ['← →', 'Turn the page. On a page wider than the window, move across it instead.'],
+        ['↑ ↓', 'Move up and down a page taller than the window.'],
+        ['Space, Page Down', 'Read down the page, then go to the next one.'],
+        ['Shift + Space, Page Up', 'Go back up the page, then to the one before.'],
+        ['Home, End', 'Go to the first or the last page.'],
+        ['F', 'Fill the screen, or stop filling it.'],
+        ['Escape', 'Leave full screen, then close the reader.'],
+      ] as const,
+    },
   },
   notFound: {
     title: 'Page not found',

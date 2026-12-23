@@ -14,6 +14,7 @@ import {
 import { ApiError, request } from '../api'
 import { names } from '../names'
 import { comicQuery, librariesQuery, type Library, type Schemas } from '../queries'
+import { Keys } from '../reader/Keys'
 import { Spread } from '../reader/Spread'
 import { resumeAt } from '../reader/resume'
 import { openPages } from '../reader/storage'
@@ -25,6 +26,8 @@ import {
   TALL,
 } from '../reader/spreads'
 import { useChoices, useDirection, ZOOMS } from '../reader/useChoices'
+import { useControls } from '../reader/useControls'
+import { useFullscreen } from '../reader/useFullscreen'
 import { useGestures } from '../reader/useGestures'
 import { heldWidth, sameFile, useLoader, usePreload, type Wanted } from '../reader/usePreload'
 import { useProgress } from '../reader/useProgress'
@@ -317,6 +320,14 @@ function Book({ comic, library }: { comic: Comic; library: Library | undefined }
   }
 
   const close = useClose(comic.id)
+  const screens = useFullscreen()
+  const controls = useControls()
+  const { show } = controls
+  const [keysListed, setKeysListed] = useState(false)
+  // Said at the end of the comic, where there is no page to change.
+  useEffect(() => {
+    if (atEnd) show()
+  }, [atEnd, show])
   useReaderKeys((action: Action) => {
     if (action === 'left' || action === 'right') {
       if (wider) pan(action === 'left' ? -PAN : PAN, 0)
@@ -328,8 +339,12 @@ function Book({ comic, library }: { comic: Comic; library: Library | undefined }
     else if (action === 'back') readOn(-1)
     else if (action === 'first') go(0)
     else if (action === 'last') go(spreads.length - 1)
-    else if (action === 'escape') close()
-    else return false
+    else if (action === 'fullscreen') {
+      if (!screens.supported) return false
+      screens.toggle()
+    } else if (action === 'escape') {
+      if (!screens.escape()) close()
+    } else return false
     return true
   })
   const gestures = useGestures({
@@ -340,7 +355,8 @@ function Book({ comic, library }: { comic: Comic; library: Library | undefined }
     // A finger drawn leftwards brings in what is on the right.
     onSwipe: (side) => towards(side === 'left' ? 'right' : 'left'),
     onTap: (place) => {
-      if (place !== 'middle') towards(place)
+      if (place === 'middle') controls.toggle()
+      else towards(place)
     },
   })
 
@@ -366,8 +382,20 @@ function Book({ comic, library }: { comic: Comic; library: Library | undefined }
     </button>
   )
 
+  // A click leaves the focus on the page, so that the controls can go and the keys still work.
+  const bar = {
+    onMouseDown: (event: MouseEvent) => event.preventDefault(),
+    onFocus: show,
+    'data-away': controls.shown ? undefined : true,
+  }
+
   return (
-    <main className="reader">
+    <main
+      className="reader"
+      onPointerMove={(event) => {
+        if (event.pointerType === 'mouse') show()
+      }}
+    >
       <div
         ref={stage}
         className="stage"
@@ -406,16 +434,30 @@ function Book({ comic, library }: { comic: Comic; library: Library | undefined }
           </p>
         )}
       </div>
-      <div ref={topBar} className="reader-bar top">
+      {failed && (
+        <p className="unsaved" role="status">
+          {text.unsaved}
+        </p>
+      )}
+      <div ref={topBar} className="reader-bar top" {...bar}>
         <Close id={comic.id} />
         <h1>
           <bdi>{title}</bdi>
         </h1>
+        {screens.supported && (
+          <button type="button" aria-pressed={screens.on} onClick={screens.toggle}>
+            {text.fullScreen}
+          </button>
+        )}
+        <button type="button" onClick={() => setKeysListed(true)}>
+          {text.keys.open}
+        </button>
       </div>
       <div
         className="reader-bar bottom"
         style={topHeight ? ({ '--top-bar': `${topHeight}px` } as CSSProperties) : undefined}
         data-open={open || undefined}
+        {...bar}
       >
         <p data-testid="where" role="status">
           {reading.length > 1
@@ -423,11 +465,6 @@ function Book({ comic, library }: { comic: Comic; library: Library | undefined }
             : text.where(reading[0]! + 1, count)}
           {atEnd && `. ${text.end}`}
         </p>
-        {failed && (
-          <p className="unsaved" role="status">
-            {text.unsaved}
-          </p>
-        )}
         <div className="turns" role="group" aria-label={text.turns}>
           {buttons.map(({ short, full, to, extra }) => (
             <button
@@ -497,6 +534,9 @@ function Book({ comic, library }: { comic: Comic; library: Library | undefined }
           </div>
         </div>
       </div>
+      {keysListed && (
+        <Keys fullscreen={screens.supported} onClose={() => setKeysListed(false)} />
+      )}
     </main>
   )
 }

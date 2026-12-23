@@ -829,3 +829,170 @@ test('a switched direction is remembered for that comic alone', async () => {
   await open({ type: 'manga' })
   expect(button('Right to left')).toHaveAttribute('aria-pressed', 'true')
 })
+
+/** A browser that can fill the screen with the page. */
+function withFullscreen() {
+  let element: Element | null = null
+  const set = (next: Element | null) => {
+    element = next
+    act(() => void document.dispatchEvent(new Event('fullscreenchange')))
+    return Promise.resolve()
+  }
+  const request = vi.fn(() => set(document.documentElement))
+  const exit = vi.fn(() => set(null))
+  const properties = {
+    fullscreenEnabled: { configurable: true, get: () => true },
+    fullscreenElement: { configurable: true, get: () => element },
+    exitFullscreen: { configurable: true, value: exit },
+  }
+  Object.defineProperties(document, properties)
+  document.documentElement.requestFullscreen = request
+  onTestFinished(() => {
+    for (const name of Object.keys(properties)) Reflect.deleteProperty(document, name)
+    Reflect.deleteProperty(document.documentElement, 'requestFullscreen')
+  })
+  return { request, exit, browserLeaves: () => set(null) }
+}
+
+test('F fills the screen, and Escape leaves that before it leaves the reader', async () => {
+  const screens = withFullscreen()
+  const { user, history } = await open()
+
+  await user.keyboard('f')
+  expect(screens.request).toHaveBeenCalled()
+  expect(button('Full screen')).toHaveAttribute('aria-pressed', 'true')
+  await user.keyboard('{Escape}')
+  expect(screens.exit).toHaveBeenCalled()
+  expect(history.location.pathname).toBe('/comics/1/read')
+
+  // Some browsers leave full screen themselves and then pass the key on.
+  await user.click(button('Full screen'))
+  await screens.browserLeaves()
+  await user.keyboard('{Escape}')
+  expect(history.location.pathname).toBe('/comics/1/read')
+
+  await pause(600)
+  await user.keyboard('{Escape}')
+  await waitFor(() => expect(history.location.pathname).toBe('/comics/1'))
+})
+
+test('closing the reader leaves full screen', async () => {
+  const screens = withFullscreen()
+  const { user } = await open()
+
+  await user.click(button('Full screen'))
+  await user.click(screen.getByRole('link', { name: 'Close' }))
+
+  await waitFor(() => expect(screens.exit).toHaveBeenCalled())
+})
+
+test('there is no full screen button where the browser has no full screen', async () => {
+  const { user } = await open()
+
+  expect(screen.queryByRole('button', { name: 'Full screen' })).not.toBeInTheDocument()
+  await user.keyboard('f')
+  expect(where()).toBe('Page 1 of 24')
+})
+
+test('the keys are listed, and Escape in the list closes only the list', async () => {
+  const { user, history } = await open()
+
+  await user.click(button('Keys'))
+
+  const dialog = screen.getByRole('dialog', { name: 'Keys' })
+  expect(dialog).toHaveTextContent('Page Down')
+  expect(dialog).toHaveTextContent('Escape')
+  // At the top, not scrolled down to its button, where the window is small.
+  expect(screen.getByRole('heading', { name: 'Keys' })).toHaveFocus()
+  await expectNoViolations()
+  fireEvent.keyDown(button('Done'), { key: 'Escape' })
+  expect(history.location.pathname).toBe('/comics/1/read')
+  await user.click(button('Done'))
+  expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+})
+
+const controls = () => [...document.querySelectorAll('.reader-bar')]
+const away = () => controls().every((bar) => bar.hasAttribute('data-away'))
+const shown_ = () => controls().every((bar) => !bar.hasAttribute('data-away'))
+const after = (ms: number) => act(() => vi.advanceTimersByTimeAsync(ms))
+
+test('the controls go after a while, and come back by the middle of the page or a mouse', async () => {
+  vi.useFakeTimers({ shouldAdvanceTime: true })
+  await open()
+  expect(shown_()).toBe(true)
+
+  await after(3500)
+  expect(away()).toBe(true)
+  tap(0.5)
+  expect(shown_()).toBe(true)
+  tap(0.5)
+  expect(away()).toBe(true)
+  fireEvent.pointerMove(stage(), { pointerId: 9, pointerType: 'mouse', clientX: 5, clientY: 5 })
+  expect(shown_()).toBe(true)
+  await after(2000)
+  fireEvent.pointerMove(stage(), { pointerId: 9, pointerType: 'mouse', clientX: 9, clientY: 5 })
+  await after(2000)
+  expect(shown_()).toBe(true)
+  await after(1500)
+  expect(away()).toBe(true)
+  expect(where()).toBe('Page 1 of 24')
+})
+
+test('the controls stay while one of them has the focus, and come back to take it', async () => {
+  vi.useFakeTimers({ shouldAdvanceTime: true })
+  const { user } = await open()
+
+  act(() => button('Next page').focus())
+  await after(10_000)
+  expect(shown_()).toBe(true)
+  act(() => stage().focus())
+  await after(3500)
+  expect(away()).toBe(true)
+
+  await user.tab()
+  expect(document.activeElement?.closest('.reader-bar')).not.toBeNull()
+  expect(shown_()).toBe(true)
+})
+
+/** As a browser does once something is under the pointer, which jsdom never says. */
+function underPointer() {
+  const matches = Element.prototype.matches
+  return vi.spyOn(Element.prototype, 'matches').mockImplementation(function (this: Element, selector) {
+    return selector === ':hover' || matches.call(this, selector)
+  })
+}
+
+test.each([
+  ['mouse', false],
+  ['touch', true],
+])('under a %s the controls go: %s', async (pointerType, goes) => {
+  vi.useFakeTimers({ shouldAdvanceTime: true })
+  await open()
+  const hovered = underPointer()
+
+  // A finger that tapped a button leaves it looking hovered for good.
+  fireEvent.pointerDown(button('Two pages'), { pointerId: 1, pointerType })
+  await after(10_000)
+
+  expect(away()).toBe(goes)
+  hovered.mockRestore()
+})
+
+test('the controls stay while View is open', async () => {
+  vi.useFakeTimers({ shouldAdvanceTime: true })
+  const { user } = await open()
+
+  await user.click(button('View'))
+  await after(10_000)
+
+  expect(shown_()).toBe(true)
+})
+
+test('a click on a control leaves the focus on the page, so the control can go', async () => {
+  const { user } = await open()
+
+  await user.click(button('Next page'))
+
+  expect(stage()).toHaveFocus()
+  await showing('Page 2 of 24')
+})

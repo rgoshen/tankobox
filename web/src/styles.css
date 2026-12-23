@@ -878,8 +878,48 @@ select {
   gap: 0.25rem;
 }
 
-.reader-bar .unsaved {
+.reader-bar[data-away]:not(:focus-within) {
+  opacity: 0;
+  pointer-events: none;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .reader-bar {
+    transition: opacity 0.2s;
+  }
+}
+
+.unsaved {
+  position: absolute;
+  top: 5rem;
+  left: 50%;
+  translate: -50%;
+  width: max-content;
+  max-width: 90%;
+  margin: 0;
+  padding: 0.5rem 1rem;
+  background: var(--surface);
   color: var(--danger);
+  border: 1px solid var(--edge);
+  border-radius: 0.5rem;
+  pointer-events: none;
+}
+
+.keys div {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.25rem 1rem;
+  margin-bottom: 0.5rem;
+}
+
+.keys dt {
+  min-width: 11rem;
+  font-weight: 600;
+}
+
+.keys dd {
+  flex: 1 1 12rem;
+  margin: 0;
 }
 
 .reader-bar button {
