@@ -38,8 +38,9 @@ from tankobox.domain.comic import (
     LibraryType,
     Source,
 )
-from tankobox.infrastructure import image_drawing
+from tankobox.infrastructure import archives, image_drawing
 from tankobox.infrastructure.archives import open_comic
+from tankobox.infrastructure.comicinfo import parse_comicinfo
 from tankobox.infrastructure.db import session_factory, upgrade
 from tankobox.infrastructure.image_drawing import CoverFiles, PillowDrawing, cover_path
 from tankobox.infrastructure.jxl import Jxl
@@ -82,6 +83,8 @@ class Env:
                 uow=SqliteUnitOfWork(self.sessions),
                 covers=CoverFiles(self.settings.config_dir),
                 drawing=PillowDrawing(Jxl()),
+                open_comic=archives.open_comic,
+                parse_comicinfo=parse_comicinfo,
                 libraries_dir=self.settings.libraries_dir,
             )
         except BaseException:
@@ -186,7 +189,7 @@ def spy_open(monkeypatch: pytest.MonkeyPatch) -> list[str]:
         opened.append(source.name)
         return open_comic(source, limits)
 
-    monkeypatch.setattr(scan_reading, "open_comic", record)
+    monkeypatch.setattr(archives, "open_comic", record)
     return opened
 
 
@@ -785,7 +788,7 @@ def fail_on(monkeypatch: pytest.MonkeyPatch, name: str, error: Exception) -> Non
             raise error
         return open_comic(source, limits)
 
-    monkeypatch.setattr(scan_reading, "open_comic", failing)
+    monkeypatch.setattr(archives, "open_comic", failing)
 
 
 @pytest.mark.parametrize(
@@ -845,7 +848,7 @@ def test_share_lost_mid_scan_marks_nothing_missing(
             drop_share(env.root)
         raise error
 
-    monkeypatch.setattr(scan_reading, "open_comic", lost)
+    monkeypatch.setattr(archives, "open_comic", lost)
     job = env.scan()
 
     assert env.library().status is LibraryStatus.OFFLINE
@@ -868,7 +871,7 @@ def test_a_share_lost_that_looks_like_damage_records_none(
         drop_share(env.root)
         raise scan_reading.UnreadableComic("the ZIP file is damaged")
 
-    monkeypatch.setattr(scan_reading, "open_comic", lost)
+    monkeypatch.setattr(archives, "open_comic", lost)
     env.scan()
 
     assert env.library().status is LibraryStatus.OFFLINE
@@ -935,7 +938,7 @@ def test_a_share_lost_before_a_read_replaces_no_comic_with_what_it_uncovers(
         book(env.root / "a.cbz", 3, pages=5)
         return open_comic(source, limits)
 
-    monkeypatch.setattr(scan_reading, "open_comic", uncovered)
+    monkeypatch.setattr(archives, "open_comic", uncovered)
     env.scan()
 
     assert env.library().status is LibraryStatus.OFFLINE
@@ -960,7 +963,7 @@ def test_a_read_that_fails_once_the_files_have_gone_stops_the_scan_at_once(
             book(env.root / "under.cbz", 3)
         raise OSError(errno.EIO, "I/O error")
 
-    monkeypatch.setattr(scan_reading, "open_comic", lost)
+    monkeypatch.setattr(archives, "open_comic", lost)
     job = env.scan()
 
     assert env.library().status is LibraryStatus.OFFLINE
@@ -993,7 +996,7 @@ def test_a_linked_root_turned_elsewhere_during_a_read_changes_no_comic(
         env.root.symlink_to(second, target_is_directory=True)
         return open_comic(source, limits)
 
-    monkeypatch.setattr(scan_reading, "open_comic", turned)
+    monkeypatch.setattr(archives, "open_comic", turned)
     env.scan()
 
     assert env.library().status is LibraryStatus.OFFLINE
@@ -1500,7 +1503,7 @@ def test_the_log_says_which_comic_failed(
     if fault == "cover":
         monkeypatch.setattr(image_drawing, "make_cover", broken)
     else:
-        monkeypatch.setattr(scan_reading, "open_comic", broken)
+        monkeypatch.setattr(archives, "open_comic", broken)
 
     env.scan()
 

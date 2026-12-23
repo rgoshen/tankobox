@@ -26,6 +26,7 @@ from tankobox.application.libraries import queue_scan
 from tankobox.application.ports.comics import (
     DecoderStoppedError,
     MissingToolError,
+    OpenComic,
     PageChangedError,
     UnpackTimeoutError,
     UnreadableComic,
@@ -33,7 +34,6 @@ from tankobox.application.ports.comics import (
 from tankobox.application.ports.images import CoverStore, Drawing, ImageRepositories
 from tankobox.application.ports.unit_of_work import UnitOfWork
 from tankobox.domain.comic import FileStatus
-from tankobox.infrastructure.archives import open_comic
 from tankobox.infrastructure.safe_path import PathOutsideRoot
 
 log = logging.getLogger(__name__)
@@ -128,6 +128,7 @@ def make_missing_cover(
     uow: UnitOfWork[ImageRepositories],
     covers: CoverStore,
     drawing: Drawing,
+    open_comic: OpenComic,
     libraries_dir: Path,
 ) -> None:
     """The ``cover`` job. Does nothing if the comic is gone or is no longer that file."""

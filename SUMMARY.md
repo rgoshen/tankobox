@@ -1,5 +1,19 @@
 # Summary
 
+## [2026-12-23 01:50] Commit Summary
+
+**Change Type:** Refactor
+**Scope:** scanning, images, wiring
+
+**Summary:**
+`ImageService`, the cover job and the scanner take the opener, and the scanner the `ComicInfo.xml` parser, as arguments; `web` and `worker` pass `open_comic` and `parse_comicinfo`. `application` no longer imports either, and the layer test's list shrinks. The tests change only how they build these and where they patch the opener.
+
+**Rationale:**
+They are passed in as the unit of work and drawing already are. Two plain callables are enough, so no object was made to hold them.
+
+**References:**
+- TODO.md: Refactor, application ports, phase 7
+
 ## [2026-12-23 01:48] Commit Summary
 
 **Change Type:** Refactor

@@ -24,17 +24,15 @@ APPLICATION_LIBRARIES = frozenset({"argon2"})
 DATABASE_MODULES = frozenset({"dbm", "sqlite3"})
 
 # What a module of ``application`` may still import from ``infrastructure``: how comics are
-# stored and read. Phase 7 moves those interfaces into the ports, and this goes.
-_READING = frozenset({"tankobox.infrastructure.archives", "tankobox.infrastructure.safe_path"})
+# stored. Phase 7 moves those interfaces into the ports, and this goes.
+_PATHS = frozenset({"tankobox.infrastructure.safe_path"})
 _STORAGE = frozenset({"tankobox.infrastructure.storage"})
 UNTIL_PHASE_7 = {
     "tankobox.application.comic_files": _STORAGE,
-    "tankobox.application.cover_job": _READING,
-    "tankobox.application.images": _READING,
+    "tankobox.application.cover_job": _PATHS,
+    "tankobox.application.images": _PATHS,
     "tankobox.application.listing": _STORAGE,
-    "tankobox.application.scan_reading": _READING
-    | _STORAGE
-    | {"tankobox.infrastructure.comicinfo"},
+    "tankobox.application.scan_reading": _PATHS | _STORAGE,
     "tankobox.application.scanning": _STORAGE,
 }
 
@@ -210,13 +208,13 @@ def test_only_what_a_module_is_excused_for_is_let_through() -> None:
 
 def test_an_excuse_covers_the_very_package_and_none_below_it() -> None:
     names = [
-        "tankobox.infrastructure.archives.open_comic",
-        "tankobox.infrastructure.archives",
+        "tankobox.infrastructure.storage.storage_for",
+        "tankobox.infrastructure.storage",
         "tankobox.infrastructure.archives.zip",
         "tankobox.infrastructure.archives.zip.ZipReader",
     ]
 
-    assert excused("tankobox.application.images", names) == names[2:]
+    assert excused("tankobox.application.comic_files", names) == names[2:]
 
 
 def test_every_excuse_until_phase_7_is_still_needed() -> None:

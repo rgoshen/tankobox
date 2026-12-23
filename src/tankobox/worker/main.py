@@ -23,6 +23,8 @@ from tankobox.application.jobs import (
 )
 from tankobox.application.scanning import queue_all_scans, scan_library
 from tankobox.config import Settings
+from tankobox.infrastructure.archives import open_comic
+from tankobox.infrastructure.comicinfo import parse_comicinfo
 from tankobox.infrastructure.db import make_engine, session_factory
 from tankobox.infrastructure.image_drawing import CoverFiles, PillowDrawing
 from tankobox.infrastructure.jxl import Jxl
@@ -211,6 +213,8 @@ def run(handlers: Mapping[str, Handler] | None = None, settings: Settings | None
                     uow=uow,
                     covers=covers,
                     drawing=drawing,
+                    open_comic=open_comic,
+                    parse_comicinfo=parse_comicinfo,
                     libraries_dir=settings.libraries_dir,
                 ),
                 "cover": partial(
@@ -218,6 +222,7 @@ def run(handlers: Mapping[str, Handler] | None = None, settings: Settings | None
                     uow=uow,
                     covers=covers,
                     drawing=drawing,
+                    open_comic=open_comic,
                     libraries_dir=settings.libraries_dir,
                 ),
             }

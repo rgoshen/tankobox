@@ -60,8 +60,9 @@ from tankobox.application.scanning import scan_library
 from tankobox.config import Settings
 from tankobox.domain import image_rules
 from tankobox.domain.comic import LibraryType
-from tankobox.infrastructure import image_drawing, jxl
+from tankobox.infrastructure import archives, image_drawing, jxl
 from tankobox.infrastructure.archives import open_comic
+from tankobox.infrastructure.comicinfo import parse_comicinfo
 from tankobox.infrastructure.image_drawing import CoverFiles, PillowDrawing, cover_path, make_cover
 from tankobox.infrastructure.tables import Comic, Library
 from tankobox.infrastructure.unit_of_work import SqliteUnitOfWork
@@ -460,6 +461,8 @@ def test_a_cancelled_scan_does_not_wait_for_the_decoder(
             uow=SqliteUnitOfWork(scan.sessions),
             covers=CoverFiles(scan.settings.config_dir),
             drawing=PillowDrawing(jxl.Jxl()),
+            open_comic=archives.open_comic,
+            parse_comicinfo=parse_comicinfo,
             libraries_dir=scan.settings.libraries_dir,
         )
 
