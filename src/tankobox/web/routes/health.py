@@ -7,7 +7,7 @@ from typing import Literal
 from fastapi import APIRouter, Request, Response
 from pydantic import BaseModel
 
-from tankobox.application.jobs import worker_is_alive
+from tankobox.application.jobs import JobQueue
 
 log = logging.getLogger(__name__)
 
@@ -39,8 +39,8 @@ def get_health(request: Request, response: Response) -> Health:
     worker = False
     failure: Exception | None = None
     try:
-        with request.app.state.sessions() as session:
-            worker = worker_is_alive(session)
+        queue: JobQueue = request.app.state.queue
+        worker = queue.worker_is_alive()
     except Exception as error:
         failure = error
     _log_change(request, failure)

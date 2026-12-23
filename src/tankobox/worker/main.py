@@ -24,6 +24,7 @@ from tankobox.application.jobs import (
 from tankobox.application.scanning import queue_all_scans, scan_library
 from tankobox.config import Settings
 from tankobox.infrastructure.db import make_engine, session_factory
+from tankobox.infrastructure.unit_of_work import SqliteUnitOfWork
 from tankobox.logs import configure_logging
 
 log = logging.getLogger(__name__)
@@ -197,7 +198,7 @@ def run(handlers: Mapping[str, Handler] | None = None, settings: Settings | None
     engine = make_engine(settings.database_path)
     try:
         sessions = session_factory(engine)
-        queue = JobQueue(sessions)
+        queue = JobQueue(SqliteUnitOfWork(sessions))
         if handlers is None:
             handlers = {
                 "scan": partial(scan_library, sessions=sessions, settings=settings),

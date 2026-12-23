@@ -49,20 +49,29 @@ class Faults:
         self.stop_at = 0
         self.checks = 0
         check = JobContext.raise_if_cancelled
+        check_in = JobContext.raise_if_cancelled_in
 
         def opened(source: Any, limits: Any = None) -> Any:
             if source.name in self.unreadable:
                 raise self.error
             return open_comic(source, limits)
 
-        def stopping(context: JobContext, session: Any = None) -> None:
+        def count() -> None:
             self.checks += 1
             if self.checks == self.stop_at:
                 raise JobStopped
-            check(context, session)
+
+        def stopping(context: JobContext) -> None:
+            count()
+            check(context)
+
+        def stopping_in(context: JobContext, repos: Any) -> None:
+            count()
+            check_in(context, repos)
 
         monkeypatch.setattr(scanning, "open_comic", opened)
         monkeypatch.setattr(JobContext, "raise_if_cancelled", stopping)
+        monkeypatch.setattr(JobContext, "raise_if_cancelled_in", stopping_in)
 
     def clear(self) -> None:
         self.unreadable, self.stop_at, self.checks = set(), 0, 0

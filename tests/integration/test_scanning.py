@@ -42,6 +42,7 @@ from tankobox.infrastructure.db import session_factory, upgrade
 from tankobox.infrastructure.safe_path import PathOutsideRoot
 from tankobox.infrastructure.storage import LocalStorage
 from tankobox.infrastructure.tables import Comic, ComicField, Library, ReadingProgress
+from tankobox.infrastructure.unit_of_work import SqliteUnitOfWork
 
 
 class Env:
@@ -50,7 +51,7 @@ class Env:
     def __init__(self, engine: Engine, tmp_path: Path) -> None:
         self.engine = engine
         self.sessions = session_factory(engine)
-        self.queue = JobQueue(self.sessions)
+        self.queue = JobQueue(SqliteUnitOfWork(self.sessions))
         self.settings = Settings(
             config_dir=tmp_path / "config", libraries_dir=tmp_path / "libraries"
         )
@@ -1521,17 +1522,26 @@ def test_a_scan_cancelled_at_any_write_ends_up_the_same(
     monkeypatch.setattr(scanning, "READERS", 1)
     env = Env(engine, tmp_path)
     real = JobContext.raise_if_cancelled
+    real_in = JobContext.raise_if_cancelled_in
     stop_at = 0
     calls = 0
 
-    def check(context: JobContext, session: Any = None) -> None:
+    def count() -> None:
         nonlocal calls
         calls += 1
         if calls == stop_at:
             raise JobStopped
-        real(context, session)
+
+    def check(context: JobContext) -> None:
+        count()
+        real(context)
+
+    def check_in(context: JobContext, repos: Any) -> None:
+        count()
+        real_in(context, repos)
 
     monkeypatch.setattr(JobContext, "raise_if_cancelled", check)
+    monkeypatch.setattr(JobContext, "raise_if_cancelled_in", check_in)
 
     def outcome(stop: int) -> object:
         nonlocal stop_at, calls

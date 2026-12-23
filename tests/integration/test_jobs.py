@@ -2,20 +2,21 @@
 
 import os
 import signal
+import sqlite3
 import subprocess
 import sys
 import threading
 import time
 from collections.abc import Callable, Iterator
 from concurrent.futures import ThreadPoolExecutor
+from contextlib import closing
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import Any
 
 import pytest
-from sqlalchemy import Engine, inspect
+from sqlalchemy import Engine, event, inspect
 from sqlalchemy.exc import OperationalError
-from sqlalchemy.orm import Session
 
 from tankobox.application.jobs import (
     Job,
@@ -24,10 +25,11 @@ from tankobox.application.jobs import (
     JobState,
     JobStopped,
     Lane,
-    worker_is_alive,
 )
+from tankobox.application.ports.unit_of_work import DatabaseBusy
 from tankobox.config import Settings
 from tankobox.infrastructure.db import make_engine, session_factory, upgrade
+from tankobox.infrastructure.unit_of_work import SqliteUnitOfWork
 from tankobox.worker.main import Handler, Worker, run
 
 STALE = timedelta(seconds=60)
@@ -52,7 +54,7 @@ def clock() -> Clock:
 @pytest.fixture
 def queue(engine: Engine, clock: Clock) -> JobQueue:
     upgrade(engine)
-    return JobQueue(session_factory(engine), clock=clock)
+    return JobQueue(SqliteUnitOfWork(session_factory(engine)), clock=clock)
 
 
 StartWorker = Callable[..., Worker]
@@ -136,8 +138,9 @@ import sys
 from pathlib import Path
 from tankobox.application.jobs import JobQueue, Lane
 from tankobox.infrastructure.db import make_engine, session_factory
+from tankobox.infrastructure.unit_of_work import SqliteUnitOfWork
 
-queue = JobQueue(session_factory(make_engine(Path(sys.argv[1]))))
+queue = JobQueue(SqliteUnitOfWork(session_factory(make_engine(Path(sys.argv[1])))))
 print("ready", flush=True)
 sys.stdin.readline()
 while job := queue.claim(Lane.SCAN, sys.argv[2]):
@@ -190,9 +193,10 @@ from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from tankobox.application.jobs import JobQueue, JobState, Lane
 from tankobox.infrastructure.db import make_engine, session_factory
+from tankobox.infrastructure.unit_of_work import SqliteUnitOfWork
 
 queue = JobQueue(
-    session_factory(make_engine(Path(sys.argv[1]))),
+    SqliteUnitOfWork(session_factory(make_engine(Path(sys.argv[1])))),
     clock=lambda: datetime.now(UTC) - timedelta(hours=1),
 )
 print("ready", flush=True)
@@ -209,9 +213,10 @@ from pathlib import Path
 from sqlalchemy import text
 from tankobox.application.jobs import JobQueue
 from tankobox.infrastructure.db import make_engine, session_factory
+from tankobox.infrastructure.unit_of_work import SqliteUnitOfWork
 
 engine = make_engine(Path(sys.argv[1]))
-queue = JobQueue(session_factory(engine))
+queue = JobQueue(SqliteUnitOfWork(session_factory(engine)))
 unfinished = text("SELECT count(*) FROM job WHERE state IN ('queued', 'running')")
 print("ready", flush=True)
 sys.stdin.readline()
@@ -421,22 +426,16 @@ def test_an_unknown_job_is_none(queue: JobQueue) -> None:
     assert queue.get(99) is None
 
 
-def test_worker_is_alive_while_its_heartbeat_is_recent(
-    queue: JobQueue, engine: Engine, clock: Clock
-) -> None:
-    with Session(engine) as session:
-        assert not worker_is_alive(session, now=clock())
+def test_worker_is_alive_while_its_heartbeat_is_recent(queue: JobQueue, clock: Clock) -> None:
+    assert not queue.worker_is_alive()
     queue.worker_heartbeat()
     clock.advance(59)
-    with Session(engine) as session:
-        assert worker_is_alive(session, now=clock())
-        assert not worker_is_alive(session, max_age=timedelta(seconds=30), now=clock())
+    assert queue.worker_is_alive()
+    assert not queue.worker_is_alive(max_age=timedelta(seconds=30))
     clock.advance(2)
-    with Session(engine) as session:
-        assert not worker_is_alive(session, now=clock())
+    assert not queue.worker_is_alive()
     queue.worker_heartbeat()
-    with Session(engine) as session:
-        assert worker_is_alive(session, now=clock())
+    assert queue.worker_is_alive()
 
 
 def test_job_indexes_exist(queue: JobQueue, engine: Engine) -> None:
@@ -472,8 +471,8 @@ def test_progress_is_throttled_but_the_last_values_are_written(queue: JobQueue) 
     assert get(queue, job_id).done == 10
 
 
-def locked() -> OperationalError:
-    return OperationalError("", {}, Exception("database is locked"))
+def locked() -> DatabaseBusy:
+    return DatabaseBusy()
 
 
 def fail_first(monkeypatch: pytest.MonkeyPatch, queue: JobQueue, name: str, times: int = 2) -> None:
@@ -665,7 +664,7 @@ def test_a_locked_database_does_not_stop_a_lane(
 
 
 def test_the_worker_keeps_a_slow_job_and_itself_alive(
-    queue: JobQueue, engine: Engine, clock: Clock, worker: StartWorker
+    queue: JobQueue, clock: Clock, worker: StartWorker
 ) -> None:
     started, release = threading.Event(), threading.Event()
 
@@ -677,12 +676,8 @@ def test_the_worker_keeps_a_slow_job_and_itself_alive(
     worker({"scan": handle}, heartbeat=0.01)
     assert started.wait(5)
 
-    def alive() -> bool:
-        with Session(engine) as session:
-            return worker_is_alive(session, now=clock())
-
     clock.advance(3600)
-    wait_until(alive)
+    wait_until(queue.worker_is_alive)
     time.sleep(0.05)  # several beats, each of which also looks for stale jobs
     job = get(queue, job_id)
     assert (job.state, job.attempts) == (JobState.RUNNING, 1)
@@ -747,7 +742,7 @@ def test_sigterm_stops_the_worker_cleanly(tmp_path: Path) -> None:
     settings = Settings(config_dir=tmp_path)
     engine = make_engine(settings.database_path)
     upgrade(engine)
-    queue = JobQueue(session_factory(engine))
+    queue = JobQueue(SqliteUnitOfWork(session_factory(engine)))
     job_id = queue.enqueue("scan", {}, Lane.SCAN)
     before = signal.getsignal(signal.SIGTERM)
 
@@ -879,20 +874,16 @@ def test_a_worker_keeps_its_job_when_its_heartbeat_cannot_be_written(
     wait_for_state(queue, job_id, JobState.DONE)
 
 
-def test_heartbeats_from_the_far_future_are_stale(
-    queue: JobQueue, engine: Engine, clock: Clock
-) -> None:
+def test_heartbeats_from_the_far_future_are_stale(queue: JobQueue, clock: Clock) -> None:
     job_id = queue.enqueue("scan", {}, Lane.SCAN)
     claim(queue)
     queue.worker_heartbeat()
 
     clock.advance(-59)
     assert queue.recover_stale(STALE) == 0
-    with Session(engine) as session:
-        assert worker_is_alive(session, now=clock())
+    assert queue.worker_is_alive()
     clock.advance(-2)
-    with Session(engine) as session:
-        assert not worker_is_alive(session, now=clock())
+    assert not queue.worker_is_alive()
     assert queue.recover_stale(STALE) == 1
     assert get(queue, job_id).state is JobState.QUEUED
 
@@ -963,3 +954,24 @@ def test_a_schedule_that_fails_is_tried_again_soon(queue: JobQueue) -> None:
         assert ran.wait(5)
     finally:
         worker.stop()
+
+
+def test_a_real_lock_holds_progress_back_until_the_end(
+    queue: JobQueue, engine: Engine, tmp_path: Path
+) -> None:
+    def impatient(connection: Any, record: Any) -> None:
+        connection.execute("PRAGMA busy_timeout=20")
+
+    job_id = queue.enqueue("scan", {}, Lane.SCAN)
+    context = JobContext(queue, claim(queue), threading.Event())
+    event.listen(engine, "connect", impatient)
+    engine.dispose()
+
+    with closing(sqlite3.connect(tmp_path / "tankobox.db")) as other:
+        other.execute("BEGIN IMMEDIATE")
+        context.progress(1, 1)
+        with pytest.raises(DatabaseBusy):
+            context.flush_last()
+    context.flush_last()
+
+    assert get(queue, job_id).done == 1

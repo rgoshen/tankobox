@@ -25,6 +25,7 @@ from tankobox.infrastructure.storage import (
     storage_for,
 )
 from tankobox.infrastructure.tables import Comic, Library
+from tankobox.infrastructure.unit_of_work import SqliteRepositories
 
 log = logging.getLogger(__name__)
 
@@ -89,8 +90,12 @@ class FolderListing:
 
 def queue_scan(queue: JobQueue, session: Session, library_id: int) -> int:
     """Adds a scan of the library as part of ``session``, unless one is already waiting."""
-    return queue.enqueue(
-        "scan", {"library_id": library_id}, Lane.SCAN, f"scan:{library_id}", session=session
+    return queue.enqueue_in(
+        SqliteRepositories(session),
+        "scan",
+        {"library_id": library_id},
+        Lane.SCAN,
+        f"scan:{library_id}",
     )
 
 
@@ -264,7 +269,7 @@ class LibraryService:
         """Removes the library's records. Its files are not touched."""
         with write_transaction(self._sessions) as session:
             row = _row(session, library_id)
-            cancel_library_jobs(session, library_id)
+            cancel_library_jobs(SqliteRepositories(session), library_id)
             session.delete(row)
         log.info("library %d was removed", library_id)
 

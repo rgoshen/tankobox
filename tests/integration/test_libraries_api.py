@@ -17,6 +17,7 @@ from tankobox.domain.comic import ComicFormat, FileStatus, LibraryType
 from tankobox.infrastructure.db import session_factory, upgrade, write_transaction
 from tankobox.infrastructure.storage import LocalStorage, WriteAccess
 from tankobox.infrastructure.tables import Comic, Library
+from tankobox.infrastructure.unit_of_work import SqliteRepositories, SqliteUnitOfWork
 from tankobox.web.app import create_app
 
 needs_permissions = pytest.mark.skipif(
@@ -48,7 +49,7 @@ def admin_client(app: FastAPI) -> Iterator[TestClient]:
 
 @pytest.fixture
 def queue(engine: Engine) -> JobQueue:
-    return JobQueue(session_factory(engine))
+    return JobQueue(SqliteUnitOfWork(session_factory(engine)))
 
 
 @pytest.fixture
@@ -581,7 +582,7 @@ def test_deleting_a_library_stops_its_jobs(
     unrelated = queue.enqueue("purge", {}, Lane.LONG)
     context = JobContext(queue, running, threading.Event())
     with write_transaction(session_factory(engine)) as session:
-        context.raise_if_cancelled(session)
+        context.raise_if_cancelled_in(SqliteRepositories(session))
 
     assert admin_client.delete(f"/api/libraries/{library_id}").status_code == 204
 
@@ -596,7 +597,7 @@ def test_deleting_a_library_stops_its_jobs(
     assert state(failed) is JobState.CANCELLED
     # A scan that is running finds out before it writes, even inside its own transaction.
     with pytest.raises(JobStopped), write_transaction(session_factory(engine)) as session:
-        context.raise_if_cancelled(session)
+        context.raise_if_cancelled_in(SqliteRepositories(session))
     with pytest.raises(JobStopped):
         context.raise_if_cancelled()
     remaining = scan_job(queue)

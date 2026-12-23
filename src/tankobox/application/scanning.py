@@ -56,6 +56,7 @@ from tankobox.infrastructure.storage import (
     storage_for,
 )
 from tankobox.infrastructure.tables import Comic, ComicField, Library, ReadingProgress
+from tankobox.infrastructure.unit_of_work import SqliteRepositories
 
 log = logging.getLogger(__name__)
 
@@ -392,7 +393,7 @@ class _Scan:
     def library(self, session: Session) -> Library:
         """The library, in a write transaction, once it is sure the job should still write."""
         # Removing a library cancels its jobs, so this comes first.
-        self.ctx.raise_if_cancelled(session)
+        self.ctx.raise_if_cancelled_in(SqliteRepositories(session))
         library = session.get(Library, self.library_id)
         assert library is not None
         return library

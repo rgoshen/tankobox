@@ -18,7 +18,6 @@ from contextlib import contextmanager
 from dataclasses import asdict, dataclass
 from pathlib import Path
 
-from sqlalchemy.exc import OperationalError
 from sqlalchemy.orm import Session, sessionmaker
 
 from tankobox.application import image_drawing
@@ -59,6 +58,7 @@ from tankobox.application.image_errors import (
 )
 from tankobox.application.jobs import JobQueue, Lane
 from tankobox.application.libraries import queue_scan
+from tankobox.application.ports.unit_of_work import DatabaseFull
 from tankobox.config import Settings
 from tankobox.domain.comic import ComicFormat, FileStatus
 from tankobox.infrastructure.archives import (
@@ -548,10 +548,8 @@ class ImageService:
                 f"cover:{ref.fingerprint}",
                 keep_newest=MAX_QUEUED_COVERS,
             )
-        except OperationalError as error:
-            if "full" in str(error.orig):
-                raise DiskFullError from error
-            raise
+        except DatabaseFull as error:
+            raise DiskFullError from error
         return None
 
 
