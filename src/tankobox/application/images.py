@@ -487,8 +487,11 @@ class ImageService:
         self.cache.discard(ref.key)
         with self._lock:
             self._sizes.pop(ref.fingerprint, None)
-        with self._uow.write() as repos:
-            queue_scan(self._queue, repos, ref.library_id)
+        try:
+            with self._uow.write() as repos:
+                queue_scan(self._queue, repos, ref.library_id)
+        except DatabaseFull as error:
+            raise DiskFullError from error
         raise FileChangedError
 
     def _keep_sizes(self, ref: ComicRef, sizes: list[PageSize], complete: bool) -> None:

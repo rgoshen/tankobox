@@ -1,5 +1,19 @@
 # Summary
 
+## [2026-12-23 01:57] Commit Summary
+
+**Change Type:** Fix
+**Scope:** images
+
+**Summary:**
+A page or page-list request that found a changed file on a full disk now answers 507 `disk_full`, as the cover route does, instead of 500.
+
+**Rationale:**
+The request records the change by queueing a scan, and `DatabaseFull` from that write went unhandled. It is turned into `DiskFullError` where the write is made. The 500's two log lines, with their tracebacks, go with it.
+
+**References:**
+- TODO.md: Refactor, application ports, phase 7
+
 ## [2026-12-23 01:56] Commit Summary
 
 **Change Type:** Refactor
