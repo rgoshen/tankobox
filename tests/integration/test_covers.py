@@ -1,4 +1,4 @@
-"""Covers, which are made from untrusted image_drawing."""
+"""Covers, which are made from untrusted images."""
 
 import threading
 import time

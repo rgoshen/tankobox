@@ -29,8 +29,7 @@ from tankobox.infrastructure.archives import (
 )
 from tankobox.infrastructure.jxl import Jxl, is_jxl, version
 
-# The name it had before it moved here, so that its log lines read as they did.
-log = logging.getLogger("tankobox.application.image_drawing")
+log = logging.getLogger(__name__)
 # Said once, rather than for every page of every JPEG XL comic.
 _missing_logged = False
 

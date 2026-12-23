@@ -1,5 +1,19 @@
 # Summary
 
+## [2026-12-23 00:37] Commit Summary
+
+**Change Type:** Refactor
+**Scope:** images, tests
+
+**Summary:**
+The drawing module now logs as `tankobox.infrastructure.image_drawing`: **the logger name in its log lines changes** from `tankobox.application.image_drawing`, a module that no longer exists. The layer test excuses only the packages it names, not the modules below them. A test docstring is corrected.
+
+**Rationale:**
+Carried over from the phase 5 review.
+
+**References:**
+- TODO.md: Refactor, application ports, phase 6
+
 ## [2026-12-22 23:51] Commit Summary
 
 **Change Type:** Docs
