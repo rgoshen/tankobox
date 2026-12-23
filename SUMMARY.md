@@ -1,5 +1,19 @@
 # Summary
 
+## [2026-12-22 22:30] Commit Summary
+
+**Change Type:** Refactor
+**Scope:** application ports, infrastructure
+
+**Summary:**
+`DatabaseFull`, a `DatabaseUnavailable`, is what the unit of work raises when the database cannot grow. Nothing catches it yet.
+
+**Rationale:**
+Cover requests answer a full disk with its own error. Once they queue through the ports they need a type for it, not the error's text.
+
+**References:**
+- TODO.md: Refactor, application ports, phase 2
+
 ## [2026-12-22 21:58] Commit Summary
 
 **Change Type:** Refactor

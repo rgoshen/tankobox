@@ -16,6 +16,10 @@ class DatabaseBusy(DatabaseUnavailable):
     """Another connection holds the database. Trying again later may work."""
 
 
+class DatabaseFull(DatabaseUnavailable):
+    """The database cannot grow: there is no more room for it."""
+
+
 class UnitOfWork[R](Protocol):
     """Each call is a transaction of its own. Either can raise ``DatabaseUnavailable``.
 

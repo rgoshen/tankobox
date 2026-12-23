@@ -6,7 +6,11 @@ from contextlib import contextmanager
 from sqlalchemy.exc import OperationalError
 from sqlalchemy.orm import Session, sessionmaker
 
-from tankobox.application.ports.unit_of_work import DatabaseBusy, DatabaseUnavailable
+from tankobox.application.ports.unit_of_work import (
+    DatabaseBusy,
+    DatabaseFull,
+    DatabaseUnavailable,
+)
 from tankobox.infrastructure.db import is_locked, write_transaction
 from tankobox.infrastructure.login_repositories import (
     SqliteAdmins,
@@ -32,6 +36,9 @@ def _database_errors() -> Iterator[None]:
     except OperationalError as error:
         if is_locked(error):
             raise DatabaseBusy from error
+        # SQLite's "database or disk is full".
+        if "full" in str(error.orig):
+            raise DatabaseFull from error
         raise DatabaseUnavailable from error
 
 
