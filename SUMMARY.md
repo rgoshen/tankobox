@@ -1,5 +1,22 @@
 # Summary
 
+## [2026-12-23 09:36] Commit Summary
+
+**Change Type:** Fix
+**Scope:** command line
+
+**Summary:**
+`reset-password` tells the database's owner, or root acting as the owner, that the folder can't be written, and to check that it isn't mounted read-only. Anyone else is still told to run it as the owner.
+
+**Rationale:**
+Root now checks access after becoming the owner too, so a read-only mount is named rather than met as a database error.
+
+**Bug Fix Context:**
+Any failed access check advised running as the owner, even when the owner was the one running it.
+
+**References:**
+- TODO.md: Feature, Part B first usable version (plan Task 18)
+
 ## [2026-12-23 09:35] Commit Summary
 
 **Change Type:** Fix

@@ -55,11 +55,19 @@ def _run_as(owner: os.stat_result) -> _RefusedError:
     )
 
 
+def _cannot_write(folder: Path) -> _RefusedError:
+    return _RefusedError(
+        f"{folder} can't be written, so the password can't be changed. Check that it isn't"
+        " mounted read-only, and that its owner may write it and what is in it."
+    )
+
+
 def _take_on_the_database(database: Path) -> None:
     """Refuses a database that isn't there, or that this user may not change.
 
     ``docker exec`` runs as root, and would leave database files the server can't write, so root
-    becomes the database's owner first.
+    becomes the database's owner first. Its owner is told that it can't be written, and anyone
+    else to run this as the owner.
     """
     not_set_up = f"{_NOT_SET_UP} (There is no database at {database}.)"
     try:
@@ -67,17 +75,15 @@ def _take_on_the_database(database: Path) -> None:
     except FileNotFoundError, NotADirectoryError:
         raise _RefusedError(not_set_up) from None
     except PermissionError:
-        # Its folder is closed to this user, and so belongs to the one to run this as.
-        raise _run_as(database.parent.stat()) from None
+        # Its folder is closed to this user.
+        folder = database.parent.stat()
+        if folder.st_uid == os.geteuid():
+            raise _cannot_write(database.parent) from None
+        raise _run_as(folder) from None
     if not stat.S_ISREG(found.st_mode):
         raise _RefusedError(not_set_up)
-    if os.geteuid() != 0:
-        # SQLite also makes files of its own beside the database.
-        if not (
-            os.access(database, os.R_OK | os.W_OK) and os.access(database.parent, os.W_OK | os.X_OK)
-        ):
-            raise _run_as(found)
-    elif found.st_uid != 0:
+    user = os.geteuid()
+    if user == 0 and found.st_uid != 0:
         try:
             # The groups first, as only root may change them.
             os.setgroups([])
@@ -85,6 +91,12 @@ def _take_on_the_database(database: Path) -> None:
             os.setuid(found.st_uid)
         except OSError:
             raise _run_as(found) from None
+        user = found.st_uid
+    # SQLite also makes files of its own beside the database.
+    if not (
+        os.access(database, os.R_OK | os.W_OK) and os.access(database.parent, os.W_OK | os.X_OK)
+    ):
+        raise _cannot_write(database.parent) if user == found.st_uid else _run_as(found)
 
 
 def _reset_password(settings: Settings) -> str:
