@@ -8,14 +8,8 @@ from fastapi import APIRouter, Depends, Query, Request
 from pydantic import BaseModel, ConfigDict, Field
 from starlette.responses import JSONResponse
 
-from tankobox.application.catalog import (
-    CatalogError,
-    CatalogService,
-    Filters,
-    Order,
-    Sort,
-    Status,
-)
+from tankobox.application.catalog import CatalogError, CatalogService
+from tankobox.domain.browsing import Filters, Order, Sort, Status
 from tankobox.domain.comic import ComicFormat, FileStatus
 from tankobox.domain.search import ReadingDirection
 from tankobox.web.deps import coded_errors, require_admin

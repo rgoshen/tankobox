@@ -3,6 +3,20 @@
 ## [2026-12-22 23:12] Commit Summary
 
 **Change Type:** Refactor
+**Scope:** domain, catalog
+
+**Summary:**
+Status, sort and order names, the filter type and the reading progress rules move to `domain/browsing.py`. The catalogue calls them, and they have unit tests.
+
+**Rationale:**
+The catalogue port has to name these types, and a port may import only `domain`. The progress rules need no database, so they can be tested without one.
+
+**References:**
+- TODO.md: Refactor, application ports, phase 4
+
+## [2026-12-22 23:12] Commit Summary
+
+**Change Type:** Refactor
 **Scope:** tests/libraries
 
 **Summary:**

@@ -7,7 +7,6 @@ trigger that removes a comic's rows with it.
 from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass
 from datetime import UTC, datetime
-from enum import StrEnum
 from typing import Any
 
 from sqlalchemy import (
@@ -22,6 +21,17 @@ from sqlalchemy import (
 )
 from sqlalchemy.orm import Session, sessionmaker
 
+from tankobox.domain.browsing import (
+    Filters,
+    Order,
+    Progress,
+    ProgressRecord,
+    Sort,
+    Status,
+    next_progress,
+    shown_progress,
+    sort_order,
+)
 from tankobox.domain.comic import ComicFormat, FileStatus, Source
 from tankobox.domain.search import (
     SEARCH_COLUMNS,
@@ -129,49 +139,6 @@ class ComicNotMissingError(CatalogError):
     detail = "Only a comic whose file is missing can be removed."
 
 
-class Status(StrEnum):
-    """What comics can be listed by: how far they have been read, or what became of the file.
-
-    A comic is ``read`` once finished, ``in_progress`` if a later page than the first has been
-    reached, and otherwise ``unread``. ``missing`` and ``unreadable`` are about the file, and
-    such a comic is also one of the three.
-    """
-
-    UNREAD = "unread"
-    IN_PROGRESS = "in_progress"
-    READ = "read"
-    MISSING = "missing"
-    UNREADABLE = "unreadable"
-
-
-class Sort(StrEnum):
-    SERIES = "series"
-    TITLE = "title"
-    ADDED = "added"
-    LAST_READ = "last_read"
-
-
-class Order(StrEnum):
-    ASC = "asc"
-    DESC = "desc"
-
-
-@dataclass(frozen=True)
-class Filters:
-    library: int | None = None
-    q: str | None = None
-    # A series as ``series_list`` gives it; "" for comics that have none.
-    series: str | None = None
-    status: Status | None = None
-
-
-@dataclass(frozen=True)
-class Progress:
-    page: int
-    finished: bool
-    last_read_at: datetime
-
-
 @dataclass(frozen=True)
 class Item:
     id: int
@@ -223,11 +190,12 @@ class Detail:
     fields: dict[str, Field]
 
 
+def _record(row: ReadingProgress) -> ProgressRecord:
+    return ProgressRecord(row.last_page, row.finished, row.last_read_at, row.reader, row.sequence)
+
+
 def _progress(row: ReadingProgress, page_count: int | None) -> Progress:
-    # The file may have been replaced by a shorter one. The stored page is kept, in case it
-    # comes back.
-    page = row.last_page if not page_count else min(row.last_page, page_count - 1)
-    return Progress(page, row.finished, row.last_read_at)
+    return shown_progress(_record(row), page_count)
 
 
 def _finished() -> ColumnElement[bool]:
@@ -301,8 +269,7 @@ def _from_comics[*Ts](query: Select[*Ts], filters: Filters) -> Select[*Ts]:
 
 def _ordering(sort: Sort, order: Order | None) -> list[ColumnElement[Any]]:
     """Every order ends with the id, so that pages neither repeat nor miss comics."""
-    if order is None:
-        order = Order.DESC if sort in (Sort.ADDED, Sort.LAST_READ) else Order.ASC
+    order = sort_order(sort, order)
 
     def directed(*columns: Any) -> list[ColumnElement[Any]]:
         return [c.desc() if order is Order.DESC else c.asc() for c in columns]
@@ -516,40 +483,31 @@ class CatalogService:
         reader: str | None = None,
         sequence: int | None = None,
     ) -> Progress:
-        """Records the page a comic is at, counted from 0.
-
-        Reaching the last page finishes the comic, and it stays finished; ``finished`` overrides
-        both. A report from the same ``reader`` with a ``sequence`` no higher than the last one's
-        arrived late, and changes nothing.
-        """
+        """Records the page a comic is at, counted from 0; see ``next_progress``."""
         with write_transaction(self._sessions) as session:
             comic = session.get(Comic, comic_id)
             if comic is None:
                 raise NoSuchComicError
             row = session.get(ReadingProgress, comic_id)
-            if row is None:
-                row = ReadingProgress(comic_id=comic_id, finished=False)
-                session.add(row)
-            elif (
-                reader is not None
-                and reader == row.reader
-                and sequence is not None
-                and row.sequence is not None
-                and sequence <= row.sequence
-            ):
+            new = next_progress(
+                None if row is None else _record(row),
+                page,
+                finished,
+                comic.page_count,
+                reader,
+                sequence,
+                datetime.now(UTC),
+            )
+            if new is None:
+                assert row is not None
                 return _progress(row, comic.page_count)
-            last = False
-            # A count that is not known must not move the page.
-            if comic.page_count:
-                page = min(page, comic.page_count - 1)
-                last = page == comic.page_count - 1
-            row.last_page = page
-            row.finished = (row.finished or last) if finished is None else finished
-            row.last_read_at = datetime.now(UTC)
-            # A report that says nothing of its order leaves the last one's to be compared with.
-            if reader is not None and sequence is not None:
-                row.reader, row.sequence = reader, sequence
-            return Progress(row.last_page, row.finished, row.last_read_at)
+            if row is None:
+                row = ReadingProgress(comic_id=comic_id)
+                session.add(row)
+            row.last_page, row.finished = new.last_page, new.finished
+            row.last_read_at = new.last_read_at
+            row.reader, row.sequence = new.reader, new.sequence
+            return shown_progress(new, comic.page_count)
 
     def remove_missing(self, comic_id: int) -> None:
         """Removes the record of a comic whose file is missing. No file is touched."""
