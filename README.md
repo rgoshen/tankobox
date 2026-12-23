@@ -94,7 +94,7 @@ The example mounts your folders **read-only** (`:ro`). This version never change
 
 **Keep a library folder's name.** A library is tied to the name of its folder under `/libraries`: the folder's own name, or the part after the colon in `compose.yml`. Change it and the library goes offline. Put the old name back and everything returns, reading progress included. **Don't remove the library to fix it:** that loses the reading progress.
 
-**Symbolic links are skipped,** both links to files and links to folders, for safety. Tankobox does not tell you that it skipped them.
+**Symbolic links are skipped,** both links to files and links to folders, for safety. The app does not list them; the log (`docker compose logs tankobox`) says how many were skipped.
 
 ## Where Tankobox keeps its data
 
@@ -102,9 +102,11 @@ Everything is in `/config`: the database with your account, libraries and readin
 
 **Keep `/config` on a disk inside the machine, not on a network share.** The database relies on file locking, which network shares often get wrong, and the database can be damaged.
 
-## Scanning
+## Removing a library
 
-**Removing a library** forgets it, along with the reading progress of its comics. Your files are not deleted. Adding the folder again starts from nothing.
+Removing a library forgets it, along with the reading progress of its comics. Your files are not deleted. Adding the folder again starts from nothing.
+
+## Scanning
 
 Tankobox scans every library when it starts and then every hour. It does not watch folders, so a new file appears after the next scan, or when you press **Scan now**.
 
