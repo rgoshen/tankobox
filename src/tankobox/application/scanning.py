@@ -60,9 +60,9 @@ log = logging.getLogger(__name__)
 
 # Comics written at a time, so that they appear while the scan runs.
 BATCH = 50
-# Comics read at once, and how many more may be waiting for a reader or for the database.
 # How often a scan that is waiting on its readers looks whether to stop.
 _CHECK_SECONDS = 0.5
+# Comics read at once, and how many more may be waiting for a reader or for the database.
 READERS = 4
 _IN_FLIGHT = 2 * READERS
 # Rows to a query, well under SQLite's limit on parameters.

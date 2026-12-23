@@ -535,13 +535,27 @@ def test_the_decoder_version_is_part_of_what_a_cover_note_names_and_is_read_once
 ) -> None:
     asked = tmp_path / "asked"
     fake_tools(monkeypatch, tmp_path, f"echo x >> '{asked}'; echo 'djxl v9.8.7 [TEST]'")
-    jxl.version.cache_clear()
+    jxl._told_version.cache_clear()
     try:
         assert "9.8.7" in cover_job.decoder()
         assert "9.8.7" in cover_job.decoder()
         assert asked.read_text() == "x\n"
     finally:
-        jxl.version.cache_clear()
+        jxl._told_version.cache_clear()
+
+
+def test_a_version_djxl_did_not_tell_is_asked_for_again(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    ready = tmp_path / "ready"
+    fake_tools(monkeypatch, tmp_path, f"test -e '{ready}' && echo 'djxl v9.8.7 [TEST]'")
+    jxl._told_version.cache_clear()
+    try:
+        assert jxl.version() == "unknown"
+        ready.touch()
+        assert jxl.version() == "9.8.7"
+    finally:
+        jxl._told_version.cache_clear()
 
 
 # The server as a whole

@@ -35,7 +35,8 @@ JXLINFO = "jxlinfo"
 TIMEOUT = 60.0
 # Address space. At the 40 MP limit, djxl 0.11.2 was measured to need at most 1024 MiB for
 # 8-bit pages (lossless RGBA) and 1324 MiB for 16-bit RGB. It also bounds what a header can't
-# show, such as a single layer far larger than the image.
+# show, such as a single layer far larger than the image. A 40 MP 16-bit RGBA image doesn't fit,
+# and is shown as a placeholder.
 MEMORY_BYTES = 1536 * 1024**2
 MAX_OUTPUT_BYTES = 512 * 1024**2
 # A header is a few lines. More than this is a file made to say a lot.
@@ -61,20 +62,25 @@ def is_jxl(data: bytes) -> bool:
     return data.startswith(_SIGNATURES)
 
 
-@functools.cache
 def version() -> str:
-    """The version of ``djxl``, asked for once."""
+    """The version of ``djxl``, asked for until it has told."""
+    try:
+        return _told_version()
+    except LookupError, OSError, subprocess.SubprocessError:
+        return "unknown"
+
+
+# Only what is returned is kept, so a failure is not.
+@functools.cache
+def _told_version() -> str:
     program = shutil.which(DJXL)
     if program is None:
         return "none"
-    try:
-        told = subprocess.run(
-            [program, "--version"], capture_output=True, timeout=10, check=False
-        ).stdout
-    except OSError, subprocess.SubprocessError:
-        return "unknown"
-    found = re.search(rb"\bv(\d+(\.\d+)+)", told)
-    return "unknown" if found is None else found[1].decode()
+    told = subprocess.run([program, "--version"], capture_output=True, timeout=10, check=False)
+    found = re.search(rb"\bv(\d+(\.\d+)+)", told.stdout)
+    if found is None:
+        raise LookupError("djxl did not tell its version")
+    return found[1].decode()
 
 
 def _check_room(directory: str) -> None:

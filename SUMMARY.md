@@ -1,5 +1,19 @@
 # Summary
 
+## [2026-12-22 19:43] Commit Summary
+
+**Change Type:** Fix
+**Scope:** images
+
+**Summary:**
+A djxl version that could not be asked for is asked for again, not noted as "unknown" for the life of the process. Two comments are put right.
+
+**Rationale:**
+Found by the Task 12 review.
+
+**References:**
+- TODO.md: Part B first usable version, plan Task 12
+
 ## [2026-12-25 09:00] Commit Summary
 
 **Change Type:** Fix
