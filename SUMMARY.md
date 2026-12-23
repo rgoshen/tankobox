@@ -2,6 +2,20 @@
 
 ## [2026-12-23 03:35] Commit Summary
 
+**Change Type:** Feature
+**Scope:** reader
+
+**Summary:**
+Spreads for single and double mode in both directions, with the cover and wide pages alone and unmeasured pages taken as tall, and the drawn size of a spread for fit width, fit height and zoom.
+
+**Rationale:**
+Plain functions, so that random page lists can be checked without a browser. Zoom is a share of the size that shows the whole spread, as a page's own pixels are not known to the app.
+
+**References:**
+- TODO.md: Feature, Part B first usable version (plan Task 16)
+
+## [2026-12-23 03:35] Commit Summary
+
 **Change Type:** Fix
 **Scope:** web
 
