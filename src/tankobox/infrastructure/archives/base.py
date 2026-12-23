@@ -227,6 +227,8 @@ class ComicReader(ABC):
         self._info: Entry | None = None
         self.pages = []
         self._closed = False
+        # What ``fingerprint`` found for pages the index has no checksum for.
+        self._summed: dict[int, tuple[int, int]] = {}
         self._running: list[Generator[tuple[int, bytes | None]]] = []
 
     def _set_entries(self, entries: list[Entry]) -> None:
@@ -329,9 +331,18 @@ class ComicReader(ABC):
                     continue
                 if data is None:
                     raise UnreadableComic("a page cannot be read")
-                sums[index] = (len(data), zlib.crc32(data))
+                sums[index] = self._summed[index] = (len(data), zlib.crc32(data))
         text = "".join(f"{size}:{crc:08x}\n" for size, crc in sums)
         return f"v1:{hashlib.sha256(text.encode()).hexdigest()}"
+
+    def unchanged(self, index: int, data: bytes) -> bool:
+        """Whether a page read after ``fingerprint`` is the one the fingerprint was made from.
+
+        Only says more than True for pages with no checksum in the index, such as a folder's:
+        the others are checked against the index as they are read.
+        """
+        found = self._summed.get(index)
+        return found is None or found == (len(data), zlib.crc32(data))
 
     def close(self) -> None:
         self._closed = True

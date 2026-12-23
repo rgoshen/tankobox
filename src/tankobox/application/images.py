@@ -299,7 +299,9 @@ class ImageService:
                     for index, data in self._read(comic, unpack):
                         if self._closed:
                             raise ShuttingDownError
-                        if _file_stamp(source.local_path) != before:
+                        # An edit in place may leave a folder's size and time as they were.
+                        replaced = data is not None and not comic.unchanged(index, data)
+                        if replaced or _file_stamp(source.local_path) != before:
                             self.cache.discard(ref.key)
                             self._changed(ref)
                         info = None if data is None else probe(data)

@@ -14,7 +14,12 @@ from tankobox.application.comic_files import (
     find_comic,
     storage_error,
 )
-from tankobox.application.image_drawing import cover_path, make_cover, save_cover
+from tankobox.application.image_drawing import (
+    PageChangedError,
+    cover_path,
+    make_cover,
+    save_cover,
+)
 from tankobox.application.image_errors import (
     ComicUnreadableError,
     FileChangedError,
@@ -60,6 +65,12 @@ def _note_failure(config_dir: Path, ref: ComicRef, code: str) -> None:
         log.warning("a failed cover could not be noted", exc_info=True)
 
 
+def _changed(sessions: sessionmaker[Session], ref: ComicRef) -> ImageError:
+    with write_transaction(sessions) as session:
+        queue_scan(JobQueue(sessions), session, ref.library_id)
+    return FileChangedError()
+
+
 def make_missing_cover(
     ctx: JobContext,
     payload: dict[str, Any],
@@ -78,13 +89,12 @@ def make_missing_cover(
     try:
         try:
             with open_comic(ref.storage.source(ref.disk_path)) as comic:
-                if comic.fingerprint() != fingerprint:
-                    with write_transaction(sessions) as session:
-                        queue_scan(JobQueue(sessions), session, ref.library_id)
-                    failure = FileChangedError()
-                else:
+                if comic.fingerprint() == fingerprint:
                     save_cover(settings.config_dir, fingerprint, make_cover(comic))
                     return
+                failure = _changed(sessions, ref)
+        except PageChangedError:
+            failure = _changed(sessions, ref)
         except UnreadableComic:
             check_still_there(ref.storage, ref.disk_path)
             failure = ComicUnreadableError()

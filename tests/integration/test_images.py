@@ -26,6 +26,7 @@ from tankobox.application.scanning import scan_library
 from tankobox.config import Settings
 from tankobox.domain.comic import FileStatus, LibraryStatus, LibraryType
 from tankobox.infrastructure.archives import Limits, MissingToolError
+from tankobox.infrastructure.archives.folder import FolderReader
 from tankobox.infrastructure.archives.rar import RarReader
 from tankobox.infrastructure.archives.zip import ZipReader
 from tankobox.infrastructure.db import session_factory, upgrade
@@ -976,3 +977,61 @@ def test_the_cover_job_does_nothing_for_a_comic_that_is_no_longer_that(
     run_cover_job(scan)
 
     assert not path.exists()
+
+
+# A page replaced in place, where no checksum is stored to catch it
+
+
+def replace_after_fingerprint(monkeypatch: pytest.MonkeyPatch, page: Path, data: bytes) -> None:
+    real = FolderReader.fingerprint
+
+    def fingerprint(reader: FolderReader) -> str:
+        found = real(reader)
+        page.write_bytes(data)
+        return found
+
+    monkeypatch.setattr(FolderReader, "fingerprint", fingerprint)
+
+
+@pytest.fixture
+def folder_comic(folder: Path, scan: Scanned) -> Comic:
+    make_folder(folder / "f", pages=3)
+    return scan()["f"]
+
+
+@pytest.mark.parametrize("width", [None, 800])
+def test_a_page_replaced_in_place_is_never_served_as_the_old_one(
+    admin_client: TestClient,
+    folder: Path,
+    folder_comic: Comic,
+    settings: Settings,
+    monkeypatch: pytest.MonkeyPatch,
+    width: int | None,
+) -> None:
+    page = sorted((folder / "f").glob("*.png"))[1]
+    replace_after_fingerprint(monkeypatch, page, image_bytes((900, 1400)))
+
+    response = admin_client.get(url(folder_comic, 1, **({"width": width} if width else {})))
+
+    assert error_of(response) == (409, "file_changed")
+    assert cached_files(settings) == []
+
+
+def test_a_cover_is_not_saved_from_a_page_that_was_replaced(
+    admin_client: TestClient,
+    folder: Path,
+    folder_comic: Comic,
+    scan: Scanned,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    path = cover_path(scan.settings.config_dir, folder_comic.fingerprint)
+    path.unlink()
+    admin_client.get(cover_url(folder_comic))
+    replace_after_fingerprint(
+        monkeypatch, sorted((folder / "f").glob("*.png"))[0], image_bytes((900, 1400))
+    )
+
+    run_cover_job(scan)
+
+    assert not path.exists()
+    assert error_of(admin_client.get(cover_url(folder_comic))) == (409, "file_changed")

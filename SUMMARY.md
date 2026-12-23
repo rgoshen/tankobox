@@ -1,5 +1,19 @@
 # Summary
 
+## [2026-12-22 18:27] Commit Summary
+
+**Change Type:** Fix
+**Scope:** images
+
+**Summary:**
+A page with no checksum in the index (folders, some RARs) is compared with what the fingerprint was made from, for pages and for the cover job.
+
+**Rationale:**
+A folder file edited in place keeps the folder's size and mtime, so new bytes were served as immutable under the old fingerprint.
+
+**References:**
+- TODO.md: Part B first usable version, plan Task 12
+
 ## [2026-12-22 18:25] Commit Summary
 
 **Change Type:** Refactor

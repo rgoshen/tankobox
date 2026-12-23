@@ -34,9 +34,15 @@ _TRANSPARENT = ("RGBA", "RGBa", "LA", "La", "PA")
 Image.MAX_IMAGE_PIXELS = Limits().max_pixels
 
 
+class PageChangedError(UnreadableComic):
+    """The page is not the one the comic's fingerprint was made from."""
+
+
 def make_cover(reader: ComicReader) -> bytes:
     """The first page as a WebP within ``COVER_SIZE``, never cropped or enlarged."""
     data = reader.read_page(0)
+    if not reader.unchanged(0, data):
+        raise PageChangedError("the cover's page changed while it was being read")
     with Image.open(BytesIO(data), formats=_FORMATS) as image:
         pixels = image.width * image.height
         if pixels > reader.limits.max_pixels:
