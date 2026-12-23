@@ -42,6 +42,7 @@ from tankobox.web.deps import (
     SESSION_COOKIE,
     HashingSlots,
     Proxies,
+    coded_errors,
     set_session_cookie,
 )
 from tankobox.web.events import EventHub
@@ -305,6 +306,9 @@ def create_app(settings: Settings) -> FastAPI:
         docs_url=None,
         redoc_url=None,
         generate_unique_id_function=_operation_id,
+        # ``_Shell`` can give this answer to any request under /api. A route with a 503 of its
+        # own describes that instead.
+        responses=coded_errors(503),
     )
     app.state.engine = make_engine(settings.database_path)
     app.state.sessions = session_factory(app.state.engine)

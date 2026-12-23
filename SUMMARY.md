@@ -3,6 +3,20 @@
 ## [2026-12-22 20:59] Commit Summary
 
 **Change Type:** Fix
+**Scope:** web
+
+**Summary:**
+The 503 database_busy answer is declared once for every /api route, so it is in the OpenAPI schema.
+
+**Rationale:**
+The web app generates its types from the schema, which did not mention the answer.
+
+**References:**
+- TODO.md: Part B first usable version, plan Task 13
+
+## [2026-12-22 20:59] Commit Summary
+
+**Change Type:** Fix
 **Scope:** scanner
 
 **Summary:**

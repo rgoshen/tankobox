@@ -77,3 +77,17 @@ def test_any_other_database_fault_is_still_a_500(
 
     assert response.status_code == 500
     assert "a request failed" in [r.message for r in caplog.records]
+
+
+def test_every_api_operation_says_it_can_be_busy(tmp_path: Path) -> None:
+    schema = create_app(Settings(config_dir=tmp_path)).openapi()
+
+    operations = {
+        (method, path): operation
+        for path, methods in schema["paths"].items()
+        for method, operation in methods.items()
+    }
+    for key, operation in operations.items():
+        assert "503" in operation["responses"], key
+    answer = operations["get", "/api/libraries"]["responses"]["503"]
+    assert answer["content"]["application/json"]["schema"]["$ref"].endswith("/CodedErrorResponse")
