@@ -45,7 +45,7 @@ from tankobox.infrastructure.safe_path import PathOutsideRoot
 log = logging.getLogger(__name__)
 
 # Noted with a cover that could not be drawn. Raise the number when the drawing here improves.
-DECODER = f"pillow-{PIL.__version__}-1"
+DECODER = f"pillow-{PIL.__version__}-2"
 _FIRST_RETRY_SECONDS = 60.0
 _LAST_RETRY_SECONDS = 3600.0
 

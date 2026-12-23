@@ -54,7 +54,7 @@ bash tests/e2e/test_container.sh
 pnpm --dir web e2e                                          # Playwright, against the real container
 ```
 
-RAR tests need `unar` installed. They skip locally without it but must run in CI. `tests/factories.py` makes small comics of every format, including stored RARs; the compressed, solid and Blake2 RARs in `tests/data/` were made once with `rar`.
+RAR tests need `unar` installed, and JPEG XL tests need `djxl` and `jxlinfo` (libjxl). Both skip locally without them but must run in CI. `tests/factories.py` makes small comics of every format, including stored RARs; the compressed, solid and Blake2 RARs in `tests/data/` were made once with `rar`, and the `.jxl` files there with `cjxl`.
 
 Database changes go in a new migration under `migrations/versions/`, and `infrastructure/tables.py` must match it (`test_models_match_migrations` checks). The schema is only ever changed through `upgrade()`, which runs all pending migrations in one transaction. The `comic_search` FTS5 table has no model.
 
@@ -89,7 +89,7 @@ Two interfaces keep the rest of the code independent of where and how comics are
 
 - Cache pages and covers by fingerprint, never by comic id (SQLite reuses ids). Never store or serve a page before the opened file's fingerprint has matched the database.
 - Only a URL whose `v` is the current fingerprint is `immutable`. Placeholders, 202s and errors are `no-store`. Image errors carry a `code` for the web app to translate.
-- Only the web process may own the page cache (`/config/cache/pages`). JXL can't be decoded, so those pages are placeholders.
+- Only the web process may own the page cache (`/config/cache/pages`). JXL pages are decoded by libjxl's `djxl` and `jxlinfo` (`infrastructure/jxl.py`), never by Pillow; without them they are placeholders.
 
 **Metadata**
 

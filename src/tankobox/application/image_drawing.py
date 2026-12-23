@@ -4,6 +4,7 @@ A comic's images are untrusted and a small file can hold a huge one, so only pag
 opened, nothing over the limits is decoded, and large ones are decoded one at a time.
 """
 
+import logging
 import os
 import tempfile
 import threading
@@ -15,7 +16,18 @@ from typing import Any
 
 from PIL import Image, ImageFile, ImageOps
 
-from tankobox.infrastructure.archives import ComicReader, Limits, UnreadableComic
+from tankobox.infrastructure.archives import (
+    AbortedError,
+    ComicReader,
+    Limits,
+    MissingToolError,
+    UnreadableComic,
+)
+from tankobox.infrastructure.jxl import Jxl, is_jxl
+
+log = logging.getLogger(__name__)
+# Said once, rather than for every page of every JPEG XL comic.
+_missing_logged = False
 
 COVER_SIZE = (300, 450)
 _QUALITY = 80
@@ -43,6 +55,8 @@ def make_cover(reader: ComicReader) -> bytes:
     data = reader.read_page(0)
     if not reader.unchanged(0, data):
         raise PageChangedError("the cover's page changed while it was being read")
+    if is_jxl(data):
+        data = Jxl().to_png(data, COVER_MAX_PIXELS)
     try:
         with Image.open(BytesIO(data), formats=_FORMATS) as image:
             pixels = image.width * image.height
@@ -70,6 +84,8 @@ def _draw(image: ImageFile.ImageFile) -> Image.Image:
     # Shrunk before it is converted or turned, each of which makes another copy.
     small = _resizable(image)
     small.thumbnail(square)
+    # ``djxl`` has turned its image and yet says how it was turned, which would do it twice.
+    small.info.pop("Raw profile type exif", None)
     cover = _flatten(ImageOps.exif_transpose(small))
     cover.thumbnail(COVER_SIZE)
     return cover
@@ -135,6 +151,8 @@ _PAGE_QUALITY = 90
 _WEBP_SIDE = 16383
 # The most libjpeg writes on a side.
 _JPEG_SIDE = 65500
+# The formats that are changed into another before they are sent.
+CONVERTED = ("BMP", "JXL")
 
 MEDIA_TYPES = {
     "JPEG": "image/jpeg",
@@ -182,8 +200,10 @@ class PageImage:
     animated: bool
 
 
-def probe(data: bytes) -> PageImage | None:
+def probe(data: bytes, jxl: Jxl) -> PageImage | None:
     """Reads the header only. None if it is not an image that can be shown."""
+    if is_jxl(data):
+        return _probe_jxl(data, jxl)
     try:
         with Image.open(BytesIO(data), formats=_FORMATS) as image:
             orientation = 1
@@ -201,6 +221,23 @@ def probe(data: bytes) -> PageImage | None:
         return None
 
 
+def _probe_jxl(data: bytes, jxl: Jxl) -> PageImage | None:
+    global _missing_logged
+    try:
+        header = jxl.header(data)
+    except AbortedError:
+        raise
+    except MissingToolError as error:
+        if not _missing_logged:
+            _missing_logged = True
+            log.warning("JPEG XL pages are shown as placeholders: %s", error)
+        return None
+    except Exception:
+        log.info("a JPEG XL page can't be read", exc_info=True)
+        return None
+    return PageImage("JXL", header.width, header.height, 1, header.animated)
+
+
 def _encode(image: Image.Image, format: str, **options: Any) -> bytes:
     buffer = BytesIO()
     image.save(buffer, format, **options)
@@ -210,7 +247,7 @@ def _encode(image: Image.Image, format: str, **options: Any) -> bytes:
 def showable(info: PageImage, max_pixels: int) -> bool:
     """Whether a page is within what may be sent, converted first if it has to be."""
     pixels = info.width * info.height
-    return pixels <= max_pixels and (info.format != "BMP" or pixels <= MAX_CONVERT_PIXELS)
+    return pixels <= max_pixels and (info.format not in CONVERTED or pixels <= MAX_CONVERT_PIXELS)
 
 
 def resize(data: bytes, info: PageImage, width: int) -> bytes | None:
@@ -250,6 +287,8 @@ def convert(data: bytes) -> Served:
         _large if image.width * image.height > LARGE_PIXELS else nullcontext(),
     ):
         image.load()
-        if max(image.size) > _WEBP_SIDE:
-            return Served(_encode(image, "PNG"), "image/png")
-        return Served(_encode(image, "WEBP", lossless=True), "image/webp")
+        # WebP has no sixteen bits of grey, and would clip them.
+        ready = _flatten(image) if image.mode.startswith("I") else image
+        if max(ready.size) > _WEBP_SIDE:
+            return Served(_encode(ready, "PNG"), "image/png")
+        return Served(_encode(ready, "WEBP", lossless=True), "image/webp")

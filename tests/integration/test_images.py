@@ -1192,8 +1192,7 @@ def test_after_a_failed_write_the_comic_is_unpacked_whole_again(
         admin_client.get(f"/api/comics/{comic.id}/pages")
     # The disk has room again, which the next page stored shows.
     admin_client.get(url(comic, 1))
-    admin_client.get(url(comic, 2))
-    service.close()  # waits for the unpack
+    admin_client.get(url(comic, 0))  # the last page py7zr gives of the one unpack
 
     assert {p.name for p in cached_files(settings)} >= {"0", "1", "2", "3", "4"}
 

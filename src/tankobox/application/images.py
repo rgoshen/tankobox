@@ -30,6 +30,7 @@ from tankobox.application.comic_files import (
 )
 from tankobox.application.cover_job import read_failure
 from tankobox.application.image_drawing import (
+    CONVERTED,
     MEDIA_TYPES,
     PLACEHOLDER,
     PLACEHOLDER_SIZE,
@@ -70,6 +71,7 @@ from tankobox.infrastructure.archives import (
     open_comic,
 )
 from tankobox.infrastructure.db import write_transaction
+from tankobox.infrastructure.jxl import Jxl
 from tankobox.infrastructure.page_cache import PageCache, Put
 from tankobox.infrastructure.safe_path import PathOutsideRoot
 
@@ -149,6 +151,7 @@ class ImageService:
         self._large_drawer = ThreadPoolExecutor(1, thread_name_prefix="image-large")
         # The comics open for unpacking, to be stopped when closing.
         self._readers: set[ComicReader] = set()
+        self._jxl = Jxl()
 
     @property
     def closed(self) -> bool:
@@ -161,6 +164,7 @@ class ImageService:
             readers = list(self._readers)
         for reader in readers:
             reader.abort()
+        self._jxl.abort()
         self._unpackers.shutdown(cancel_futures=True)
         self._drawers.shutdown()
         self._large_drawer.shutdown()
@@ -189,7 +193,10 @@ class ImageService:
         if self._closed:
             raise ShuttingDownError
         drawers = self._large_drawer if large else self._drawers
-        return await asyncio.get_running_loop().run_in_executor(drawers, work)
+        try:
+            return await asyncio.get_running_loop().run_in_executor(drawers, work)
+        except AbortedError as error:
+            raise ShuttingDownError from error
 
     async def page(self, ref: ComicRef, index: int, width: int | None) -> Served:
         """The page, no wider than ``width``, or the placeholder if it can't be shown."""
@@ -203,17 +210,17 @@ class ImageService:
         original = await self._original(ref, index)
         if original is None:
             return _BROKEN
-        info = await self._draw(lambda: probe(original))
+        info = await self._draw(lambda: probe(original, self._jxl))
         if info is None or not showable(info, self.limits.max_pixels):
             return _BROKEN
         # Animations are left whole, as resizing would keep only the first frame.
         resizing = width is not None and width < info.width and not info.animated
         if not resizing:
-            if info.format != "BMP":
+            if info.format not in CONVERTED:
                 return Served(original, MEDIA_TYPES[info.format])
             name = f"{index}-web"
             if (made := await asyncio.to_thread(self.cache.get, ref.key, name)) is not None:
-                return await self._draw(lambda: _as_served(made))
+                return await self._draw(lambda: _as_served(made, self._jxl))
         return await self._draw(
             lambda: self._shape(ref, index, width if resizing else None, original, info),
             large=info.width * info.height > image_drawing.LARGE_PIXELS,
@@ -223,17 +230,41 @@ class ImageService:
         self, ref: ComicRef, index: int, width: int | None, original: bytes, info: PageImage
     ) -> Served:
         try:
-            if width is not None:
-                made = resize(original, info, width)
-                if made is not None:
-                    self.cache.put(ref.key, f"{index}-{width}", made)
-                    return Served(made, "image/jpeg")
+            if info.format == "JXL":
+                return self._shape_jxl(ref, index, width, original)
+            if width is not None and (made := self._resized(ref, index, width, original, info)):
+                return made
             if info.format == "BMP":
                 return self._converted(ref, index, original)
+        except AbortedError:
+            raise
         except Exception:
             log.info("page %d of comic %d can't be drawn", index, ref.id, exc_info=True)
             return _BROKEN
         return Served(original, MEDIA_TYPES[info.format])
+
+    def _shape_jxl(self, ref: ComicRef, index: int, width: int | None, original: bytes) -> Served:
+        """Decoded to PNG first, which is then treated as any page is."""
+        png = self._jxl.to_png(original, image_drawing.MAX_CONVERT_PIXELS)
+        info = probe(png, self._jxl)
+        if info is None:
+            return _BROKEN
+        if width is not None and (made := self._resized(ref, index, width, png, info)):
+            return made
+        # ``djxl`` writes an animation as an APNG, which browsers show as it is.
+        if info.animated:
+            self.cache.put(ref.key, f"{index}-web", png)
+            return Served(png, "image/png")
+        return self._converted(ref, index, png)
+
+    def _resized(
+        self, ref: ComicRef, index: int, width: int, data: bytes, info: PageImage
+    ) -> Served | None:
+        made = resize(data, info, width)
+        if made is None:
+            return None
+        self.cache.put(ref.key, f"{index}-{width}", made)
+        return Served(made, "image/jpeg")
 
     def _converted(self, ref: ComicRef, index: int, original: bytes) -> Served:
         served = convert(original)
@@ -380,7 +411,7 @@ class ImageService:
                         if replaced or _file_stamp(source.local_path) != before:
                             self.cache.discard(ref.key)
                             self._changed(ref)
-                        info = None if data is None else probe(data)
+                        info = None if data is None else probe(data, self._jxl)
                         if info is None or not showable(info, self.limits.max_pixels):
                             complete = False
                             sizes[index] = PageSize(index, *PLACEHOLDER_SIZE)
@@ -523,8 +554,8 @@ class ImageService:
         return None
 
 
-def _as_served(converted: bytes) -> Served:
-    info = probe(converted)
+def _as_served(converted: bytes, jxl: Jxl) -> Served:
+    info = probe(converted, jxl)
     assert info is not None
     return Served(converted, MEDIA_TYPES[info.format])
 

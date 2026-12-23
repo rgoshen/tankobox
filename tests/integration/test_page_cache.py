@@ -127,6 +127,7 @@ def test_a_failed_write_is_told_apart_from_no_room_and_is_soon_forgotten(
     assert not cache.failing
 
 
+@pytest.mark.skipif(os.geteuid() == 0, reason="root can read any folder")
 def test_a_folder_that_cannot_be_read_does_not_stop_the_start(tmp_path: Path) -> None:
     PageCache(tmp_path, max_bytes=1000).put("good", "0", b"x")
     locked = tmp_path / "locked"

@@ -116,3 +116,10 @@ class FailingStream(BytesIO):
             raise OSError(errno.EIO, "I/O error")
         self.allowed -= 1
         return super().read(size)
+
+
+def require_djxl() -> None:
+    if shutil.which("djxl") is None or shutil.which("jxlinfo") is None:
+        if os.environ.get("CI"):
+            pytest.fail("djxl and jxlinfo are not installed, and JPEG XL tests must run in CI")
+        pytest.skip("djxl is not installed; install libjxl to run the JPEG XL tests")

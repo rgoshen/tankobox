@@ -1,5 +1,19 @@
 # Summary
 
+## [2026-12-22 18:52] Commit Summary
+
+**Change Type:** Feature
+**Scope:** images
+
+**Summary:**
+JPEG XL pages and covers are decoded with libjxl's djxl (BSD-3-Clause). The size is read with jxlinfo and checked against the conversion limit first; both run without a shell on a temporary file, with a timeout and, on Linux, address space, CPU and output limits, and are killed on close. Without them the pages stay placeholders. CI installs libjxl-tools.
+
+**Rationale:**
+Pillow can't read JPEG XL and the Python decoders are GPL, need NumPy, or lack an arm64 wheel. Debian ships libjxl-tools for both our architectures, the route already used for unar.
+
+**References:**
+- TODO.md: Part B first usable version, plan Task 12
+
 ## [2026-12-22 18:34] Commit Summary
 
 **Change Type:** Fix
