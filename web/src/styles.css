@@ -427,6 +427,38 @@ legend {
   cursor: default;
 }
 
+/* The box is a cover's usual shape; one of another shape is shown whole within it. */
+.cover {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  aspect-ratio: 2 / 3;
+  overflow: hidden;
+  background: var(--line);
+  border-radius: 0.35rem;
+}
+
+.cover img {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+}
+
+.cover img.unseen {
+  visibility: hidden;
+}
+
+.cover-title {
+  padding: 0.5rem;
+  color: var(--ink);
+  font-weight: 600;
+  text-align: center;
+  overflow-wrap: anywhere;
+}
+
 /* The page behind a dialog stays put. On the root, as overscroll-behavior on the dialog and its
    backdrop holds the page in Chromium only. */
 :root:has(dialog:modal) {

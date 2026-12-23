@@ -1,5 +1,19 @@
 # Summary
 
+## [2026-12-23 03:07] Commit Summary
+
+**Change Type:** Feature
+**Scope:** web
+
+**Summary:**
+A cover that loads only once its cell stays in view (120 ms), with rows just out of view waiting until scrolling stops (600 ms), four at a time with those on screen first, retried with growing waits while the server draws it, and never a broken image. Where no picture can come, it is asked for once.
+
+**Rationale:**
+The browser allows six connections over plain HTTP and asking for a cover queues a job, so cells scrolled past must ask for nothing. A real browser showed that a single dwell was not enough: overscan cells stay drawn much longer than they are seen, and a flick asked for about 1,040 covers.
+
+**References:**
+- TODO.md: Feature, Part B first usable version (plan Task 15)
+
 ## [2026-12-25 00:13] Commit Summary
 
 **Change Type:** Docs
