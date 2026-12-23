@@ -270,6 +270,8 @@ export const strings = {
     failed: (page: number) => `Page ${page} didn’t load.`,
     cannot: 'This comic can’t be opened for reading.',
     end: 'End of comic.',
+    changing: 'This comic’s file has changed. Loading it again…',
+    replaced: (count: number) => `This comic’s file was replaced. It now has ${count} pages.`,
     unsaved: 'Your place couldn’t be saved.',
     unsized: 'The sizes of the pages didn’t load, so they can’t be shown in pairs.',
     turns: 'Turn pages',

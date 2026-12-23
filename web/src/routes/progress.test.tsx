@@ -371,3 +371,21 @@ test('each attempt of a save says how old the place is by then', async () => {
   expect(second! - first!).toBeGreaterThanOrEqual(2000)
   expect(third! - second!).toBeGreaterThanOrEqual(2000)
 })
+
+test('a retry keeps the place in a longer file, without finishing it', async () => {
+  vi.useFakeTimers({ shouldAdvanceTime: true })
+  const { server, link, state } = failing()
+  const { user } = renderApp('/comics/1/read')
+  await showing('Page 1 of 24')
+  await user.keyboard('{End}{Escape}')
+  await screen.findByText(/isn’t saved yet/)
+  state.comic = { ...state.comic, fingerprint: 'f2', page_count: 30 }
+  link.up = true
+  const before = saves(server).length
+
+  await after(120_000)
+
+  expect(saves(server)).toHaveLength(before + 1)
+  expect(saves(server).at(-1)).toMatchObject({ page: 23 })
+  expect(saves(server).at(-1)!.finished).toBeUndefined()
+})

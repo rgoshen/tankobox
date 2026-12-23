@@ -1,5 +1,19 @@
 # Summary
 
+## [2026-12-23 03:47] Commit Summary
+
+**Change Type:** Feature
+**Scope:** reader
+
+**Summary:**
+A page answered with file_changed makes the reader ask for the comic every two seconds until the scan has read the new file, then carry on from the same page. It says so, and says how many pages there are now if that changed.
+
+**Rationale:**
+The server usually answers a stale fingerprint with the new file, so the ETag of pictures and of the list of sizes is what tells, ahead pages included. The place is saved in the new file only where it is well short of its end. The server only queues a scan when it notices, so the new fingerprint is not there at once. The turn count starts again, so that a page moved by a shorter file is not saved, or taken for reaching the end.
+
+**References:**
+- TODO.md: Feature, Part B first usable version (plan Task 16)
+
 ## [2026-12-25 01:33] Commit Summary
 
 **Change Type:** Fix
