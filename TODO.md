@@ -9,7 +9,7 @@ Prove the risky parts of Tankobox before building it (plan Tasks 1-4).
 Throwaway code on `spike/<name>` branches that are never merged. Only the findings in `docs/spikes/` are committed to `develop`.
 
 - Task 1, repository and cover-grid spike: done, passed and approved 2026-12-22 (`docs/spikes/cover-grid.md`: overscan 4, 300x450 thumbnails)
-- Task 2, ComicTagger spike: waiting on a Comic Vine key; uses 30 comics, so manga matching stays unproven
+- Task 2, ComicTagger spike: done with 12 comics from 4 series runs, not 30 (`docs/spikes/comictagger.md`). It recommends our own small Comic Vine client; Rick decides when plan 5 is written. Manga and harder matches stay unproven
 - Task 3, KCC and CBR spike: done and approved 2026-12-22 (`docs/spikes/kcc-and-cbr.md`: `unar` usable; KCC needs PySide6 added and `bsdtar` or a pre-unpacked CBZ for CBR)
 - Task 4, cloud reading spike: done and approved 2026-12-22 (`docs/spikes/cloud-reading.md`: range reads work; first scan about 3 to 4 hours; Google sign-in needs a pasted address or its own redirect handling)
 
