@@ -2,6 +2,20 @@
 
 ## [2026-12-23 10:00] Commit Summary
 
+**Change Type:** Fix
+**Scope:** browser tests
+
+**Summary:**
+The first-run test waits for the comic's page after Close before it reloads.
+
+**Rationale:**
+A reload sent before the page changed would reload the reader, which has no progress line, and fail now and then.
+
+**References:**
+- TODO.md: Feature, Part B first usable version (plan Task 18)
+
+## [2026-12-23 10:00] Commit Summary
+
 **Change Type:** Docs
 **Scope:** README
 

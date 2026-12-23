@@ -50,6 +50,8 @@ test('first run: code, admin, add library, scan, open a comic, read to the end',
   expect((await saved).ok()).toBe(true)
 
   await page.getByRole('link', { name: 'Close' }).click()
+  // Reloading before the comic's page is there would reload the reader.
+  await expect(page.getByTestId('progress')).toBeVisible()
   // Loaded afresh, so that it is what the server holds.
   await page.reload()
   await expect(page.getByTestId('progress')).toHaveText('Read')
