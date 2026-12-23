@@ -1,5 +1,19 @@
 # Summary
 
+## [2026-12-22 23:20] Commit Summary
+
+**Change Type:** Refactor
+**Scope:** catalog
+
+**Summary:**
+The catalogue takes a unit of work and imports no database library or infrastructure. It turns the port's records into what the API shows, and leaves `NOT_CONVERTED`. A locked database now reaches the web layer as `DatabaseBusy`, which gives the same 503.
+
+**Rationale:**
+Each use case keeps the one transaction it had. Existing tests change only in how they build the service, and the layer test uses `listing` as its example of an unconverted module.
+
+**References:**
+- TODO.md: Refactor, application ports, phase 4
+
 ## [2026-12-22 23:17] Commit Summary
 
 **Change Type:** Refactor
