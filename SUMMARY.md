@@ -1,5 +1,22 @@
 # Summary
 
+## [2026-12-22 17:27] Commit Summary
+
+**Change Type:** Fix
+**Scope:** scanner
+
+**Summary:**
+A once-good comic whose file is now damaged can be matched like a vanished one; the damaged path gets its own UNREADABLE record. With no match it is kept as before.
+
+**Rationale:**
+An unchanged size and time across two scans was taken as proof of damage, but a stalled copy looks the same.
+
+**Bug Fix Context:**
+02 renamed to 03 with a new 02 stuck part copied: the new 02 inherited the old one's progress.
+
+**References:**
+- TODO.md: Part B first usable version, plan Task 11
+
 ## [2026-12-22 17:26] Commit Summary
 
 **Change Type:** Fix

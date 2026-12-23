@@ -925,6 +925,30 @@ def test_a_renamed_chain_waits_together_for_one_failed_read(
     assert_shifted(env, originals)
 
 
+def test_a_stalled_copy_does_not_take_the_progress_of_the_comic_it_replaces(env: Env) -> None:
+    """02 is renamed to 03, and a new 02 stops part copied for longer than a scan."""
+    book(env.root / "02.cbz", 2)
+    env.scan()
+    env.read("02.cbz", 2)
+    original = ids(env)["02.cbz"]
+    (env.root / "02.cbz").rename(env.root / "03.cbz")
+    arriving = content(env, 7)
+    (env.root / "02.cbz").write_bytes(arriving[:100])
+
+    env.scan()
+    env.scan()
+
+    assert ids(env)["03.cbz"] == original
+    assert statuses(env) == {"02.cbz": FileStatus.UNREADABLE, "03.cbz": FileStatus.PRESENT}
+
+    (env.root / "02.cbz").write_bytes(arriving)
+    env.scan()
+
+    assert ids(env)["03.cbz"] == original
+    assert ids(env)["02.cbz"] != original
+    assert env.progress() == {original: 2}
+
+
 # Confirmation
 
 

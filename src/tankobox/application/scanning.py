@@ -336,7 +336,7 @@ class _Scan:
         self.known: dict[str, _Known] = {}
         # Read results that wait for all the others: possible moves, and comics gone bad.
         self.held: dict[str, _Read] = {}
-        self.damaged: list[tuple[int | None, _Read]] = []
+        self.damaged: list[tuple[int, _Read]] = []
         self.batch: list[tuple[int | None, _Read]] = []
         # What comics that could not be read this time are thought to hold.
         self.unsettled: set[str] = set()
@@ -491,14 +491,9 @@ class _Scan:
             if fingerprint is None:
                 self.batch.append((comic_id, result))
             else:
+                # A comic that was good once. It may have moved, so this waits for the rest.
+                assert comic_id is not None
                 self.damaged.append((comic_id, result))
-                assert known is not None
-                # Newly damaged, or still changing since the last scan: perhaps a copy that
-                # is arriving. A file that stays as it was found is taken to be damaged.
-                before = (known.comic.status, known.comic.size, known.comic.mtime_ns)
-                now = (FileStatus.UNREADABLE, result.file.size, result.file.mtime_ns)
-                if before != now:
-                    self.unsettled.add(fingerprint)
             return
         assert result.fingerprint is not None
         if fingerprint == result.fingerprint or (
@@ -523,7 +518,6 @@ class _Scan:
         with self.write() as session:
             library = self.library(session)
             gone = self._apply_moves(session, library, considered, set(vanished), listed)
-            _store(session, library, self.damaged)
             if not gone:
                 library.pending_missing = 0
             elif may_mark_missing(
@@ -584,7 +578,10 @@ class _Scan:
         vanished: set[int],
         listed: set[str],
     ) -> list[int]:
-        """Writes the held results, following moved comics, and returns those now gone."""
+        """Writes the held and damaged results, following moved comics.
+
+        Returns the comics that are now gone.
+        """
         # A record that was never read, so a moved comic may take its place.
         spare = self._spare(session, {p for p in self.held if p in self.known})
         new = {
@@ -597,10 +594,11 @@ class _Scan:
                 or k.comic.id in spare
             )
         }
+        damaged_ids = {comic_id for comic_id, _ in self.damaged}
         sources = {
             k.comic.id: k.fingerprint
             for k in considered
-            if k.fingerprint is not None and self._left(k, listed)
+            if k.fingerprint is not None and self._left(k, listed, damaged_ids)
         }
         moves = match_moves(new, sources)
         # A comic may have been removed by hand while the files were being read.
@@ -631,15 +629,17 @@ class _Scan:
         for comic in _comics_of(session, [*moved, *displaced]).values():
             comic.relative_path = comic.disk_path = _no_file(comic.id, comic.relative_path)
         session.flush()
-        _store(session, library, items)
+        # A damaged file whose comic is found elsewhere gets a record of its own.
+        damaged = [(None if owner in moved else owner, read) for owner, read in self.damaged]
+        _store(session, library, [*items, *damaged])
 
         was_there = {k.comic.id for k in considered if k.comic.status is not FileStatus.MISSING}
         return sorted((vanished - moved) | (set(displaced) & was_there))
 
-    def _left(self, known: _Known, listed: set[str]) -> bool:
+    def _left(self, known: _Known, listed: set[str], damaged: set[int]) -> bool:
         """Whether what the comic held may now be somewhere else."""
         path = known.comic.relative_path
-        if path not in listed:
+        if path not in listed or known.comic.id in damaged:
             return True
         read = self.held.get(path)
         return read is not None and read.fingerprint != known.fingerprint
