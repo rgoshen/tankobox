@@ -1,5 +1,19 @@
 # Summary
 
+## [2026-12-23 01:56] Commit Summary
+
+**Change Type:** Refactor
+**Scope:** libraries
+
+**Summary:**
+`LibraryFolders` gains `is_mounted` and `overlapping` and loses `root`; `resolve` answers with the folder's path in the libraries folder. The comparison of folders moves to `infrastructure/library_folders.py`, so `application/libraries.py` no longer uses `pathlib`. One test patches the comparison where it now is.
+
+**Rationale:**
+Carried over from phase 3. The same checks run in the same order: the new folder is resolved first, then each library's, stopping at the first overlap, and still outside the write lock where it was before.
+
+**References:**
+- TODO.md: Refactor, application ports, phase 7
+
 ## [2026-12-23 01:53] Commit Summary
 
 **Change Type:** Refactor
