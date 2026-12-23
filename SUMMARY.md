@@ -1,5 +1,19 @@
 # Summary
 
+## [2026-12-22 21:30] Commit Summary
+
+**Change Type:** Fix
+**Scope:** web
+
+**Summary:**
+A failed Mark as missing shows its error even when the card has no scan yet.
+
+**Rationale:**
+The first request that matched the card's scan was taken, even one that had not failed, which hid the error.
+
+**References:**
+- TODO.md: Part B first usable version, plan Task 14
+
 ## [2026-12-22 21:29] Commit Summary
 
 **Change Type:** Fix

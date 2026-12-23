@@ -50,7 +50,7 @@ export function LibraryCard({ library, job, onRemoved }: Props) {
     onSettled: refresh,
   })
   const scanning = job !== undefined && isUnfinished(job)
-  const problem = [scan, confirm].find((asked) => asked.variables === job?.id)?.error
+  const problem = [scan, confirm].find((asked) => asked.isError && asked.variables === job?.id)?.error
 
   return (
     <article className={`volume ${library.type}`} aria-labelledby={id}>

@@ -391,3 +391,15 @@ test('an offline library doesn’t also list itself as unreadable', async () => 
   await within(shelf).findByText(/last scan finished with problems/)
   expect(shelf).not.toHaveTextContent('could not be read')
 })
+
+test('a mark as missing that fails says so, with no scan to tie it to', async () => {
+  const server = withLibrary({ pending_missing: 41 })
+  server.on('POST', '/api/libraries/1/confirm-missing', () =>
+    json({ detail: 'No comics are waiting to be confirmed as gone.' }, 409),
+  )
+  const { user } = renderApp('/')
+
+  await user.click(await screen.findByRole('button', { name: 'Mark as missing' }))
+
+  expect(await screen.findByRole('alert')).toHaveTextContent('No comics are waiting')
+})
