@@ -1,5 +1,22 @@
 # Summary
 
+## [2026-12-22 17:31] Commit Summary
+
+**Change Type:** Fix
+**Scope:** scanner
+
+**Summary:**
+A scan stores which comics are waiting and marks the approved ones; others are asked about again if the rule needs it. Migration 0006 replaces the approved count with id lists.
+
+**Rationale:**
+Dropped the old column in place: a batch rebuild of the library table would cascade-delete its comics. pending_missing stays a number in the API.
+
+**Bug Fix Context:**
+A count let a different set of as many comics be marked without asking.
+
+**References:**
+- TODO.md: Part B first usable version, plan Task 11
+
 ## [2026-12-22 17:29] Commit Summary
 
 **Change Type:** Fix

@@ -89,15 +89,18 @@ def needs_confirmation(total: int, missing: int) -> bool:
     return missing >= CONFIRM_AT_LEAST and missing * 100 > total * CONFIRM_ABOVE_PERCENT
 
 
-def may_mark_missing(total: int, gone: int, approved: int | None, pending: int) -> bool:
-    """Whether ``gone`` comics may be marked missing now.
+def may_be_marked(total: int, gone: set[int], waiting: set[int], approved: set[int]) -> set[int]:
+    """Which of the ``gone`` comics may be marked missing now, out of ``total``.
 
-    ``approved`` is how many the user has confirmed, and ``pending`` how many were already
-    waiting for that. While some are waiting the share of the library is not looked at again,
-    as comics added since would make it smaller.
+    ``waiting`` are those the user was last asked about, and ``approved`` those of them the
+    user has confirmed. Confirmed ones are marked. The others are marked together if they
+    would not need confirming by themselves, and otherwise all wait. While some are still
+    unconfirmed the share of the library is not looked at again, as comics added since would
+    make it smaller.
     """
-    if approved is not None and gone <= approved:
-        return True
-    if pending and gone >= CONFIRM_AT_LEAST:
-        return False
-    return not needs_confirmation(total, gone)
+    confirmed = gone & approved
+    others = gone - approved
+    still_asked = bool(waiting - approved) and len(others) >= CONFIRM_AT_LEAST
+    if still_asked or needs_confirmation(total - len(confirmed), len(others)):
+        return confirmed
+    return gone

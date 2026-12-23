@@ -34,7 +34,7 @@ from tankobox.config import Settings
 from tankobox.domain.comic import ComicFormat, FileStatus, LibraryStatus, LibraryType, Source
 from tankobox.domain.filename import number_sort_key, parse_filename
 from tankobox.domain.merge import FieldValue, merge_scan
-from tankobox.domain.scan_plan import KnownComic, match_moves, may_mark_missing, plan_scan
+from tankobox.domain.scan_plan import KnownComic, match_moves, may_be_marked, plan_scan
 from tankobox.infrastructure.archives import (
     ComicReader,
     MissingToolError,
@@ -528,21 +528,18 @@ class _Scan:
         with self.write() as session:
             library = self.library(session)
             gone = self._apply_moves(session, library, considered, set(vanished), listed)
-            if not gone:
-                library.pending_missing = 0
-            elif may_mark_missing(
-                total, len(gone), library.approved_missing, library.pending_missing
-            ):
-                for start in range(0, len(gone), _CHUNK):
-                    session.execute(
-                        update(Comic)
-                        .where(Comic.id.in_(gone[start : start + _CHUNK]))
-                        .values(file_status=FileStatus.MISSING, status_reason=None)
-                    )
-                library.pending_missing = 0
-            else:
-                library.pending_missing = len(gone)
-            library.approved_missing = None
+            marked = may_be_marked(
+                total, set(gone), set(library.waiting_ids), set(library.approved_ids)
+            )
+            for start in range(0, len(gone), _CHUNK):
+                session.execute(
+                    update(Comic)
+                    .where(Comic.id.in_([i for i in gone[start : start + _CHUNK] if i in marked]))
+                    .values(file_status=FileStatus.MISSING, status_reason=None)
+                )
+            library.waiting_ids = [comic_id for comic_id in gone if comic_id not in marked]
+            library.pending_missing = len(library.waiting_ids)
+            library.approved_ids = []
             library.unread_files = self.unread
 
     def _defer(self, fresh: set[str]) -> None:

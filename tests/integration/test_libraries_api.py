@@ -620,8 +620,9 @@ def test_confirming_missing_comics_queues_a_scan(
     url = f"/api/libraries/{library_id}/confirm-missing"
     assert admin_client.post(url).status_code == 409
     with write_transaction(session_factory(engine)) as session:
-        session.get_one(Library, library_id).pending_missing = 12
-    assert listed(admin_client)[0]["pending_missing"] == 12
+        library = session.get_one(Library, library_id)
+        library.pending_missing, library.waiting_ids = 2, [4, 7]
+    assert listed(admin_client)[0]["pending_missing"] == 2
 
     response = admin_client.post(url)
 
@@ -630,7 +631,7 @@ def test_confirming_missing_comics_queues_a_scan(
     assert response.json() == {"job_id": job.id}
     assert (job.kind, job.payload) == ("scan", {"library_id": library_id})
     with session_factory(engine)() as session:
-        assert session.get_one(Library, library_id).approved_missing == 12
+        assert session.get_one(Library, library_id).approved_ids == [4, 7]
 
 
 def test_confirming_an_unknown_library_is_not_found(admin_client: TestClient) -> None:

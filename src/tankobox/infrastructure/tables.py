@@ -116,10 +116,11 @@ class Library(Base):
     # What the last write test found, and why not if it failed.
     writable: Mapped[bool] = mapped_column(default=False)
     writable_reason: Mapped[str | None]
-    # Comics a scan found gone and is waiting for the user to confirm, and how many the user
-    # has confirmed for the next scan.
+    # Comics a scan found gone and is waiting for the user to confirm: how many, which, and
+    # those the user has confirmed for the next scan.
     pending_missing: Mapped[int] = mapped_column(default=0)
-    approved_missing: Mapped[int | None]
+    waiting_ids: Mapped[list[int]] = mapped_column(JSON, default=list)
+    approved_ids: Mapped[list[int]] = mapped_column(JSON, default=list)
     # The size and modified time of each file the last finished scan could not read, by path.
     unread_files: Mapped[dict[str, list[int]]] = mapped_column(JSON, default=dict)
 

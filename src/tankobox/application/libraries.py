@@ -291,11 +291,12 @@ class LibraryService:
     def confirm_missing(self, library_id: int) -> int:
         """Accepts that the waiting comics are gone, and queues the scan that will mark them.
 
-        The scan looks at the disk again, and marks them only if no more are gone than now.
+        The scan looks at the disk again. Only these comics are covered; if others are gone
+        by then, it may ask about those.
         """
         with write_transaction(self._sessions) as session:
             row = _row(session, library_id)
             if not row.pending_missing:
                 raise NothingToConfirm
-            row.approved_missing = row.pending_missing
+            row.approved_ids = row.waiting_ids
             return queue_scan(self._queue, session, library_id)

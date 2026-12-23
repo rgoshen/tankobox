@@ -1065,10 +1065,10 @@ def test_confirming_marks_them_on_the_next_scan(env: Env) -> None:
     env.queue.cancel(job_id)
     env.scan()
     assert (missing(env), env.library().pending_missing) == (12, 0)
-    assert env.library().approved_missing is None
+    assert env.library().approved_ids == []
 
 
-def test_more_gone_than_confirmed_asks_again(env: Env) -> None:
+def test_one_more_gone_than_confirmed_is_marked_with_them(env: Env) -> None:
     thirty(env)
     remove(env, 12)
     env.scan()
@@ -1077,8 +1077,39 @@ def test_more_gone_than_confirmed_asks_again(env: Env) -> None:
 
     env.scan()
 
-    assert (missing(env), env.library().pending_missing) == (0, 13)
-    assert env.library().approved_missing is None
+    assert (missing(env), env.library().pending_missing) == (13, 0)
+    assert env.library().approved_ids == []
+
+
+def test_an_approval_is_for_the_comics_that_were_waiting(env: Env, tmp_path: Path) -> None:
+    thirty(env)
+    before = ids(env)
+    for number in range(12):
+        (env.root / f"{number:02}.cbz").rename(tmp_path / f"{number:02}.cbz")
+    env.scan()
+    env.service.confirm_missing(env.library_id)
+    for number in range(12):
+        (tmp_path / f"{number:02}.cbz").rename(env.root / f"{number:02}.cbz")
+    for number in range(12, 24):
+        (env.root / f"{number:02}.cbz").unlink()
+
+    env.scan()
+
+    assert (missing(env), env.library().pending_missing) == (0, 12)
+    assert env.library().waiting_ids == sorted(before[f"{n:02}.cbz"] for n in range(12, 24))
+
+
+def test_approved_comics_are_marked_while_many_more_wait(env: Env) -> None:
+    thirty(env)
+    remove(env, 12)
+    env.scan()
+    env.service.confirm_missing(env.library_id)
+    for number in range(12, 24):
+        (env.root / f"{number:02}.cbz").unlink()
+
+    env.scan()
+
+    assert (missing(env), env.library().pending_missing) == (12, 12)
 
 
 def test_comics_that_come_back_clear_the_question(env: Env, tmp_path: Path) -> None:
@@ -1294,7 +1325,7 @@ def test_a_crash_in_the_last_step_changes_nothing_there(
         def late(*args: Any) -> bool:
             raise RuntimeError("boom")
 
-        monkeypatch.setattr(scanning, "may_mark_missing", late)
+        monkeypatch.setattr(scanning, "may_be_marked", late)
 
     with pytest.raises(RuntimeError):
         env.scan()

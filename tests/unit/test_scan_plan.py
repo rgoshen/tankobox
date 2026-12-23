@@ -6,7 +6,7 @@ from tankobox.domain.comic import FileStatus
 from tankobox.domain.scan_plan import (
     KnownComic,
     match_moves,
-    may_mark_missing,
+    may_be_marked,
     needs_confirmation,
     plan_scan,
 )
@@ -76,24 +76,43 @@ def test_mass_disappearance_needs_confirmation(total: int, gone: int, confirm: b
     assert needs_confirmation(total, gone) is confirm
 
 
+def comics(start: int, stop: int) -> set[int]:
+    return set(range(start, stop))
+
+
 @pytest.mark.parametrize(
-    "total, gone, approved, pending, allowed",
+    "total, gone, waiting, approved, marked",
     [
-        (100, 30, None, 0, False),
-        (100, 30, 30, 30, True),
-        (100, 29, 30, 30, True),
-        (100, 31, 30, 30, False),
+        (100, comics(0, 30), set(), set(), set()),
+        (100, comics(0, 30), comics(0, 30), comics(0, 30), comics(0, 30)),
+        (100, comics(0, 29), comics(0, 30), comics(0, 30), comics(0, 29)),
+        # One more than was approved, too few to ask about.
+        (100, comics(0, 31), comics(0, 30), comics(0, 30), comics(0, 31)),
+        # Others than were approved, enough to ask about again.
+        (30, comics(12, 24), comics(0, 12), comics(0, 12), set()),
+        (100, comics(0, 30) | comics(50, 80), comics(0, 30), comics(0, 30), comics(0, 30)),
         # Comics added since must not talk a waiting scan into marking them.
-        (600, 100, None, 100, False),
+        (600, comics(0, 100), comics(0, 100), set(), set()),
         # Enough came back that it would never have asked.
-        (100, 9, None, 30, True),
-        (100, 5, None, 0, True),
+        (100, comics(0, 9), comics(0, 30), set(), comics(0, 9)),
+        (100, comics(0, 5), set(), set(), comics(0, 5)),
+    ],
+    ids=[
+        "asks",
+        "approved",
+        "some came back",
+        "one more",
+        "different ones",
+        "approved and many new",
+        "grown library",
+        "mostly came back",
+        "few",
     ],
 )
 def test_marking_missing_waits_for_the_user(
-    total: int, gone: int, approved: int | None, pending: int, allowed: bool
+    total: int, gone: set[int], waiting: set[int], approved: set[int], marked: set[int]
 ) -> None:
-    assert may_mark_missing(total, gone, approved, pending) is allowed
+    assert may_be_marked(total, gone, waiting, approved) == marked
 
 
 def test_move_needs_exactly_one_missing_match() -> None:
