@@ -1,5 +1,19 @@
 # Summary
 
+## [2026-12-23 09:37] Commit Summary
+
+**Change Type:** Refactor
+**Scope:** scan fuzz test
+
+**Summary:**
+`TANKOBOX_FUZZ_TRIALS` raises the number of random trials; CLAUDE.md says so. Without it the same 30 run.
+
+**Rationale:**
+30 trials are a smoke test for the rule they guard. The extra trials use new seeds, so a failure names one that can be run again with the same setting.
+
+**References:**
+- TODO.md: Feature, Part B first usable version (plan Task 18)
+
 ## [2026-12-23 09:36] Commit Summary
 
 **Change Type:** Docs

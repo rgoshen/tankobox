@@ -36,6 +36,7 @@ uv sync --locked                                            # set up .venv
 uv run pytest                                               # all tests
 uv run pytest tests/unit/test_config.py -v                  # one file
 uv run pytest tests/integration/test_scan_fuzz.py           # random scans; run after changing the scanner
+TANKOBOX_FUZZ_TRIALS=1000 uv run pytest tests/integration/test_scan_fuzz.py  # more than the usual 30
 uv run pytest tests/unit/test_config.py::test_empty_variable_keeps_the_default -v   # one test
 uv run pytest --cov=tankobox --cov-fail-under=80            # as CI runs it
 uv run ruff check && uv run ruff format --check
