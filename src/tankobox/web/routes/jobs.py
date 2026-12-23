@@ -18,6 +18,7 @@ from tankobox.application.jobs import (
     JobSummary,
     job_failures,
     job_summaries,
+    latest_scans,
 )
 from tankobox.application.libraries import LibraryService
 from tankobox.web.deps import SESSION_COOKIE, coded_errors, errors, require_admin
@@ -84,8 +85,18 @@ def list_jobs(
 ) -> list[JobWithFailures]:
     """Newest first."""
     with request.app.state.sessions() as session:
-        jobs = job_summaries(session, limit)
-        failures = job_failures(session, [job.id for job in jobs], _FAILURES_SHOWN)
+        return _with_failures(session, job_summaries(session, limit))
+
+
+@router.get("/jobs/latest-scans", response_model=list[JobWithFailures], responses=errors(401))
+def list_latest_scans(request: Request) -> list[JobWithFailures]:
+    """The newest scan of each library that has had one."""
+    with request.app.state.sessions() as session:
+        return _with_failures(session, latest_scans(session))
+
+
+def _with_failures(session: Session, jobs: list[JobSummary]) -> list[JobWithFailures]:
+    failures = job_failures(session, [job.id for job in jobs], _FAILURES_SHOWN)
     return [
         JobWithFailures(
             **asdict(job),

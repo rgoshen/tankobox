@@ -18,7 +18,7 @@ from sqlalchemy.orm import Session, sessionmaker
 
 from tankobox.infrastructure.db import is_locked, write_transaction
 from tankobox.infrastructure.tables import Job as JobRow
-from tankobox.infrastructure.tables import JobItem, Setting
+from tankobox.infrastructure.tables import JobItem, Library, Setting
 
 log = logging.getLogger(__name__)
 
@@ -89,6 +89,21 @@ def job_summaries(
     wanted: ColumnElement[bool] = JobRow.id.in_(latest)
     if also is not None:
         wanted = or_(wanted, JobRow.id.in_(also), JobRow.state.in_(UNFINISHED))
+    return _summaries(session, wanted)
+
+
+def latest_scans(session: Session) -> list[JobSummary]:
+    """The newest scan of each library, newest first, however many jobs have come since."""
+    library = JobRow.payload["library_id"].as_integer()
+    latest = (
+        select(func.max(JobRow.id))
+        .where(JobRow.kind == "scan", library.in_(select(Library.id)))
+        .group_by(library)
+    )
+    return _summaries(session, JobRow.id.in_(latest))
+
+
+def _summaries(session: Session, wanted: ColumnElement[bool]) -> list[JobSummary]:
     rows = session.scalars(select(JobRow).where(wanted).order_by(JobRow.id.desc())).all()
     counts = dict(
         session.execute(

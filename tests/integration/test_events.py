@@ -508,6 +508,33 @@ def test_reads_that_fail_are_logged_once_and_tried_again(
     assert [r.message for r in caplog.records] == ["the live updates could not be read"]
 
 
+def test_each_library_keeps_its_latest_scan_however_many_jobs_follow(
+    client: TestClient, queue: JobQueue, engine: Engine
+) -> None:
+    with session_factory(engine).begin() as session:
+        for name in ("one", "two", "never scanned"):
+            session.add(Library(name=name, type=LibraryType.COMICS, root_path=name))
+    queue.enqueue("scan", {"library_id": 1}, Lane.SCAN)
+    job = queue.claim(Lane.SCAN, "worker")
+    assert job is not None
+    queue.item_failed(job, "a.cbz", "it is damaged")
+    queue.finish(job)
+    for number in range(125):
+        queue.enqueue("cover", {"comic_id": number, "library_id": 2}, Lane.INTERACTIVE)
+    for _ in range(105):
+        queue.cancel(queue.enqueue("scan", {"library_id": 2}, Lane.SCAN))
+    last = queue.enqueue("scan", {"library_id": 2}, Lane.SCAN)
+    # A library that has since been removed.
+    queue.enqueue("scan", {"library_id": 99}, Lane.SCAN)
+
+    scans = client.get("/api/jobs/latest-scans").json()
+
+    assert [(scan["library_id"], scan["id"]) for scan in scans] == [(2, last), (1, job.id)]
+    assert scans[1]["failures"] == [{"item": "a.cbz", "reason": "it is damaged"}]
+    assert scans[1]["failure_count"] == 1
+    assert {scan["kind"] for scan in scans} == {"scan"}
+
+
 def test_jobs_are_listed_newest_first_with_their_failures(
     client: TestClient, queue: JobQueue
 ) -> None:
@@ -551,7 +578,12 @@ def test_cancel_and_retry(client: TestClient, queue: JobQueue) -> None:
 
 @pytest.mark.parametrize(
     ("method", "url"),
-    [("GET", "/api/jobs"), ("GET", "/api/events"), ("POST", "/api/jobs/1/cancel")],
+    [
+        ("GET", "/api/jobs"),
+        ("GET", "/api/jobs/latest-scans"),
+        ("GET", "/api/events"),
+        ("POST", "/api/jobs/1/cancel"),
+    ],
 )
 def test_signing_in_is_needed(client: TestClient, method: str, url: str) -> None:
     client.cookies.clear()

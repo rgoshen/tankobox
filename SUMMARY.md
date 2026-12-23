@@ -1,5 +1,19 @@
 # Summary
 
+## [2026-12-22 21:25] Commit Summary
+
+**Change Type:** Feature
+**Scope:** web
+
+**Summary:**
+A route that returns the newest scan of each library, with what it could not read.
+
+**Rationale:**
+A card must find its scan however many cover jobs or other libraries' scans have come since, which the newest 100 jobs do not promise. Kept off the library answer so that progress ticks are not library changes.
+
+**References:**
+- TODO.md: Part B first usable version, plan Task 14
+
 ## [2026-12-22 20:59] Commit Summary
 
 **Change Type:** Fix
