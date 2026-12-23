@@ -274,8 +274,8 @@ class PillowDrawing:
     def __init__(self, jxl: Jxl) -> None:
         self._jxl = jxl
 
-    def make_cover(self, reader: CoverSource) -> bytes:
-        return make_cover(reader)
+    def make_cover(self, reader: CoverSource, stopped: Callable[[], bool] = lambda: False) -> bytes:
+        return make_cover(reader, stopped)
 
     def probe(self, data: bytes) -> PageImage | None:
         return probe(data, self._jxl)

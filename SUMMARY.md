@@ -1,5 +1,19 @@
 # Summary
 
+## [2026-12-23 00:38] Commit Summary
+
+**Change Type:** Refactor
+**Scope:** scanning
+
+**Summary:**
+Adds `application/ports/scanning.py`, `SqliteScans` and its tests. `Drawing.make_cover` takes the way to stop waiting for a decoder, which the scanner needs. Nothing uses the repository yet.
+
+**Rationale:**
+The port says what the scanner wants, in frozen records; the repository keeps ORM rows inside, so that the statements and their order stay as they are. Kept apart from the conversion so each can be reviewed.
+
+**References:**
+- TODO.md: Refactor, application ports, phase 6
+
 ## [2026-12-23 00:37] Commit Summary
 
 **Change Type:** Refactor

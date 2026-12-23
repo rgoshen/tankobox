@@ -21,6 +21,7 @@ from tankobox.infrastructure.login_repositories import (
     SqliteLoginSessions,
     SqliteSetupCode,
 )
+from tankobox.infrastructure.scan_repository import SqliteScans
 from tankobox.infrastructure.search_index import SqliteSearchIndex
 
 
@@ -38,6 +39,7 @@ class SqliteRepositories:
         self.catalog = SqliteCatalog(session)
         self.search_index = SqliteSearchIndex(session)
         self.comic_files = SqliteComicFiles(session)
+        self.scans = SqliteScans(session)
 
 
 @contextmanager
