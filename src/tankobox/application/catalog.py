@@ -1,7 +1,8 @@
 """Browsing and searching comics, reading progress, and removing missing ones.
 
-The search tables are kept by ``reindex``, in the transaction that changes a comic, and by a
-trigger that removes a comic's rows with it.
+A comic's search rows are written in the transaction that changes its fields or path: the
+scanner through ``search_index.write``, anything else through ``reindex``. A trigger removes a
+comic's index rows with it.
 """
 
 from collections.abc import Mapping

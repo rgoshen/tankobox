@@ -106,6 +106,18 @@ def test_the_rule_is_given_what_is_stored_and_decides_what_is_kept(uow: SqliteUn
     assert comic is not None and comic.progress == newer
 
 
+def test_nothing_is_stored_if_the_rule_raises(uow: SqliteUnitOfWork) -> None:
+    def fail(stored: ProgressRecord | None, pages: int | None) -> ProgressRecord | None:
+        raise RuntimeError("the rule failed")
+
+    with pytest.raises(RuntimeError), uow.write() as repos:
+        repos.catalog.change_progress(1, fail)
+
+    with uow.read() as repos:
+        comic = repos.catalog.find(1)
+    assert comic is not None and comic.progress is None
+
+
 def test_there_is_no_progress_for_an_unknown_comic(uow: SqliteUnitOfWork) -> None:
     def never(stored: ProgressRecord | None, pages: int | None) -> ProgressRecord | None:
         raise AssertionError("there is no comic to ask about")

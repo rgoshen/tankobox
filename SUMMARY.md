@@ -1,5 +1,19 @@
 # Summary
 
+## [2026-12-22 23:37] Commit Summary
+
+**Change Type:** Docs
+**Scope:** catalog
+
+**Summary:**
+The catalogue's docstring names both writers of search rows, and `change_progress` says its rule must only compute and that nothing is stored if it raises, with a test for the second.
+
+**Rationale:**
+Carried over from the review of phase 4. The rule runs under the write lock.
+
+**References:**
+- TODO.md: Refactor, application ports, phase 5
+
 ## [2026-12-22 23:22] Commit Summary
 
 **Change Type:** Docs
