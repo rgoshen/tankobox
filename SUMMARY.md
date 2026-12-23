@@ -6,6 +6,23 @@
 **Scope:** scanner
 
 **Summary:**
+While a new or changed file cannot be read, a changed path whose old content was not found elsewhere is left alone. Files that were the same way at the last finished scan are not waited for. Migration 0005 remembers them.
+
+**Rationale:**
+What was not read is only recorded in the last transaction, so a stopped scan cannot make a file look old. A file that stays unreadable delays updates by one scan at most.
+
+**Bug Fix Context:**
+a renamed to b, another comic put at a, and b unreadable once: the new comic at a took a's progress for good.
+
+**References:**
+- TODO.md: Part B first usable version, plan Task 11
+
+## [2026-12-22 17:27] Commit Summary
+
+**Change Type:** Fix
+**Scope:** scanner
+
+**Summary:**
 A once-good comic whose file is now damaged can be matched like a vanished one; the damaged path gets its own UNREADABLE record. With no match it is kept as before.
 
 **Rationale:**

@@ -338,8 +338,11 @@ class _Scan:
         self.held: dict[str, _Read] = {}
         self.damaged: list[tuple[int, _Read]] = []
         self.batch: list[tuple[int | None, _Read]] = []
-        # What comics that could not be read this time are thought to hold.
-        self.unsettled: set[str] = set()
+        # The size and modified time of each file whose content is not known this time, and of
+        # each the last time. And what the comics at those paths are thought to hold.
+        self.unread: dict[str, list[int]] = {}
+        self.unread_before: dict[str, list[int]] = {}
+        self.thought: dict[str, str] = {}
         self.candidates: set[str] = set()
         self.found_any = False
         self._seen_at = 0.0
@@ -365,6 +368,9 @@ class _Scan:
             ) from error
         self.found_any = bool(found)
         everything = self._load()
+        with self.sessions() as session:
+            row = session.get(Library, self.library_id)
+            self.unread_before = {} if row is None else row.unread_files
         unlisted = self._unlisted(everything, found, skipped)
         considered = [k for k in everything if k.comic.id not in unlisted]
         self.known = {k.comic.relative_path: k for k in considered}
@@ -477,12 +483,14 @@ class _Scan:
         known = self.known.get(path)
         fingerprint = None if known is None else known.fingerprint
         comic_id = None if known is None else known.comic.id
+        if isinstance(result, _Failed) or result.damaged is not None:
+            self.unread[path] = [result.file.size, result.file.mtime_ns]
         if isinstance(result, _Failed):
             if result.check_storage:
                 self._check_storage()
             self.ctx.item_failed(path, result.reason)
             if fingerprint is not None:
-                self.unsettled.add(fingerprint)
+                self.thought[path] = fingerprint
             return
         if result.note is not None:
             self.ctx.item_failed(path, result.note)
@@ -512,7 +520,9 @@ class _Scan:
 
     def _finish(self, considered: list[_Known], vanished: list[int], listed: set[str]) -> None:
         """Moves, then comics that are gone, all in one transaction."""
-        self._defer()
+        # A file that was already like this the last time is not waited for any longer.
+        fresh = {path for path, seen in self.unread.items() if self.unread_before.get(path) != seen}
+        self._defer(fresh)
         total = sum(k.comic.status is not FileStatus.MISSING for k in considered)
         self._check_before_finishing(may_be_missing=bool(vanished) or bool(self.held))
         with self.write() as session:
@@ -533,19 +543,31 @@ class _Scan:
             else:
                 library.pending_missing = len(gone)
             library.approved_missing = None
+            library.unread_files = self.unread
 
-    def _defer(self) -> None:
+    def _defer(self, fresh: set[str]) -> None:
         """Puts off every held file that is tied to something not known for certain.
 
         A held path ties what is at it now to what its comic was. If either is in doubt, both
-        are, and so on along a chain of renames.
+        are, and so on along a chain of renames. In doubt are the comics of the ``fresh``
+        unread files, and, while there is any such file, what a changed path held before if no
+        other file has it now, as it may be in that one.
         """
         ties: dict[str, set[str]] = {}
         for path, read in self.held.items():
             owner = self.known.get(path)
             both = (read.fingerprint, None if owner is None else owner.fingerprint)
             ties[path] = {fingerprint for fingerprint in both if fingerprint is not None}
-        doubted = list(self.unsettled)
+        doubted = [self.thought[path] for path in fresh if path in self.thought]
+        if fresh:
+            held = {read.fingerprint for read in self.held.values()}
+            doubted += [
+                owner.fingerprint
+                for path in self.held
+                if (owner := self.known.get(path)) is not None
+                and owner.fingerprint is not None
+                and owner.fingerprint not in held
+            ]
         tied: defaultdict[str, list[str]] = defaultdict(list)
         for path, fingerprints in ties.items():
             for fingerprint in fingerprints:

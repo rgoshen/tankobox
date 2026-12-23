@@ -120,6 +120,8 @@ class Library(Base):
     # has confirmed for the next scan.
     pending_missing: Mapped[int] = mapped_column(default=0)
     approved_missing: Mapped[int | None]
+    # The size and modified time of each file the last finished scan could not read, by path.
+    unread_files: Mapped[dict[str, list[int]]] = mapped_column(JSON, default=dict)
 
 
 class Comic(Base):

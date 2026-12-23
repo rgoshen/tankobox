@@ -925,6 +925,78 @@ def test_a_renamed_chain_waits_together_for_one_failed_read(
     assert_shifted(env, originals)
 
 
+def test_a_path_taken_by_another_comic_waits_for_a_file_that_fails_once(
+    env: Env, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """a is renamed to b and another comic put at a, and b cannot be read just then."""
+    book(env.root / "a.cbz", 1)
+    env.scan()
+    env.read("a.cbz", 2)
+    original = ids(env)["a.cbz"]
+    (env.root / "a.cbz").rename(env.root / "b.cbz")
+    book(env.root / "a.cbz", 9)
+    with monkeypatch.context() as patch:
+        fail_on(patch, "b.cbz", PermissionError(errno.EACCES, "Permission denied"))
+        job = env.scan()
+    assert job.state is JobState.DONE_WITH_ERRORS
+
+    env.scan()
+
+    assert ids(env)["b.cbz"] == original
+    assert ids(env)["a.cbz"] != original
+    assert env.progress() == {original: 2}
+
+
+@pytest.mark.parametrize("cancelled", [False, True], ids=["finished", "stopped part way"])
+def test_a_path_taken_by_another_comic_waits_for_an_arriving_file(
+    env: Env, monkeypatch: pytest.MonkeyPatch, cancelled: bool
+) -> None:
+    book(env.root / "a.cbz", 1)
+    env.scan()
+    env.read("a.cbz", 2)
+    original = ids(env)["a.cbz"]
+    whole = (env.root / "a.cbz").read_bytes()
+    (env.root / "b.cbz").write_bytes(whole[:100])
+    book(env.root / "a.cbz", 9)
+    if cancelled:
+        # After the unreadable file has been noted, and before the last step.
+        monkeypatch.setattr(scanning, "BATCH", 1)
+        with monkeypatch.context() as patch:
+
+            def stop(self: scanning._Scan, **kwargs: object) -> None:
+                raise JobStopped
+
+            patch.setattr(scanning._Scan, "_check_before_finishing", stop)
+            with pytest.raises(JobStopped):
+                env.scan()
+    env.scan()
+
+    (env.root / "b.cbz").write_bytes(whole)
+    env.scan()
+
+    assert ids(env)["b.cbz"] == original
+    assert env.progress() == {original: 2}
+
+
+@pytest.mark.parametrize("fault", ["damaged", "cannot be read"])
+def test_a_file_that_stays_unreadable_holds_updates_up_for_one_scan_only(
+    env: Env, monkeypatch: pytest.MonkeyPatch, fault: str
+) -> None:
+    book(env.root / "a.cbz", 1)
+    env.scan()
+    before = env.comics()["a.cbz"].fingerprint
+    (env.root / "bad.cbz").write_bytes(b"junk")
+    if fault == "cannot be read":
+        fail_on(monkeypatch, "bad.cbz", PermissionError(errno.EACCES, "Permission denied"))
+    book(env.root / "a.cbz", 9)
+
+    env.scan()
+    assert env.comics()["a.cbz"].fingerprint == before
+
+    env.scan()
+    assert env.comics()["a.cbz"].fingerprint != before
+
+
 def test_a_stalled_copy_does_not_take_the_progress_of_the_comic_it_replaces(env: Env) -> None:
     """02 is renamed to 03, and a new 02 stops part copied for longer than a scan."""
     book(env.root / "02.cbz", 2)
