@@ -2,6 +2,20 @@
 
 ## [2026-12-22 23:51] Commit Summary
 
+**Change Type:** Docs
+**Scope:** docs
+
+**Summary:**
+CLAUDE.md says where drawing and its limits are now and which imports wait for phase 7, and TODO.md marks phase 5 done.
+
+**Rationale:**
+Keeps the status true for the next phase.
+
+**References:**
+- TODO.md: Refactor, application ports, phase 5
+
+## [2026-12-22 23:51] Commit Summary
+
 **Change Type:** Refactor
 **Scope:** images
 
