@@ -6,6 +6,20 @@
 **Scope:** web
 
 **Summary:**
+The focus ring around the compose instructions keeps clear of the text.
+
+**Rationale:**
+It touched the words.
+
+**References:**
+- TODO.md: Part B first usable version, plan Task 14
+
+## [2026-12-22 21:37] Commit Summary
+
+**Change Type:** Fix
+**Scope:** web
+
+**Summary:**
 A scan is owed from before a type change is sent, and dropped again only if the server refuses the change.
 
 **Rationale:**

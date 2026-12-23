@@ -58,6 +58,9 @@ export function LibraryCard({ library, job, onRemoved }: Props) {
   const scanning = job !== undefined && isUnfinished(job)
   const problem = [scan, confirm].find((asked) => asked.isError && asked.variables === job?.id)?.error
 
+  // The newest scan this page asked for, which is announced even if it ends at once.
+  const asked = Math.max(scan.data?.job_id ?? 0, confirm.data?.job_id ?? 0)
+
   return (
     <article className={`volume ${library.type}`} aria-labelledby={id}>
       <h2 id={id} ref={title} tabIndex={-1}>
@@ -106,7 +109,7 @@ export function LibraryCard({ library, job, onRemoved }: Props) {
         </p>
       )}
 
-      <JobStatus library={library} job={job} asked={Math.max(scan.data?.job_id ?? 0, confirm.data?.job_id ?? 0)} onCancel={keepFocus} />
+      <JobStatus library={library} job={job} asked={asked} onCancel={keepFocus} />
 
       {problem && (
         <p className="error" role="alert">

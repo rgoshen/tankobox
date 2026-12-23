@@ -87,7 +87,7 @@ export function FolderPicker({ start, onChoose }: Props) {
 
   if (nothingMounted) {
     return (
-      <section ref={mountHelp} tabIndex={-1} aria-labelledby={`${id}-nothing`}>
+      <section className="mount-help" ref={mountHelp} tabIndex={-1} aria-labelledby={`${id}-nothing`}>
         <p id={`${id}-nothing`}>{text.nothingMounted}</p>
         <pre tabIndex={0}>
           <code>{text.compose}</code>

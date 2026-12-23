@@ -48,6 +48,11 @@ a.wordmark {
   outline-offset: 2px;
 }
 
+/* A block of text that takes focus: its ring keeps clear of the words. */
+.mount-help:focus-visible {
+  outline-offset: 0.6rem;
+}
+
 /* A heading takes focus to say where you are. It can't be operated, so it shows no ring. */
 h1:focus {
   outline: none;
