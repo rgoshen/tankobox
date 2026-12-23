@@ -337,3 +337,26 @@ test.each([
   await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument())
   expect(server.sent('POST', '/api/libraries/1/scan')).toHaveLength(2)
 })
+
+test('an error about one scan goes when the next one comes', async () => {
+  const server = withLibrary()
+  server.jobs = [job({ id: 7 })]
+  server.on('POST', '/api/jobs/7/cancel', () =>
+    json({ detail: 'That job has already ended.', code: 'job_not_cancellable' }, 409),
+  )
+  server.on('POST', '/api/libraries/1/scan', () => json({ detail: 'Something broke.' }, 500))
+  const { user } = renderApp('/')
+  const source = await stream()
+
+  await user.click(await screen.findByRole('button', { name: 'Cancel scan' }))
+  await screen.findByText('That scan had already ended.')
+  act(() => source.send('job', job({ id: 8, state: 'done' })))
+  await waitFor(() =>
+    expect(screen.queryByText('That scan had already ended.')).not.toBeInTheDocument(),
+  )
+
+  await user.click(screen.getByRole('button', { name: 'Scan now' }))
+  await screen.findByRole('alert')
+  act(() => source.send('job', job({ id: 9, state: 'done' })))
+  await waitFor(() => expect(screen.queryByRole('alert')).not.toBeInTheDocument())
+})

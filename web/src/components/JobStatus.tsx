@@ -56,7 +56,7 @@ export function JobStatus({ library, job, asked, onCancel }: Props) {
           </button>
         </div>
       )}
-      {cancel.isError && (
+      {cancel.isError && cancel.variables === job?.id && (
         <p className="error" role="alert">
           {errorText(cancel.error)}
         </p>

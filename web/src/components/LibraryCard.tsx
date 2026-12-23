@@ -33,18 +33,24 @@ export function LibraryCard({ library, job, onRemoved }: Props) {
     void queryClient.invalidateQueries({ queryKey: scansQuery.queryKey })
     void queryClient.invalidateQueries({ queryKey: librariesQuery.queryKey })
   }
+  // Each request carries the id of the scan then on the card, so that its error is shown only
+  // until the next one.
   const start = (action: 'scan' | 'confirm-missing') =>
     api<{ job_id: number }>(`${url}/${action}`, { method: 'POST' })
-  const scan = useMutation({
+  type Started = { job_id: number }
+  const scan = useMutation<Started, Error, number | undefined>({
     mutationFn: () => start('scan'),
     onSuccess: () => {
       scanOwedRef.current = false
       refresh()
     },
   })
-  const confirm = useMutation({ mutationFn: () => start('confirm-missing'), onSettled: refresh })
+  const confirm = useMutation<Started, Error, number | undefined>({
+    mutationFn: () => start('confirm-missing'),
+    onSettled: refresh,
+  })
   const scanning = job !== undefined && isUnfinished(job)
-  const problem = scan.error ?? confirm.error
+  const problem = [scan, confirm].find((asked) => asked.variables === job?.id)?.error
 
   return (
     <article className={`volume ${library.type}`} aria-labelledby={id}>
@@ -68,7 +74,7 @@ export function LibraryCard({ library, job, onRemoved }: Props) {
               type="button"
               aria-describedby={`${id}-mark`}
               disabled={confirm.isPending}
-              onClick={() => confirm.mutate(undefined, { onSuccess: keepFocus })}
+              onClick={() => confirm.mutate(job?.id, { onSuccess: keepFocus })}
             >
               {text.markMissing}
             </button>
@@ -79,7 +85,7 @@ export function LibraryCard({ library, job, onRemoved }: Props) {
               type="button"
               aria-describedby={`${id}-check`}
               disabled={scan.isPending || scanning}
-              onClick={() => scan.mutate(undefined, { onSuccess: keepFocus })}
+              onClick={() => scan.mutate(job?.id, { onSuccess: keepFocus })}
             >
               {text.checkAgain}
             </button>
@@ -107,7 +113,7 @@ export function LibraryCard({ library, job, onRemoved }: Props) {
           type="button"
           aria-disabled={scan.isPending || scanning}
           onClick={() => {
-            if (!scan.isPending && !scanning) scan.mutate()
+            if (!scan.isPending && !scanning) scan.mutate(job?.id)
           }}
         >
           {text.scanNow}

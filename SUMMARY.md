@@ -1,5 +1,19 @@
 # Summary
 
+## [2026-12-22 21:29] Commit Summary
+
+**Change Type:** Fix
+**Scope:** web
+
+**Summary:**
+An error from scan now, cancel or mark as missing goes when a newer scan appears.
+
+**Rationale:**
+It stayed on the card through later scans.
+
+**References:**
+- TODO.md: Part B first usable version, plan Task 14
+
 ## [2026-12-22 21:28] Commit Summary
 
 **Change Type:** Fix
