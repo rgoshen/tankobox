@@ -550,6 +550,10 @@ class _Scan:
         are, and so on along a chain of renames. In doubt are the comics of the ``fresh``
         unread files, and, while there is any such file, what a changed path held before if no
         other file has it now, as it may be in that one.
+
+        So each scan that brings another new unreadable file puts those changed paths off
+        again, and a steady stream of them can do so without end. Nothing is lost by it: the
+        records stay as they were.
         """
         ties: dict[str, set[str]] = {}
         for path, read in self.held.items():
@@ -684,6 +688,10 @@ class _Scan:
         """Whether what the comic held may now be somewhere else."""
         path = known.comic.relative_path
         if path not in listed or known.comic.id in damaged:
+            return True
+        # A file that can't be read, and is not the one the record was made from. One whose
+        # size and time still match is taken to be the same file.
+        if path in self.thought and self.unread[path] != [known.comic.size, known.comic.mtime_ns]:
             return True
         read = self.held.get(path)
         return read is not None and read.fingerprint != known.fingerprint

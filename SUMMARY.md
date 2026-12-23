@@ -1,5 +1,22 @@
 # Summary
 
+## [2026-12-22 17:51] Commit Summary
+
+**Change Type:** Fix
+**Scope:** scanner
+
+**Summary:**
+A known path that fails to read, and whose size or time differ from the record, has lost its comic for matching. The fuzz now repeats faults for several scans where the comic can be read elsewhere. Documented that a stream of new unreadable files can keep postponing changed paths.
+
+**Rationale:**
+Only damaged files counted as having lost their comic. Matching size and time are taken to be the same file, so a change of permission moves nothing.
+
+**Bug Fix Context:**
+02 renamed to 03 with an unreadable new 02: on the second scan 03 became a new comic, and the new 02 took the old progress once readable.
+
+**References:**
+- TODO.md: Part B first usable version, plan Task 11
+
 ## [2026-12-22 17:39] Commit Summary
 
 **Change Type:** Docs

@@ -5,8 +5,9 @@ new, copied, damaged, still arriving or briefly unreadable, and while scans are 
 a scan has run cleanly, every record is on its own file and every progress on its own pages.
 
 Some things are left out, as the rules cannot tell them apart or allow only one scan for
-them: a fault lasts one scan; of comics with the same pages only one is moved, copied or
-deleted between scans; and a deleted copy's name is not used again.
+them: a fault lasts one scan, unless it is on a new file and the comic that was there can
+be read where it went; of comics with the same pages only one is moved, copied or deleted
+between scans; and a deleted copy's name is not used again.
 """
 
 import contextlib
@@ -24,7 +25,7 @@ from test_scanning import Env, book
 from tankobox.application import scanning
 from tankobox.application.jobs import JobContext, JobStopped
 from tankobox.domain.comic import FileStatus
-from tankobox.infrastructure.archives import open_comic
+from tankobox.infrastructure.archives import MissingToolError, open_comic
 from tankobox.infrastructure.db import upgrade
 from tankobox.infrastructure.tables import Comic, Library
 
@@ -44,13 +45,14 @@ class Faults:
 
     def __init__(self, monkeypatch: pytest.MonkeyPatch) -> None:
         self.unreadable: set[str] = set()
+        self.error: Exception = PermissionError(errno.EACCES, "Permission denied")
         self.stop_at = 0
         self.checks = 0
         check = JobContext.raise_if_cancelled
 
         def opened(source: Any, limits: Any = None) -> Any:
             if source.name in self.unreadable:
-                raise PermissionError(errno.EACCES, "Permission denied")
+                raise self.error
             return open_comic(source, limits)
 
         def stopping(context: JobContext, session: Any = None) -> None:
@@ -64,6 +66,7 @@ class Faults:
 
     def clear(self) -> None:
         self.unreadable, self.stop_at, self.checks = set(), 0, 0
+        self.error = PermissionError(errno.EACCES, "Permission denied")
 
 
 class World:
@@ -138,6 +141,31 @@ class World:
         self.touched |= set(seeds)
         return arrived
 
+    def insert(self) -> list[str]:
+        """Moves a file to a free name and puts a new one where it was."""
+        names = sorted(n for n, file in self.files.items() if file.seed not in self.touched)
+        if not names or not self.free() or self.seeds == len(self.originals):
+            return []
+        name, target = self.rng.choice(names), self.rng.choice(self.free())
+        (self.env.root / name).rename(self.env.root / target)
+        self.files[target] = self.files.pop(name)
+        self.touched.add(self.files[target].seed)
+        self.put(name, self.seeds)
+        self.seeds += 1
+        return [target, name]
+
+    def may_stay_faulty(self, name: str, before: dict[str, File], readable: list[str]) -> bool:
+        """Whether a fault on ``name`` may outlast a scan.
+
+        Its pages must be new, so that no record waits for them, and the comic that was at
+        the name, if any, must be among the files that moved and can be read.
+        """
+        seed = self.files[name].seed
+        if seed in self.read.values() or any(file.seed == seed for file in before.values()):
+            return False
+        was = before.get(name)
+        return was is None or any(self.files[other].seed == was.seed for other in readable)
+
     def damage(self) -> None:
         self.junk += 1
         (self.env.root / f"junk{self.junk}.cbz").write_bytes(b"junk")
@@ -146,9 +174,12 @@ class World:
         self.touched = set()
         arrived: list[str] = []
         for _ in range(self.rng.randint(1, 4)):
-            kind = self.rng.choice(["rotate"] * 4 + ["new", "new", "copy", "delete", "damage"])
+            kinds = ["rotate"] * 4 + ["insert"] * 2 + ["new", "new", "copy", "delete", "damage"]
+            kind = self.rng.choice(kinds)
             if kind == "rotate":
                 arrived += self.rotate()
+            elif kind == "insert":
+                arrived += self.insert()
             elif kind == "new":
                 arrived += filter(None, [self.new()])
             elif kind == "copy":
@@ -176,19 +207,30 @@ class World:
             assert by_id[comic_id].fingerprint == self.prints[seed], comic_id
 
     def round(self, faults: Faults) -> None:
+        before = dict(self.files)
         arrived = self.change()
         root = self.env.root
         arriving = [name for name in arrived if self.rng.random() < 0.3]
         whole = {name: (root / name).read_bytes() for name in arriving}
         for name, data in whole.items():
             (root / name).write_bytes(data[:60])
+        unreadable = set()
         if self.files and self.rng.random() < 0.5:
-            faults.unreadable = {self.rng.choice(sorted(self.files))}
-        if self.rng.random() < 0.4:
-            faults.stop_at = self.rng.randint(1, 12)
-        with contextlib.suppress(JobStopped):
-            self.env.scan()
-        faults.clear()
+            # More often than not one that has just arrived, as those are the ones read.
+            names = arrived if arrived and self.rng.random() < 0.7 else sorted(self.files)
+            unreadable = {self.rng.choice(names)}
+        faulty = unreadable | set(arriving)
+        readable = [name for name in arrived if name not in faulty]
+        lasting = all(self.may_stay_faulty(name, before, readable) for name in faulty)
+        scans = self.rng.randint(2, 3) if faulty and lasting else 1
+        error = self.rng.choice([faults.error, MissingToolError("unar is not installed")])
+        for _ in range(scans):
+            faults.unreadable, faults.error = unreadable, error
+            if self.rng.random() < 0.4:
+                faults.stop_at = self.rng.randint(1, 12)
+            with contextlib.suppress(JobStopped):
+                self.env.scan()
+            faults.clear()
         for name, data in whole.items():
             (root / name).write_bytes(data)
         self.settle()

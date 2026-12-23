@@ -1120,6 +1120,85 @@ def test_a_stalled_copy_does_not_take_the_progress_of_the_comic_it_replaces(env:
     assert env.progress() == {original: 2}
 
 
+UNREADABLE = [
+    PermissionError(errno.EACCES, "Permission denied"),
+    MissingToolError("unar is not installed"),
+]
+
+
+@pytest.mark.parametrize("error", UNREADABLE, ids=["permission", "no tool"])
+def test_a_file_that_stays_unreadable_does_not_keep_a_comic_found_elsewhere(
+    env: Env, monkeypatch: pytest.MonkeyPatch, error: Exception
+) -> None:
+    """02 is renamed to 03, and the new 02 cannot be read for several scans."""
+    (original,) = numbered(env, 2)
+    (env.root / "02.cbz").rename(env.root / "03.cbz")
+    book(env.root / "02.cbz", 7)
+    with monkeypatch.context() as patch:
+        fail_on(patch, "02.cbz", error)
+        env.scan()
+        env.scan()
+
+        assert ids(env) == {"03.cbz": original}
+        assert env.scan().state is JobState.DONE_WITH_ERRORS
+        assert ids(env) == {"03.cbz": original}
+
+    env.scan()
+
+    assert ids(env)["03.cbz"] == original
+    assert ids(env)["02.cbz"] != original
+    assert env.progress() == {original: 2}
+
+
+def test_a_renamed_chain_is_followed_past_a_file_that_stays_unreadable(
+    env: Env, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    originals = numbered(env, 1, 2)
+    shift(env, 1, 2)
+    book(env.root / "01.cbz", 9)
+    with monkeypatch.context() as patch:
+        fail_on(patch, "01.cbz", PermissionError(errno.EACCES, "Permission denied"))
+        env.scan()
+        env.scan()
+        assert_shifted(env, originals)
+
+    env.scan()
+
+    assert_shifted(env, originals)
+
+
+def test_a_change_of_permission_does_not_displace_an_unmoved_comic(env: Env) -> None:
+    (original,) = numbered(env, 1)
+    shutil.copy(env.root / "01.cbz", env.root / "copy.cbz")
+    (env.root / "01.cbz").chmod(0)
+    try:
+        env.scan()
+        env.scan()
+    finally:
+        (env.root / "01.cbz").chmod(0o644)
+
+    assert ids(env)["01.cbz"] == original
+    assert ids(env)["copy.cbz"] != original
+
+
+def test_a_damaged_comic_that_then_cannot_be_read_is_not_displaced(
+    env: Env, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Its size and time are those of the record, so nothing says it is another file."""
+    (original,) = numbered(env, 1)
+    whole = (env.root / "01.cbz").read_bytes()
+    (env.root / "01.cbz").write_bytes(b"junk")
+    env.scan()
+    fail_on(monkeypatch, "01.cbz", PermissionError(errno.EACCES, "Permission denied"))
+    (env.root / "copy.cbz").write_bytes(whole)
+
+    env.scan()
+    env.scan()
+
+    assert ids(env)["01.cbz"] == original
+    assert ids(env)["copy.cbz"] != original
+
+
 # Confirmation
 
 
