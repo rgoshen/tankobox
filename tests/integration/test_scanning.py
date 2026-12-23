@@ -37,9 +37,11 @@ from tankobox.domain.comic import (
     LibraryType,
     Source,
 )
+from tankobox.infrastructure import image_drawing
 from tankobox.infrastructure.archives import MissingToolError, NeedsLocalFile, open_comic
 from tankobox.infrastructure.db import session_factory, upgrade
-from tankobox.infrastructure.image_drawing import cover_path
+from tankobox.infrastructure.image_drawing import CoverFiles, PillowDrawing, cover_path
+from tankobox.infrastructure.jxl import Jxl
 from tankobox.infrastructure.library_folders import LocalLibraryFolders
 from tankobox.infrastructure.safe_path import PathOutsideRoot
 from tankobox.infrastructure.storage import LocalStorage
@@ -74,7 +76,12 @@ class Env:
         context = JobContext(self.queue, job, threading.Event(), progress_interval=0)
         try:
             scanning.scan_library(
-                context, job.payload, sessions=self.sessions, settings=self.settings
+                context,
+                job.payload,
+                uow=SqliteUnitOfWork(self.sessions),
+                covers=CoverFiles(self.settings.config_dir),
+                drawing=PillowDrawing(Jxl()),
+                libraries_dir=self.settings.libraries_dir,
             )
         except BaseException:
             self.queue.cancel(job.id)
@@ -266,7 +273,7 @@ def test_failed_cover_leaves_the_comic_present(
         def full(*args: object) -> Path:
             raise OSError(errno.ENOSPC, "No space left on device")
 
-        monkeypatch.setattr(scanning, "save_cover", full)
+        monkeypatch.setattr(image_drawing, "save_cover", full)
         book(env.root / "a.cbz", 1)
     else:
         make_cbz(env.root / "a.cbz", files=[("p1.png", b"not an image")])
@@ -875,14 +882,14 @@ def test_a_share_lost_after_reading_marks_nothing_missing(
     env.scan()
     (env.root / "a.cbz").unlink()
     book(env.root / "c.cbz", 3)
-    real = scanning.save_cover
+    real = image_drawing.save_cover
 
     def last_thing(*args: Any) -> Path:
         path = real(*args)
         drop_share(env.root)
         return path
 
-    monkeypatch.setattr(scanning, "save_cover", last_thing)
+    monkeypatch.setattr(image_drawing, "save_cover", last_thing)
     env.scan()
 
     assert env.library().status is LibraryStatus.OFFLINE
@@ -897,7 +904,7 @@ def test_a_share_lost_that_uncovers_other_comics_marks_nothing_missing(
     env.scan()
     (env.root / "a.cbz").unlink()
     book(env.root / "c.cbz", 3)
-    real = scanning.save_cover
+    real = image_drawing.save_cover
 
     def last_thing(*args: Any) -> Path:
         path = real(*args)
@@ -906,7 +913,7 @@ def test_a_share_lost_that_uncovers_other_comics_marks_nothing_missing(
         book(env.root / "under.cbz", 4)
         return path
 
-    monkeypatch.setattr(scanning, "save_cover", last_thing)
+    monkeypatch.setattr(image_drawing, "save_cover", last_thing)
     env.scan()
 
     assert env.library().status is LibraryStatus.OFFLINE
@@ -1489,7 +1496,10 @@ def test_the_log_says_which_comic_failed(
     def broken(*args: object) -> None:
         raise RuntimeError("a fault of ours")
 
-    monkeypatch.setattr(scanning, "make_cover" if fault == "cover" else "open_comic", broken)
+    if fault == "cover":
+        monkeypatch.setattr(image_drawing, "make_cover", broken)
+    else:
+        monkeypatch.setattr(scanning, "open_comic", broken)
 
     env.scan()
 
@@ -1779,7 +1789,7 @@ def test_what_moved_comics_are_searched_by_is_folded_before_the_lock(
 
 def test_a_removed_library_is_not_written_to(env: Env, monkeypatch: pytest.MonkeyPatch) -> None:
     book(env.root / "a.cbz", 1)
-    real = scanning.save_cover
+    real = image_drawing.save_cover
 
     def removed(*args: Any) -> Path:
         env.service.delete(env.library_id)
@@ -1788,7 +1798,7 @@ def test_a_removed_library_is_not_written_to(env: Env, monkeypatch: pytest.Monke
             session.add(Library(name="Next", type=LibraryType.COMICS, root_path="next"))
         return real(*args)
 
-    monkeypatch.setattr(scanning, "save_cover", removed)
+    monkeypatch.setattr(image_drawing, "save_cover", removed)
 
     with pytest.raises(JobStopped):
         env.scan()
@@ -1806,7 +1816,9 @@ def test_covers_are_not_made_twice(env: Env, monkeypatch: pytest.MonkeyPatch) ->
     book(env.root / "a.cbz", 1)
     env.scan()
     made: list[object] = []
-    monkeypatch.setattr(scanning, "make_cover", lambda reader: made.append(reader) or b"")
+    monkeypatch.setattr(
+        image_drawing, "make_cover", lambda reader, stopped: made.append(reader) or b""
+    )
 
     shutil.copy(env.root / "a.cbz", env.root / "b.cbz")
     env.scan()
@@ -1821,8 +1833,8 @@ def test_the_worker_scans_every_library_by_itself(env: Env) -> None:
     with env.sessions.begin() as session:
         session.get_one(Library, env.library_id).status = LibraryStatus.OFFLINE
 
-    scanning.queue_all_scans(env.sessions, env.queue)
-    scanning.queue_all_scans(env.sessions, env.queue)
+    scanning.queue_all_scans(SqliteUnitOfWork(env.sessions), env.queue)
+    scanning.queue_all_scans(SqliteUnitOfWork(env.sessions), env.queue)
 
     job = env.queue.claim(Lane.SCAN, "test")
     assert job is not None

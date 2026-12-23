@@ -62,8 +62,9 @@ from tankobox.infrastructure.archives import (
     UnreadableComic,
     open_comic,
 )
-from tankobox.infrastructure.image_drawing import cover_path, make_cover
+from tankobox.infrastructure.image_drawing import CoverFiles, PillowDrawing, cover_path, make_cover
 from tankobox.infrastructure.tables import Comic, Library
+from tankobox.infrastructure.unit_of_work import SqliteUnitOfWork
 
 PAGE = (DATA / "page.jxl").read_bytes()  # 900x1400
 ROTATED = (DATA / "rotated.jxl").read_bytes()  # stored 100x150, shown 150x100
@@ -456,8 +457,10 @@ def test_a_cancelled_scan_does_not_wait_for_the_decoder(
         scan_library(
             JobContext(scan.queue, job, stopping),
             job.payload,
-            sessions=scan.sessions,
-            settings=scan.settings,
+            uow=SqliteUnitOfWork(scan.sessions),
+            covers=CoverFiles(scan.settings.config_dir),
+            drawing=PillowDrawing(jxl.Jxl()),
+            libraries_dir=scan.settings.libraries_dir,
         )
 
     assert time.monotonic() - before < 10

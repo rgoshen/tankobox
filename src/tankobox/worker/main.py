@@ -203,20 +203,28 @@ def run(handlers: Mapping[str, Handler] | None = None, settings: Settings | None
         uow = SqliteUnitOfWork(sessions)
         queue = JobQueue(uow)
         if handlers is None:
+            covers = CoverFiles(settings.config_dir)
+            drawing = PillowDrawing(Jxl())
             handlers = {
-                "scan": partial(scan_library, sessions=sessions, settings=settings),
+                "scan": partial(
+                    scan_library,
+                    uow=uow,
+                    covers=covers,
+                    drawing=drawing,
+                    libraries_dir=settings.libraries_dir,
+                ),
                 "cover": partial(
                     make_missing_cover,
                     uow=uow,
-                    covers=CoverFiles(settings.config_dir),
-                    drawing=PillowDrawing(Jxl()),
+                    covers=covers,
+                    drawing=drawing,
                     libraries_dir=settings.libraries_dir,
                 ),
             }
         worker = Worker(
             queue,
             handlers,
-            schedule=partial(queue_all_scans, sessions, queue),
+            schedule=partial(queue_all_scans, uow, queue),
             schedule_interval=settings.scan_interval_minutes * 60,
         )
         worker.start()

@@ -23,22 +23,16 @@ APPLICATION_LIBRARIES = frozenset({"argon2"})
 # The standard library's own databases.
 DATABASE_MODULES = frozenset({"dbm", "sqlite3"})
 
-# Modules that don't keep to the rule yet. Each phase of the refactor shortens this, and the
-# last one deletes it (docs/superpowers/plans/2026-12-22-application-ports.md).
-NOT_CONVERTED = frozenset(
-    {
-        "tankobox.application.listing",
-        "tankobox.application.scanning",
-    }
-)
-
-# What a converted module may still import from ``infrastructure``: how comics are stored and
-# read. Phase 7 moves those interfaces into the ports, and this goes.
+# What a module of ``application`` may still import from ``infrastructure``: how comics are
+# stored and read. Phase 7 moves those interfaces into the ports, and this goes.
 _READING = frozenset({"tankobox.infrastructure.archives", "tankobox.infrastructure.safe_path"})
+_STORAGE = frozenset({"tankobox.infrastructure.storage"})
 UNTIL_PHASE_7 = {
-    "tankobox.application.comic_files": frozenset({"tankobox.infrastructure.storage"}),
+    "tankobox.application.comic_files": _STORAGE,
     "tankobox.application.cover_job": _READING,
     "tankobox.application.images": _READING,
+    "tankobox.application.listing": _STORAGE,
+    "tankobox.application.scanning": _READING | _STORAGE | {"tankobox.infrastructure.comicinfo"},
 }
 
 
@@ -83,8 +77,7 @@ def forbidden_in_application(code: str, package: str = "tankobox.application") -
             or top in libraries
             or any(within(name, module) for module in ours)
         )
-        # An unconverted module would bring in with it what the rule keeps out.
-        if not allowed or any(within(name, module) for module in NOT_CONVERTED):
+        if not allowed:
             found.append(name)
     return found
 
@@ -194,21 +187,11 @@ def test_application_imports_no_infrastructure_or_database_library() -> None:
     modules = application_modules()
     assert "tankobox.application.auth" in modules, "no application files found"
 
-    broken = {name: found for name, found in modules.items() if found}
-
-    assert {name: found for name, found in broken.items() if name not in NOT_CONVERTED} == {}
-
-
-def test_every_module_listed_as_not_converted_still_needs_to_be() -> None:
-    broken = {name for name, found in application_modules().items() if found}
-
-    assert NOT_CONVERTED - broken == set(), "take these off NOT_CONVERTED"
+    assert {name: found for name, found in modules.items() if found} == {}
 
 
 def test_the_ports_are_never_excused() -> None:
-    excuses = NOT_CONVERTED | UNTIL_PHASE_7.keys()
-
-    assert not [name for name in excuses if within(name, "tankobox.application.ports")]
+    assert not [name for name in UNTIL_PHASE_7 if within(name, "tankobox.application.ports")]
 
 
 def test_only_what_a_module_is_excused_for_is_let_through() -> None:
@@ -241,20 +224,6 @@ def test_every_excuse_until_phase_7_is_still_needed() -> None:
             assert any(within(name, other) for name in imported), (
                 f"{module} no longer needs {other}"
             )
-
-
-@pytest.mark.parametrize(
-    "code",
-    [
-        "from tankobox.application.listing import find_comics",
-        "from tankobox.application import listing",
-        "from .listing import find_comics",
-        "from . import listing",
-        "def later():\n    import tankobox.application.listing",
-    ],
-)
-def test_a_converted_module_may_not_import_an_unconverted_one(code: str) -> None:
-    assert forbidden_in_application(code)
 
 
 @pytest.mark.parametrize(

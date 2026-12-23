@@ -121,7 +121,7 @@ class ScanRepository(Protocol):
     def describe(self, comic_id: int, metadata: Metadata) -> None:
         """Gives a comic these fields and no others.
 
-        For a comic that ``comics`` or ``add`` gave in this transaction.
+        For a comic that ``comics`` or ``add`` gave in this transaction, once.
         """
 
     def move_aside(self, comic_ids: Sequence[int], placeholder: PlaceholderRule) -> None:

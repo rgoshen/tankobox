@@ -106,7 +106,14 @@ class Scanned:
         job = self.queue.claim(Lane.SCAN, "test")
         assert job is not None
         context = JobContext(self.queue, job, threading.Event())
-        scan_library(context, job.payload, sessions=self.sessions, settings=self.settings)
+        scan_library(
+            context,
+            job.payload,
+            uow=SqliteUnitOfWork(self.sessions),
+            covers=CoverFiles(self.settings.config_dir),
+            drawing=PillowDrawing(Jxl()),
+            libraries_dir=self.settings.libraries_dir,
+        )
         self.queue.finish(job)
         with self.sessions() as session:
             return {c.relative_path: c for c in session.scalars(select(Comic))}

@@ -20,6 +20,8 @@ from tankobox.application.jobs import Job, JobContext, JobQueue, Lane
 from tankobox.config import Settings
 from tankobox.domain.comic import FileStatus, LibraryType
 from tankobox.infrastructure.db import session_factory, upgrade, write_transaction
+from tankobox.infrastructure.image_drawing import CoverFiles, PillowDrawing
+from tankobox.infrastructure.jxl import Jxl
 from tankobox.infrastructure.tables import Comic, Library, ReadingProgress
 from tankobox.infrastructure.unit_of_work import SqliteUnitOfWork
 from tankobox.web.app import create_app
@@ -75,7 +77,14 @@ class Catalog:
 
     def _run(self, job: Job) -> None:
         context = JobContext(self.queue, job, threading.Event(), progress_interval=0)
-        scanning.scan_library(context, job.payload, sessions=self.sessions, settings=self.settings)
+        scanning.scan_library(
+            context,
+            job.payload,
+            uow=SqliteUnitOfWork(self.sessions),
+            covers=CoverFiles(self.settings.config_dir),
+            drawing=PillowDrawing(Jxl()),
+            libraries_dir=self.settings.libraries_dir,
+        )
         self.queue.finish(job)
 
     def get(self, url: str, **params: Any) -> Any:

@@ -163,7 +163,8 @@ class SqliteScans:
 
     def describe(self, comic_id: int, metadata: Metadata) -> None:
         comic = self._comics[comic_id]
-        by_name = self._fields[comic_id]
+        # Let go of here, so that rows that are not changing don't pile up over 20,000 comics.
+        by_name = self._fields.pop(comic_id)
         for name, row in by_name.items():
             if name not in metadata.fields:
                 self._session.delete(row)
