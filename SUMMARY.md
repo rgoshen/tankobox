@@ -1,5 +1,19 @@
 # Summary
 
+## [2026-12-23 04:04] Commit Summary
+
+**Change Type:** Docs
+**Scope:** reader
+
+**Summary:**
+Screenshots of the reader with invented, drawn pages: one page, two pages, right to left with the controls shown, and a phone. CLAUDE.md now says the browsing and reading screens exist.
+
+**Rationale:**
+The comic page is shown with its Read button. The pictures are made in a scratch library, so nothing from anyone's collection is in them.
+
+**References:**
+- TODO.md: Feature, Part B first usable version (plan Task 16)
+
 ## [2026-12-23 03:47] Commit Summary
 
 **Change Type:** Feature
