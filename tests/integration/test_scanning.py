@@ -868,6 +868,63 @@ def test_a_known_comic_the_walk_cannot_list_is_not_missing(
     assert env.queue.failures(job.id) == [("sub", "Its name is not valid UTF-8. Rename it.")]
 
 
+# Comics that wait for files that could not be read
+
+
+def numbered(env: Env, *numbers: int) -> list[int]:
+    """Comics ``01.cbz`` and so on, each read to the page of its number, and their ids."""
+    for number in numbers:
+        book(env.root / f"{number:02}.cbz", number)
+    env.scan()
+    for number in numbers:
+        env.read(f"{number:02}.cbz", number)
+    return [ids(env)[f"{number:02}.cbz"] for number in numbers]
+
+
+def shift(env: Env, *numbers: int) -> None:
+    """Renames each to the next number, as when an issue is inserted before them."""
+    for number in sorted(numbers, reverse=True):
+        (env.root / f"{number:02}.cbz").rename(env.root / f"{number + 1:02}.cbz")
+
+
+def content(env: Env, seed: int) -> bytes:
+    return book(env.root.parent / f"{seed}.cbz", seed).read_bytes()
+
+
+def assert_shifted(env: Env, originals: list[int]) -> None:
+    paths = [f"{number:02}.cbz" for number in range(2, 2 + len(originals))]
+    assert [ids(env)[path] for path in paths] == originals
+    assert env.progress() == dict(zip(originals, range(1, 1 + len(originals)), strict=True))
+
+
+def test_a_renamed_chain_is_followed_while_a_new_file_is_arriving(env: Env) -> None:
+    originals = numbered(env, 1, 2)
+    shift(env, 1, 2)
+    arriving = content(env, 7)
+    (env.root / "01.cbz").write_bytes(arriving[:100])
+
+    env.scan()
+    (env.root / "01.cbz").write_bytes(arriving)
+    env.scan()
+
+    assert_shifted(env, originals)
+
+
+def test_a_renamed_chain_waits_together_for_one_failed_read(
+    env: Env, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    originals = numbered(env, 1, 2, 3)
+    shift(env, 1, 2, 3)
+    book(env.root / "01.cbz", 9)
+    with monkeypatch.context() as patch:
+        fail_on(patch, "01.cbz", PermissionError(errno.EACCES, "Permission denied"))
+        env.scan()
+
+    env.scan()
+
+    assert_shifted(env, originals)
+
+
 # Confirmation
 
 

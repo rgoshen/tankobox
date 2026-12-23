@@ -517,9 +517,7 @@ class _Scan:
 
     def _finish(self, considered: list[_Known], vanished: list[int], listed: set[str]) -> None:
         """Moves, then comics that are gone, all in one transaction."""
-        for path in [p for p, read in self.held.items() if read.fingerprint in self.unsettled]:
-            del self.held[path]
-            self.ctx.item_failed(path, _LATER)
+        self._defer()
         total = sum(k.comic.status is not FileStatus.MISSING for k in considered)
         self._check_before_finishing(may_be_missing=bool(vanished) or bool(self.held))
         with self.write() as session:
@@ -541,6 +539,29 @@ class _Scan:
             else:
                 library.pending_missing = len(gone)
             library.approved_missing = None
+
+    def _defer(self) -> None:
+        """Puts off every held file that is tied to something not known for certain.
+
+        A held path ties what is at it now to what its comic was. If either is in doubt, both
+        are, and so on along a chain of renames.
+        """
+        ties: dict[str, set[str]] = {}
+        for path, read in self.held.items():
+            owner = self.known.get(path)
+            both = (read.fingerprint, None if owner is None else owner.fingerprint)
+            ties[path] = {fingerprint for fingerprint in both if fingerprint is not None}
+        doubted = list(self.unsettled)
+        tied: defaultdict[str, list[str]] = defaultdict(list)
+        for path, fingerprints in ties.items():
+            for fingerprint in fingerprints:
+                tied[fingerprint].append(path)
+        while doubted:
+            for path in tied.pop(doubted.pop(), ()):
+                if path in self.held:
+                    del self.held[path]
+                    self.ctx.item_failed(path, _LATER)
+                    doubted.extend(ties[path])
 
     def _check_before_finishing(self, *, may_be_missing: bool) -> None:
         self.ctx.raise_if_cancelled()

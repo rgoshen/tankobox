@@ -1,5 +1,22 @@
 # Summary
 
+## [2026-12-22 17:26] Commit Summary
+
+**Change Type:** Fix
+**Scope:** scanner
+
+**Summary:**
+A held path now waits if either the new content or its own comic is in doubt, and the doubt spreads along the chain.
+
+**Rationale:**
+Deferring one link of a chain while applying the others gave comics away: the deferred original ended up MISSING with its progress.
+
+**Bug Fix Context:**
+Only the new content's fingerprint was checked against the unsettled set.
+
+**References:**
+- TODO.md: Part B first usable version, plan Task 11
+
 ## [2026-12-22 17:22] Commit Summary
 
 **Change Type:** Refactor
