@@ -2321,3 +2321,23 @@ export interface operations {
         };
     };
 }
+type FlattenedDeepRequired<T> = {
+    [K in keyof T]-?: FlattenedDeepRequired<T[K] extends unknown[] | undefined | null ? Extract<T[K], unknown[]>[number] : T[K]>;
+};
+type ReadonlyArray<T> = [
+    Exclude<T, undefined>
+] extends [
+    unknown[]
+] ? Readonly<Exclude<T, undefined>> : Readonly<Exclude<T, undefined>[]>;
+export const comicDetailReading_directionValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["ComicDetail"]["reading_direction"]> = ["ltr", "rtl"];
+export const comicFormatValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["ComicFormat"]> = ["cbz", "cbr", "cb7", "pdf", "folder"];
+export const comicItemReading_directionValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["ComicItem"]["reading_direction"]> = ["ltr", "rtl"];
+export const fileStatusValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["FileStatus"]> = ["present", "missing", "unreadable"];
+export const healthStatusValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["Health"]["status"]> = ["ok", "unhealthy"];
+export const jobStateValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["JobState"]> = ["queued", "running", "waiting", "done", "done_with_errors", "failed", "cancelled"];
+export const libraryStatusValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["LibraryStatus"]> = ["online", "offline"];
+export const libraryTypeValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["LibraryType"]> = ["comics", "manga"];
+export const orderValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["Order"]> = ["asc", "desc"];
+export const sortValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["Sort"]> = ["series", "title", "added", "last_read"];
+export const statusValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["Status"]> = ["unread", "in_progress", "read", "missing", "unreadable"];
+export const widthValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["Width"]> = [800, 1200, 1600, 2400];

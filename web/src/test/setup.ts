@@ -16,6 +16,9 @@ HTMLDialogElement.prototype.close ??= function (this: HTMLDialogElement) {
   this.dispatchEvent(new Event('close'))
 }
 HTMLElement.prototype.scrollIntoView ??= () => {}
+HTMLElement.prototype.scrollTo ??= () => {}
+// jsdom loads no pictures: each is ready as soon as it is asked for.
+HTMLImageElement.prototype.decode ??= () => Promise.resolve()
 
 beforeEach(() => {
   FakeEventSource.instances = []
