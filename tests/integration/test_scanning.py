@@ -1636,6 +1636,43 @@ def test_a_never_read_record_removed_during_the_scan_does_not_fail_it(
     assert {path: comic.id for path, comic in env.comics().items()} == {"b.cbz": moved.id}
 
 
+def credit(name: str) -> str:
+    return f"<ComicInfo><Writer>{name}</Writer></ComicInfo>"
+
+
+@pytest.mark.parametrize("returns_as", ["b.cbz", "z.cbz"], ids=["its old path", "a new path"])
+def test_a_comic_removed_during_the_scan_that_finds_its_file_is_new_again(
+    env: Env, monkeypatch: pytest.MonkeyPatch, returns_as: str
+) -> None:
+    monkeypatch.setattr(scanning, "READERS", 1)
+    book(env.root / "a.cbz", 1, comicinfo=credit("A"))
+    env.scan()
+    book(env.root / "b.cbz", 2, comicinfo=credit("B"))
+    env.scan()
+    old = env.comics()["b.cbz"]
+    (env.root / "b.cbz").rename(env.settings.config_dir / "away")
+    env.scan()
+    assert env.comics()["b.cbz"].file_status is FileStatus.MISSING
+    (env.settings.config_dir / "away").rename(env.root / returns_as)
+    book(env.root / "a2.cbz", 3, comicinfo=credit("C"))
+    real = scanning._Scan._load
+
+    def load_then_remove(scan: Any) -> Any:
+        known = real(scan)
+        catalog.CatalogService(env.sessions).remove_missing(old.id)
+        return known
+
+    monkeypatch.setattr(scanning._Scan, "_load", load_then_remove)
+
+    assert env.scan().state is JobState.DONE
+
+    comics = env.comics()
+    assert sorted(comics) == sorted(["a.cbz", "a2.cbz", returns_as])
+    writers = {path: env.fields(path)["Writer"][0] for path in comics}
+    assert writers == {"a.cbz": "A", "a2.cbz": "C", returns_as: "B"}
+    assert old.id not in {comic.id for comic in comics.values()}
+
+
 def test_a_removed_library_is_not_written_to(env: Env, monkeypatch: pytest.MonkeyPatch) -> None:
     book(env.root / "a.cbz", 1)
     real = scanning.save_cover

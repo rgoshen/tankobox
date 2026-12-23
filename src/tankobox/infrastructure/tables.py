@@ -105,6 +105,8 @@ class Base(DeclarativeBase):
 
 class Library(Base):
     __tablename__ = "library"
+    # An id is never given out twice: scans, jobs and browsers hold on to them.
+    __table_args__ = {"sqlite_autoincrement": True}  # noqa: RUF012
 
     id: Mapped[int] = mapped_column(primary_key=True)
     name: Mapped[str]
@@ -128,7 +130,10 @@ class Library(Base):
 
 class Comic(Base):
     __tablename__ = "comic"
-    __table_args__ = (UniqueConstraint("library_id", "relative_path"),)
+    __table_args__ = (
+        UniqueConstraint("library_id", "relative_path"),
+        {"sqlite_autoincrement": True},
+    )
 
     id: Mapped[int] = mapped_column(primary_key=True)
     library_id: Mapped[int] = mapped_column(ForeignKey("library.id", ondelete="CASCADE"))

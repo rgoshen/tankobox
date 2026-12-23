@@ -368,7 +368,7 @@ class _Scan:
 
     def library(self, session: Session) -> Library:
         """The library, in a write transaction, once it is sure the job should still write."""
-        # A removed library's id may be another's by now, but then the job is cancelled.
+        # Removing a library cancels its jobs, so this comes first.
         self.ctx.raise_if_cancelled(session)
         library = session.get(Library, self.library_id)
         assert library is not None

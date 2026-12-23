@@ -1,5 +1,19 @@
 # Summary
 
+## [2026-12-22 20:23] Commit Summary
+
+**Change Type:** Fix
+**Scope:** database
+
+**Summary:**
+Migration 0008 rebuilds the comic and library tables with AUTOINCREMENT, starting above every id still written down, and makes the search trigger again.
+
+**Rationale:**
+SQLite gave the highest removed id to the next row. A comic removed while a scan ran could get a new file's record written over by the returning one.
+
+**References:**
+- TODO.md: Part B first usable version, plan Task 13
+
 ## [2026-12-22 20:20] Commit Summary
 
 **Change Type:** Fix
