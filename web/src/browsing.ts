@@ -10,6 +10,8 @@ export type ComicItem = Schemas['ComicItem']
 export type Sort = Schemas['Sort']
 export type Order = Schemas['Order']
 export type Status = Schemas['Status']
+export type SeriesGroup = Schemas['SeriesGroup']
+export type View = 'covers' | 'list' | 'series'
 
 export const SORTS: Sort[] = ['series', 'title', 'added', 'last_read']
 export const STATUSES: Status[] = ['unread', 'in_progress', 'read', 'missing', 'unreadable']
@@ -24,13 +26,16 @@ export interface BrowseSearch {
   sort?: Sort
   order?: Order
   status?: Status
+  view?: Exclude<View, 'covers'>
+  /** The series whose comics are shown; "" for those with none. */
+  series?: string
 }
 
 const oneOf = <T extends string>(value: unknown, allowed: readonly T[]) =>
   allowed.find((one) => one === value)
 
 // The router reads "1984" in an address as a number.
-export const words = (value: unknown) =>
+const words = (value: unknown) =>
   typeof value === 'string' || typeof value === 'number' ? String(value) : undefined
 
 export function readSearch(search: Record<string, unknown>): BrowseSearch {
@@ -39,6 +44,8 @@ export function readSearch(search: Record<string, unknown>): BrowseSearch {
     sort: oneOf(search.sort, SORTS),
     order: oneOf<Order>(search.order, ['asc', 'desc']),
     status: oneOf(search.status, STATUSES),
+    view: oneOf(search.view, ['list', 'series'] as const),
+    series: words(search.series)?.slice(0, 1000),
   }
 }
 

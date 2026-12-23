@@ -643,6 +643,60 @@ select {
   font-weight: 400;
 }
 
+/* The list: a comic a line, each part in its own column. */
+.list {
+  container-type: inline-size;
+}
+
+.list a {
+  height: 100%;
+  border-bottom: 1px solid var(--line);
+}
+
+.list a:focus-visible {
+  outline-offset: -3px;
+}
+
+.line {
+  display: grid;
+  grid-template-columns: minmax(0, 3fr) minmax(0, 2fr) 6rem minmax(0, 2fr);
+  align-content: center;
+  gap: 0 0.75rem;
+  height: 100%;
+  padding: 0 0.25rem;
+}
+
+.line > span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.line-title,
+.line-status {
+  font-weight: 600;
+}
+
+.line-detail,
+.line-pages {
+  color: var(--ink-soft);
+}
+
+@container (max-width: 35rem) {
+  .line {
+    grid-template-columns: minmax(0, 1fr) auto;
+  }
+
+  .line-title,
+  .line-status {
+    grid-column: 1 / -1;
+  }
+
+  .line > span {
+    line-height: 1.4;
+  }
+}
+
 /* The page behind a dialog stays put. On the root, as overscroll-behavior on the dialog and its
    backdrop holds the page in Chromium only. */
 :root:has(dialog:modal) {

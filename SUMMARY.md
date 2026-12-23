@@ -6,6 +6,20 @@
 **Scope:** web
 
 **Summary:**
+A list view and a series view for a library. The list has a comic a line, two on a narrow screen. The series view has a cell for each series with its cover, count and unread count, comics with none grouped, and choosing one shows its comics with a way back. Both can try a failed page again.
+
+**Rationale:**
+Both use the same virtual grid, so keyboard use, restoring the place and focus work alike. The series list has no order or status filter on the server, so those controls are hidden there.
+
+**References:**
+- TODO.md: Feature, Part B first usable version (plan Task 15)
+
+## [2026-12-23 03:12] Commit Summary
+
+**Change Type:** Feature
+**Scope:** web
+
+**Summary:**
 A scan of the library that is open refreshes what is on screen, at most about once in 2 seconds, without moving the scroll position or the focus.
 
 **Rationale:**
