@@ -9,10 +9,10 @@ import pytest
 from PIL import Image, ImageFile
 
 from factories import make_cbz
-from tankobox.application import image_drawing
-from tankobox.application.image_drawing import cover_path, make_cover, save_cover
 from tankobox.domain import image_rules
+from tankobox.infrastructure import image_drawing
 from tankobox.infrastructure.archives import Limits, UnreadableComic, open_comic
+from tankobox.infrastructure.image_drawing import cover_path, make_cover, save_cover
 
 
 def encoded(image: Image.Image, kind: str = "PNG", **options: object) -> bytes:

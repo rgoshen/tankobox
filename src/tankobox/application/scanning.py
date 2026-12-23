@@ -27,7 +27,6 @@ from sqlalchemy import or_, select, update
 from sqlalchemy.orm import Session, sessionmaker
 
 from tankobox.application.catalog import Documents
-from tankobox.application.image_drawing import cover_path, make_cover, save_cover
 from tankobox.application.jobs import JobContext, JobQueue
 from tankobox.application.libraries import queue_scan
 from tankobox.application.listing import FORMATS, extension, find_comics, nfc
@@ -46,6 +45,7 @@ from tankobox.infrastructure.archives import (
 )
 from tankobox.infrastructure.comicinfo import parse_comicinfo
 from tankobox.infrastructure.db import write_transaction
+from tankobox.infrastructure.image_drawing import cover_path, make_cover, save_cover
 from tankobox.infrastructure.safe_path import PathOutsideRoot
 from tankobox.infrastructure.storage import (
     DiskFile,

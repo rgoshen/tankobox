@@ -27,14 +27,6 @@ from tankobox.application.comic_files import (
     storage_error,
 )
 from tankobox.application.cover_job import read_failure
-from tankobox.application.image_drawing import (
-    PLACEHOLDER,
-    PLACEHOLDER_SIZE,
-    convert,
-    cover_path,
-    probe,
-    resize,
-)
 from tankobox.application.image_errors import (
     PASSING,
     ComicMissingError,
@@ -67,6 +59,12 @@ from tankobox.infrastructure.archives import (
     open_comic,
 )
 from tankobox.infrastructure.db import write_transaction
+from tankobox.infrastructure.image_drawing import (
+    convert,
+    cover_path,
+    probe,
+    resize,
+)
 from tankobox.infrastructure.jxl import Jxl
 from tankobox.infrastructure.page_cache import PageCache, Put
 from tankobox.infrastructure.safe_path import PathOutsideRoot
@@ -88,7 +86,9 @@ _BAD_PAGE_SECONDS = 300.0
 _REMEMBERED = 200
 _SIZES = "sizes.json"
 
-
+# Made once, so that nothing has to draw text with a font while running.
+PLACEHOLDER = (Path(__file__).with_name("placeholder.webp")).read_bytes()
+PLACEHOLDER_SIZE = (800, 1200)
 _BROKEN = Served(PLACEHOLDER, "image/webp", broken=True)
 
 

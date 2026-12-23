@@ -23,11 +23,13 @@ from tankobox.infrastructure.archives import (
     ComicReader,
     Limits,
     MissingToolError,
+    PageChangedError,
     UnreadableComic,
 )
 from tankobox.infrastructure.jxl import Jxl, is_jxl
 
-log = logging.getLogger(__name__)
+# The name it had before it moved here, so that its log lines read as they did.
+log = logging.getLogger("tankobox.application.image_drawing")
 # Said once, rather than for every page of every JPEG XL comic.
 _missing_logged = False
 
@@ -40,10 +42,6 @@ _TRANSPARENT = ("RGBA", "RGBa", "LA", "La", "PA")
 # Pillow's own guard against huge images, set to ours: below it, it would warn about pages
 # that are allowed.
 Image.MAX_IMAGE_PIXELS = Limits().max_pixels
-
-
-class PageChangedError(UnreadableComic):
-    """The page is not the one the comic's fingerprint was made from."""
 
 
 def make_cover(reader: ComicReader, stopped: Callable[[], bool] = lambda: False) -> bytes:
@@ -157,10 +155,6 @@ _TURNS = {
 }
 # The orientations that swap width and height.
 _SIDEWAYS = (5, 6, 7, 8)
-
-# Made once, so that nothing has to draw text with a font while running.
-PLACEHOLDER = (Path(__file__).with_name("placeholder.webp")).read_bytes()
-PLACEHOLDER_SIZE = (800, 1200)
 
 
 def probe(data: bytes, jxl: Jxl) -> PageImage | None:

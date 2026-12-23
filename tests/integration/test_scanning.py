@@ -26,7 +26,6 @@ from factories import (
     page_image,
 )
 from tankobox.application import catalog, scanning
-from tankobox.application.image_drawing import cover_path
 from tankobox.application.jobs import Job, JobContext, JobQueue, JobState, JobStopped, Lane
 from tankobox.application.libraries import LibraryService, NothingToConfirm
 from tankobox.config import Settings
@@ -40,6 +39,7 @@ from tankobox.domain.comic import (
 )
 from tankobox.infrastructure.archives import MissingToolError, NeedsLocalFile, open_comic
 from tankobox.infrastructure.db import session_factory, upgrade
+from tankobox.infrastructure.image_drawing import cover_path
 from tankobox.infrastructure.library_folders import LocalLibraryFolders
 from tankobox.infrastructure.safe_path import PathOutsideRoot
 from tankobox.infrastructure.storage import LocalStorage

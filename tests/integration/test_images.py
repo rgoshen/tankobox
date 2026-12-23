@@ -21,7 +21,6 @@ from archive_support import DATA, MAKERS, RAR_MAKERS, require_unar
 from factories import comic_files, make_cb7, make_cbz, make_folder, make_pdf, page_image
 from tankobox.application import cover_job, images
 from tankobox.application.cover_job import make_missing_cover
-from tankobox.application.image_drawing import cover_path
 from tankobox.application.images import ImageService
 from tankobox.application.jobs import JobContext, JobQueue, Lane
 from tankobox.application.ports.unit_of_work import DatabaseFull
@@ -40,6 +39,7 @@ from tankobox.infrastructure.archives.folder import FolderReader
 from tankobox.infrastructure.archives.rar import RarReader
 from tankobox.infrastructure.archives.zip import ZipReader
 from tankobox.infrastructure.db import session_factory, upgrade
+from tankobox.infrastructure.image_drawing import cover_path
 from tankobox.infrastructure.tables import Comic, Job, Library
 from tankobox.infrastructure.unit_of_work import SqliteUnitOfWork
 from tankobox.web.app import create_app

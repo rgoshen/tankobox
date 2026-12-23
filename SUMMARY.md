@@ -1,5 +1,19 @@
 # Summary
 
+## [2026-12-22 23:42] Commit Summary
+
+**Change Type:** Refactor
+**Scope:** images
+
+**Summary:**
+`image_drawing` moves to `infrastructure`, where Pillow is allowed, and leaves `NOT_CONVERTED`. The placeholder image is read by `images`, and `PageChangedError` sits with the other errors of reading a comic.
+
+**Rationale:**
+The whole module moves, so no function is split. Its logger keeps its old name, so log lines read as they did. The application still calls it directly until the ports are added.
+
+**References:**
+- TODO.md: Refactor, application ports, phase 5
+
 ## [2026-12-22 23:40] Commit Summary
 
 **Change Type:** Refactor
