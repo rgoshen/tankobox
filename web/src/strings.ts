@@ -137,6 +137,10 @@ export const strings = {
       cancelled: (name: string) => `Scan of ${name} was cancelled.`,
     },
   },
+  browse: {
+    search: 'Search',
+    tryAgain: 'Try again',
+  },
   names: {
     volume: (volume: string) => `Vol. ${volume}`,
     issue: (number: string) => `#${number}`,

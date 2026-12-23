@@ -1,5 +1,19 @@
 # Summary
 
+## [2026-12-23 03:10] Commit Summary
+
+**Change Type:** Feature
+**Scope:** web
+
+**Summary:**
+What a library's page is built from: a list fetched 200 at a time as it comes into view, which says which pages failed and tries them again, and fetches again the pages that hold the same comic; a search box that waits 250 ms after typing pauses, and until Japanese has been composed; and a 'Try again' bar that stays in view.
+
+**Rationale:**
+Pages are by offset, so a list can move between two answers: the newest gives the total, and a doubled comic is asked about once, never in a loop. Composition events mark when the box holds what the person has not finished writing.
+
+**References:**
+- TODO.md: Feature, Part B first usable version (plan Task 15)
+
 ## [2026-12-23 03:09] Commit Summary
 
 **Change Type:** Feature

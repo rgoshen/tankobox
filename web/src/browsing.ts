@@ -1,0 +1,133 @@
+/** A library's comics as a long list: what the address says of it, fetching the part that is
+ * on screen. */
+import { useQueries, useQueryClient } from '@tanstack/react-query'
+import { useCallback, useEffect, useRef, useState } from 'react'
+
+import { api } from './api'
+import { type Schemas } from './queries'
+
+export type ComicItem = Schemas['ComicItem']
+export type Sort = Schemas['Sort']
+export type Order = Schemas['Order']
+export type Status = Schemas['Status']
+
+export const SORTS: Sort[] = ['series', 'title', 'added', 'last_read']
+export const STATUSES: Status[] = ['unread', 'in_progress', 'read', 'missing', 'unreadable']
+
+/** As the server does without being asked. */
+export const defaultOrder = (sort: Sort): Order =>
+  sort === 'added' || sort === 'last_read' ? 'desc' : 'asc'
+
+/** What the address can say. What goes without saying is left out of it. */
+export interface BrowseSearch {
+  q?: string
+  sort?: Sort
+  order?: Order
+  status?: Status
+}
+
+const oneOf = <T extends string>(value: unknown, allowed: readonly T[]) =>
+  allowed.find((one) => one === value)
+
+// The router reads "1984" in an address as a number.
+export const words = (value: unknown) =>
+  typeof value === 'string' || typeof value === 'number' ? String(value) : undefined
+
+export function readSearch(search: Record<string, unknown>): BrowseSearch {
+  return {
+    q: words(search.q)?.slice(0, 200) || undefined,
+    sort: oneOf(search.sort, SORTS),
+    order: oneOf<Order>(search.order, ['asc', 'desc']),
+    status: oneOf(search.status, STATUSES),
+  }
+}
+
+// The most the server gives at once.
+export const PAGE = 200
+
+interface Listing<T> {
+  total: number
+  items: T[]
+}
+
+/** A list fetched a page at a time, as its items come into view.
+ *
+ * Pages are asked for by offset. So a comic that a scan adds above the view moves all that
+ * follows it along one place, including what is under the focus.
+ */
+export function usePaged<T>(
+  key: readonly unknown[],
+  path: string,
+  identity: (item: T) => unknown,
+) {
+  const client = useQueryClient()
+  const [wanted, setWanted] = useState([0])
+  const onRangeChange = useCallback((first: number, last: number, active: number) => {
+    // The first page gives the total, and the one with the focused item must stay.
+    const pages = new Set([0, Math.floor(active / PAGE)])
+    for (let page = Math.floor(first / PAGE); page <= last / PAGE; page++) pages.add(page)
+    const next = [...pages].sort((a, b) => a - b)
+    setWanted((now) => (now.join() === next.join() ? now : next))
+  }, [])
+
+  const results = useQueries({
+    queries: wanted.map((page) => ({
+      queryKey: [...key, page],
+      queryFn: ({ signal }: { signal: AbortSignal }) =>
+        api<Listing<T>>(`${path}&offset=${page * PAGE}&limit=${PAGE}`, { signal }),
+    })),
+  })
+
+  // The list can change between requests, so the newest answer says how long it is, and an
+  // item that is on two pages is shown only once.
+  let newest = 0
+  let total: number | undefined
+  const items = new Map<number, T>()
+  const holder = new Map<unknown, number>()
+  const doubled: { id: unknown; pages: number[] }[] = []
+  results.forEach(({ data, dataUpdatedAt }, at) => {
+    if (!data) return
+    if (dataUpdatedAt >= newest) {
+      newest = dataUpdatedAt
+      total = data.total
+    }
+    data.items.forEach((item, n) => {
+      const id = identity(item)
+      const page = wanted[at]!
+      const other = holder.get(id)
+      if (other !== undefined) {
+        doubled.push({ id, pages: [other, page] })
+        return
+      }
+      holder.set(id, page)
+      items.set(page * PAGE + n, item)
+    })
+  })
+
+  // An item on two pages means the list moved between their answers, leaving one out: ask for
+  // both again, but only once, in case the answers stay as they are.
+  const chased = useRef(new Set<unknown>())
+  useEffect(() => {
+    const still = new Set(doubled.map(({ id }) => id))
+    for (const id of chased.current) if (!still.has(id)) chased.current.delete(id)
+    const pages = new Set(
+      doubled.filter(({ id }) => !chased.current.has(id)).flatMap((twice) => twice.pages),
+    )
+    for (const { id } of doubled) chased.current.add(id)
+    for (const page of pages) {
+      void client.invalidateQueries({ queryKey: [...key, page], exact: true })
+    }
+  })
+
+  return {
+    total,
+    getItem: (index: number) => items.get(index),
+    onRangeChange,
+    error: results.find((result) => result.error)?.error,
+    /** Whether an item is missing because its page could not be fetched. */
+    failed: (index: number) => !!results[wanted.indexOf(Math.floor(index / PAGE))]?.isError,
+    retry: () => {
+      for (const result of results) if (result.isError) void result.refetch()
+    },
+  }
+}
