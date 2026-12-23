@@ -1,5 +1,19 @@
 # Summary
 
+## [2026-12-22 23:12] Commit Summary
+
+**Change Type:** Refactor
+**Scope:** tests/libraries
+
+**Summary:**
+The fake folders in the library rule tests now refuse `recheck_write` while a transaction is open. New tests: asking for a scan tests writing again, and a folder that is away keeps its last known access.
+
+**Rationale:**
+Found in the phase 3 review: nothing would have failed if the write test had moved under the lock. Both tests fail when it is moved there.
+
+**References:**
+- TODO.md: Refactor, application ports, phase 4
+
 ## [2026-12-22 23:02] Commit Summary
 
 **Change Type:** Docs
