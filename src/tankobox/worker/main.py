@@ -11,7 +11,7 @@ from types import FrameType
 from typing import Any
 from uuid import uuid4
 
-from tankobox.application.images import make_missing_cover
+from tankobox.application.cover_job import make_missing_cover
 from tankobox.application.jobs import (
     Job,
     JobContext,

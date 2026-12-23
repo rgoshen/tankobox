@@ -98,7 +98,7 @@ Two interfaces keep the rest of the code independent of where and how comics are
 
 **Security and licensing**
 
-- Archives are untrusted input. Enforce limits on bytes actually read, not declared sizes, and never extract using an archive's own paths. Covers have their own, much lower pixel limit (`application/images.py`), and large ones are decoded one at a time.
+- Archives are untrusted input. Enforce limits on bytes actually read, not declared sizes, and never extract using an archive's own paths. Covers have their own, much lower pixel limit (`application/image_drawing.py`), and large ones are decoded one at a time.
 - Every `/api` route requires login except those in `PUBLIC` (`web/app.py`): setup, login and health. Middleware enforces it, so new routes are protected by default; take the `Admin` dependency from `web/deps.py` for the username. State-changing requests need the `X-Tankobox: 1` header.
 - Request bodies are capped at 64 KiB. A route that needs more uses `@allow_body(size)` under its route decorator, not FastAPI's `max_body_size`, which answers outside our headers and logs a traceback.
 - Only `web/deps.py` reads `X-Forwarded-*`, and only from `trusted_proxies`. Uvicorn runs with `proxy_headers=False`.

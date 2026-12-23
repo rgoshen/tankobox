@@ -1,5 +1,19 @@
 # Summary
 
+## [2026-12-22 18:25] Commit Summary
+
+**Change Type:** Refactor
+**Scope:** images
+
+**Summary:**
+Split application/images.py into drawing (image_drawing), errors (image_errors), the file behind a comic (comic_files), the cover job (cover_job) and the service (images). No behaviour change.
+
+**Rationale:**
+The module had grown to 865 lines covering both processes; review asked for the split before further fixes.
+
+**References:**
+- TODO.md: Part B first usable version, plan Task 12
+
 ## [2026-12-22 18:08] Commit Summary
 
 **Change Type:** Feature

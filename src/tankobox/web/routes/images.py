@@ -13,12 +13,10 @@ from pydantic import BaseModel
 from starlette.concurrency import run_in_threadpool
 from starlette.responses import JSONResponse, Response
 
-from tankobox.application.images import (
-    ComicRef,
-    ImageError,
-    ImageService,
-    Served,
-)
+from tankobox.application.comic_files import ComicRef
+from tankobox.application.image_drawing import Served
+from tankobox.application.image_errors import ImageError
+from tankobox.application.images import ImageService
 from tankobox.web.deps import ErrorResponse, require_admin
 
 router = APIRouter(prefix="/api/comics", tags=["images"], dependencies=[Depends(require_admin)])

@@ -26,7 +26,7 @@ from typing import Any
 from sqlalchemy import or_, select, update
 from sqlalchemy.orm import Session, sessionmaker
 
-from tankobox.application.images import cover_path, make_cover, save_cover
+from tankobox.application.image_drawing import cover_path, make_cover, save_cover
 from tankobox.application.jobs import JobContext, JobQueue
 from tankobox.application.libraries import queue_scan
 from tankobox.application.listing import FORMATS, extension, find_comics, nfc

@@ -17,8 +17,10 @@ from sqlalchemy.exc import OperationalError
 
 from archive_support import DATA, MAKERS, RAR_MAKERS, require_unar
 from factories import comic_files, make_cb7, make_cbz, make_folder, make_pdf, page_image
-from tankobox.application import images
-from tankobox.application.images import ImageService, cover_path, make_missing_cover
+from tankobox.application import cover_job, image_drawing, images
+from tankobox.application.cover_job import make_missing_cover
+from tankobox.application.image_drawing import cover_path
+from tankobox.application.images import ImageService
 from tankobox.application.jobs import JobContext, JobQueue, Lane
 from tankobox.application.scanning import scan_library
 from tankobox.config import Settings
@@ -272,7 +274,7 @@ def test_oversized_image_is_a_placeholder(
 def test_a_page_too_large_to_resize_is_served_as_it_is(
     admin_client: TestClient, comic: Comic, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    monkeypatch.setattr(images, "MAX_RESIZE_PIXELS", 1000)
+    monkeypatch.setattr(image_drawing, "MAX_RESIZE_PIXELS", 1000)
 
     response = admin_client.get(url(comic, 0, width=800))
 
@@ -932,7 +934,7 @@ def test_a_passing_failure_is_reported_and_tried_again_later(
     def missing(*args: object) -> None:
         raise MissingToolError("unar is not installed")
 
-    monkeypatch.setattr(images, "open_comic", missing)
+    monkeypatch.setattr(cover_job, "open_comic", missing)
     run_cover_job(scan)
 
     assert error_of(admin_client.get(cover_url(comic))) == (503, "tool_missing")

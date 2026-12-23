@@ -24,7 +24,8 @@ from starlette.responses import JSONResponse, Response
 from starlette.types import ASGIApp, Message, Receive, Scope, Send
 
 from tankobox.application.auth import AuthService, RateLimiter
-from tankobox.application.images import ImageError, ImageService
+from tankobox.application.image_errors import ImageError
+from tankobox.application.images import ImageService
 from tankobox.application.jobs import JobQueue
 from tankobox.application.libraries import LibraryError, LibraryService
 from tankobox.config import Settings
