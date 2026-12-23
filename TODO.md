@@ -48,6 +48,7 @@ The application layer depends only on interfaces it owns, not on `infrastructure
 Seven phases after Task 14, each its own pull request (`docs/superpowers/plans/2026-12-22-application-ports.md`): login, jobs, libraries, browsing and search, covers and pages, scanner, finish.
 
 - Phase 1, groundwork and login: done
+- Phase 2, jobs: done
 
 **Tests:**
 Existing tests keep their assertions. Contract tests run against SQLite and in-memory versions, and the layer test covers `application`.

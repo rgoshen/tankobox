@@ -75,7 +75,7 @@ They communicate only through one SQLite database (WAL mode) in `/config`, which
 
 Layers are `domain` → `application` → `infrastructure`, with `web/` and `worker/` at the edges. `domain/` may import only the standard library and itself; `tests/unit/test_layers.py` enforces this.
 
-`application/` is to depend only on interfaces it owns, in `application/ports/`, and to import nothing from `infrastructure` and no database library (`docs/adr/0001-application-ports.md`). It is being converted in phases (`docs/superpowers/plans/2026-12-22-application-ports.md`), login first. Only `auth` uses the ports so far. `tests/unit/test_layers.py` checks the rule and lists the modules not converted yet; take a module off the list when you convert it.
+`application/` is to depend only on interfaces it owns, in `application/ports/`, and to import nothing from `infrastructure` and no database library (`docs/adr/0001-application-ports.md`). It is being converted in phases (`docs/superpowers/plans/2026-12-22-application-ports.md`), login and jobs first. Only `auth` and `jobs` use the ports so far. `tests/unit/test_layers.py` checks the rule and lists the modules not converted yet; take a module off the list when you convert it.
 
 Two interfaces keep the rest of the code independent of where and how comics are stored:
 

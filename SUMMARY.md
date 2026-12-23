@@ -2,6 +2,20 @@
 
 ## [2026-12-22 22:41] Commit Summary
 
+**Change Type:** Docs
+**Scope:** docs
+
+**Summary:**
+CLAUDE.md lists jobs as converted, TODO.md marks phase 2 done, and ADR 0001 says what the in-memory versions cannot show: waiting and races.
+
+**Rationale:**
+The in-memory version does refuse a second writer, so "locking" was not accurate.
+
+**References:**
+- TODO.md: Refactor, application ports, phase 2
+
+## [2026-12-22 22:41] Commit Summary
+
 **Change Type:** Refactor
 **Scope:** jobs
 
