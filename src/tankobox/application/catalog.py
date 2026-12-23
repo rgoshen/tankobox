@@ -4,7 +4,7 @@ The search tables are kept by ``reindex``, in the transaction that changes a com
 trigger that removes a comic's rows with it.
 """
 
-from collections.abc import Iterable, Sequence
+from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass
 from datetime import UTC, datetime
 from enum import StrEnum
@@ -13,6 +13,7 @@ from typing import Any
 from sqlalchemy import (
     ColumnElement,
     Select,
+    bindparam,
     column,
     func,
     select,
@@ -44,26 +45,68 @@ _INSERT_WORDS = text(
 _INSERT_UNSPACED = text("INSERT INTO comic_search_trigram (rowid, text) VALUES (:id, :text)")
 _DELETE_WORDS = text("DELETE FROM comic_search WHERE rowid = :id")
 _DELETE_UNSPACED = text("DELETE FROM comic_search_trigram WHERE rowid = :id")
+_STORED_WORDS = text(f"SELECT rowid, {_COLUMNS} FROM comic_search WHERE rowid IN :ids").bindparams(
+    bindparam("ids", expanding=True)
+)
+_STORED_UNSPACED = text(
+    "SELECT rowid, text FROM comic_search_trigram WHERE rowid IN :ids"
+).bindparams(bindparam("ids", expanding=True))
 _UNSPACED = table("comic_search_trigram", column("rowid"), column("text"))
 # The trigram index only takes terms this long; shorter ones are looked for in every text.
 _TRIGRAM = 3
+# Ids in one query.
+_CHUNK = 500
+
+
+Document = tuple[dict[str, str], str]
+
+
+class Documents:
+    """What is to be indexed for comics, kept by what it is made from.
+
+    Folding is the slow part of indexing, so this lets it be done before a write lock is taken.
+    """
+
+    def __init__(self) -> None:
+        self._made: dict[tuple[str | None, ...], Document] = {}
+
+    def of(self, fields: Mapping[str, str], relative_path: str) -> Document:
+        key = (file_name(relative_path), *(fields.get(name) for name in SEARCHED_FIELDS))
+        if (made := self._made.get(key)) is None:
+            made = self._made[key] = search_document(fields, relative_path)
+        return made
+
+
+def index(session: Session, documents: Mapping[int, Document]) -> None:
+    """Writes the search tables for those of the comics whose text has changed."""
+    ids = list(documents)
+    stored: dict[int, tuple[object, ...]] = {}
+    for start in range(0, len(ids), _CHUNK):
+        chunk = {"ids": ids[start : start + _CHUNK]}
+        texts = {row.rowid: row.text for row in session.execute(_STORED_UNSPACED, chunk)}
+        for comic_id, *columns in session.execute(_STORED_WORDS, chunk):
+            stored[comic_id] = (*columns, texts.get(comic_id))
+    changed = [
+        (comic_id, words, unspaced)
+        for comic_id, (words, unspaced) in documents.items()
+        if stored.get(comic_id) != (*(words[name] for name in SEARCH_COLUMNS), unspaced)
+    ]
+    if not changed:
+        return
+    removed = [{"id": comic_id} for comic_id, _, _ in changed]
+    session.execute(_DELETE_WORDS, removed)
+    session.execute(_DELETE_UNSPACED, removed)
+    session.execute(_INSERT_WORDS, [{"id": i, **words} for i, words, _ in changed])
+    session.execute(_INSERT_UNSPACED, [{"id": i, "text": text} for i, _, text in changed])
 
 
 def reindex(session: Session, comic_id: int) -> None:
     """Brings the search tables up to date with a comic, as part of ``session``."""
     path = session.scalar(select(Comic.relative_path).where(Comic.id == comic_id))
-    session.execute(_DELETE_WORDS, {"id": comic_id})
-    session.execute(_DELETE_UNSPACED, {"id": comic_id})
     if path is None:
         return
-    query = select(ComicField.name, ComicField.value).where(
-        ComicField.comic_id == comic_id, ComicField.name.in_(SEARCHED_FIELDS)
-    )
-    columns, unspaced = search_document(
-        {name: value for name, value in session.execute(query)}, path
-    )
-    session.execute(_INSERT_WORDS, {"id": comic_id, **columns})
-    session.execute(_INSERT_UNSPACED, {"id": comic_id, "text": unspaced})
+    fields = _fields(session, [comic_id], SEARCHED_FIELDS)[comic_id]
+    index(session, {comic_id: search_document(fields, path)})
 
 
 class CatalogError(Exception):

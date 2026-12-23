@@ -26,7 +26,7 @@ from typing import Any
 from sqlalchemy import or_, select, update
 from sqlalchemy.orm import Session, sessionmaker
 
-from tankobox.application.catalog import reindex
+from tankobox.application.catalog import Document, Documents, index
 from tankobox.application.image_drawing import cover_path, make_cover, save_cover
 from tankobox.application.jobs import JobContext, JobQueue
 from tankobox.application.libraries import queue_scan
@@ -226,11 +226,24 @@ def _no_file(comic_id: int, relative_path: str) -> str:
     return f"/{comic_id}/{real_path(relative_path)}"
 
 
-def _sort_columns(comic: Comic, fields: dict[str, FieldValue]) -> None:
-    values = {name: field.value for name, field in fields.items()}
-    comic.series_sort, comic.volume_sort, comic.number_sort, comic.title_sort = sort_keys(
-        values, comic.relative_path
-    )
+def _merged(
+    rows: list[ComicField],
+    metadata: dict[str, str],
+    library_type: LibraryType,
+    path: str,
+    *,
+    stale: bool,
+) -> dict[str, FieldValue]:
+    """The fields a comic at ``path`` is to have. ``stale`` if its name or type has changed."""
+    stored = {r.name: FieldValue(r.value, r.source, r.locked) for r in rows}
+    # What the old name or the old type gave no longer holds.
+    if stale:
+        stored = {n: v for n, v in stored.items() if v.locked or v.source is not Source.FILENAME}
+    return merge_scan(stored, metadata, parse_filename(real_path(path), library_type)).fields
+
+
+def _values(fields: dict[str, FieldValue]) -> dict[str, str]:
+    return {name: field.value for name, field in fields.items()}
 
 
 def _merge_fields(
@@ -239,17 +252,17 @@ def _merge_fields(
     rows: list[ComicField],
     metadata: dict[str, str],
     library_type: LibraryType,
+    documents: Documents,
     *,
     renamed: bool,
-) -> None:
-    """Brings a comic's fields up to date with what its file and name now say."""
+) -> Document:
+    """Brings a comic's fields up to date with what its file and name now say.
+
+    Returns what is to be indexed for it.
+    """
     by_name = {row.name: row for row in rows}
-    stored = {r.name: FieldValue(r.value, r.source, r.locked) for r in rows}
-    # What the old name or the old type gave no longer holds.
-    if renamed or comic.filename_type != library_type:
-        stored = {n: v for n, v in stored.items() if v.locked or v.source is not Source.FILENAME}
-    name = real_path(comic.relative_path)
-    merged = merge_scan(stored, metadata, parse_filename(name, library_type)).fields
+    stale = renamed or comic.filename_type != library_type
+    merged = _merged(rows, metadata, library_type, comic.relative_path, stale=stale)
     for field_name, row in by_name.items():
         if field_name not in merged:
             session.delete(row)
@@ -260,8 +273,11 @@ def _merge_fields(
             session.add(kept)
         kept.value, kept.source, kept.locked = value.value, value.source, value.locked
     comic.filename_type = library_type
-    _sort_columns(comic, merged)
-    reindex(session, comic.id)
+    values = _values(merged)
+    comic.series_sort, comic.volume_sort, comic.number_sort, comic.title_sort = sort_keys(
+        values, comic.relative_path
+    )
+    return documents.of(values, comic.relative_path)
 
 
 def _fields_of(session: Session, ids: Sequence[int]) -> dict[int, list[ComicField]]:
@@ -297,11 +313,13 @@ def _store(
     session: Session,
     library: Library,
     items: Sequence[tuple[int | None, _Read]],
+    documents: Documents,
 ) -> None:
     """Writes what was read to the comic with the id, or to a new comic where there is none."""
     ids = [comic_id for comic_id, _ in items if comic_id is not None]
     comics = _comics_of(session, ids)
     fields = _fields_of(session, ids)
+    changed: dict[int, Document] = {}
     for comic_id, read in items:
         comic = None if comic_id is None else comics.get(comic_id)
         renamed = False
@@ -319,14 +337,16 @@ def _store(
         else:
             renamed = comic.relative_path != read.file.relative_path
             _set_content(comic, read)
-        _merge_fields(
+        changed[comic.id] = _merge_fields(
             session,
             comic,
             fields.get(comic.id, []),
             read.metadata,
             library.type,
+            documents,
             renamed=renamed,
         )
+    index(session, changed)
 
 
 class _OfflineError(Exception):
@@ -362,6 +382,7 @@ class _Scan:
         self._seen_at = 0.0
         # Raises once the root is not the folder that was listed. Set by ``run``.
         self._same_root: Callable[[], None] = lambda: None
+        self.documents = Documents()
 
     def write(self) -> AbstractContextManager[Session]:
         return write_transaction(self.sessions)
@@ -477,9 +498,19 @@ class _Scan:
             with self.write() as session:
                 self.library(session)
                 fields = _fields_of(session, ids)
-                for comic in _comics_of(session, ids).values():
-                    rows = fields.get(comic.id, [])
-                    _merge_fields(session, comic, rows, {}, library_type, renamed=False)
+                changed = {
+                    comic.id: _merge_fields(
+                        session,
+                        comic,
+                        fields.get(comic.id, []),
+                        {},
+                        library_type,
+                        self.documents,
+                        renamed=False,
+                    )
+                    for comic in _comics_of(session, ids).values()
+                }
+                index(session, changed)
 
     def _read(self, files: list[DiskFile]) -> None:
         total = len(files)
@@ -544,7 +575,7 @@ class _Scan:
         # What was read is not written if it may be from another folder than the one listed.
         self._same_root()
         with self.write() as session:
-            _store(session, self.library(session), self.batch)
+            _store(session, self.library(session), self.batch, self.documents)
         self.batch = []
 
     def _finish(self, considered: list[_Known], vanished: list[int], listed: set[str]) -> None:
@@ -553,6 +584,7 @@ class _Scan:
         fresh = {path for path, seen in self.unread.items() if self.unread_before.get(path) != seen}
         self._defer(fresh)
         total = sum(k.comic.status is not FileStatus.MISSING for k in considered)
+        self._prepare(considered)
         self._check_before_finishing(may_be_missing=bool(vanished) or bool(self.held))
         with self.write() as session:
             library = self.library(session)
@@ -571,6 +603,33 @@ class _Scan:
             library.waiting_ids, library.pending_missing = asked, len(asked)
             library.approved_ids = []
             library.unread_files = self.unread
+
+    def _prepare(self, considered: list[_Known]) -> None:
+        """Folds what the held comics will be searched by, before the write lock is taken.
+
+        It guesses which record each will go to. A wrong guess only means that text is folded
+        again under the lock.
+        """
+        by_fingerprint: defaultdict[str | None, list[int]] = defaultdict(list)
+        for k in considered:
+            by_fingerprint[k.fingerprint].append(k.comic.id)
+        targets: dict[str, int | None] = {}
+        for path, read in self.held.items():
+            same = by_fingerprint.get(read.fingerprint, [])
+            owner = self.known.get(path)
+            own = None if owner is None else owner.comic.id
+            targets[path] = same[0] if len(same) == 1 else own
+        with self.sessions() as session:
+            row = session.get(Library, self.library_id)
+            if row is None:
+                return
+            library_type = row.type
+            fields = _fields_of(session, [i for i in targets.values() if i is not None])
+        for path, target in targets.items():
+            rows = [] if target is None else fields.get(target, [])
+            metadata = self.held[path].metadata
+            merged = _merged(rows, metadata, library_type, path, stale=True)
+            self.documents.of(_values(merged), path)
 
     def _defer(self, fresh: set[str]) -> None:
         """Puts off every held file that is tied to something not known for certain.
@@ -711,7 +770,7 @@ class _Scan:
         session.flush()
         # A damaged file whose comic is found elsewhere gets a record of its own.
         damaged = [(None if owner in moved else owner, read) for owner, read in self.damaged]
-        _store(session, library, [*items, *damaged])
+        _store(session, library, [*items, *damaged], self.documents)
 
         was_there = {k.comic.id for k in considered if k.comic.status is not FileStatus.MISSING}
         return sorted((vanished - moved) | (set(displaced) & was_there))

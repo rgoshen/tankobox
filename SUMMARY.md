@@ -1,5 +1,19 @@
 # Summary
 
+## [2026-12-22 20:33] Commit Summary
+
+**Change Type:** Fix
+**Scope:** scanner
+
+**Summary:**
+Index rows are compared and written in bulk, only where the searched text changed, and what moved comics are searched by is folded before the write lock is taken. 20,000 moved comics hold it 1.3 s by folder rename and 1.8 s by file rename.
+
+**Rationale:**
+Indexing comic by comic held the lock 6.7 to 7.0 s, past the 5 s busy timeout, so saving progress failed. The moves stay in one transaction.
+
+**References:**
+- TODO.md: Part B first usable version, plan Task 13
+
 ## [2026-12-22 20:23] Commit Summary
 
 **Change Type:** Fix
