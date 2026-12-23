@@ -12,6 +12,7 @@ import {
   type Status,
   STATUSES,
   usePaged,
+  useScanRefresh,
 } from '../browsing'
 import { CoverGrid, type CoverItem } from '../components/CoverGrid'
 import { LibraryCard } from '../components/LibraryCard'
@@ -116,6 +117,7 @@ function Browse({ library }: { library: Library }) {
   const entry = useLocation({
     select: (at) => (at.pathname.startsWith('/libraries/') ? at.state.__TSR_key : undefined),
   })
+  useScanRefresh(library.id)
 
   // Changing how the list is shown leaves no step to go back through.
   const change = useCallback(

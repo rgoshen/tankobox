@@ -2,10 +2,11 @@ import { act, fireEvent, screen, waitFor, within } from '@testing-library/react'
 import { expect, test, vi } from 'vitest'
 
 import { expectNoViolations } from './test/axe'
+import { FakeEventSource } from './test/events'
 import { scrollWindow, setGridWidth } from './test/layout'
 import { renderApp } from './test/render'
 import { heading } from './test/screen'
-import { comic, detail, json, library, Server } from './test/server'
+import { comic, detail, job, json, library, Server } from './test/server'
 
 const many = (count: number) => Array.from({ length: count }, (_, n) => comic({ id: n + 1 }))
 
@@ -291,6 +292,59 @@ test('a failure to list the comics is said', async () => {
   renderApp('/libraries/1')
 
   expect(await screen.findByRole('alert')).toHaveTextContent('Something went wrong')
+})
+
+test('a scan refreshes what is on screen, at most every 2 s, and moves nothing', async () => {
+  const server = shelf(many(2000))
+  renderApp('/libraries/1')
+  await link(/Comic 1$/)
+  await waitFor(() => expect(FakeEventSource.open).toHaveLength(1))
+  const source = FakeEventSource.open[0]!
+  act(() => source.onopen?.())
+  await act(() => new Promise((resolve) => setTimeout(resolve, 50)))
+  await scrollWindow(20_000)
+  const focused = await link(/Comic 370$/)
+  act(() => focused.focus())
+  await act(() => new Promise((resolve) => setTimeout(resolve, 50)))
+  vi.useFakeTimers()
+  const before = server.asked('/api/comics').length
+  const progress = async (done: number, ms: number) => {
+    await act(async () => {
+      source.send('job', job({ done, total: 100 }))
+      await vi.advanceTimersByTimeAsync(ms)
+    })
+    return server.asked('/api/comics').length - before
+  }
+  // Only the pages in view, the first and the one with the focused comic: not all ten.
+  server.comics[369] = comic({ id: 370, title: 'Renamed' })
+
+  expect(await progress(1, 100)).toBeLessThanOrEqual(3)
+  const once = server.asked('/api/comics').length - before
+  expect(once).toBeGreaterThan(0)
+  expect(await progress(2, 500)).toBe(once)
+  expect(await progress(3, 500)).toBe(once)
+  expect(await progress(4, 1500)).toBe(once * 2)
+  // Once for what came in between, and not for each.
+  expect(await progress(4, 5000)).toBe(once * 2)
+
+  expect(focused).toHaveFocus()
+  expect(focused).toHaveTextContent('Renamed')
+  expect(window.scrollY).toBe(20_000)
+})
+
+test('another library’s scan refreshes nothing', async () => {
+  const server = shelf()
+  renderApp('/libraries/1')
+  await link(/Comic 1$/)
+  await waitFor(() => expect(FakeEventSource.open).toHaveLength(1))
+  const source = FakeEventSource.open[0]!
+
+  await act(async () => {
+    source.send('job', job({ library_id: 2, done: 5, total: 10 }))
+    await new Promise((resolve) => setTimeout(resolve, 50))
+  })
+
+  expect(server.asked('/api/comics')).toHaveLength(1)
 })
 
 test('the grid stays within the page at a phone’s width', async () => {

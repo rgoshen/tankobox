@@ -1,5 +1,19 @@
 # Summary
 
+## [2026-12-23 03:12] Commit Summary
+
+**Change Type:** Feature
+**Scope:** web
+
+**Summary:**
+A scan of the library that is open refreshes what is on screen, at most about once in 2 seconds, without moving the scroll position or the focus.
+
+**Rationale:**
+Only the pages in view are being watched by TanStack Query, so a refresh never fetches thousands of comics. It waits while a request is on its way, whose answer may be from before the news. The scans and libraries the app already keeps current drive it, so it works when polling too.
+
+**References:**
+- TODO.md: Feature, Part B first usable version (plan Task 15)
+
 ## [2026-12-25 00:20] Commit Summary
 
 **Change Type:** Docs

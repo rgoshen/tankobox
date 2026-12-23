@@ -1,10 +1,10 @@
 /** A library's comics as a long list: what the address says of it, fetching the part that is
- * on screen. */
-import { useQueries, useQueryClient } from '@tanstack/react-query'
+ * on screen, and keeping it current during scans. */
+import { useQueries, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useCallback, useEffect, useRef, useState } from 'react'
 
 import { api } from './api'
-import { type Schemas } from './queries'
+import { librariesQuery, type Schemas, scansQuery } from './queries'
 
 export type ComicItem = Schemas['ComicItem']
 export type Sort = Schemas['Sort']
@@ -130,4 +130,49 @@ export function usePaged<T>(
       for (const result of results) if (result.isError) void result.refetch()
     },
   }
+}
+
+const AT_MOST_EVERY_MS = 2000
+const WHILE_FETCHING_MS = 500
+
+/** Fetches what is shown of a library again when a scan of it moves on, but not more than
+ * about once in two seconds. Only what is on screen is fetched. */
+export function useScanRefresh(libraryId: number): void {
+  const client = useQueryClient()
+  const scans = useQuery(scansQuery)
+  const libraries = useQuery(librariesQuery)
+  const job = scans.data?.find((j) => j.library_id === libraryId)
+  const library = libraries.data?.find((l) => l.id === libraryId)
+  const version = scans.data && `${job?.id} ${job?.state} ${job?.done} ${library?.comic_count}`
+
+  const seen = useRef<string>(undefined)
+  const owed = useRef<ReturnType<typeof setTimeout>>(undefined)
+  const last = useRef(0)
+
+  useEffect(() => {
+    if (version === undefined || version === seen.current) return
+    const first = seen.current === undefined
+    seen.current = version
+    if (first || owed.current !== undefined) return
+    const queryKey = ['browse', libraryId]
+    const refresh = () => {
+      // An answer already on its way may be from before what was just heard.
+      if (client.isFetching({ queryKey })) {
+        owed.current = setTimeout(refresh, WHILE_FETCHING_MS)
+        return
+      }
+      owed.current = undefined
+      last.current = Date.now()
+      void client.invalidateQueries({ queryKey })
+    }
+    owed.current = setTimeout(refresh, Math.max(0, last.current + AT_MOST_EVERY_MS - Date.now()))
+  }, [version, libraryId, client])
+
+  useEffect(
+    () => () => {
+      clearTimeout(owed.current)
+      owed.current = undefined
+    },
+    [],
+  )
 }
