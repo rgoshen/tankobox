@@ -6,6 +6,20 @@
 **Scope:** web
 
 **Summary:**
+The scan started by Mark as missing is announced even if it is over at once.
+
+**Rationale:**
+Only Scan now was remembered as asked for.
+
+**References:**
+- TODO.md: Part B first usable version, plan Task 14
+
+## [2026-12-22 21:29] Commit Summary
+
+**Change Type:** Fix
+**Scope:** web
+
+**Summary:**
 An error from scan now, cancel or mark as missing goes when a newer scan appears.
 
 **Rationale:**

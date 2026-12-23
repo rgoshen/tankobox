@@ -100,7 +100,7 @@ export function LibraryCard({ library, job, onRemoved }: Props) {
         </p>
       )}
 
-      <JobStatus library={library} job={job} asked={scan.data?.job_id} onCancel={keepFocus} />
+      <JobStatus library={library} job={job} asked={Math.max(scan.data?.job_id ?? 0, confirm.data?.job_id ?? 0)} onCancel={keepFocus} />
 
       {problem && (
         <p className="error" role="alert">

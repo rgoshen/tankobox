@@ -360,3 +360,17 @@ test('an error about one scan goes when the next one comes', async () => {
   act(() => source.send('job', job({ id: 9, state: 'done' })))
   await waitFor(() => expect(screen.queryByRole('alert')).not.toBeInTheDocument())
 })
+
+test('the scan after marking comics missing is announced, however fast it ends', async () => {
+  const server = withLibrary({ pending_missing: 41 })
+  server.on('POST', '/api/libraries/1/confirm-missing', () => {
+    server.jobs = [job({ id: 8, state: 'done' })]
+    return json({ job_id: 8 }, 202)
+  })
+  const { user } = renderApp('/')
+
+  await user.click(await screen.findByRole('button', { name: 'Mark as missing' }))
+
+  const status = within(await card('Shelf')).getByRole('status')
+  await waitFor(() => expect(status).toHaveTextContent('Scan of Shelf finished.'))
+})
