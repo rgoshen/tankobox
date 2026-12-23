@@ -15,6 +15,7 @@ import {
   useRef,
   useState,
 } from 'react'
+import { flushSync } from 'react-dom'
 
 import { strings } from '../strings'
 import { keep, recall } from './places'
@@ -66,11 +67,15 @@ export function VirtualGrid<T extends { href: string }>(props: GridProps<T>) {
   const rows = width ? Math.ceil(total / columns) : 0
   const activeRow = Math.floor(active / columns)
 
+  // The bar saying that part did not load stays at the foot, over the row the keys go to.
+  const [foot, setFoot] = useState(0)
+
   const virtualizer = useWindowVirtualizer({
     count: rows,
     estimateSize: () => rowHeight,
     overscan: OVERSCAN,
     scrollMargin: margin,
+    scrollPaddingEnd: foot,
     initialOffset: () => window.scrollY,
     useFlushSync: false,
     // The row with the tab stop is always drawn, or focus would be lost as it left the view.
@@ -231,7 +236,11 @@ export function VirtualGrid<T extends { href: string }>(props: GridProps<T>) {
     event.preventDefault()
     if (next === active) return
     wanted.current = true
-    setChosen(next)
+    // Drawn at once, so that the virtualiser knows of the bar before it scrolls.
+    flushSync(() => {
+      setFoot(document.querySelector<HTMLElement>('.load-error')?.offsetHeight ?? 0)
+      setChosen(next)
+    })
     virtualizer.scrollToIndex(Math.floor(next / columns))
   }
 

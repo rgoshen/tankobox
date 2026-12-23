@@ -55,7 +55,7 @@ test('something else stored under its name is ignored', async () => {
   expect(places.recall('entry')).toBeUndefined()
 })
 
-test('a stored entry of the wrong shape is dropped, and the others kept', async () => {
+test('a stored place of the wrong shape is dropped, and the others kept', async () => {
   const good = place(3)
   sessionStorage.setItem(
     'tankobox.places',

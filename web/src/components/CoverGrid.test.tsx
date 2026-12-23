@@ -317,3 +317,61 @@ test('a comic that will get no cover gives up on the first answer without one', 
 
   expect(document.querySelector('img')).not.toBeInTheDocument()
 })
+
+test('the keys leave room at the foot for the bar that says part did not load', async () => {
+  const bottomRow = async (withBar: boolean) => {
+    const grid = () => (
+      <>
+        <CoverGrid
+          label="Comics"
+          total={600}
+          getItem={item}
+          onOpen={vi.fn()}
+          onRangeChange={vi.fn()}
+        />
+        {withBar && <div className="load-error" />}
+      </>
+    )
+    const user = userEvent.setup()
+    const view = render(grid())
+    view.rerender(grid())
+    act(() => link(0).focus())
+    for (let n = 0; n < 5; n++) await user.keyboard('{ArrowDown}')
+    const at = window.scrollY
+    view.unmount()
+    await scrollWindow(0)
+    return at
+  }
+  const tall = vi
+    .spyOn(HTMLElement.prototype, 'offsetHeight', 'get')
+    .mockImplementation(function (this: HTMLElement) {
+      return this.classList.contains('load-error') ? 60 : 0
+    })
+  // jsdom gives the page no height, so the virtualiser would not scroll at all.
+  vi.spyOn(document.documentElement, 'scrollHeight', 'get').mockReturnValue(100_000)
+
+  const without = await bottomRow(false)
+  const withBar = await bottomRow(true)
+
+  expect(without).toBeGreaterThan(0)
+  expect(withBar - without).toBe(60)
+  tall.mockRestore()
+  vi.restoreAllMocks()
+})
+
+test('a comic that comes back has its cover asked for again', () => {
+  vi.useFakeTimers()
+  const gone = () => item(0, { retry: false })
+  const grid = (getItem: () => CoverItem) => (
+    <CoverGrid label="Comics" total={1} getItem={getItem} onOpen={vi.fn()} onRangeChange={vi.fn()} />
+  )
+  const view = render(grid(gone))
+  wait(120)
+  fireEvent.error(document.querySelector('img')!)
+  expect(document.querySelector('img')).toBeNull()
+
+  view.rerender(grid(() => item(0)))
+  wait(120)
+
+  expect(document.querySelector('img')).toHaveAttribute('src', cover(0))
+})

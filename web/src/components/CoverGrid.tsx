@@ -35,7 +35,8 @@ export function CoverGrid(props: Props<CoverItem>) {
       {(item, onScreen, near) => (
         <>
           <Cover
-            key={item.cover}
+            // A comic that comes back is asked about afresh.
+            key={`${item.cover} ${item.retry}`}
             src={item.cover}
             title={item.title}
             onScreen={onScreen}
