@@ -5,7 +5,10 @@ import hashlib
 import os
 import re
 import shutil
+import subprocess
+import sys
 import threading
+import time
 import unicodedata
 from collections.abc import Callable
 from datetime import UTC, datetime
@@ -1134,3 +1137,27 @@ def test_the_worker_scans_every_library_by_itself(env: Env) -> None:
     assert job is not None
     assert (job.kind, job.payload) == ("scan", {"library_id": env.library_id})
     assert env.queue.claim(Lane.SCAN, "test") is None
+
+
+def test_the_worker_process_scans_at_start(env: Env, tmp_path: Path) -> None:
+    book(env.root / "a.cbz", 1)
+    child = subprocess.Popen(
+        [sys.executable, "-c", "from tankobox.worker.main import run; run()"],
+        env=os.environ
+        | {
+            "TANKOBOX_CONFIG_DIR": str(tmp_path),
+            "TANKOBOX_LIBRARIES_DIR": str(env.settings.libraries_dir),
+        },
+        stdout=subprocess.PIPE,
+        stderr=subprocess.STDOUT,
+    )
+    try:
+        deadline = time.monotonic() + 30
+        while not env.comics() and time.monotonic() < deadline:
+            time.sleep(0.05)
+    finally:
+        child.terminate()
+        output, _ = child.communicate(timeout=30)
+
+    assert statuses(env) == {"a.cbz": FileStatus.PRESENT}, output.decode()
+    assert child.returncode == 0

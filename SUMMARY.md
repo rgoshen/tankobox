@@ -3,6 +3,20 @@
 ## [2026-12-22 17:08] Commit Summary
 
 **Change Type:** Feature
+**Scope:** worker
+
+**Summary:**
+The worker runs scans, and queues one for every library at start and every scan_interval_minutes.
+
+**Rationale:**
+The schedule runs on the heartbeat thread, so it needs no thread of its own.
+
+**References:**
+- TODO.md: Part B first usable version, plan Task 11
+
+## [2026-12-22 17:08] Commit Summary
+
+**Change Type:** Feature
 **Scope:** scanning, libraries
 
 **Summary:**

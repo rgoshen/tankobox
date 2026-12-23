@@ -20,6 +20,7 @@ from tankobox.application.jobs import (
     Lane,
     retry_while_locked,
 )
+from tankobox.application.scanning import queue_all_scans, scan_library
 from tankobox.config import Settings
 from tankobox.infrastructure.db import make_engine, session_factory
 from tankobox.logs import configure_logging
@@ -42,6 +43,8 @@ class Worker:
         heartbeat: float = 10.0,
         stale_after: timedelta = timedelta(seconds=60),
         cancel_grace: float = 30.0,
+        schedule: Callable[[], object] | None = None,
+        schedule_interval: float = 3600.0,
     ) -> None:
         self._queue = queue
         self._handlers = dict(handlers)
@@ -49,6 +52,10 @@ class Worker:
         self._heartbeat = heartbeat
         self._stale_after = stale_after
         self._cancel_grace = cancel_grace
+        # Queues the recurring jobs, at start and then every ``schedule_interval`` seconds.
+        self._schedule = schedule
+        self._schedule_interval = schedule_interval
+        self._scheduled_at: float | None = None
         # When each running job was first seen cancelled, and which have been warned about.
         # Used by the heartbeat only.
         # Claims are keyed by job id and attempt.
@@ -105,6 +112,15 @@ class Worker:
             self._attempt(partial(self._watch_cancelled, job))
         # Our own are left out: a pause of the machine can age them before a heartbeat lands.
         self._attempt(partial(self._queue.recover_stale, self._stale_after, own=jobs))
+        self._attempt(self._run_schedule)
+
+    def _run_schedule(self) -> None:
+        now = time.monotonic()
+        due = self._scheduled_at is None or now - self._scheduled_at >= self._schedule_interval
+        if self._schedule is not None and due:
+            # Noted only once it has worked, so that a failure is tried again at the next beat.
+            self._schedule()
+            self._scheduled_at = now
 
     def _watch_cancelled(self, job: Job) -> None:
         """Warns once if a cancelled job's handler carries on, as it holds up its lane."""
@@ -163,8 +179,12 @@ class Worker:
         retry_while_locked(write, self._stopping, self._poll)
 
 
-def run(handlers: Mapping[str, Handler], settings: Settings | None = None) -> None:
-    """The worker process: runs jobs until SIGTERM or Ctrl+C. The schema must be up to date."""
+def run(handlers: Mapping[str, Handler] | None = None, settings: Settings | None = None) -> None:
+    """The worker process: runs jobs until SIGTERM or Ctrl+C. The schema must be up to date.
+
+    It also scans every library, at start and then every ``scan_interval_minutes``. ``handlers``
+    replaces the ones for Tankobox's own jobs.
+    """
     settings = settings or Settings()
     configure_logging()
     received: list[int] = []
@@ -175,7 +195,16 @@ def run(handlers: Mapping[str, Handler], settings: Settings | None = None) -> No
     previous = {number: signal.signal(number, note) for number in (signal.SIGTERM, signal.SIGINT)}
     engine = make_engine(settings.database_path)
     try:
-        worker = Worker(JobQueue(session_factory(engine)), handlers)
+        sessions = session_factory(engine)
+        queue = JobQueue(sessions)
+        if handlers is None:
+            handlers = {"scan": partial(scan_library, sessions=sessions, settings=settings)}
+        worker = Worker(
+            queue,
+            handlers,
+            schedule=partial(queue_all_scans, sessions, queue),
+            schedule_interval=settings.scan_interval_minutes * 60,
+        )
         worker.start()
         # Setting an event from a signal handler can deadlock, so this only looks at a list.
         while not received:
