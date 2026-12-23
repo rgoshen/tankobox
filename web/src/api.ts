@@ -85,7 +85,12 @@ export function safeReturnPath(from: unknown): string {
   // eslint-disable-next-line no-control-regex
   if (typeof from !== 'string' || !from.startsWith('/') || /[\\\u0000-\u001f]/.test(from)) return '/'
   const here = 'http://tankobox.invalid'
-  const url = new URL(from, here)
+  let url: URL
+  try {
+    url = new URL(from, here)
+  } catch {
+    return '/' // For example "//", which names no host.
+  }
   const path = url.pathname
   if (url.origin !== here || path.startsWith('//') || path === '/login' || path === '/setup') {
     return '/'

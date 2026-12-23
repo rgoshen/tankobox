@@ -105,6 +105,9 @@ describe('the path to return to after signing in', () => {
   test.each([
     'https://elsewhere.example/',
     '//elsewhere.example/',
+    // Addresses that can't be parsed at all.
+    '//',
+    '//:99999',
     '/\\elsewhere.example/',
     '/..//elsewhere.example/',
     '/\t/elsewhere.example/',

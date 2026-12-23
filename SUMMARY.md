@@ -6,6 +6,20 @@
 **Scope:** web
 
 **Summary:**
+A return path that can't be parsed, such as //, now leads to the start.
+
+**Rationale:**
+new URL threw after sign-in had succeeded, which left the person on the login page.
+
+**References:**
+- TODO.md: Part B first usable version, plan Task 14
+
+## [2026-12-22 21:26] Commit Summary
+
+**Change Type:** Fix
+**Scope:** web
+
+**Summary:**
 A missing file under /assets/ is a 404 that is not kept, also for a request that accepts HTML.
 
 **Rationale:**
