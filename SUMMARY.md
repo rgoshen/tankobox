@@ -1,5 +1,19 @@
 # Summary
 
+## [2026-12-22 20:59] Commit Summary
+
+**Change Type:** Fix
+**Scope:** scanner
+
+**Summary:**
+A scan keeps folded search text only for what its move step needs; every other write uses a cache that is dropped with it.
+
+**Rationale:**
+A first scan held the search text of the whole library until it ended.
+
+**References:**
+- TODO.md: Part B first usable version, plan Task 13
+
 ## [2026-12-25 09:00] Commit Summary
 
 **Change Type:** Refactor

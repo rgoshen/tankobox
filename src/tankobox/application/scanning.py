@@ -382,6 +382,8 @@ class _Scan:
         self._seen_at = 0.0
         # Raises once the root is not the folder that was listed. Set by ``run``.
         self._same_root: Callable[[], None] = lambda: None
+        # Text folded before the last step's lock, for the move step. Nothing else is kept, or a
+        # first scan would hold the text of the whole library until it ends.
         self.documents = Documents()
 
     def write(self) -> AbstractContextManager[Session]:
@@ -505,7 +507,7 @@ class _Scan:
                         fields.get(comic.id, []),
                         {},
                         library_type,
-                        self.documents,
+                        Documents(),
                         renamed=False,
                     )
                     for comic in _comics_of(session, ids).values()
@@ -575,7 +577,7 @@ class _Scan:
         # What was read is not written if it may be from another folder than the one listed.
         self._same_root()
         with self.write() as session:
-            _store(session, self.library(session), self.batch, self.documents)
+            _store(session, self.library(session), self.batch, Documents())
         self.batch = []
 
     def _finish(self, considered: list[_Known], vanished: list[int], listed: set[str]) -> None:
