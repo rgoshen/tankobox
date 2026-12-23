@@ -29,10 +29,10 @@ export const librariesQuery = queryOptions({
   queryFn: () => api<Library[]>('/api/libraries'),
 })
 
-/** The newest jobs, with what each could not do. */
-export const jobsQuery = queryOptions({
-  queryKey: ['jobs'],
-  queryFn: () => api<Job[]>('/api/jobs?limit=100'),
+/** Each library's latest scan, with what it could not read. */
+export const scansQuery = queryOptions({
+  queryKey: ['scans'],
+  queryFn: () => api<Job[]>('/api/jobs/latest-scans'),
 })
 
 export const foldersQuery = (path: string) =>

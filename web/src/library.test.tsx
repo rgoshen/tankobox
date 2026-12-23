@@ -171,6 +171,24 @@ test('the last scan lists what it could not read, and why', async () => {
   await expectNoViolations()
 })
 
+test('a card keeps its scan however many other jobs follow', async () => {
+  const server = withLibrary()
+  server.jobs = [
+    job({ id: 1 }),
+    ...Array.from({ length: 125 }, (_, n) => job({ id: n + 2, kind: 'cover', state: 'done' })),
+    ...Array.from({ length: 105 }, (_, n) => job({ id: n + 200, library_id: 2 })),
+  ]
+  renderApp('/')
+
+  const shelf = await card('Shelf')
+
+  expect(await within(shelf).findByRole('button', { name: 'Cancel scan' })).toBeInTheDocument()
+  expect(within(shelf).getByRole('button', { name: 'Scan now' })).toHaveAttribute(
+    'aria-disabled',
+    'true',
+  )
+})
+
 test('what a scan could not read is fetched when it ends', async () => {
   const server = withLibrary()
   renderApp('/')

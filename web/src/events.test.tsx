@@ -4,7 +4,7 @@ import type { ReactNode } from 'react'
 import { describe, expect, test, vi } from 'vitest'
 
 import { useEvents } from './events'
-import { jobsQuery, librariesQuery } from './queries'
+import { scansQuery, librariesQuery } from './queries'
 import { FakeEventSource } from './test/events'
 import { job, library, Server } from './test/server'
 
@@ -28,7 +28,7 @@ async function watching(components = 1) {
         useEvents()
         return {
           libraries: useQuery(librariesQuery).data,
-          jobs: useQuery(jobsQuery).data,
+          scans: useQuery(scansQuery).data,
         }
       },
       { wrapper },
@@ -36,7 +36,7 @@ async function watching(components = 1) {
   )
   const shown = () => views[0]!.result.current
   await waitFor(() => expect(shown().libraries).toHaveLength(1))
-  await waitFor(() => expect(shown().jobs).toEqual([]))
+  await waitFor(() => expect(shown().scans).toEqual([]))
   return { server, views, shown }
 }
 
@@ -57,16 +57,37 @@ test('events change what is cached', async () => {
 
   act(() => source.send('library', library({ id: 2, name: 'Second' })))
   act(() => source.send('job', job({ id: 1 })))
-  act(() => source.send('job', job({ id: 2 })))
+  act(() => source.send('job', job({ id: 2, library_id: 2 })))
 
   await waitFor(() => expect(shown().libraries?.map((l) => l.name)).toEqual(['Shelf', 'Second']))
-  expect(shown().jobs?.map((j) => j.id)).toEqual([2, 1])
+  expect(shown().scans?.map((j) => j.id)).toEqual([2, 1])
 
   act(() => source.send('library', { id: 1, removed: true }))
   act(() => source.send('job', { id: 1, removed: true }))
 
   await waitFor(() => expect(shown().libraries?.map((l) => l.name)).toEqual(['Second']))
-  expect(shown().jobs?.map((j) => j.id)).toEqual([2])
+  expect(shown().scans?.map((j) => j.id)).toEqual([2])
+})
+
+test('only each library’s latest scan is cached, and other jobs cost nothing', async () => {
+  const { server, shown } = await watching()
+  const source = FakeEventSource.open[0]!
+  act(() => source.send('job', job({ id: 500 })))
+  await waitFor(() => expect(shown().scans?.map((j) => j.id)).toEqual([500]))
+  const asked = server.requests.length
+
+  act(() => {
+    for (let id = 501; id <= 625; id++) {
+      const ended = { state: 'done_with_errors', failure_count: 1 } as const
+      source.send('job', job({ id, kind: 'cover', ...ended }))
+    }
+    for (let id = 700; id < 810; id++) source.send('job', job({ id, library_id: 2 }))
+    // An older scan of the first library says something late.
+    source.send('job', job({ id: 4, state: 'done' }))
+  })
+
+  await waitFor(() => expect(shown().scans?.map((j) => j.id)).toEqual([809, 500]))
+  expect(server.requests).toHaveLength(asked)
 })
 
 test('live updates stop in a hidden tab and catch up when shown', async () => {

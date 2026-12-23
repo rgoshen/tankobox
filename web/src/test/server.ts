@@ -107,7 +107,20 @@ export class Server {
       return new Response(null, { status: 204 })
     }
     if (key === 'GET /api/libraries') return json(this.libraries)
-    if (key === 'GET /api/jobs') return json(this.jobs)
+    const newest = [...this.jobs].sort((a, b) => b.id - a.id)
+    if (key === 'GET /api/jobs') {
+      return json(newest.slice(0, Number(new URLSearchParams(query).get('limit') ?? 50)))
+    }
+    if (key === 'GET /api/jobs/latest-scans') {
+      const seen = new Set<number | null>()
+      return json(
+        newest.filter((j) => {
+          if (j.kind !== 'scan' || seen.has(j.library_id)) return false
+          seen.add(j.library_id)
+          return true
+        }),
+      )
+    }
     if (key === 'GET /api/folders') {
       const at = new URLSearchParams(query).get('path') ?? ''
       const names = this.folders[at]

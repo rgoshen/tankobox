@@ -3,7 +3,7 @@ import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { type FormEvent, useId, useRef, useState } from 'react'
 
 import { api } from '../api'
-import { isUnfinished, type Job, jobsQuery, librariesQuery, type Library } from '../queries'
+import { isUnfinished, type Job, librariesQuery, type Library, scansQuery } from '../queries'
 import { errorText, strings } from '../strings'
 import { Dialog } from './Dialog'
 import { Field } from './Field'
@@ -28,7 +28,7 @@ export function LibraryCard({ library, job, onRemoved }: Props) {
   const keepFocus = () => title.current?.focus()
   const url = `/api/libraries/${library.id}`
   const refresh = () => {
-    void queryClient.invalidateQueries({ queryKey: jobsQuery.queryKey })
+    void queryClient.invalidateQueries({ queryKey: scansQuery.queryKey })
     void queryClient.invalidateQueries({ queryKey: librariesQuery.queryKey })
   }
   const start = (action: 'scan' | 'confirm-missing') =>

@@ -11,10 +11,10 @@ import {
   FAILURES_SENT,
   isUnfinished,
   type Job,
-  jobsQuery,
   type JobSummary,
   librariesQuery,
   type Library,
+  scansQuery,
 } from './queries'
 
 const POLL_MS = 5000
@@ -40,17 +40,21 @@ function onLibrary(client: QueryClient, sent: Library | Removed): void {
   })
 }
 
+/** Only each library's latest scan is shown, so other jobs are left alone. */
 function onJob(client: QueryClient, sent: JobSummary | Removed): void {
+  if (!('removed' in sent) && sent.kind !== 'scan') return
   let missing = false
-  change<Job>(client, jobsQuery.queryKey, (old) => {
-    const others = old.filter((job) => job.id !== sent.id)
-    if ('removed' in sent) return others
-    const failures = old.find((job) => job.id === sent.id)?.failures ?? []
+  change<Job>(client, scansQuery.queryKey, (old) => {
+    if ('removed' in sent) return old.filter((job) => job.id !== sent.id)
+    const known = old.find((job) => job.library_id === sent.library_id)
+    if (known && known.id > sent.id) return old
+    const failures = known?.id === sent.id ? known.failures : []
     // Events don't carry what failed.
     missing = !isUnfinished(sent) && failures.length < Math.min(sent.failure_count, FAILURES_SENT)
+    const others = old.filter((job) => job !== known)
     return [...others, { ...sent, failures }].sort((a, b) => b.id - a.id)
   })
-  if (missing) void client.invalidateQueries({ queryKey: jobsQuery.queryKey })
+  if (missing) void client.invalidateQueries({ queryKey: scansQuery.queryKey })
 }
 
 function connect(client: QueryClient): () => void {
@@ -61,7 +65,7 @@ function connect(client: QueryClient): () => void {
 
   const catchUp = () => {
     void client.invalidateQueries({ queryKey: librariesQuery.queryKey })
-    void client.invalidateQueries({ queryKey: jobsQuery.queryKey })
+    void client.invalidateQueries({ queryKey: scansQuery.queryKey })
   }
   const stopPolling = () => {
     clearInterval(poll)

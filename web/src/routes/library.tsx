@@ -3,15 +3,15 @@ import { Link } from '@tanstack/react-router'
 
 import { LibraryCard } from '../components/LibraryCard'
 import { Heading, Loading } from '../components/Page'
-import { jobsQuery, librariesQuery } from '../queries'
+import { scansQuery, librariesQuery } from '../queries'
 import { errorText, strings } from '../strings'
 
 const text = strings.libraries
 
 export function Libraries() {
   const libraries = useQuery(librariesQuery)
-  const jobs = useQuery(jobsQuery)
-  const error = libraries.error ?? jobs.error
+  const scans = useQuery(scansQuery)
+  const error = libraries.error ?? scans.error
   const focusHeading = () => document.querySelector<HTMLElement>('main h1')?.focus()
 
   return (
@@ -28,8 +28,7 @@ export function Libraries() {
         <LibraryCard
           key={library.id}
           library={library}
-          // Newest first, so this is the latest.
-          job={jobs.data?.find((job) => job.kind === 'scan' && job.library_id === library.id)}
+          job={scans.data?.find((job) => job.library_id === library.id)}
           onRemoved={focusHeading}
         />
       ))}

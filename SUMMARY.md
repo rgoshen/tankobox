@@ -1,5 +1,19 @@
 # Summary
 
+## [2026-12-22 21:27] Commit Summary
+
+**Change Type:** Fix
+**Scope:** web
+
+**Summary:**
+Cards read each library's latest scan from its own route, and live updates ignore other kinds of job.
+
+**Rationale:**
+The newest 100 jobs could push a scan off its card, which also re-enabled Scan now while it ran.
+
+**References:**
+- TODO.md: Part B first usable version, plan Task 14
+
 ## [2026-12-22 21:17] Commit Summary
 
 **Change Type:** Feature
