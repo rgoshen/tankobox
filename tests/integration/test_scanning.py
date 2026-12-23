@@ -12,6 +12,7 @@ import time
 import unicodedata
 from collections.abc import Callable
 from datetime import UTC, datetime
+from functools import partial
 from pathlib import Path
 from typing import Any
 
@@ -29,6 +30,7 @@ from tankobox.application import catalog, scan_reading, scanning
 from tankobox.application.jobs import Job, JobContext, JobQueue, JobState, JobStopped, Lane
 from tankobox.application.libraries import LibraryService, NothingToConfirm
 from tankobox.application.ports.comics import MissingToolError, NeedsLocalFile
+from tankobox.application.ports.storage import PathOutsideRoot
 from tankobox.config import Settings
 from tankobox.domain import image_rules
 from tankobox.domain.comic import (
@@ -45,8 +47,7 @@ from tankobox.infrastructure.db import session_factory, upgrade
 from tankobox.infrastructure.image_drawing import CoverFiles, PillowDrawing, cover_path
 from tankobox.infrastructure.jxl import Jxl
 from tankobox.infrastructure.library_folders import LocalLibraryFolders
-from tankobox.infrastructure.safe_path import PathOutsideRoot
-from tankobox.infrastructure.storage import LocalStorage
+from tankobox.infrastructure.storage import LocalStorage, storage_for
 from tankobox.infrastructure.tables import Comic, ComicField, Library, ReadingProgress
 from tankobox.infrastructure.unit_of_work import SqliteUnitOfWork
 
@@ -85,7 +86,7 @@ class Env:
                 drawing=PillowDrawing(Jxl()),
                 open_comic=archives.open_comic,
                 parse_comicinfo=parse_comicinfo,
-                libraries_dir=self.settings.libraries_dir,
+                storages=partial(storage_for, libraries_dir=self.settings.libraries_dir),
             )
         except BaseException:
             self.queue.cancel(job.id)

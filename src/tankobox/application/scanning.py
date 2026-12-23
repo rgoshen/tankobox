@@ -16,7 +16,6 @@ from collections import defaultdict
 from collections.abc import Callable, Mapping, Sequence
 from contextlib import closing
 from dataclasses import replace
-from pathlib import Path
 from typing import Any
 
 from tankobox.application.catalog import Documents
@@ -33,6 +32,14 @@ from tankobox.application.ports.scanning import (
     ScanRepositories,
     StoredComic,
 )
+from tankobox.application.ports.storage import (
+    DiskFile,
+    Skipped,
+    Storage,
+    Storages,
+    StorageStatus,
+    StorageUnavailable,
+)
 from tankobox.application.ports.unit_of_work import UnitOfWork
 from tankobox.application.scan_reading import Failed, Read, read_all, system_words
 from tankobox.domain.comic import FileStatus, LibraryStatus, LibraryType, Source
@@ -40,14 +47,6 @@ from tankobox.domain.filename import parse_filename
 from tankobox.domain.merge import CHOSEN_SOURCES, FieldValue, merge_scan
 from tankobox.domain.scan_plan import match_moves, may_be_marked, plan_scan
 from tankobox.domain.search import Document, real_path, sort_keys
-from tankobox.infrastructure.storage import (
-    DiskFile,
-    Skipped,
-    Storage,
-    StorageStatus,
-    StorageUnavailable,
-    storage_for,
-)
 
 # Comics written at a time, so that they appear while the scan runs.
 BATCH = 50
@@ -613,7 +612,7 @@ def scan_library(
     drawing: Drawing,
     open_comic: OpenComic,
     parse_comicinfo: ParseComicInfo,
-    libraries_dir: Path,
+    storages: Storages,
 ) -> None:
     """The ``scan`` job: ``payload`` names the ``library_id``. Changes no library file."""
     library_id = payload["library_id"]
@@ -621,7 +620,7 @@ def scan_library(
         library = repos.scans.library(library_id)
         if library is None:
             return
-        storage = storage_for(library.location, libraries_dir)
+        storage = storages(library.location)
     scan = _Scan(ctx, uow, covers, drawing, open_comic, parse_comicinfo, storage, library_id)
     try:
         scan.run()

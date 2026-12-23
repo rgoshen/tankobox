@@ -17,6 +17,7 @@ import urllib.error
 import urllib.request
 from concurrent.futures import ThreadPoolExecutor
 from contextlib import suppress
+from functools import partial
 from io import BytesIO
 from pathlib import Path
 
@@ -64,6 +65,7 @@ from tankobox.infrastructure import archives, image_drawing, jxl
 from tankobox.infrastructure.archives import open_comic
 from tankobox.infrastructure.comicinfo import parse_comicinfo
 from tankobox.infrastructure.image_drawing import CoverFiles, PillowDrawing, cover_path, make_cover
+from tankobox.infrastructure.storage import storage_for
 from tankobox.infrastructure.tables import Comic, Library
 from tankobox.infrastructure.unit_of_work import SqliteUnitOfWork
 
@@ -463,7 +465,7 @@ def test_a_cancelled_scan_does_not_wait_for_the_decoder(
             drawing=PillowDrawing(jxl.Jxl()),
             open_comic=archives.open_comic,
             parse_comicinfo=parse_comicinfo,
-            libraries_dir=scan.settings.libraries_dir,
+            storages=partial(storage_for, libraries_dir=scan.settings.libraries_dir),
         )
 
     assert time.monotonic() - before < 10

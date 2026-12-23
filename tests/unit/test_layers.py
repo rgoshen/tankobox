@@ -1,8 +1,8 @@
 """What each inner layer may import.
 
 ``domain`` may import only the standard library and itself. ``application`` may also import
-``domain`` and the libraries listed here, but no database library, and a converted module may
-not import an unconverted one. ``application/ports`` may import only ``domain``, itself and the
+``domain`` and the libraries listed here, so not ``infrastructure``, a database library, Pillow
+or a library that reads archives. ``application/ports`` may import only ``domain``, itself and the
 standard library.
 
 Only ``import`` statements are read, so ``importlib`` and ``__import__`` would slip past.
@@ -22,19 +22,6 @@ APPLICATION = SOURCE / "tankobox" / "application"
 APPLICATION_LIBRARIES = frozenset({"argon2"})
 # The standard library's own databases.
 DATABASE_MODULES = frozenset({"dbm", "sqlite3"})
-
-# What a module of ``application`` may still import from ``infrastructure``: how comics are
-# stored. Phase 7 moves those interfaces into the ports, and this goes.
-_PATHS = frozenset({"tankobox.infrastructure.safe_path"})
-_STORAGE = frozenset({"tankobox.infrastructure.storage"})
-UNTIL_PHASE_7 = {
-    "tankobox.application.comic_files": _STORAGE,
-    "tankobox.application.cover_job": _PATHS,
-    "tankobox.application.images": _PATHS,
-    "tankobox.application.listing": _STORAGE,
-    "tankobox.application.scan_reading": _PATHS | _STORAGE,
-    "tankobox.application.scanning": _STORAGE,
-}
 
 
 def imported_names(code: str, package: str) -> list[str]:
@@ -83,24 +70,6 @@ def forbidden_in_application(code: str, package: str = "tankobox.application") -
     return found
 
 
-def is_module(name: str) -> bool:
-    path = SOURCE.joinpath(*name.split("."))
-    return path.is_dir() or path.with_suffix(".py").is_file()
-
-
-def excused(module: str, names: list[str]) -> list[str]:
-    """``names`` without what ``module`` may import until phase 7.
-
-    Only the packages named are excused, with their members, and no module below them.
-    """
-    allowed = UNTIL_PHASE_7.get(module, frozenset())
-    return [
-        name
-        for name in names
-        if name not in allowed and (name.rpartition(".")[0] not in allowed or is_module(name))
-    ]
-
-
 def application_modules() -> dict[str, list[str]]:
     """What each module of ``application`` imports that it may not."""
     modules: dict[str, list[str]] = {}
@@ -108,7 +77,7 @@ def application_modules() -> dict[str, list[str]]:
         parts = file.relative_to(SOURCE).with_suffix("").parts
         package = ".".join(parts[:-1])
         name = package if parts[-1] == "__init__" else ".".join(parts)
-        modules[name] = excused(name, forbidden_in_application(file.read_text(), package))
+        modules[name] = forbidden_in_application(file.read_text(), package)
     return modules
 
 
@@ -175,6 +144,10 @@ def test_allowed_application_imports_pass(code: str) -> None:
         "from sqlalchemy.orm import Session",
         "import sqlite3",
         "from PIL import Image",
+        "import rarfile",
+        "import py7zr",
+        "import pypdfium2",
+        "from tankobox.infrastructure.storage import storage_for",
         "from tankobox.config import Settings",
         "from ..infrastructure.db import make_engine",
         "def later():\n    from tankobox.infrastructure import tables",
@@ -189,42 +162,6 @@ def test_application_imports_no_infrastructure_or_database_library() -> None:
     assert "tankobox.application.auth" in modules, "no application files found"
 
     assert {name: found for name, found in modules.items() if found} == {}
-
-
-def test_the_ports_are_never_excused() -> None:
-    assert not [name for name in UNTIL_PHASE_7 if within(name, "tankobox.application.ports")]
-
-
-def test_only_what_a_module_is_excused_for_is_let_through() -> None:
-    names = [
-        "tankobox.infrastructure.storage.storage_for",
-        "tankobox.infrastructure.tables.Comic",
-        "sqlalchemy.select",
-    ]
-
-    assert excused("tankobox.application.comic_files", names) == names[1:]
-    assert excused("tankobox.application.auth", names) == names
-
-
-def test_an_excuse_covers_the_very_package_and_none_below_it() -> None:
-    names = [
-        "tankobox.infrastructure.storage.storage_for",
-        "tankobox.infrastructure.storage",
-        "tankobox.infrastructure.archives.zip",
-        "tankobox.infrastructure.archives.zip.ZipReader",
-    ]
-
-    assert excused("tankobox.application.comic_files", names) == names[2:]
-
-
-def test_every_excuse_until_phase_7_is_still_needed() -> None:
-    for module, allowed in UNTIL_PHASE_7.items():
-        file = SOURCE.joinpath(*module.split(".")).with_suffix(".py")
-        imported = imported_names(file.read_text(), "tankobox.application")
-        for other in allowed:
-            assert any(within(name, other) for name in imported), (
-                f"{module} no longer needs {other}"
-            )
 
 
 @pytest.mark.parametrize(

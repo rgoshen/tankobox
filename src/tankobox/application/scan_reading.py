@@ -20,9 +20,13 @@ from tankobox.application.ports.comics import (
     UnreadableComic,
 )
 from tankobox.application.ports.images import CoverStore, Drawing
+from tankobox.application.ports.storage import (
+    DiskFile,
+    PathOutsideRoot,
+    Storage,
+    StorageUnavailable,
+)
 from tankobox.domain.comic import ComicFormat
-from tankobox.infrastructure.safe_path import PathOutsideRoot
-from tankobox.infrastructure.storage import DiskFile, Storage, StorageUnavailable
 
 # These are the scanner's log lines, so they go under its name.
 log = logging.getLogger("tankobox.application.scanning")

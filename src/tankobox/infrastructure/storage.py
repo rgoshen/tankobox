@@ -1,9 +1,6 @@
-"""Where a library's files are. ``storage_for`` is the only way other code reaches them, apart
-from ``infrastructure.library_folders``, which uses ``LocalStorage`` for folders that are not yet a
-library.
-
-Paths given to and returned by a ``Storage`` are relative to its root and use ``/``. Nothing
-here changes a library, apart from the temporary file that ``probe_write`` creates and removes.
+"""Libraries in folders on this computer. ``storage_for`` is the only way other code reaches
+their files, through ``application.ports.storage``. The one other user of ``LocalStorage`` is
+``library_folders``, for folders that are not yet a library.
 """
 
 import errno
@@ -13,17 +10,23 @@ import re
 import stat
 import unicodedata
 from collections.abc import Callable, Iterable, Iterator
-from contextlib import AbstractContextManager, contextmanager, suppress
-from dataclasses import dataclass
-from enum import StrEnum
+from contextlib import contextmanager, suppress
 from pathlib import Path, PurePosixPath
 from typing import BinaryIO, Protocol
 from uuid import uuid4
 
 from tankobox.application.ports.comics import ComicSource
 from tankobox.application.ports.folders import WriteAccess
+from tankobox.application.ports.storage import (
+    DiskFile,
+    PathOutsideRoot,
+    Skipped,
+    Storage,
+    StorageStatus,
+    StorageUnavailable,
+)
 from tankobox.domain.names import is_ignored, is_utf8
-from tankobox.infrastructure.safe_path import PathOutsideRoot, resolve_inside
+from tankobox.infrastructure.safe_path import resolve_inside
 
 log = logging.getLogger(__name__)
 
@@ -33,76 +36,6 @@ _PROBE_BYTES = b"tankobox"
 _FOLDER = os.O_RDONLY | os.O_DIRECTORY
 _PERMISSIONS = "Give the user set by PUID and PGID"
 _CHANGED = "The folder changed while it was being read."
-
-
-class StorageStatus(StrEnum):
-    OK = "ok"
-    OFFLINE = "offline"
-    SIGN_IN_NEEDED = "sign_in_needed"
-
-
-class StorageUnavailable(OSError):  # noqa: N818 (the name the design uses)
-    """The storage, or a folder in it, can't be read. ``reason`` can be shown to the user."""
-
-    def __init__(self, reason: str) -> None:
-        super().__init__(reason)
-        self.reason = reason
-
-
-@dataclass(frozen=True)
-class DiskFile:
-    # NFC, for comparing with what was found before.
-    relative_path: str
-    # Exactly as the storage names it, for opening.
-    disk_path: str
-    size: int
-    mtime_ns: int
-
-
-@dataclass(frozen=True)
-class Skipped:
-    """A file or folder that can't be listed as a ``DiskFile``. Both fields can be shown."""
-
-    path: str
-    reason: str
-
-
-class Storage(Protocol):
-    def check(self) -> StorageStatus:
-        """Whether the root can be listed. It may be empty."""
-
-    def folders(self, path: str) -> list[str]:
-        """The names of the visible folders in ``path``, sorted."""
-
-    def walk(self, skipped: Callable[[Skipped], None] | None = None) -> Iterator[DiskFile]:
-        """Every file below the root, apart from hidden, system and linked ones.
-
-        Raises ``StorageUnavailable`` if any folder can't be listed, so that a partial listing is
-        never taken for the whole. What can't be listed for its name goes to ``skipped``, or to
-        the log without one: a name that isn't UTF-8 (a folder's contents are then left out), or
-        a file whose NFC path another file already has.
-
-        Ending normally means the listing is complete: a backend must raise instead if it loses
-        the storage, or a folder is replaced, part way.
-        """
-
-    def hold_root(self) -> AbstractContextManager[Callable[[], None]]:
-        """Holds on to the folder that is the root now, for as long as the block runs.
-
-        What it gives raises ``StorageUnavailable`` once another folder is found at the root,
-        such as the one a share was mounted on, however much is in it. Both raise it if the root
-        can't be read.
-        """
-
-    def source(self, disk_path: str) -> ComicSource:
-        """A file, or a folder of images, to open with ``open_comic``.
-
-        Use it straight away. Where it leads is checked when it is made and on each ``open``,
-        but readers that open ``local_path`` themselves (RAR, image folders) don't check again.
-        """
-
-    def probe_write(self) -> WriteAccess:
-        """Tests whether files can be created and removed in the root."""
 
 
 def _nfc(text: str) -> str:

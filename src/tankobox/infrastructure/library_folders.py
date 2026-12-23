@@ -8,13 +8,9 @@ from tankobox.application.ports.folders import (
     OutsideLibraries,
     WriteAccess,
 )
-from tankobox.infrastructure.safe_path import PathOutsideRoot, resolve_inside
-from tankobox.infrastructure.storage import (
-    LocalStorage,
-    StorageStatus,
-    StorageUnavailable,
-    storage_for,
-)
+from tankobox.application.ports.storage import PathOutsideRoot, StorageStatus, StorageUnavailable
+from tankobox.infrastructure.safe_path import resolve_inside
+from tankobox.infrastructure.storage import LocalStorage, storage_for
 
 
 class LocalLibraryFolders:

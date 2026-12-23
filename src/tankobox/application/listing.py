@@ -5,9 +5,9 @@ import unicodedata
 from collections import defaultdict
 from collections.abc import Callable, Iterator
 
+from tankobox.application.ports.storage import DiskFile, Skipped, Storage
 from tankobox.domain.comic import ComicFormat
 from tankobox.domain.pages import page_entries
-from tankobox.infrastructure.storage import DiskFile, Skipped, Storage
 
 FORMATS = {
     "cbz": ComicFormat.CBZ,
