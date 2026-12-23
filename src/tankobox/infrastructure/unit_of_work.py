@@ -19,6 +19,7 @@ from tankobox.infrastructure.login_repositories import (
     SqliteLoginSessions,
     SqliteSetupCode,
 )
+from tankobox.infrastructure.search_index import SqliteSearchIndex
 
 
 class SqliteRepositories:
@@ -32,6 +33,7 @@ class SqliteRepositories:
         self.job_items = SqliteJobItems(session)
         self.worker = SqliteWorker(session)
         self.libraries = SqliteLibraries(session)
+        self.search_index = SqliteSearchIndex(session)
 
 
 @contextmanager

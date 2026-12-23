@@ -17,6 +17,8 @@ from tankobox.domain.comic import LibraryType
 from tankobox.domain.filename import number_sort_key
 
 ReadingDirection = Literal["ltr", "rtl"]
+# What is indexed for a comic: see ``search_document``.
+Document = tuple[dict[str, str], str]
 
 # The path the scanner gives a comic whose own went to another: see ``scanning``.
 _NO_FILE = re.compile(r"\A/[0-9]+/")
@@ -83,7 +85,7 @@ def _stem(relative_path: str) -> str:
     return stem if dot and stem and len(extension) <= 3 else name
 
 
-def search_document(fields: Mapping[str, str], relative_path: str) -> tuple[dict[str, str], str]:
+def search_document(fields: Mapping[str, str], relative_path: str) -> Document:
     """The word index's columns for a comic, and the text for the other index."""
     texts = {
         column: fold(" ".join(fields[name] for name in names if name in fields))

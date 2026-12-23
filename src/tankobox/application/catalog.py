@@ -4,23 +4,15 @@ The search tables are kept by ``reindex``, in the transaction that changes a com
 trigger that removes a comic's rows with it.
 """
 
-from collections.abc import Iterable, Mapping, Sequence
+from collections.abc import Mapping
 from dataclasses import dataclass
 from datetime import UTC, datetime
 from typing import Any
 
-from sqlalchemy import (
-    ColumnElement,
-    Select,
-    bindparam,
-    column,
-    func,
-    select,
-    table,
-    text,
-)
+from sqlalchemy import ColumnElement, Select, func, select
 from sqlalchemy.orm import Session, sessionmaker
 
+from tankobox.application.ports.catalog import SearchRepositories
 from tankobox.domain.browsing import (
     Filters,
     Order,
@@ -34,41 +26,18 @@ from tankobox.domain.browsing import (
 )
 from tankobox.domain.comic import ComicFormat, FileStatus, Source
 from tankobox.domain.search import (
-    SEARCH_COLUMNS,
     SEARCHED_FIELDS,
+    Document,
     ReadingDirection,
     file_name,
     fold,
-    parse_query,
     reading_direction,
     real_path,
     search_document,
 )
 from tankobox.infrastructure.db import write_transaction
+from tankobox.infrastructure.search_index import search_conditions, stored_fields
 from tankobox.infrastructure.tables import Comic, ComicField, Library, ReadingProgress
-
-_COLUMNS = ", ".join(SEARCH_COLUMNS)
-_INSERT_WORDS = text(
-    f"INSERT INTO comic_search (rowid, {_COLUMNS})"
-    f" VALUES (:id, {', '.join(f':{name}' for name in SEARCH_COLUMNS)})"
-)
-_INSERT_UNSPACED = text("INSERT INTO comic_search_trigram (rowid, text) VALUES (:id, :text)")
-_DELETE_WORDS = text("DELETE FROM comic_search WHERE rowid = :id")
-_DELETE_UNSPACED = text("DELETE FROM comic_search_trigram WHERE rowid = :id")
-_STORED_WORDS = text(f"SELECT rowid, {_COLUMNS} FROM comic_search WHERE rowid IN :ids").bindparams(
-    bindparam("ids", expanding=True)
-)
-_STORED_UNSPACED = text(
-    "SELECT rowid, text FROM comic_search_trigram WHERE rowid IN :ids"
-).bindparams(bindparam("ids", expanding=True))
-_UNSPACED = table("comic_search_trigram", column("rowid"), column("text"))
-# The trigram index only takes terms this long; shorter ones are looked for in every text.
-_TRIGRAM = 3
-# Ids in one query.
-_CHUNK = 500
-
-
-Document = tuple[dict[str, str], str]
 
 
 class Documents:
@@ -87,36 +56,15 @@ class Documents:
         return made
 
 
-def index(session: Session, documents: Mapping[int, Document]) -> None:
-    """Writes the search tables for those of the comics whose text has changed."""
-    ids = list(documents)
-    stored: dict[int, tuple[object, ...]] = {}
-    for start in range(0, len(ids), _CHUNK):
-        chunk = {"ids": ids[start : start + _CHUNK]}
-        texts = {row.rowid: row.text for row in session.execute(_STORED_UNSPACED, chunk)}
-        for comic_id, *columns in session.execute(_STORED_WORDS, chunk):
-            stored[comic_id] = (*columns, texts.get(comic_id))
-    changed = [
-        (comic_id, words, unspaced)
-        for comic_id, (words, unspaced) in documents.items()
-        if stored.get(comic_id) != (*(words[name] for name in SEARCH_COLUMNS), unspaced)
-    ]
-    if not changed:
-        return
-    removed = [{"id": comic_id} for comic_id, _, _ in changed]
-    session.execute(_DELETE_WORDS, removed)
-    session.execute(_DELETE_UNSPACED, removed)
-    session.execute(_INSERT_WORDS, [{"id": i, **words} for i, words, _ in changed])
-    session.execute(_INSERT_UNSPACED, [{"id": i, "text": text} for i, _, text in changed])
+def reindex(repos: SearchRepositories, comic_id: int) -> None:
+    """Brings the search tables up to date with a comic.
 
-
-def reindex(session: Session, comic_id: int) -> None:
-    """Brings the search tables up to date with a comic, as part of ``session``."""
-    path = session.scalar(select(Comic.relative_path).where(Comic.id == comic_id))
-    if path is None:
+    ``repos`` must be of the write transaction that changed it.
+    """
+    if (source := repos.search_index.source(comic_id)) is None:
         return
-    fields = _fields(session, [comic_id], SEARCHED_FIELDS)[comic_id]
-    index(session, {comic_id: search_document(fields, path)})
+    path, fields = source
+    repos.search_index.write({comic_id: search_document(fields, path)})
 
 
 class CatalogError(Exception):
@@ -217,33 +165,6 @@ def _status_condition(status: Status) -> ColumnElement[bool]:
             return Comic.file_status == FileStatus.UNREADABLE
 
 
-def _search_conditions(q: str) -> list[ColumnElement[bool]]:
-    terms = parse_query(q)
-    matches = []
-    if terms.words:
-        # Quoted, so that nothing typed is read as FTS5's own syntax. No word holds a quote.
-        matches.append(("comic_search", " ".join(f'"{word}"*' for word in terms.words)))
-    if long := [term for term in terms.unspaced if len(term) >= _TRIGRAM]:
-        matches.append(("comic_search_trigram", " ".join(f'"{term}"' for term in long)))
-    conditions: list[ColumnElement[bool]] = [
-        Comic.id.in_(
-            text(f"SELECT rowid FROM {name} WHERE {name} MATCH :{name}")
-            .bindparams(**{name: match})
-            .columns(column("rowid"))
-        )
-        for name, match in matches
-    ]
-    conditions += [
-        Comic.id.in_(
-            select(_UNSPACED.c.rowid).where(_UNSPACED.c.text.contains(term, autoescape=True))
-        )
-        for term in terms.unspaced
-        if len(term) < _TRIGRAM
-    ]
-    # Something was asked for, but nothing that can be looked for.
-    return conditions or [Comic.id.is_(None)]
-
-
 def _conditions(filters: Filters) -> list[ColumnElement[bool]]:
     conditions: list[ColumnElement[bool]] = []
     if filters.library is not None:
@@ -255,7 +176,7 @@ def _conditions(filters: Filters) -> list[ColumnElement[bool]]:
     if filters.status is not None:
         conditions.append(_status_condition(filters.status))
     if filters.q is not None and filters.q.strip():
-        conditions += _search_conditions(filters.q)
+        conditions += search_conditions(filters.q)
     return conditions
 
 
@@ -299,18 +220,6 @@ def _ordering(sort: Sort, order: Order | None) -> list[ColumnElement[Any]]:
             ]
 
 
-def _fields(
-    session: Session, ids: Sequence[int], names: Iterable[str]
-) -> dict[int, dict[str, str]]:
-    fields: dict[int, dict[str, str]] = {comic_id: {} for comic_id in ids}
-    query = select(ComicField.comic_id, ComicField.name, ComicField.value).where(
-        ComicField.comic_id.in_(ids), ComicField.name.in_(names)
-    )
-    for comic_id, name, value in session.execute(query):
-        fields[comic_id][name] = value
-    return fields
-
-
 class CatalogService:
     def __init__(self, sessions: sessionmaker[Session]) -> None:
         self._sessions = sessions
@@ -339,7 +248,7 @@ class CatalogService:
             total = session.scalar(_from_comics(select(func.count()), filters)) or 0
             rows = session.execute(query).all()
             names = ("Title", "Series", "Volume", "Number", "Manga")
-            fields = _fields(session, [row.id for row in rows], names)
+            fields = stored_fields(session, [row.id for row in rows], names)
             items = [
                 Item(
                     row.id,

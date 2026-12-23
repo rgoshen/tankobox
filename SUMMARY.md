@@ -1,5 +1,19 @@
 # Summary
 
+## [2026-12-22 23:16] Commit Summary
+
+**Change Type:** Refactor
+**Scope:** search
+
+**Summary:**
+The search tables are written through a `SearchIndex` port, implemented in `infrastructure/search_index.py` with the FTS5 statements and the search conditions. `reindex` takes the repositories of the transaction that changes the comic, and the scanner writes its batches through the same repository. `Document` moves to `domain/search.py`.
+
+**Rationale:**
+The statements move as they were. Folding stays outside the repository, so the scanner can still do it before it takes the write lock.
+
+**References:**
+- TODO.md: Refactor, application ports, phase 4
+
 ## [2026-12-22 23:12] Commit Summary
 
 **Change Type:** Refactor
