@@ -15,6 +15,8 @@ const text = strings.add
 export function AddLibrary() {
   const [local, setLocal] = useState(false)
   const [folder, setFolder] = useState<{ path: string; name: string }>()
+  // Where the picker was, so that going back to it starts there.
+  const [from, setFrom] = useState('')
 
   return (
     <>
@@ -26,7 +28,13 @@ export function AddLibrary() {
         </button>
       )}
       {local && !folder && (
-        <FolderPicker onChoose={(path, name) => setFolder({ path, name })} />
+        <FolderPicker
+          start={from}
+          onChoose={(path, name) => {
+            setFrom(path)
+            setFolder({ path, name })
+          }}
+        />
       )}
       {folder && <Details folder={folder} onBack={() => setFolder(undefined)} />}
     </>

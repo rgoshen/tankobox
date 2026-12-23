@@ -218,3 +218,17 @@ test('a folder with nothing inside says so to a screen reader', async () => {
 
   await waitFor(() => expect(status).toHaveTextContent('No folders inside this one'))
 })
+
+test('choosing another folder starts from where the person was', async () => {
+  const server = new Server()
+  server.folders = { '': ['manga'], manga: ['done'], 'manga/done': [] }
+  const { user } = await onThisComputer()
+  await user.click(await screen.findByRole('option', { name: 'manga' }))
+  await user.click(await screen.findByRole('option', { name: 'done' }))
+  await user.click(await screen.findByRole('button', { name: 'Use “done”' }))
+
+  await user.click(screen.getByRole('button', { name: 'Choose another folder' }))
+
+  expect(await screen.findByRole('button', { name: 'Use “done”' })).toBeInTheDocument()
+  expect(screen.getByRole('listbox')).toHaveFocus()
+})

@@ -14,11 +14,13 @@ const PAGE = 10
 const fold = (name: string) => name.normalize('NFC').toLocaleLowerCase()
 
 interface Props {
+  /** The folder open at first. */
+  start: string
   onChoose: (path: string, name: string) => void
 }
 
-export function FolderPicker({ onChoose }: Props) {
-  const [path, setPath] = useState('')
+export function FolderPicker({ start, onChoose }: Props) {
+  const [path, setPath] = useState(start)
   // By name, so that it stays put when the list is filtered or read again.
   const [activeName, setActiveName] = useState<string>()
   const [filter, setFilter] = useState('')
