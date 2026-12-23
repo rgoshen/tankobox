@@ -136,8 +136,9 @@ export class Saver {
     if (!place || this.held || place === this.sent) return
     // A place still being checked is sent as it stands if the page is going.
     if (place === this.left && !unloading) return
-    // But an end reached in a doubtful file must not finish the file that replaced it.
-    if (unloading && place.doubted && place.finished) return
+    // But nothing from a doubtful file: any page of it may be past the end of the file that
+    // replaced it, and the server would take that for finishing it.
+    if (unloading && place.doubted) return
     this.left = place
     const stale = this.failures > 0 && Date.now() - place.made > FRESH_MS
     void this.send(place, stale || (!unloading && !place.confirmed && !this.failures))

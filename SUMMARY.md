@@ -1,5 +1,19 @@
 # Summary
 
+## [2026-12-23 05:32] Commit Summary
+
+**Change Type:** Fix
+**Scope:** reader
+
+**Summary:**
+A closing tab now holds back every place in a file the reader has been told is another one, not only an end.
+
+**Rationale:**
+The server moves a page past the end of the new file to its last page, which finishes the comic, and a closing page cannot ask how long the new file is. The place is lost rather than the comic marked read.
+
+**References:**
+- TODO.md: Feature, Part B first usable version (plan Task 16)
+
 ## [2026-12-23 05:25] Commit Summary
 
 **Change Type:** Fix

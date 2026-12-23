@@ -518,3 +518,16 @@ test('a turn made while a mark is on its way is still saved', async () => {
 
   expect(saves(server).at(-1)).toMatchObject({ page: 3 })
 })
+
+test('a page that is closing sends nothing for a doubtful file', async () => {
+  const { server } = changing()
+  const { user } = renderApp('/comics/1/read')
+  await showing('Page 1 of 24')
+  await screen.findByText(/Loading it again/)
+
+  // An ordinary page here may be past the end of the new file, which would finish it.
+  await user.keyboard('{ArrowRight}')
+  act(() => void window.dispatchEvent(new Event('pagehide')))
+
+  expect(saves(server)).toEqual([])
+})
