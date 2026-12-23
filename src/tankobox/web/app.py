@@ -3,6 +3,8 @@
 Everything under /api needs a session unless it is listed in ``PUBLIC``. That is enforced
 around the whole application rather than route by route, so a route or mounted application
 added later is protected without saying so.
+
+Everything outside /api is the built web app, which is public: it holds no data of its own.
 """
 
 import asyncio
@@ -74,6 +76,10 @@ _SECURITY_HEADERS = {
     "X-Content-Type-Options": "nosniff",
     "Referrer-Policy": "same-origin",
 }
+
+# Vite names these after their contents, so a copy of one never goes out of date.
+_ASSETS = "/assets/"
+_KEEP = "public, max-age=31536000, immutable"
 
 _FAILED_MESSAGE = "Something went wrong. The log has the details."
 
@@ -235,6 +241,11 @@ class _Shell:
             return
         started = False
         is_api = _api_path(scope) is not None
+        is_asset = get_route_path(scope).startswith(_ASSETS)
+        if is_api:
+            # The web app is also served for any other path a browser navigates to. Without
+            # this, an unknown path under /api would look like a page instead of being a 404.
+            scope["headers"] = [(name, v) for name, v in scope["headers"] if name != b"accept"]
 
         async def send_with_headers(message: Message) -> None:
             nonlocal started
@@ -244,7 +255,13 @@ class _Shell:
                 for name, value in _SECURITY_HEADERS.items():
                     headers.setdefault(name, value)
                 if is_api:
-                    headers.setdefault("Cache-Control", "no-store")
+                    cache = "no-store"
+                elif is_asset and message["status"] in (200, 304):
+                    cache = _KEEP
+                else:
+                    # The page names the assets, so it is checked each time.
+                    cache = "no-cache"
+                headers.setdefault("Cache-Control", cache)
             await send(message)
 
         try:
@@ -280,6 +297,12 @@ def _operation_id(route: APIRoute) -> str:
 async def _lifespan(app: FastAPI) -> AsyncIterator[None]:
     service: AuthService = app.state.auth
     service.purge_expired()
+    if app.state.web_missing is not None:
+        log.warning(
+            "The web app is not built: there is no index.html in %s. Build it with"
+            " `pnpm --dir web build`, or set TANKOBOX_WEB_DIR. The API still works.",
+            app.state.web_missing,
+        )
     if code := service.issue_setup_code():
         # The one secret that is logged: it is how the owner proves the server is theirs.
         log.info("No admin account yet. Setup code: %s", code)
@@ -336,6 +359,13 @@ def create_app(settings: Settings) -> FastAPI:
     app.add_middleware(_Shell)
     for module in (setup, auth, libraries, comics, images, jobs, health):
         app.include_router(module.router)
+    app.state.web_missing = None
+    if (settings.web_dir / "index.html").is_file():
+        # Only looked at when no route above matches. A path the browser navigates to gets the
+        # page, which does its own routing; a missing file is a 404.
+        app.frontend("/", directory=settings.web_dir, fallback="index.html")
+    else:
+        app.state.web_missing = settings.web_dir
     return app
 
 

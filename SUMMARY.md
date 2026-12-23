@@ -1,5 +1,19 @@
 # Summary
 
+## [2026-12-22 21:07] Commit Summary
+
+**Change Type:** Feature
+**Scope:** web
+
+**Summary:**
+Set up the React app in web/: api() with error codes, retry of a locked database and safe return paths, generated API types, theme colours with contrast checks, and CI for lint, types, tests, build and audit. FastAPI serves web/dist with a long cache for hashed assets only, keeps unknown /api paths as JSON 404s, and starts with a warning when the app is not built.
+
+**Rationale:**
+Few dependencies, pinned and at least a week old. TypeScript 5.9 because openapi-typescript and typescript-eslint do not take 7 yet. No eslint-plugin-jsx-a11y: it does not take ESLint 10, and axe checks cover the screens.
+
+**References:**
+- TODO.md: Part B first usable version, plan Task 14
+
 ## [2026-12-22 21:37] Commit Summary
 
 **Change Type:** Fix

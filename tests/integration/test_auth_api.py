@@ -30,6 +30,7 @@ from tankobox.application.jobs import HEARTBEAT_KEY, JobQueue
 from tankobox.config import Settings
 from tankobox.infrastructure.db import session_factory, upgrade, write_transaction
 from tankobox.infrastructure.tables import Admin, LoginSession, Setting
+from tankobox.web import openapi
 from tankobox.web.app import create_app
 from tankobox.web.deps import allow_body
 
@@ -48,7 +49,11 @@ PUBLIC = {
 
 @pytest.fixture
 def settings(tmp_path: Path) -> Settings:
-    return Settings(config_dir=tmp_path, trusted_proxies=[PROXY, "172.16.0.0/12"])
+    # With a built web app to serve, so that the tests here cover the server as it runs.
+    web = tmp_path / "web"
+    web.mkdir()
+    (web / "index.html").write_text("<!doctype html>")
+    return Settings(config_dir=tmp_path, trusted_proxies=[PROXY, "172.16.0.0/12"], web_dir=web)
 
 
 @pytest.fixture
@@ -285,9 +290,12 @@ def test_every_other_route_needs_login(client: TestClient, app: FastAPI) -> None
     assert {("GET", "/api/me"), ("POST", "/api/logout")} <= routes
     assert {("GET", "/api/added-later"), ("GET", "/api/mounted/secret")} <= routes
     assert routes >= PUBLIC
+    # A browser navigating there gets the same refusal, not the web app.
+    browser = {"Accept": "text/html"}
     for method, path in routes - PUBLIC:
         assert path.startswith("/api/"), f"{path} is outside /api"
         assert client.request(method, path).status_code == 401, (method, path)
+        assert client.request(method, path, headers=browser).status_code == 401, (method, path)
 
 
 @pytest.mark.parametrize("path", ["/api/me", "/api/nothing-here", "/api/health/", "/api"])
@@ -1009,3 +1017,11 @@ def test_the_server_logs_json_and_trusts_no_forwarded_headers(
     access = [r["message"] for r in records if r["logger"] == "uvicorn.access"]
     assert access
     assert all(message.startswith("127.0.0.1:") for message in access)
+
+
+def test_the_api_description_can_be_printed_without_a_server(
+    capsys: pytest.CaptureFixture[str], settings: Settings
+) -> None:
+    openapi.main()
+
+    assert json.loads(capsys.readouterr().out) == create_app(settings).openapi()

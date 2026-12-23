@@ -1,0 +1,123 @@
+import { vi } from 'vitest'
+
+import type { components } from '../api-types'
+
+export type Library = components['schemas']['Library']
+export type Job = components['schemas']['JobWithFailures']
+
+export function library(changes: Partial<Library> = {}): Library {
+  return {
+    id: 1,
+    name: 'Shelf',
+    type: 'comics',
+    path: 'comics',
+    status: 'online',
+    writable: true,
+    writable_reason: null,
+    comic_count: 12,
+    pending_missing: 0,
+    ...changes,
+  }
+}
+
+export function job(changes: Partial<Job> = {}): Job {
+  return {
+    id: 1,
+    kind: 'scan',
+    state: 'running',
+    done: 0,
+    total: 0,
+    message: '',
+    library_id: 1,
+    created_at: '2026-01-01T00:00:00Z',
+    failure_count: 0,
+    failures: [],
+    ...changes,
+  }
+}
+
+export interface Request {
+  method: string
+  url: string
+  headers: Headers
+  body: unknown
+}
+
+type Handler = (request: Request) => Response
+
+export function json(body: unknown, status = 200, headers: Record<string, string> = {}): Response {
+  return new Response(JSON.stringify(body), {
+    status,
+    headers: { 'Content-Type': 'application/json', ...headers },
+  })
+}
+
+/** An in-memory Tankobox behind `fetch`. Change its fields, or override a route. */
+export class Server {
+  setupNeeded = false
+  signedIn = true
+  libraries: Library[] = []
+  jobs: Job[] = []
+  /** The folders in each path. */
+  folders: Record<string, string[]> = { '': ['comics', 'manga'], comics: [], manga: [] }
+  requests: Request[] = []
+  private routes = new Map<string, Handler>()
+
+  constructor() {
+    vi.stubGlobal('fetch', (url: string, init: RequestInit = {}) =>
+      Promise.resolve(this.answer(url, init)),
+    )
+  }
+
+  on(method: string, path: string, handler: Handler): void {
+    this.routes.set(`${method} ${path}`, handler)
+  }
+
+  sent(method: string, path: string): Request[] {
+    return this.requests.filter((r) => r.method === method && r.url.split('?')[0] === path)
+  }
+
+  private answer(url: string, init: RequestInit): Response {
+    const request: Request = {
+      method: init.method ?? 'GET',
+      url,
+      headers: new Headers(init.headers),
+      body: typeof init.body === 'string' ? (JSON.parse(init.body) as unknown) : undefined,
+    }
+    this.requests.push(request)
+    const [path = '', query] = url.split('?')
+    const key = `${request.method} ${path}`
+    const override = this.routes.get(key)
+    if (override) return override(request)
+
+    if (key === 'GET /api/setup') return json({ needed: this.setupNeeded })
+    if (key === 'POST /api/setup') {
+      this.setupNeeded = false
+      this.signedIn = true
+      return json({ username: (request.body as { username: string }).username }, 201)
+    }
+    if (key === 'POST /api/login') {
+      this.signedIn = true
+      return json({ username: 'sam' })
+    }
+    if (!this.signedIn) return json({ detail: 'Sign in first.' }, 401)
+    if (key === 'GET /api/me') return json({ username: 'sam' })
+    if (key === 'POST /api/logout') {
+      this.signedIn = false
+      return new Response(null, { status: 204 })
+    }
+    if (key === 'GET /api/libraries') return json(this.libraries)
+    if (key === 'GET /api/jobs') return json(this.jobs)
+    if (key === 'GET /api/folders') {
+      const at = new URLSearchParams(query).get('path') ?? ''
+      const names = this.folders[at]
+      if (!names) return json({ detail: "That folder doesn't exist." }, 422)
+      return json({
+        path: at,
+        folders: names.map((name) => ({ name, path: at ? `${at}/${name}` : name })),
+        mounted: (this.folders['']?.length ?? 0) > 0,
+      })
+    }
+    return json({ detail: 'Not Found' }, 404)
+  }
+}
