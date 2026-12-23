@@ -1,5 +1,19 @@
 # Summary
 
+## [2026-12-22 21:28] Commit Summary
+
+**Change Type:** Fix
+**Scope:** web
+
+**Summary:**
+The highlighted folder keeps a highlight when the system forces its colours.
+
+**Rationale:**
+Backgrounds are replaced there, so it could not be told apart.
+
+**References:**
+- TODO.md: Part B first usable version, plan Task 14
+
 ## [2026-12-22 21:27] Commit Summary
 
 **Change Type:** Fix

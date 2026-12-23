@@ -408,6 +408,15 @@ legend {
   color: var(--on-action);
 }
 
+/* Forced colours drop backgrounds, which are all that mark the highlighted folder. */
+@media (forced-colors: active) {
+  .folders li[aria-selected='true'] {
+    forced-color-adjust: none;
+    background: Highlight;
+    color: HighlightText;
+  }
+}
+
 .folders li[aria-disabled='true'] {
   color: var(--ink-soft);
   cursor: default;
