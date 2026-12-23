@@ -1,5 +1,22 @@
 # Summary
 
+## [2026-12-23 09:53] Commit Summary
+
+**Change Type:** Fix
+**Scope:** job queue
+
+**Summary:**
+After a finished scan, an offline one included, finished jobs beyond the newest five of each library and kind are deleted with their failed items, 100 to a transaction and at most 1,000 a scan, with 0.1 s between transactions; the next scan goes on. It stops when the worker is stopping. Queued and running jobs stay, and so do the 20 newest of all, which the live updates follow and among which new ids are counted.
+
+**Rationale:**
+A library's newest scan is always the newest finished job of its group, so "latest scans" never loses it. Pruning runs where jobs are made most often, needs no schedule of its own, and a failure is only logged. Without the gap and the limit, another write waited past the 5 s busy timeout while 50,000 jobs were removed.
+
+**Bug Fix Context:**
+Finished jobs were never removed, so the table grew with every scan and cover.
+
+**References:**
+- TODO.md: Feature, Part B first usable version (plan Task 18)
+
 ## [2026-12-23 09:37] Commit Summary
 
 **Change Type:** Refactor

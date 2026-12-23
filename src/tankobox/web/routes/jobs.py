@@ -11,6 +11,7 @@ from starlette.responses import JSONResponse, Response
 
 from tankobox.application.auth import AuthService
 from tankobox.application.jobs import (
+    NEWEST_STREAMED,
     UNFINISHED,
     JobQueue,
     JobState,
@@ -26,8 +27,6 @@ router = APIRouter(prefix="/api", tags=["jobs"], dependencies=[Depends(require_a
 
 # How many failed items a listed job carries. ``failure_count`` has the whole number.
 _FAILURES_SHOWN = 50
-# How many of the newest jobs a stream reports, beside the unfinished ones.
-_JOBS_STREAMED = 20
 
 JobId = Annotated[int, Path(ge=1, le=2**63 - 1)]
 
@@ -64,7 +63,7 @@ def read_events(
     watched: Collection[int],
 ) -> Reading:
     """One look at the database, for every stream."""
-    jobs = queue.summaries(_JOBS_STREAMED, watched)
+    jobs = queue.summaries(NEWEST_STREAMED, watched)
     return Reading(
         {j.id: Entry(_job(j).model_dump_json(), j.state in UNFINISHED) for j in jobs},
         {

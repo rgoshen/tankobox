@@ -28,6 +28,7 @@ class Lane(StrEnum):
 NOT_STARTED = (JobState.QUEUED, JobState.WAITING)
 UNFINISHED = (*NOT_STARTED, JobState.RUNNING)
 RETRYABLE = (JobState.FAILED, JobState.DONE_WITH_ERRORS)
+FINISHED = (JobState.DONE, JobState.DONE_WITH_ERRORS, JobState.FAILED, JobState.CANCELLED)
 
 
 @dataclass(frozen=True)
@@ -92,6 +93,12 @@ class JobRepository(Protocol):
 
     def drop_queued_beyond(self, kind: str, keep: int) -> None:
         """Removes all but the newest ``keep`` queued jobs of this kind."""
+
+    def drop_finished(self, keep: int, spare: int, limit: int) -> int:
+        """Removes up to ``limit`` finished jobs, oldest first, with their failed items, and
+        returns how many. Of each library and kind, the newest ``keep`` finished ones stay, and
+        so do the ``spare`` newest jobs of all.
+        """
 
     def newest(self, count: int, also: Collection[int] | None) -> list[JobSummary]:
         """The ``count`` newest jobs, newest first. With ``also``, those and every

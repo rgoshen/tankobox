@@ -8,6 +8,7 @@ from sqlalchemy import ColumnElement, and_, delete, func, or_, select, update
 from sqlalchemy.orm import Session
 
 from tankobox.application.ports.jobs import (
+    FINISHED,
     NOT_STARTED,
     RETRYABLE,
     UNFINISHED,
@@ -80,6 +81,27 @@ class SqliteJobs:
         queued = (JobRow.kind == kind, JobRow.state == JobState.QUEUED)
         newest = select(JobRow.id).where(*queued).order_by(JobRow.id.desc()).limit(keep)
         self._session.execute(delete(JobRow).where(*queued, JobRow.id.not_in(newest)))
+
+    def drop_finished(self, keep: int, spare: int, limit: int) -> int:
+        place = func.row_number().over(
+            partition_by=(JobRow.payload["library_id"].as_integer(), JobRow.kind),
+            order_by=JobRow.id.desc(),
+        )
+        ranked = (
+            select(JobRow.id, place.label("place")).where(JobRow.state.in_(FINISHED)).subquery()
+        )
+        newest = select(JobRow.id).order_by(JobRow.id.desc()).limit(spare)
+        doomed = (
+            select(ranked.c.id)
+            .where(ranked.c.place > keep, ranked.c.id.not_in(newest))
+            .order_by(ranked.c.id)
+            .limit(limit)
+        )
+        # Their failed items go with them, by the foreign key.
+        gone = self._session.scalars(
+            delete(JobRow).where(JobRow.id.in_(doomed)).returning(JobRow.id)
+        )
+        return len(gone.all())
 
     def newest(self, count: int, also: Collection[int] | None) -> list[JobSummary]:
         latest = select(JobRow.id).order_by(JobRow.id.desc()).limit(count)
