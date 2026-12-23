@@ -119,11 +119,16 @@ def save_cover(config_dir: Path, fingerprint: str, webp: bytes) -> Path:
 
 # Pages
 
-# A page of more pixels than this is served as it is rather than resized here.
-MAX_RESIZE_PIXELS = 100_000_000
+# A page of more pixels than this is served as it is rather than resized here. Each costs
+# about ten bytes while it is worked on, and several can be at work.
+MAX_RESIZE_PIXELS = COVER_MAX_PIXELS
+# The same for formats that are converted to be shown, which past this are a placeholder.
+MAX_CONVERT_PIXELS = COVER_MAX_PIXELS
 _PAGE_QUALITY = 90
 # The most a WebP can be on a side.
 _WEBP_SIDE = 16383
+# The most libjpeg writes on a side.
+_JPEG_SIDE = 65500
 
 MEDIA_TYPES = {
     "JPEG": "image/jpeg",
@@ -196,17 +201,25 @@ def _encode(image: Image.Image, format: str, **options: Any) -> bytes:
     return buffer.getvalue()
 
 
+def showable(info: PageImage, max_pixels: int) -> bool:
+    """Whether a page is within what may be sent, converted first if it has to be."""
+    pixels = info.width * info.height
+    return pixels <= max_pixels and (info.format != "BMP" or pixels <= MAX_CONVERT_PIXELS)
+
+
 def resize(data: bytes, info: PageImage, width: int) -> bytes | None:
     """The image as a JPEG ``width`` wide, which must be narrower than it is.
 
     Lanczos keeps line art and screen tones sharper than the other filters, and shrinks in one
     pass with ``reducing_gap``, whose first cheap step is not visible. Colour keeps its full
     resolution (no chroma subsampling), so that coloured lines don't bleed. JPEG encodes many
-    times faster than WebP and has no size limit a page can reach.
+    times faster than WebP.
 
-    None if the image is too large to decode here.
+    None if the image is too large to decode here, or too tall a strip for a JPEG.
     """
     size = (width, max(1, round(info.height * width / info.width)))
+    if max(size) > _JPEG_SIDE:
+        return None
     # As stored, which is turned only after it has shrunk.
     stored = size[::-1] if info.orientation in _SIDEWAYS else size
     with Image.open(BytesIO(data), formats=_FORMATS) as image:

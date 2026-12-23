@@ -1035,3 +1035,45 @@ def test_a_cover_is_not_saved_from_a_page_that_was_replaced(
 
     assert not path.exists()
     assert error_of(admin_client.get(cover_url(folder_comic))) == (409, "file_changed")
+
+
+# Limits on what is decoded
+
+
+def test_no_page_is_resized_or_converted_beyond_what_a_cover_may_be() -> None:
+    assert image_drawing.MAX_RESIZE_PIXELS <= image_drawing.COVER_MAX_PIXELS
+    assert image_drawing.MAX_CONVERT_PIXELS <= image_drawing.COVER_MAX_PIXELS
+
+
+@pytest.mark.parametrize("width", [None, 800])
+def test_a_page_too_large_to_convert_is_a_placeholder(
+    admin_client: TestClient,
+    folder: Path,
+    scan: Scanned,
+    monkeypatch: pytest.MonkeyPatch,
+    width: int | None,
+) -> None:
+    comic = one_page(folder, scan, "p1.bmp", image_bytes((1000, 1500), "BMP"))
+    monkeypatch.setattr(image_drawing, "MAX_CONVERT_PIXELS", 1000)
+    monkeypatch.setattr(image_drawing, "MAX_RESIZE_PIXELS", 1000)
+
+    assert_placeholder(admin_client.get(url(comic, 0, **({"width": width} if width else {}))))
+
+
+@pytest.mark.parametrize("limit", [None, 100_000_000])
+def test_a_strip_too_tall_for_a_jpeg_is_served_as_it_is(
+    admin_client: TestClient,
+    folder: Path,
+    scan: Scanned,
+    monkeypatch: pytest.MonkeyPatch,
+    limit: int | None,
+) -> None:
+    data = image_bytes((1000, 90_000), mode="1")
+    comic = one_page(folder, scan, "p1.png", data)
+    if limit:
+        monkeypatch.setattr(image_drawing, "MAX_RESIZE_PIXELS", limit)
+
+    response = admin_client.get(url(comic, 0, width=800))
+
+    assert response.content == data
+    assert "x-page-error" not in response.headers

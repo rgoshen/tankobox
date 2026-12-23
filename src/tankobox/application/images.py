@@ -36,6 +36,7 @@ from tankobox.application.image_drawing import (
     cover_path,
     probe,
     resize,
+    showable,
 )
 from tankobox.application.image_errors import (
     PASSING,
@@ -186,7 +187,7 @@ class ImageService:
 
     def _shape(self, ref: ComicRef, index: int, width: int | None, original: bytes) -> Served:
         info = probe(original)
-        if info is None or info.width * info.height > self.limits.max_pixels:
+        if info is None or not showable(info, self.limits.max_pixels):
             return _BROKEN
         try:
             # Animations are left whole, as resizing would keep only the first frame.
@@ -305,7 +306,7 @@ class ImageService:
                             self.cache.discard(ref.key)
                             self._changed(ref)
                         info = None if data is None else probe(data)
-                        if info is None or info.width * info.height > self.limits.max_pixels:
+                        if info is None or not showable(info, self.limits.max_pixels):
                             complete = False
                             sizes[index] = PageSize(index, *PLACEHOLDER_SIZE)
                         else:

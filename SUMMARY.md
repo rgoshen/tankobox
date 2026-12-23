@@ -6,6 +6,20 @@
 **Scope:** images
 
 **Summary:**
+Pages over 40 MP are not resized (the original is served) or converted (placeholder). A strip too tall for a JPEG is served as it is.
+
+**Rationale:**
+A 65 KB CBZ holding a 200 MP BMP cost 2.2 GB in the web process. Measured peaks at 40 MP are now 270 to 450 MB, one large image at a time.
+
+**References:**
+- TODO.md: Part B first usable version, plan Task 12
+
+## [2026-12-22 18:27] Commit Summary
+
+**Change Type:** Fix
+**Scope:** images
+
+**Summary:**
 A page with no checksum in the index (folders, some RARs) is compared with what the fingerprint was made from, for pages and for the cover job.
 
 **Rationale:**
