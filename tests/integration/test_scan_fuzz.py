@@ -1,0 +1,230 @@
+"""Random libraries, changed at random and scanned with things going wrong.
+
+A comic's record must follow its file through renames, chains and swaps while other files are
+new, copied, damaged, still arriving or briefly unreadable, and while scans are stopped. Once
+a scan has run cleanly, every record is on its own file and every progress on its own pages.
+
+Some things are left out, as the rules cannot tell them apart or allow only one scan for
+them: a fault lasts one scan; of comics with the same pages only one is moved, copied or
+deleted between scans; and a deleted copy's name is not used again.
+"""
+
+import contextlib
+import errno
+import random
+import shutil
+from dataclasses import dataclass
+from pathlib import Path
+from typing import Any
+
+import pytest
+from sqlalchemy import Engine, delete
+from test_scanning import Env, book
+
+from tankobox.application import scanning
+from tankobox.application.jobs import JobContext, JobStopped
+from tankobox.domain.comic import FileStatus
+from tankobox.infrastructure.archives import open_comic
+from tankobox.infrastructure.db import upgrade
+from tankobox.infrastructure.tables import Comic, Library
+
+NAMES = [f"{number}.cbz" for number in range(9)]
+ROUNDS = 4
+
+
+@dataclass(frozen=True)
+class File:
+    seed: int
+    # The record that should still be its own, if it has one yet.
+    comic: int | None = None
+
+
+class Faults:
+    """Files that cannot be read, and a scan stopped at one of its checks."""
+
+    def __init__(self, monkeypatch: pytest.MonkeyPatch) -> None:
+        self.unreadable: set[str] = set()
+        self.stop_at = 0
+        self.checks = 0
+        check = JobContext.raise_if_cancelled
+
+        def opened(source: Any, limits: Any = None) -> Any:
+            if source.name in self.unreadable:
+                raise PermissionError(errno.EACCES, "Permission denied")
+            return open_comic(source, limits)
+
+        def stopping(context: JobContext, session: Any = None) -> None:
+            self.checks += 1
+            if self.checks == self.stop_at:
+                raise JobStopped
+            check(context, session)
+
+        monkeypatch.setattr(scanning, "open_comic", opened)
+        monkeypatch.setattr(JobContext, "raise_if_cancelled", stopping)
+
+    def clear(self) -> None:
+        self.unreadable, self.stop_at, self.checks = set(), 0, 0
+
+
+class World:
+    def __init__(self, env: Env, originals: list[bytes], prints: list[str], trial: int) -> None:
+        self.env = env
+        self.originals = originals
+        self.prints = prints
+        self.rng = random.Random(trial)
+        self.files: dict[str, File] = {}
+        self.retired: set[str] = set()
+        self.seeds = 0
+        self.junk = 0
+        # The pages each comic's progress was made on.
+        self.read: dict[int, int] = {}
+        # Changed in this round, and so left alone for the rest of it.
+        self.touched: set[int] = set()
+
+    def free(self) -> list[str]:
+        return [name for name in NAMES if name not in self.files and name not in self.retired]
+
+    def put(self, name: str, seed: int) -> None:
+        (self.env.root / name).write_bytes(self.originals[seed])
+        self.files[name] = File(seed)
+        self.touched.add(seed)
+
+    def new(self) -> str | None:
+        if not (free := self.free()) or self.seeds == len(self.originals):
+            return None
+        name = self.rng.choice(free)
+        self.put(name, self.seeds)
+        self.seeds += 1
+        return name
+
+    def copy(self) -> str | None:
+        seeds = sorted({file.seed for file in self.files.values()} - self.touched)
+        if not (free := self.free()) or not seeds:
+            return None
+        name = self.rng.choice(free)
+        self.put(name, self.rng.choice(seeds))
+        return name
+
+    def delete_copy(self) -> None:
+        seeds = [file.seed for file in self.files.values()]
+        names = sorted(
+            name
+            for name, file in self.files.items()
+            if seeds.count(file.seed) > 1 and file.seed not in self.touched
+        )
+        if names:
+            name = self.rng.choice(names)
+            self.touched.add(self.files.pop(name).seed)
+            self.retired.add(name)
+            (self.env.root / name).unlink()
+
+    def rotate(self) -> list[str]:
+        """Renames a few files round, some onto names that are free: chains and swaps."""
+        names = [name for name in NAMES if name not in self.retired]
+        picked = self.rng.sample(names, self.rng.randint(2, min(4, len(names))))
+        seeds = [self.files[name].seed for name in picked if name in self.files]
+        if len(set(seeds)) != len(seeds) or self.touched & set(seeds):
+            return []
+        root = self.env.root
+        moving = {name: self.files.pop(name) for name in picked if name in self.files}
+        for name in moving:
+            (root / name).rename(root / f"{name}.moving")
+        arrived = []
+        for name, target in zip(picked, picked[1:] + picked[:1], strict=True):
+            if name in moving:
+                (root / f"{name}.moving").rename(root / target)
+                self.files[target] = moving[name]
+                arrived.append(target)
+        self.touched |= set(seeds)
+        return arrived
+
+    def damage(self) -> None:
+        self.junk += 1
+        (self.env.root / f"junk{self.junk}.cbz").write_bytes(b"junk")
+
+    def change(self) -> list[str]:
+        self.touched = set()
+        arrived: list[str] = []
+        for _ in range(self.rng.randint(1, 4)):
+            kind = self.rng.choice(["rotate"] * 4 + ["new", "new", "copy", "delete", "damage"])
+            if kind == "rotate":
+                arrived += self.rotate()
+            elif kind == "new":
+                arrived += filter(None, [self.new()])
+            elif kind == "copy":
+                arrived += filter(None, [self.copy()])
+            elif kind == "delete":
+                self.delete_copy()
+            else:
+                self.damage()
+        return [name for name in arrived if name in self.files]
+
+    def settle(self) -> None:
+        self.env.scan()
+        comics = self.env.comics()
+        for name, file in sorted(self.files.items()):
+            comic = comics[name]
+            assert comic.file_status is FileStatus.PRESENT, name
+            assert comic.fingerprint == self.prints[file.seed], name
+            assert file.comic in (None, comic.id), name
+            self.files[name] = File(file.seed, comic.id)
+            if comic.id not in self.env.progress():
+                self.env.read(name, 1)
+                self.read[comic.id] = file.seed
+        by_id = {comic.id: comic for comic in comics.values()}
+        for comic_id, seed in self.read.items():
+            assert by_id[comic_id].fingerprint == self.prints[seed], comic_id
+
+    def round(self, faults: Faults) -> None:
+        arrived = self.change()
+        root = self.env.root
+        arriving = [name for name in arrived if self.rng.random() < 0.3]
+        whole = {name: (root / name).read_bytes() for name in arriving}
+        for name, data in whole.items():
+            (root / name).write_bytes(data[:60])
+        if self.files and self.rng.random() < 0.5:
+            faults.unreadable = {self.rng.choice(sorted(self.files))}
+        if self.rng.random() < 0.4:
+            faults.stop_at = self.rng.randint(1, 12)
+        with contextlib.suppress(JobStopped):
+            self.env.scan()
+        faults.clear()
+        for name, data in whole.items():
+            (root / name).write_bytes(data)
+        self.settle()
+
+
+def reset(env: Env) -> None:
+    with env.sessions.begin() as session:
+        session.execute(delete(Comic))
+        session.get_one(Library, env.library_id).unread_files = {}
+    shutil.rmtree(env.root)
+    env.root.mkdir()
+
+
+@pytest.mark.parametrize("start", [0, 45], ids=["first", "second"])
+def test_records_follow_their_files(
+    engine: Engine, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, start: int
+) -> None:
+    upgrade(engine)
+    env = Env(engine, tmp_path)
+    monkeypatch.setattr(scanning, "BATCH", 2)
+    originals, prints = [], []
+    for seed in range(24):
+        path = book(tmp_path / "originals" / f"{seed}.cbz", seed, pages=1)
+        originals.append(path.read_bytes())
+        with open_comic(path) as comic:
+            prints.append(comic.fingerprint())
+    faults = Faults(monkeypatch)
+
+    for trial in range(start, start + 15):
+        reset(env)
+        world = World(env, originals, prints, trial)
+        for _ in range(5):
+            world.new()
+        world.settle()
+        for number in range(ROUNDS):
+            try:
+                world.round(faults)
+            except AssertionError as error:
+                raise AssertionError(f"trial {trial}, round {number}: {error}") from error

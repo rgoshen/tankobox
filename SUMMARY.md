@@ -1,5 +1,19 @@
 # Summary
 
+## [2026-12-22 17:39] Commit Summary
+
+**Change Type:** Test
+**Scope:** scanner
+
+**Summary:**
+Seeded random rename chains, swaps, new, copied, deleted, damaged, arriving and unreadable files, with stopped scans; then every record must be on its own file and every progress on its own pages.
+
+**Rationale:**
+30 trials in about 2 seconds. Turning off any one of the five rules added in this round makes it fail.
+
+**References:**
+- TODO.md: Part B first usable version, plan Task 11
+
 ## [2026-12-22 17:36] Commit Summary
 
 **Change Type:** Fix
