@@ -1,5 +1,19 @@
 # Summary
 
+## [2026-12-22 17:22] Commit Summary
+
+**Change Type:** Refactor
+**Scope:** scanner
+
+**Summary:**
+Move find_comics and its helpers to application/listing.py.
+
+**Rationale:**
+Listing a library is a job of its own and scanning.py had grown large. No behaviour change.
+
+**References:**
+- TODO.md: Part B first usable version, plan Task 11
+
 ## [2026-12-22 17:12] Commit Summary
 
 **Change Type:** Fix

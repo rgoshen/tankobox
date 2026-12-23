@@ -11,13 +11,11 @@ The job can stop anywhere and be run again. What it writes before the last step 
 it would write however the rest turns out.
 """
 
-import hashlib
 import logging
 import re
 import time
-import unicodedata
 from collections import defaultdict
-from collections.abc import Callable, Iterator, Sequence
+from collections.abc import Iterator, Sequence
 from concurrent.futures import FIRST_COMPLETED, Future, ThreadPoolExecutor, wait
 from contextlib import AbstractContextManager, closing
 from dataclasses import dataclass, field
@@ -31,11 +29,11 @@ from sqlalchemy.orm import Session, sessionmaker
 from tankobox.application.images import cover_path, make_cover, save_cover
 from tankobox.application.jobs import JobContext, JobQueue
 from tankobox.application.libraries import queue_scan
+from tankobox.application.listing import FORMATS, extension, find_comics, nfc
 from tankobox.config import Settings
 from tankobox.domain.comic import ComicFormat, FileStatus, LibraryStatus, LibraryType, Source
 from tankobox.domain.filename import number_sort_key, parse_filename
 from tankobox.domain.merge import FieldValue, merge_scan
-from tankobox.domain.pages import page_entries
 from tankobox.domain.scan_plan import KnownComic, match_moves, may_mark_missing, plan_scan
 from tankobox.infrastructure.archives import (
     ComicReader,
@@ -67,16 +65,6 @@ _IN_FLIGHT = 2 * READERS
 # Rows to a query, well under SQLite's limit on parameters.
 _CHUNK = 500
 
-_FORMATS = {
-    "cbz": ComicFormat.CBZ,
-    "zip": ComicFormat.CBZ,
-    "cbr": ComicFormat.CBR,
-    "rar": ComicFormat.CBR,
-    "cb7": ComicFormat.CB7,
-    "7z": ComicFormat.CB7,
-    "pdf": ComicFormat.PDF,
-}
-_MIN_FOLDER_PAGES = 3
 _NO_FILE = re.compile(r"\A/[0-9]+/")
 
 _EMPTY = "No comics were found where there were some before. Is the folder still mounted?"
@@ -85,73 +73,6 @@ _LATER = (
     "It looks like a comic that could not be read just now. It will be looked at again on the"
     " next scan."
 )
-
-
-# Listing
-
-
-def _extension(path: str) -> str:
-    _, dot, extension = path.rpartition(".")
-    return extension.lower() if dot else ""
-
-
-def _signature(files: list[tuple[str, DiskFile]]) -> int:
-    """A number that changes when any of the files does, for a folder's modified time."""
-    text = "".join(f"{name}\0{file.size}\0{file.mtime_ns}\0" for name, file in sorted(files))
-    # 63 bits, to fit the database's integer.
-    return int.from_bytes(hashlib.sha256(text.encode()).digest()[:8]) >> 1
-
-
-def _nfc(text: str) -> str:
-    return unicodedata.normalize("NFC", text)
-
-
-def find_comics(
-    storage: Storage, skipped: Callable[[Skipped], None] | None = None
-) -> Iterator[DiskFile]:
-    """Every comic in the library: comic files, and folders that are comics.
-
-    A folder is one when it directly holds at least three images and no comic files, and no
-    folder below it has images. The library folder itself never is. A folder's size is that of
-    its images, and its modified time a signature of them, not a time.
-
-    Lists the whole library before giving the first comic, so nothing is held open while the
-    caller reads. Raises ``StorageUnavailable`` if any of it can't be listed.
-    """
-    folders: defaultdict[str, list[tuple[str, DiskFile]]] = defaultdict(list)
-    for file in storage.walk(skipped):
-        folder, _, name = file.disk_path.rpartition("/")
-        folders[folder].append((name, file))
-    pages = {folder: set(page_entries(n for n, _ in files)) for folder, files in folders.items()}
-    above_images: set[str] = set()
-    for folder, images in pages.items():
-        while images and folder:
-            folder = folder.rpartition("/")[0]
-            above_images.add(folder)
-    listed: set[str] = set()
-    for folder, files in folders.items():
-        comics = [file for name, file in files if _extension(name) in _FORMATS]
-        many = len(pages[folder]) >= _MIN_FOLDER_PAGES
-        if folder and not comics and many and folder not in above_images:
-            parts = [
-                (name, file)
-                for name, file in files
-                if name in pages[folder] or name.lower() == "comicinfo.xml"
-            ]
-            size = sum(file.size for _, file in parts)
-            comics = [DiskFile(_nfc(folder), folder, size, _signature(parts))]
-        for comic in comics:
-            if comic.relative_path not in listed:
-                listed.add(comic.relative_path)
-                yield comic
-            elif skipped is not None:
-                skipped(
-                    Skipped(
-                        comic.disk_path,
-                        "Another comic has the same name, written with different Unicode"
-                        " characters. Rename one of them.",
-                    )
-                )
 
 
 def _reachable(storage: Storage, expect_files: bool) -> bool:
@@ -228,7 +149,7 @@ def _system_words(error: OSError) -> str:
 
 
 def _read_comic(storage: Storage, file: DiskFile, config_dir: Path) -> _Read | _Failed:
-    by_name = _FORMATS.get(_extension(file.disk_path), ComicFormat.FOLDER)
+    by_name = FORMATS.get(extension(file.disk_path), ComicFormat.FOLDER)
     try:
         try:
             with open_comic(storage.source(file.disk_path)) as comic:
@@ -294,7 +215,7 @@ def _sort_columns(comic: Comic, fields: dict[str, FieldValue]) -> None:
         return fields[name].value if name in fields else None
 
     series = value("Series")
-    comic.series_sort = None if series is None else _nfc(series).casefold()
+    comic.series_sort = None if series is None else nfc(series).casefold()
     comic.volume_sort = number_sort_key(value("Volume"))
     comic.number_sort = number_sort_key(value("Number"))
 
@@ -451,7 +372,7 @@ class _Scan:
         if plan.offline:
             raise _OfflineError(_EMPTY)
         for item in skipped:
-            self.ctx.item_failed(_nfc(item.path), item.reason)
+            self.ctx.item_failed(nfc(item.path), item.reason)
         self._tidy(found, plan.to_read)
 
         listed = {file.relative_path for file in found}
@@ -486,7 +407,7 @@ class _Scan:
         if not skipped:
             return set()
         listed = {file.relative_path for file in found}
-        paths = {_nfc(item.path) for item in skipped}
+        paths = {nfc(item.path) for item in skipped}
         folders = tuple(f"{path}/" for path in paths)
         return {
             k.comic.id
