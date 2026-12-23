@@ -1,5 +1,21 @@
 # Summary
 
+## [2026-12-23 07:01] Commit Summary
+
+**Change Type:** Feature
+**Scope:** cli
+
+**Summary:**
+`reset-password` run as root first becomes the owner of the database, and says how to run it as that user if it may not.
+
+**Rationale:**
+`docker exec` runs as root by default, which could leave database files the server can't write. The command looks after it, so that nobody has to know to pass `--user`.
+
+Another user who may not change the database, or may not enter its folder, gets the same message rather than a traceback or being told that setup has not been done.
+
+**References:**
+- TODO.md: Feature, Part B first usable version (plan Task 17)
+
 ## [2026-12-25 00:13] Commit Summary
 
 **Change Type:** Fix

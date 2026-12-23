@@ -6,8 +6,11 @@ needs, and ``serve`` collects signals before the imports that take long.
 
 import argparse
 import getpass
+import os
+import stat
 import sys
 from collections.abc import Sequence
+from pathlib import Path
 from typing import TYPE_CHECKING
 
 from tankobox.signals import noting_signals
@@ -42,6 +45,44 @@ def _ask_new_password() -> str:
     return password
 
 
+def _run_as(owner: int) -> _RefusedError:
+    return _RefusedError(
+        f"Run this as the owner of the database, with docker exec -it --user {owner}."
+    )
+
+
+def _take_on_the_database(database: Path) -> None:
+    """Refuses a database that isn't there, or that this user may not change.
+
+    ``docker exec`` runs as root, and would leave database files the server can't write, so root
+    becomes the database's owner first.
+    """
+    not_set_up = f"{_NOT_SET_UP} (There is no database at {database}.)"
+    try:
+        found = database.stat()
+    except FileNotFoundError, NotADirectoryError:
+        raise _RefusedError(not_set_up) from None
+    except PermissionError:
+        # Its folder is closed to this user, and so belongs to the one to run this as.
+        raise _run_as(database.parent.stat().st_uid) from None
+    if not stat.S_ISREG(found.st_mode):
+        raise _RefusedError(not_set_up)
+    if os.geteuid() != 0:
+        # SQLite also makes files of its own beside the database.
+        if not (
+            os.access(database, os.R_OK | os.W_OK) and os.access(database.parent, os.W_OK | os.X_OK)
+        ):
+            raise _run_as(found.st_uid)
+    elif found.st_uid != 0:
+        try:
+            # The groups first, as only root may change them.
+            os.setgroups([])
+            os.setgid(found.st_gid)
+            os.setuid(found.st_uid)
+        except OSError:
+            raise _run_as(found.st_uid) from None
+
+
 def _reset_password(settings: Settings) -> str:
     """Safe while the server is running."""
     from tankobox.application.auth import AuthService, NoAdminError
@@ -49,9 +90,8 @@ def _reset_password(settings: Settings) -> str:
     from tankobox.infrastructure.db import make_engine, session_factory
     from tankobox.infrastructure.unit_of_work import SqliteUnitOfWork
 
-    # Opening a database that isn't there would create an empty one.
-    if not settings.database_path.is_file():
-        raise _RefusedError(f"{_NOT_SET_UP} (There is no database at {settings.database_path}.)")
+    # Before it is opened: opening one that isn't there would create an empty one.
+    _take_on_the_database(settings.database_path)
     engine = make_engine(settings.database_path)
     try:
         auth = AuthService(SqliteUnitOfWork(session_factory(engine)))
