@@ -3,6 +3,20 @@
 ## [2026-12-22 21:58] Commit Summary
 
 **Change Type:** Refactor
+**Scope:** tests, architecture
+
+**Summary:**
+The layer test covers `application`: only `domain`, itself, the standard library without its database modules, and `argon2`. Modules not converted yet are listed, a listed module that no longer needs to be fails the test, and nothing under `ports/` can be listed.
+
+**Rationale:**
+The list makes the remaining work visible and stops a converted module from slipping back.
+
+**References:**
+- TODO.md: Refactor, application ports, phase 1
+
+## [2026-12-22 21:58] Commit Summary
+
+**Change Type:** Refactor
 **Scope:** login
 
 **Summary:**
