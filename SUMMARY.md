@@ -3,6 +3,20 @@
 ## [2026-12-23 08:49] Commit Summary
 
 **Change Type:** Feature
+**Scope:** CI
+
+**Summary:**
+The amd64 leg of the container job now runs the browser tests against the image it has just built, with the 20,000-comic timings in a step of their own after the others, and keeps their screenshots and traces for a week when one fails.
+
+**Rationale:**
+The timings print what they measured, and apart from the rest a slow runner is easy to tell from a fault. They still block. Steps in that job reuse the image without passing it between jobs. One processor type is enough for what a browser sees. The traces hold only generated comics and the test server's own generated password.
+
+**References:**
+- TODO.md: Feature, Part B first usable version (plan Task 18)
+
+## [2026-12-23 08:49] Commit Summary
+
+**Change Type:** Feature
 **Scope:** end-to-end tests
 
 **Summary:**
