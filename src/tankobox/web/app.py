@@ -242,9 +242,10 @@ class _Shell:
         started = False
         is_api = _api_path(scope) is not None
         is_asset = get_route_path(scope).startswith(_ASSETS)
-        if is_api:
+        if is_api or is_asset:
             # The web app is also served for any other path a browser navigates to. Without
-            # this, an unknown path under /api would look like a page instead of being a 404.
+            # this, an unknown path under /api or a missing asset would look like a page instead
+            # of being a 404, and the page would be kept as long as an asset.
             scope["headers"] = [(name, v) for name, v in scope["headers"] if name != b"accept"]
 
         async def send_with_headers(message: Message) -> None:
@@ -254,10 +255,10 @@ class _Shell:
                 headers = MutableHeaders(scope=message)
                 for name, value in _SECURITY_HEADERS.items():
                     headers.setdefault(name, value)
-                if is_api:
-                    cache = "no-store"
-                elif is_asset and message["status"] in (200, 304):
+                if is_asset and message["status"] in (200, 304):
                     cache = _KEEP
+                elif is_api or is_asset:
+                    cache = "no-store"
                 else:
                     # The page names the assets, so it is checked each time.
                     cache = "no-cache"

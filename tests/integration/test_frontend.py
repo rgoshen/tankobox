@@ -60,11 +60,16 @@ def test_a_hashed_asset_is_kept_for_a_year(web: TestClient) -> None:
     assert again.headers["cache-control"] == "public, max-age=31536000, immutable"
 
 
-def test_a_missing_asset_is_not_the_app_and_is_not_kept(web: TestClient) -> None:
-    response = web.get("/assets/index-gone.js")
+@pytest.mark.parametrize("headers", [{}, BROWSER], ids=["script", "browser"])
+@pytest.mark.parametrize("path", ["/assets/index-gone.js", "/assets/gone/", "/assets/"])
+def test_a_missing_asset_is_not_the_app_and_is_not_kept(
+    web: TestClient, path: str, headers: dict[str, str]
+) -> None:
+    response = web.get(path, headers=headers)
 
     assert response.status_code == 404
-    assert response.headers["cache-control"] == "no-cache"
+    assert response.text != PAGE
+    assert response.headers["cache-control"] == "no-store"
 
 
 @pytest.mark.parametrize("path", ["/api/nothing-here", "/api", "/api/comics/x/y"])

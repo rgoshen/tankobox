@@ -1,5 +1,19 @@
 # Summary
 
+## [2026-12-22 21:26] Commit Summary
+
+**Change Type:** Fix
+**Scope:** web
+
+**Summary:**
+A missing file under /assets/ is a 404 that is not kept, also for a request that accepts HTML.
+
+**Rationale:**
+The app page was answered in its place and marked immutable for a year, so a browser would keep it as that script.
+
+**References:**
+- TODO.md: Part B first usable version, plan Task 14
+
 ## [2026-12-22 21:07] Commit Summary
 
 **Change Type:** Feature
