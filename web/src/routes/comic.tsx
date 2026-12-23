@@ -9,6 +9,8 @@ import { Dialog } from '../components/Dialog'
 import { Heading, Loading, NothingHere } from '../components/Page'
 import { names } from '../names'
 import { comicQuery, librariesQuery, type Library, type Schemas } from '../queries'
+import { resumeAt } from '../reader/resume'
+import { saverFor, useUnsaved } from '../reader/useProgress'
 import { errorText, strings } from '../strings'
 
 const text = strings.comic
@@ -203,14 +205,28 @@ function Actions({ comic, title }: { comic: Comic; title: string }) {
   const router = useRouter()
   const [removing, setRemoving] = useState(false)
   const url = `/api/comics/${comic.id}`
-  const { progress } = comic
+  // A place the reader could not save yet is where the person is, whatever the server says.
+  const waiting = useUnsaved(comic)
+  const progress = waiting
+    ? {
+        page: waiting.page,
+        finished: !!comic.progress?.finished || waiting.finished,
+        last_read_at: comic.progress?.last_read_at ?? '',
+      }
+    : comic.progress
   const finished = !!progress?.finished
   const started = finished || !!progress?.page
+  const resume = resumeAt(progress, comic.page_count ?? 0)
   const mark = useMutation({
     mutationFn: (finished: boolean) =>
       api<Schemas['Progress']>(`${url}/progress`, {
         method: 'PUT',
-        json: { page: finished ? Math.max((comic.page_count ?? 1) - 1, 0) : 0, finished },
+        json: {
+          page: finished ? Math.max((comic.page_count ?? 1) - 1, 0) : 0,
+          finished,
+          // Takes the place of any save of the reader's that is waiting or on its way.
+          ...saverFor(comic, queryClient).drop(),
+        },
       }),
     onSuccess: (stored) => {
       const { queryKey } = comicQuery(comic.id)
@@ -252,8 +268,27 @@ function Actions({ comic, title }: { comic: Comic; title: string }) {
             ? text.onPage(progress.page + 1, comic.page_count)
             : text.notRead}
       </p>
-      {/* The reader's button goes first here. Both of these stay, so focus is not lost. */}
+      {waiting && (
+        <p className="error" role="status">
+          {text.unsaved(waiting.page + 1)}
+        </p>
+      )}
+      {/* The two that mark stay whatever they would do, so that focus is not lost. */}
       <div className="actions">
+        {comic.file_status === 'present' && !!comic.fingerprint && !!comic.page_count && (
+          <Link
+            className="button primary"
+            to="/comics/$comicId/read"
+            params={{ comicId: String(comic.id) }}
+            state={{ fromComic: true }}
+          >
+            {resume
+              ? text.continueReading(resume + 1)
+              : finished
+                ? text.readAgain
+                : text.startReading}
+          </Link>
+        )}
         <button type="button" aria-disabled={finished} onClick={() => ask(true, !finished)}>
           {text.markRead}
         </button>
