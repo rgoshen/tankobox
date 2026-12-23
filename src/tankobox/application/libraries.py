@@ -9,7 +9,7 @@ import unicodedata
 from dataclasses import dataclass
 from pathlib import Path
 
-from sqlalchemy import and_, func, select, text
+from sqlalchemy import and_, func, select
 from sqlalchemy.orm import Session, sessionmaker
 
 from tankobox.application.jobs import JobQueue, Lane, cancel_library_jobs
@@ -265,14 +265,6 @@ class LibraryService:
         with write_transaction(self._sessions) as session:
             row = _row(session, library_id)
             cancel_library_jobs(session, library_id)
-            # The search table can't cascade, and comic ids are used again.
-            session.execute(
-                text(
-                    "DELETE FROM comic_search WHERE rowid IN"
-                    " (SELECT id FROM comic WHERE library_id = :id)"
-                ),
-                {"id": library_id},
-            )
             session.delete(row)
         log.info("library %d was removed", library_id)
 

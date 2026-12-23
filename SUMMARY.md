@@ -3,6 +3,20 @@
 ## [2026-12-22 20:01] Commit Summary
 
 **Change Type:** Feature
+**Scope:** catalog
+
+**Summary:**
+A migration adds the trigram index, title sorting and progress ordering columns, a trigger that removes a comic's index rows, and indexes existing comics. The scanner reindexes in the transaction that changes a comic. The catalog service lists, searches and groups comics and records progress.
+
+**Rationale:**
+SQLite reuses row ids, so a trigger (which also fires on the library cascade) is safer than each caller deleting index rows. A never-read record removed by hand during a scan no longer fails it.
+
+**References:**
+- TODO.md: Part B first usable version, plan Task 13
+
+## [2026-12-22 20:01] Commit Summary
+
+**Change Type:** Feature
 **Scope:** search
 
 **Summary:**

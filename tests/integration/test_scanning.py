@@ -25,7 +25,7 @@ from factories import (
     make_rar5,
     page_image,
 )
-from tankobox.application import image_drawing, scanning
+from tankobox.application import catalog, image_drawing, scanning
 from tankobox.application.image_drawing import cover_path
 from tankobox.application.jobs import Job, JobContext, JobQueue, JobState, JobStopped, Lane
 from tankobox.application.libraries import LibraryService, NothingToConfirm
@@ -1612,6 +1612,28 @@ def test_a_crash_in_the_last_step_changes_nothing_there(
         env.scan()
 
     assert env.state() == before
+
+
+def test_a_never_read_record_removed_during_the_scan_does_not_fail_it(
+    env: Env, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    (env.root / "b.cbz").write_bytes(b"not a comic")
+    make_cbz(env.root / "a.cbz")
+    env.scan()
+    (env.root / "b.cbz").unlink()
+    env.scan()
+    moved, never_read = env.comics()["a.cbz"], env.comics()["b.cbz"]
+    (env.root / "a.cbz").rename(env.root / "b.cbz")
+    real = scanning._Scan._check_before_finishing
+
+    def remove_by_hand(scan: Any, **kwargs: Any) -> None:
+        real(scan, **kwargs)
+        catalog.CatalogService(env.sessions).remove_missing(never_read.id)
+
+    monkeypatch.setattr(scanning._Scan, "_check_before_finishing", remove_by_hand)
+
+    assert env.scan().state is JobState.DONE
+    assert {path: comic.id for path, comic in env.comics().items()} == {"b.cbz": moved.id}
 
 
 def test_a_removed_library_is_not_written_to(env: Env, monkeypatch: pytest.MonkeyPatch) -> None:

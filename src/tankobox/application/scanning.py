@@ -12,7 +12,6 @@ it would write however the rest turns out.
 """
 
 import logging
-import re
 import threading
 import time
 from collections import defaultdict
@@ -27,15 +26,17 @@ from typing import Any
 from sqlalchemy import or_, select, update
 from sqlalchemy.orm import Session, sessionmaker
 
+from tankobox.application.catalog import reindex
 from tankobox.application.image_drawing import cover_path, make_cover, save_cover
 from tankobox.application.jobs import JobContext, JobQueue
 from tankobox.application.libraries import queue_scan
 from tankobox.application.listing import FORMATS, extension, find_comics, nfc
 from tankobox.config import Settings
 from tankobox.domain.comic import ComicFormat, FileStatus, LibraryStatus, LibraryType, Source
-from tankobox.domain.filename import number_sort_key, parse_filename
+from tankobox.domain.filename import parse_filename
 from tankobox.domain.merge import FieldValue, merge_scan
 from tankobox.domain.scan_plan import KnownComic, match_moves, may_be_marked, plan_scan
+from tankobox.domain.search import real_path, sort_keys
 from tankobox.infrastructure.archives import (
     ComicReader,
     MissingToolError,
@@ -67,8 +68,6 @@ READERS = 4
 _IN_FLIGHT = 2 * READERS
 # Rows to a query, well under SQLite's limit on parameters.
 _CHUNK = 500
-
-_NO_FILE = re.compile(r"\A/[0-9]+/")
 
 _EMPTY = "No comics were found where there were some before. Is the folder still mounted?"
 _GONE = "The library stopped being readable during the scan."
@@ -224,17 +223,14 @@ class _Known:
 
 def _no_file(comic_id: int, relative_path: str) -> str:
     """A path for a comic whose own has gone to another. No file can have it."""
-    return f"/{comic_id}/{_NO_FILE.sub('', relative_path)}"
+    return f"/{comic_id}/{real_path(relative_path)}"
 
 
 def _sort_columns(comic: Comic, fields: dict[str, FieldValue]) -> None:
-    def value(name: str) -> str | None:
-        return fields[name].value if name in fields else None
-
-    series = value("Series")
-    comic.series_sort = None if series is None else nfc(series).casefold()
-    comic.volume_sort = number_sort_key(value("Volume"))
-    comic.number_sort = number_sort_key(value("Number"))
+    values = {name: field.value for name, field in fields.items()}
+    comic.series_sort, comic.volume_sort, comic.number_sort, comic.title_sort = sort_keys(
+        values, comic.relative_path
+    )
 
 
 def _merge_fields(
@@ -252,7 +248,7 @@ def _merge_fields(
     # What the old name or the old type gave no longer holds.
     if renamed or comic.filename_type != library_type:
         stored = {n: v for n, v in stored.items() if v.locked or v.source is not Source.FILENAME}
-    name = _NO_FILE.sub("", comic.relative_path)
+    name = real_path(comic.relative_path)
     merged = merge_scan(stored, metadata, parse_filename(name, library_type)).fields
     for field_name, row in by_name.items():
         if field_name not in merged:
@@ -265,6 +261,7 @@ def _merge_fields(
         kept.value, kept.source, kept.locked = value.value, value.source, value.locked
     comic.filename_type = library_type
     _sort_columns(comic, merged)
+    reindex(session, comic.id)
 
 
 def _fields_of(session: Session, ids: Sequence[int]) -> dict[int, list[ComicField]]:
@@ -702,7 +699,9 @@ class _Scan:
             if owner is None or owner.comic.id in moved:
                 continue
             if owner.fingerprint is None:
-                session.delete(session.get_one(Comic, owner.comic.id))
+                # It may have been removed by hand since it was looked up.
+                if (never_read := session.get(Comic, owner.comic.id)) is not None:
+                    session.delete(never_read)
             else:
                 displaced.append(owner.comic.id)
 

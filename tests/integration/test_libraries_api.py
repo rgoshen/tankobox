@@ -492,6 +492,10 @@ def add_comic(engine: Engine, library_id: int, path: str, status: FileStatus) ->
         session.execute(
             text("INSERT INTO comic_search (rowid, series) VALUES (:id, 'Saga')"), {"id": comic.id}
         )
+        session.execute(
+            text("INSERT INTO comic_search_trigram (rowid, text) VALUES (:id, 'saga')"),
+            {"id": comic.id},
+        )
         return comic.id
 
 
@@ -560,6 +564,7 @@ def test_deleting_a_library_keeps_its_files(
         assert session.scalars(select(Library.id)).all() == [kept]
         assert session.scalar(select(func.count()).select_from(Comic)) == 1
         assert session.scalar(text("SELECT count(*) FROM comic_search")) == 1
+        assert session.scalar(text("SELECT count(*) FROM comic_search_trigram")) == 1
 
 
 def test_deleting_a_library_stops_its_jobs(

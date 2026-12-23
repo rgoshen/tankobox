@@ -29,7 +29,8 @@ from tankobox.domain.comic import (
     Source,
 )
 
-# FTS5 virtual table, created by a migration. It and its shadow tables have no model.
+# FTS5 virtual tables, created by migrations. They and their shadow tables have no model, and
+# both names start with this.
 SEARCH_TABLE = "comic_search"
 
 
@@ -146,6 +147,7 @@ class Comic(Base):
     series_sort: Mapped[str | None]
     volume_sort: Mapped[float | None]
     number_sort: Mapped[float | None]
+    title_sort: Mapped[str] = mapped_column(default="", server_default="")
     # The library type the values from the file's name were worked out for.
     filename_type: Mapped[LibraryType | None]
 
@@ -171,6 +173,9 @@ class ReadingProgress(Base):
     last_page: Mapped[int] = mapped_column(default=0)
     finished: Mapped[bool] = mapped_column(default=False)
     last_read_at: Mapped[datetime]
+    # Which reader last reported, and its count of reports, so that a late one can be told.
+    reader: Mapped[str | None]
+    sequence: Mapped[int | None] = mapped_column(BigInteger)
 
 
 class Job(Base):
