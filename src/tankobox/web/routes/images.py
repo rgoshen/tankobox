@@ -27,7 +27,7 @@ Version = Annotated[str | None, Query(max_length=100)]
 
 
 class Width(IntEnum):
-    """The widths a page may be asked for, one for each of ``PAGE_WIDTHS``."""
+    """The widths a page may be asked for."""
 
     PHONE = 800
     TABLET = 1200

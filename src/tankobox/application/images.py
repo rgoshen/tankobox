@@ -66,7 +66,7 @@ from tankobox.infrastructure.archives import (
     open_comic,
 )
 from tankobox.infrastructure.db import write_transaction
-from tankobox.infrastructure.page_cache import PageCache
+from tankobox.infrastructure.page_cache import PageCache, Put
 from tankobox.infrastructure.safe_path import PathOutsideRoot
 
 log = logging.getLogger(__name__)
@@ -128,8 +128,9 @@ class ImageService:
         self._unpacks: dict[tuple[int, str, int | None], _Unpack] = {}
         # Comics the cache could not hold, which are read a page at a time from then on.
         self._too_big: set[str] = set()
-        # Pages that could not be read, with the file they were in and when to try again.
-        self._bad: OrderedDict[tuple[str, int], tuple[tuple[int, int], float]] = OrderedDict()
+        # Pages that could not be read, by comic, with the file they were in and when to try
+        # again.
+        self._bad: OrderedDict[str, dict[int, tuple[tuple[int, int], float]]] = OrderedDict()
         self._sizes: OrderedDict[str, tuple[list[PageSize], bool, float]] = OrderedDict()
         self._unpackers = ThreadPoolExecutor(UNPACKS_AT_ONCE, thread_name_prefix="unpack")
         self._drawers = ThreadPoolExecutor(_DRAWING_AT_ONCE, thread_name_prefix="image")
@@ -241,8 +242,9 @@ class ImageService:
                     bad: Future[bytes | None] = Future()
                     bad.set_result(None)
                     return bad
-                # One page only, if the cache can't hold the comic or has lost this page.
-                alone = unpack is not None or ref.fingerprint in self._too_big
+                # One page only, if the cache can't hold the comic, is failing to, or has lost
+                # this page.
+                alone = unpack is not None or ref.fingerprint in self._too_big or self.cache.failing
                 unpack = self._unpack_for(ref, index if alone else None)
             return unpack.waiting.setdefault(index, Future())
 
@@ -258,7 +260,7 @@ class ImageService:
 
     def _is_bad(self, ref: ComicRef, index: int) -> bool:
         assert ref.fingerprint is not None
-        found = self._bad.get((ref.fingerprint, index))
+        found = self._bad.get(ref.fingerprint, {}).get(index)
         return found is not None and found[0] == ref.stamp and found[1] > time.monotonic()
 
     def _run(self, key: tuple[int, str, int | None], unpack: _Unpack) -> None:
@@ -360,12 +362,14 @@ class ImageService:
         """Stores a page and hands it to whoever waits for it."""
         ref = unpack.ref
         assert ref.fingerprint is not None
-        stored = data is not None and self.cache.put(ref.key, str(index), data)
+        stored = None if data is None else self.cache.put(ref.key, str(index), data)
         with self._lock:
             if data is None:
                 expires = time.monotonic() + _BAD_PAGE_SECONDS
-                _remember(self._bad, (ref.fingerprint, index), (ref.stamp, expires))
-            elif not stored:
+                pages = self._bad.get(ref.fingerprint, {})
+                pages[index] = (ref.stamp, expires)
+                _remember(self._bad, ref.fingerprint, pages)
+            elif stored is Put.NO_ROOM:
                 self._too_big.add(ref.fingerprint)
             unpack.passed.add(index)
             waiting = unpack.waiting.pop(index, None)

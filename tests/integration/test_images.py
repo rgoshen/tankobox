@@ -1,3 +1,4 @@
+import errno
 import json
 import os
 import shutil
@@ -26,7 +27,13 @@ from tankobox.application.jobs import JobContext, JobQueue, Lane
 from tankobox.application.scanning import scan_library
 from tankobox.config import Settings
 from tankobox.domain.comic import FileStatus, LibraryStatus, LibraryType
-from tankobox.infrastructure.archives import Limits, MissingToolError, ToolError, rar
+from tankobox.infrastructure.archives import (
+    Limits,
+    MissingToolError,
+    ToolError,
+    UnreadableComic,
+    rar,
+)
 from tankobox.infrastructure.archives.folder import FolderReader
 from tankobox.infrastructure.archives.rar import RarReader
 from tankobox.infrastructure.archives.zip import ZipReader
@@ -1160,3 +1167,53 @@ def test_a_damaged_cover_is_tried_again_after_an_upgrade(
     monkeypatch.setattr(cover_job, "DECODER", "a newer one")
 
     assert admin_client.get(cover_url(comic)).status_code == 202
+
+
+# One failed write, or many bad pages, are not remembered for ever
+
+
+def test_after_a_failed_write_the_comic_is_unpacked_whole_again(
+    admin_client: TestClient,
+    folder: Path,
+    scan: Scanned,
+    service: ImageService,
+    settings: Settings,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    make_cb7(folder / "s.cb7", pages=5)
+    comic = scan()["s.cb7"]
+
+    def full(self: Path, target: Path) -> None:
+        raise OSError(errno.ENOSPC, "No space left on device")
+
+    with monkeypatch.context() as broken:
+        broken.setattr(Path, "replace", full)
+        assert admin_client.get(url(comic, 0)).status_code == 200
+        admin_client.get(f"/api/comics/{comic.id}/pages")
+    # The disk has room again, which the next page stored shows.
+    admin_client.get(url(comic, 1))
+    admin_client.get(url(comic, 2))
+    service.close()  # waits for the unpack
+
+    assert {p.name for p in cached_files(settings)} >= {"0", "1", "2", "3", "4"}
+
+
+def test_every_bad_page_of_a_comic_is_remembered(
+    admin_client: TestClient, comic: Comic, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    reads: list[int] = []
+
+    def bad(reader: ZipReader, index: int) -> bytes:
+        reads.append(index)
+        raise UnreadableComic("a file inside it is damaged")
+
+    monkeypatch.setattr(images, "_REMEMBERED", 2)
+    monkeypatch.setattr(ZipReader, "read_page", bad)
+
+    assert_placeholder(admin_client.get(url(comic, 0)))
+    admin_client.get(f"/api/comics/{comic.id}/pages")
+    read = len(reads)
+    assert_placeholder(admin_client.get(url(comic, 0)))
+    assert_placeholder(admin_client.get(url(comic, 1)))
+
+    assert len(reads) == read

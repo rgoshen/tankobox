@@ -10,14 +10,30 @@ import os
 import shutil
 import tempfile
 import threading
+import time
 from collections import Counter, OrderedDict
 from collections.abc import Iterator
 from contextlib import contextmanager, suppress
+from enum import Enum
 from pathlib import Path
 
 log = logging.getLogger(__name__)
 
 _PART = ".tmp"
+# How long after a failed write the disk is taken to be still failing.
+_FAILING_SECONDS = 60.0
+
+
+class Put(Enum):
+    """What became of a file that was to be cached. Only ``STORED`` is true."""
+
+    STORED = "stored"
+    NO_ROOM = "no room"
+    # The disk failed, which says nothing about how large the comic is.
+    FAILED = "failed"
+
+    def __bool__(self) -> bool:
+        return self is Put.STORED
 
 
 class PageCache:
@@ -31,7 +47,13 @@ class PageCache:
         # The size of each file by comic, the least recently used comic first.
         self._comics: OrderedDict[str, dict[str, int]] = OrderedDict()
         self._total = 0
+        self._failed_until = 0.0
         self._load()
+
+    @property
+    def failing(self) -> bool:
+        """Whether a write failed lately and none has worked since."""
+        return time.monotonic() < self._failed_until
 
     def _load(self) -> None:
         """Takes in what is on disk, and removes what a stopped process left half written."""
@@ -40,14 +62,20 @@ class PageCache:
             folders = [folder for folder in self.root.iterdir() if folder.is_dir()]
         except FileNotFoundError:
             return
+        except OSError:
+            log.warning("the page cache cannot be read", exc_info=True)
+            return
         for folder in folders:
             files = {}
-            for file in folder.iterdir():
-                if file.suffix == _PART:
-                    file.unlink(missing_ok=True)
-                else:
-                    files[file.name] = file.stat().st_size
-            found.append((folder.stat().st_mtime_ns, folder.name, files))
+            try:
+                for file in folder.iterdir():
+                    if file.suffix == _PART:
+                        file.unlink(missing_ok=True)
+                    else:
+                        files[file.name] = file.stat().st_size
+                found.append((folder.stat().st_mtime_ns, folder.name, files))
+            except OSError:
+                log.warning("part of the page cache cannot be read", exc_info=True)
         for _, key, files in sorted(found):
             self._comics[key] = files
             self._total += sum(files.values())
@@ -106,10 +134,10 @@ class PageCache:
                     self._used(key)
             return data
 
-    def put(self, key: str, name: str, data: bytes) -> bool:
-        """Stores the file in one step. False, leaving nothing, if it can't be kept."""
+    def put(self, key: str, name: str, data: bytes) -> Put:
+        """Stores the file in one step, or leaves nothing and says why."""
         if len(data) > self.max_bytes:
-            return False
+            return Put.NO_ROOM
         with self.pinned(key):
             folder = self.root / key
             part = None
@@ -123,19 +151,21 @@ class PageCache:
                 with self._lock:
                     before = self._comics.get(key, {}).get(name, 0)
                     if not self._make_room(len(data) - before, keep=key):
-                        return False
+                        return Put.NO_ROOM
                     part.replace(folder / name)
                     self._forget(key, name)
                     self._comics.setdefault(key, {})[name] = len(data)
                     self._total += len(data)
                     self._used(key)
+                    self._failed_until = 0.0
             except OSError:
                 log.warning("a page could not be cached", exc_info=True)
-                return False
+                self._failed_until = time.monotonic() + _FAILING_SECONDS
+                return Put.FAILED
             finally:
                 if part is not None:
                     part.unlink(missing_ok=True)
-            return True
+            return Put.STORED
 
     def discard(self, key: str) -> None:
         """Removes a comic's files, whether or not it is in use."""

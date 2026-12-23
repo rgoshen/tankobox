@@ -1,5 +1,19 @@
 # Summary
 
+## [2026-12-22 18:30] Commit Summary
+
+**Change Type:** Fix
+**Scope:** images
+
+**Summary:**
+PageCache.put says whether there was no room or the write failed. A failure is forgotten after 60 s or the next stored file. A cache folder that can't be read is skipped at start. Bad pages are remembered for 200 comics rather than 200 pages. A docstring named PAGE_WIDTHS, which does not exist.
+
+**Rationale:**
+After one ENOSPC a comic was read a page at a time until restart, and a comic with over 200 bad pages kept rereading them.
+
+**References:**
+- TODO.md: Part B first usable version, plan Task 12
+
 ## [2026-12-22 18:29] Commit Summary
 
 **Change Type:** Fix
