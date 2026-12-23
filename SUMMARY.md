@@ -1,5 +1,19 @@
 # Summary
 
+## [2026-12-23 03:39] Commit Summary
+
+**Change Type:** Feature
+**Scope:** reader
+
+**Summary:**
+A reader at /comics/{id}/read, a page of its own without the app's header: single or two pages, either direction, turned by buttons, with the next two spreads fetched ahead and the one before kept. The picture on screen stays until the next is decoded. Page changes are announced. On a small window one row holds the place, Previous and Next, the other controls are behind a View button, and the bottom bar never reaches the top one.
+
+**Rationale:**
+The page is kept as the anchor, not the spread, so that changing single or double keeps it. Before the sizes of the pages are known the current one is shown alone, not held back. The pictures on screen are the very elements decoded ahead, so that nothing flashes between them. Two rows of controls covered a third of a phone, and at 400% zoom the bars covered each other and Close.
+
+**References:**
+- TODO.md: Feature, Part B first usable version (plan Task 16)
+
 ## [2026-12-23 03:36] Commit Summary
 
 **Change Type:** Feature

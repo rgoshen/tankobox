@@ -697,6 +697,186 @@ select {
   }
 }
 
+/* The reader: the page has the whole window, and the controls lie over it. */
+.reader {
+  position: fixed;
+  inset: 0;
+  overflow: hidden;
+  background: var(--paper);
+}
+
+.stage {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  overflow: auto;
+  /* No scrollbars, which would take room and change the size the page is fitted to. */
+  scrollbar-width: none;
+  touch-action: pan-y pinch-zoom;
+  user-select: none;
+}
+
+.stage:focus-visible {
+  outline-offset: -3px;
+}
+
+/* Centred, and reachable on every side once it is larger than the stage. */
+.spread {
+  display: flex;
+  margin: auto;
+}
+
+.spread img {
+  display: block;
+  max-width: none;
+}
+
+.stage > .loading {
+  margin: auto;
+}
+
+.page-failed {
+  align-self: center;
+  max-width: 20rem;
+  padding: 1rem;
+  background: var(--surface);
+  border: 1px solid var(--edge);
+  border-radius: 0.5rem;
+  text-align: center;
+}
+
+.reader-bar {
+  position: absolute;
+  left: 0;
+  right: 0;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 0.5rem;
+  padding: 0.5rem max(0.5rem, env(safe-area-inset-right)) 0.5rem
+    max(0.5rem, env(safe-area-inset-left));
+  /* Solid, so that the words keep their contrast over any page. */
+  background: var(--surface);
+  color: var(--ink);
+}
+
+.reader-bar.top {
+  top: 0;
+  flex-wrap: nowrap;
+  justify-content: flex-start;
+  padding-top: max(0.5rem, env(safe-area-inset-top));
+  border-bottom: 1px solid var(--line);
+}
+
+.reader-bar.bottom {
+  bottom: 0;
+  /* Never over the top bar, where Close is. */
+  max-height: calc(100% - 4rem);
+  overflow-y: auto;
+  padding-bottom: max(0.5rem, env(safe-area-inset-bottom));
+  border-top: 1px solid var(--line);
+}
+
+.reader-bar h1 {
+  flex: 1;
+  min-width: 0;
+  margin: 0;
+  overflow: hidden;
+  font-size: 1rem;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.reader-bar p {
+  margin: 0;
+}
+
+.view-toggle {
+  display: none;
+}
+
+.more {
+  display: contents;
+}
+
+/* A phone, and a large window zoomed far in: one row, and the rest when asked for. */
+@media (max-width: 40rem), (max-height: 32rem) {
+  .reader-bar.bottom {
+    gap: 0.25rem;
+    font-size: 0.875rem;
+  }
+
+  .reader-bar.bottom p {
+    flex: 1 1 4rem;
+    text-align: center;
+  }
+
+  .reader-bar.bottom .turns button,
+  .view-toggle {
+    padding-inline: 0.5rem;
+  }
+
+  .view-toggle {
+    display: inline-block;
+  }
+
+  .more {
+    display: none;
+    flex-basis: 100%;
+  }
+
+  .reader-bar[data-open] .more {
+    display: flex;
+    flex-direction: column;
+    gap: 0.25rem;
+  }
+
+  .reader-bar:not([data-open]) .extra {
+    display: none;
+  }
+}
+
+.turns,
+.shown-how {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 0.25rem;
+}
+
+.reader-bar button {
+  min-width: 2.75rem;
+  padding-inline: 0.75rem;
+}
+
+.reader-bar button[aria-pressed='true'] {
+  background: var(--action);
+  border-color: var(--action);
+  color: var(--on-action);
+}
+
+/* Said only if a turn takes a while. */
+.turning {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  translate: -50% -50%;
+  margin: 0;
+  padding: 0.5rem 1rem;
+  background: var(--surface);
+  border: 1px solid var(--edge);
+  border-radius: 0.5rem;
+  visibility: hidden;
+  animation: show-late 0s 0.4s forwards;
+}
+
+@keyframes show-late {
+  to {
+    visibility: visible;
+  }
+}
+
 /* The page behind a dialog stays put. On the root, as overscroll-behavior on the dialog and its
    backdrop holds the page in Chromium only. */
 :root:has(dialog:modal) {

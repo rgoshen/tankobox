@@ -1,0 +1,290 @@
+/** A comic, a page or two at a time, with the whole window to itself. */
+import { useQuery } from '@tanstack/react-query'
+import { Link, useParams, useRouter } from '@tanstack/react-router'
+import { type MouseEvent, type ReactNode, useEffect, useRef, useState } from 'react'
+
+import { ApiError, request } from '../api'
+import { names } from '../names'
+import { comicQuery, librariesQuery, type Library, type Schemas } from '../queries'
+import { Spread } from '../reader/Spread'
+import {
+  buildSpreads,
+  type Direction,
+  everyPage,
+  fitPages,
+  type Mode,
+  spreadAt,
+  TALL,
+} from '../reader/spreads'
+import { pickWidth, sameFile, usePreload, type Wanted } from '../reader/usePreload'
+import { errorText, strings } from '../strings'
+
+const text = strings.reader
+type Comic = Schemas['ComicDetail']
+// The spreads fetched ahead of the one on screen, and behind it.
+const AHEAD = 2
+const BEHIND = 1
+
+export function Reader() {
+  const { comicId } = useParams({ strict: false })
+  if (!/^\d{1,15}$/.test(comicId ?? '')) {
+    return <Closed id={undefined}>{strings.notFound.title}</Closed>
+  }
+  return <Loaded key={comicId} id={Number(comicId)} />
+}
+
+function Loaded({ id }: { id: number }) {
+  // Asked for afresh each time, so that it opens where the person stopped, wherever that was.
+  const comic = useQuery({ ...comicQuery(id), refetchOnMount: 'always' })
+  const libraries = useQuery(librariesQuery)
+  const data = comic.data
+
+  if (comic.error instanceof ApiError && comic.error.status === 404) {
+    return <Closed id={undefined}>{strings.notFound.title}</Closed>
+  }
+  if (comic.error && !data) return <Closed id={id}>{errorText(comic.error)}</Closed>
+  if (!data || libraries.isPending || (!comic.isFetchedAfterMount && !comic.error)) {
+    return <Closed id={id}>{strings.loading}</Closed>
+  }
+  const readable =
+    data.file_status === 'present' && !!data.fingerprint && (data.page_count ?? 0) > 0
+  if (!readable) return <Closed id={id}>{text.cannot}</Closed>
+  const library = libraries.data?.find((l) => l.id === data.library_id)
+  return <Book comic={data} library={library} />
+}
+
+/** Where there is nothing to read. */
+function Closed({ id, children }: { id: number | undefined; children: ReactNode }) {
+  return (
+    <main className="doorway">
+      <p>{children}</p>
+      <Close id={id} />
+    </main>
+  )
+}
+
+/** Back to the page the reader was opened from, or else to the comic's. */
+function useClose(id: number | undefined) {
+  const router = useRouter()
+  return (event?: MouseEvent) => {
+    if (event && (event.button || event.ctrlKey || event.metaKey || event.shiftKey)) return
+    event?.preventDefault()
+    if (router.history.location.state.fromComic) router.history.back()
+    else if (id === undefined) void router.navigate({ to: '/', replace: true })
+    else {
+      const to = { to: '/comics/$comicId', params: { comicId: String(id) } } as const
+      void router.navigate({ ...to, replace: true })
+    }
+  }
+}
+
+function Close({ id }: { id: number | undefined }) {
+  const close = useClose(id)
+  if (id === undefined) {
+    return (
+      <Link to="/" className="button" onClick={close}>
+        {text.close}
+      </Link>
+    )
+  }
+  return (
+    <Link to="/comics/$comicId" params={{ comicId: String(id) }} className="button" onClick={close}>
+      {text.close}
+    </Link>
+  )
+}
+
+const measureStage = (stage: HTMLDivElement | null) => ({
+  width: stage?.clientWidth || window.innerWidth,
+  height: stage?.clientHeight || window.innerHeight,
+})
+
+/** The size of what the pages are drawn on. */
+function useStageSize(stage: React.RefObject<HTMLDivElement | null>) {
+  const [size, setSize] = useState(() => measureStage(stage.current))
+  useEffect(() => {
+    const observer = new ResizeObserver(() => {
+      const next = measureStage(stage.current)
+      setSize((now) => (now.width === next.width && now.height === next.height ? now : next))
+    })
+    observer.observe(stage.current!)
+    return () => observer.disconnect()
+  }, [stage])
+  return size
+}
+
+function Book({ comic, library }: { comic: Comic; library: Library | undefined }) {
+  const count = comic.page_count!
+  const value = (name: string) => comic.fields[name]?.value ?? null
+  const { title } = names(
+    {
+      title: value('Title'),
+      series: value('Series'),
+      volume: value('Volume'),
+      number: value('Number'),
+      file_name: comic.relative_path.split('/').at(-1)!,
+    },
+    library?.type === 'manga',
+  )
+  useEffect(() => {
+    document.title = `${title} – ${strings.appName}`
+  }, [title])
+
+  const sizes = useQuery({
+    queryKey: ['pages', comic.id, comic.fingerprint],
+    queryFn: async ({ signal }) => {
+      const url = `/api/comics/${comic.id}/pages?v=${comic.fingerprint}`
+      const response = sameFile(await request(url, { signal }), url)
+      return (await response.json()) as Schemas['PageSize'][]
+    },
+    staleTime: Infinity,
+  })
+  const pages = sizes.data && everyPage(count, sizes.data)
+
+  const [mode, setMode] = useState<Mode>('single')
+  const [direction, setDirection] = useState<Direction>(comic.reading_direction)
+  // The page the person is at. The spread on screen is the one that holds it.
+  const [anchor, setAnchor] = useState(() => Math.min(comic.progress?.page ?? 0, count - 1))
+  // Without their sizes, pages can't be paired: show the one, rather than wait.
+  const spreads = buildSpreads(
+    pages ?? Array.from({ length: count }, () => TALL),
+    pages ? mode : 'single',
+    direction,
+  )
+  const at = spreadAt(spreads, anchor)
+  const spread = spreads[at]!
+
+  const stage = useRef<HTMLDivElement>(null)
+  const stageSize = useStageSize(stage)
+  const drawn = (indexes: number[]) =>
+    fitPages(
+      indexes.map((index) => pages?.[index] ?? TALL),
+      'zoom',
+      100,
+      stageSize,
+    )
+  const wanted = (indexes: number[] = []): Wanted[] => {
+    const size = drawn(indexes)
+    return indexes.map((index, n) => {
+      const width = pickWidth(size[n]!.width, window.devicePixelRatio)
+      return {
+        index,
+        url: `/api/comics/${comic.id}/pages/${index}?width=${width}&v=${comic.fingerprint}`,
+      }
+    })
+  }
+  const nearby = [
+    ...Array.from({ length: AHEAD }, (_, n) => spreads[at + n + 1]),
+    ...Array.from({ length: BEHIND }, (_, n) => spreads[at - n - 1]),
+  ]
+  const { loader, shown, ready } = usePreload(
+    wanted(spread),
+    nearby.flatMap((indexes) => wanted(indexes).map((page) => page.url)),
+  )
+  const shownSizes = drawn(shown.map((page) => page.index))
+
+  // A new page starts at its top, on the side it is read from.
+  const first = shown[0]?.index
+  useEffect(() => {
+    const element = stage.current!
+    element.scrollTo(direction === 'rtl' ? element.scrollWidth : 0, 0)
+  }, [first, direction])
+
+  useEffect(() => stage.current!.focus({ preventScroll: true }), [])
+
+  const go = (to: number) => {
+    const next = spreads[to]
+    if (!next || to === at) return
+    setAnchor(Math.min(...next))
+    // What failed while fetched ahead is tried again now that it matters.
+    loader.retryFailed()
+  }
+  const rtl = direction === 'rtl'
+  const reading = [...spread].sort((a, b) => a - b)
+  const turns = [
+    { ...text.first, to: 0, extra: true },
+    { ...text.previous, to: at - 1, extra: false },
+    { ...text.next, to: at + 1, extra: false },
+    { ...text.last, to: spreads.length - 1, extra: true },
+  ]
+  if (rtl) turns.reverse()
+  // On a small window all but the place, Previous, Next and View are put away.
+  const [open, setOpen] = useState(false)
+
+  return (
+    <main className="reader">
+      <div
+        ref={stage}
+        className="stage"
+        role="region"
+        aria-label={text.pagesOf(title)}
+        tabIndex={0}
+      >
+        {shown.length === 0 && <p className="loading">{strings.loading}</p>}
+        <Spread
+          pages={shown.map((page, n) => ({
+            ...page,
+            size: shownSizes[n]!,
+            page: loader.get(page.url),
+          }))}
+          onRetry={(url) => loader.retry(url)}
+        />
+      </div>
+      {!ready && shown.length > 0 && <p className="turning">{strings.loading}</p>}
+      <div className="reader-bar top">
+        <Close id={comic.id} />
+        <h1>
+          <bdi>{title}</bdi>
+        </h1>
+      </div>
+      <div className="reader-bar bottom" data-open={open || undefined}>
+        <p data-testid="where" role="status">
+          {reading.length > 1
+            ? text.whereTwo(reading[0]! + 1, reading[1]! + 1, count)
+            : text.where(reading[0]! + 1, count)}
+        </p>
+        <div className="turns" role="group" aria-label={text.turns}>
+          {turns.map(({ short, full, to, extra }) => (
+            <button
+              key={full}
+              type="button"
+              className={extra ? 'extra' : undefined}
+              aria-label={full}
+              aria-disabled={to === at || !spreads[to]}
+              onClick={() => go(to)}
+            >
+              {short}
+            </button>
+          ))}
+        </div>
+        <button
+          type="button"
+          className="view-toggle"
+          aria-expanded={open}
+          aria-controls="reader-more"
+          onClick={() => setOpen(!open)}
+        >
+          {text.view}
+        </button>
+        <div id="reader-more" className="more">
+          <div className="shown-how" role="group" aria-label={text.options}>
+          <button
+            type="button"
+            aria-pressed={mode === 'double'}
+            onClick={() => setMode(mode === 'double' ? 'single' : 'double')}
+          >
+            {text.two}
+          </button>
+          <button
+            type="button"
+            aria-pressed={rtl}
+            onClick={() => setDirection(rtl ? 'ltr' : 'rtl')}
+          >
+            {text.rightToLeft}
+          </button>
+          </div>
+        </div>
+      </div>
+    </main>
+  )
+}

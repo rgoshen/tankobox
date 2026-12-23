@@ -153,15 +153,34 @@ async function decoded(src: string): Promise<HTMLImageElement> {
   return image
 }
 
-/** A loader that fetches ``urls``, the first of them first, and keeps ``keep`` as well. */
-export function usePreload(urls: string[], keep: string[]): PageLoader {
+/** A page of the comic as it is asked for. */
+export interface Wanted {
+  index: number
+  url: string
+}
+
+const key = (pages: Wanted[]) => JSON.stringify(pages.map((page) => page.url))
+
+/** Fetches the pages on screen, then ``ahead``. What is on screen stays until every page of
+ * ``current`` has arrived or failed, so that there is no blank moment between them. */
+export function usePreload(current: Wanted[], ahead: string[]) {
   const [loader] = useState(() => new PageLoader())
   useSyncExternalStore(loader.subscribe, loader.changes)
   useEffect(() => () => loader.dispose(), [loader])
-  const wanted = JSON.stringify([urls, keep])
+
+  const ready = current.every(({ url }) => (loader.get(url)?.state ?? 'loading') !== 'loading')
+  const [last, setLast] = useState<Wanted[]>([])
+  if (ready && key(last) !== key(current)) setLast(current)
+  const shown = ready ? current : last
+
+  const wanted = JSON.stringify([
+    [...current.map((page) => page.url), ...ahead],
+    shown.map((page) => page.url),
+  ])
   useEffect(() => {
-    const [next, held] = JSON.parse(wanted) as [string[], string[]]
-    loader.want(next, held)
+    const [urls, keep] = JSON.parse(wanted) as [string[], string[]]
+    loader.want(urls, keep)
   }, [loader, wanted])
-  return loader
+
+  return { loader, shown, ready }
 }

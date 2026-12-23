@@ -1,0 +1,242 @@
+import { screen, waitFor } from '@testing-library/react'
+import { expect, test, vi } from 'vitest'
+
+import { expectNoViolations } from '../test/axe'
+import { onScreen, showing, stage, where, withPages } from '../test/reader'
+import { picture } from '../test/pages'
+import { renderApp } from '../test/render'
+import { json } from '../test/server'
+
+async function open(options: Parameters<typeof withPages>[0] = {}, at = '/comics/1/read') {
+  const tankobox = withPages(options)
+  const app = renderApp(at)
+  await waitFor(() => expect(onScreen().length).toBeGreaterThan(0))
+  return { ...tankobox, ...app }
+}
+
+const button = (name: string) => screen.getByRole('button', { name })
+
+type User = Awaited<ReturnType<typeof open>>['user']
+async function press(user: User, name: 'First' | 'Previous' | 'Next' | 'Last', times = 1) {
+  while (times--) await user.click(button(`${name} page`))
+}
+
+test('the first page is shown alone, without the header of the app', async () => {
+  await open()
+
+  expect(onScreen()).toEqual(['Page 1'])
+  expect(where()).toBe('Page 1 of 24')
+  expect(screen.queryByRole('button', { name: 'Sign out' })).not.toBeInTheDocument()
+  expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent('Saga 005.cbz')
+  await expectNoViolations()
+})
+
+test('the next two spreads are preloaded, and the one before kept', async () => {
+  const { user, asked } = await open()
+  await waitFor(() => expect(asked()).toEqual([0, 1, 2]))
+
+  await press(user, 'Next')
+  await waitFor(() => expect(asked()).toEqual([0, 1, 2, 3]))
+
+  await press(user, 'Last')
+  await waitFor(() => expect(asked()).toEqual([0, 1, 2, 3, 23, 22]))
+})
+
+test('each page is asked for by its fingerprint, at a width that covers it', async () => {
+  const { server } = await open()
+
+  const url = server.requests.find((r) => r.url.startsWith('/api/comics/1/pages/0'))!.url
+
+  expect(url).toBe('/api/comics/1/pages/0?width=800&v=f1')
+})
+
+test('changing single or double keeps the current page', async () => {
+  const { user } = await open({ wide: [7] })
+  await press(user, 'Next', 3)
+  await showing('Page 4 of 24')
+
+  await user.click(button('Two pages'))
+  await showing('Pages 4 and 5 of 24')
+  await waitFor(() => expect(onScreen()).toEqual(['Page 4', 'Page 5']))
+  await press(user, 'Next')
+  await showing('Pages 6 and 7 of 24')
+  await press(user, 'Next')
+  await showing('Page 8 of 24')
+  await press(user, 'Previous')
+  await showing('Pages 6 and 7 of 24')
+
+  await user.click(button('Two pages'))
+  await showing('Page 6 of 24')
+})
+
+test('a pair is drawn from the right in right-to-left mode, and direction can be switched', async () => {
+  const { user } = await open({ type: 'manga' })
+  await user.click(button('Two pages'))
+  await press(user, 'Next')
+
+  await waitFor(() => expect(onScreen()).toEqual(['Page 3', 'Page 2']))
+  await user.click(button('Right to left'))
+
+  await waitFor(() => expect(onScreen()).toEqual(['Page 2', 'Page 3']))
+  expect(button('Right to left')).toHaveAttribute('aria-pressed', 'false')
+})
+
+test('page changes are announced as "Page 5 of 24"', async () => {
+  const { user } = await open({ comic: { progress: progress(3) } })
+  expect(screen.getByTestId('where')).toHaveAttribute('role', 'status')
+
+  await press(user, 'Next')
+
+  await showing('Page 5 of 24')
+})
+
+test('a page is shown before the sizes of the others have come', async () => {
+  const tankobox = withPages({ comic: { progress: progress(4) } })
+  tankobox.server.on('GET', '/api/comics/1/pages', () => new Promise<Response>(() => {}))
+  renderApp('/comics/1/read')
+
+  await waitFor(() => expect(onScreen()).toEqual(['Page 5']))
+})
+
+test('a page error shows the placeholder and reading continues', async () => {
+  const tankobox = withPages()
+  tankobox.server.on('GET', '/api/comics/1/pages/1', () => picture({ 'X-Page-Error': '1' }))
+  let failing = true
+  tankobox.server.on('GET', '/api/comics/1/pages/2', () =>
+    failing
+      ? json({ detail: "This comic's file can't be opened.", code: 'file_unavailable' }, 503)
+      : picture(),
+  )
+  const { user } = renderApp('/comics/1/read')
+  await waitFor(() => expect(onScreen()).toEqual(['Page 1']))
+
+  await press(user, 'Next')
+  await waitFor(() => expect(onScreen()).toEqual(['Page 2 can’t be shown']))
+
+  await press(user, 'Next')
+  expect(await screen.findByRole('alert')).toHaveTextContent('Page 3')
+  expect(screen.getByRole('alert')).toHaveTextContent('This comic’s file can’t be opened.')
+  expect(where()).toBe('Page 3 of 24')
+
+  failing = false
+  await user.click(button('Try again'))
+  await waitFor(() => expect(onScreen()).toEqual(['Page 3']))
+
+  await press(user, 'Next')
+  await showing('Page 4 of 24')
+})
+
+test('a comic that cannot be read says so', async () => {
+  for (const comic of [
+    { file_status: 'missing' as const },
+    { file_status: 'unreadable' as const },
+    { fingerprint: null },
+    { page_count: null },
+    { page_count: 0 },
+  ]) {
+    withPages({ comic })
+    const view = renderApp('/comics/1/read')
+
+    expect(await screen.findByText('This comic can’t be opened for reading.')).toBeInTheDocument()
+    expect(screen.getByRole('link', { name: 'Close' })).toHaveAttribute('href', '/comics/1')
+    view.unmount()
+  }
+})
+
+test('every turn has a button, which stands on the side it turns to', async () => {
+  const manga = await open({ type: 'manga' })
+  const names = () =>
+    [...document.querySelectorAll('.turns button')].map((b) => b.getAttribute('aria-label'))
+  expect(names()).toEqual(['Last page', 'Next page', 'Previous page', 'First page'])
+
+  await press(manga.user, 'Last')
+  await showing('Page 24 of 24')
+  await press(manga.user, 'First')
+  await showing('Page 1 of 24')
+  manga.unmount()
+
+  await open()
+  expect(names()).toEqual(['First page', 'Previous page', 'Next page', 'Last page'])
+})
+
+test('Close goes back to where the person was, or else to the comic', async () => {
+  const { user, history } = await open()
+
+  await user.click(screen.getByRole('link', { name: 'Close' }))
+
+  await waitFor(() => expect(history.location.pathname).toBe('/comics/1'))
+  expect(history.location.state.__TSR_index).toBe(0)
+})
+
+test('on a small window the rest of the controls are behind a View button', async () => {
+  const { user } = await open()
+  const bottom = () => document.querySelector('.reader-bar.bottom')!
+  const view = button('View')
+  expect(view).toHaveAttribute('aria-expanded', 'false')
+  expect(bottom()).not.toHaveAttribute('data-open')
+  // These are the ones the stylesheet keeps out of the one row.
+  for (const name of ['First page', 'Last page']) expect(button(name)).toHaveClass('extra')
+  expect(button('Two pages').closest('.more')).not.toBeNull()
+  for (const name of ['Previous page', 'Next page']) expect(button(name)).not.toHaveClass('extra')
+
+  await user.click(view)
+
+  expect(view).toHaveAttribute('aria-expanded', 'true')
+  expect(bottom()).toHaveAttribute('data-open')
+  await expectNoViolations()
+})
+
+test('a list of page sizes from another file is not used', async () => {
+  const tankobox = withPages()
+  tankobox.server.on('GET', '/api/comics/1/pages', () =>
+    json(
+      Array.from({ length: 24 }, (_, index) => ({ index, width: 1600, height: 1200 })),
+      200,
+      { ETag: '"f2-pages"' },
+    ),
+  )
+  const { user } = renderApp('/comics/1/read')
+  await waitFor(() => expect(onScreen()).toEqual(['Page 1']))
+
+  await user.click(button('Two pages'))
+  await press(user, 'Next')
+
+  // All of them wide would keep every page alone.
+  await showing('Page 2 of 24')
+})
+
+test.each([
+  ['comics', 0],
+  ['manga', 500],
+] as const)('a new page starts at its top, on the side it is read from (%s)', async (type, left) => {
+  const scrolled = vi.spyOn(HTMLElement.prototype, 'scrollTo')
+  vi.spyOn(HTMLElement.prototype, 'scrollWidth', 'get').mockReturnValue(500)
+  const { user } = await open({ type })
+  scrolled.mockClear()
+
+  await press(user, 'Next')
+
+  await waitFor(() => expect(scrolled).toHaveBeenLastCalledWith(left, 0))
+  expect(scrolled.mock.contexts.at(-1)).toBe(stage())
+})
+
+test('a page that failed while fetched ahead is asked for again on a turn', async () => {
+  const tankobox = withPages()
+  let tries = 0
+  tankobox.server.on('GET', '/api/comics/1/pages/2', () =>
+    ++tries === 1 ? json({ detail: 'Busy.', code: 'file_unavailable' }, 503) : picture(),
+  )
+  const { user } = renderApp('/comics/1/read')
+  await waitFor(() => expect(tries).toBe(1))
+
+  await press(user, 'Next')
+  await waitFor(() => expect(tries).toBe(2))
+  await press(user, 'Next')
+
+  await waitFor(() => expect(onScreen()).toEqual(['Page 3']))
+  expect(screen.queryByRole('alert')).not.toBeInTheDocument()
+})
+
+function progress(page: number, finished = false) {
+  return { page, finished, last_read_at: '2026-05-01T00:00:00Z' }
+}
