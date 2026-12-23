@@ -1,5 +1,19 @@
 # Summary
 
+## [2026-12-22 21:26] Commit Summary
+
+**Change Type:** Fix
+**Scope:** web
+
+**Summary:**
+More room between the Sign in button and the forgotten-password help.
+
+**Rationale:**
+They ran together.
+
+**References:**
+- TODO.md: Part B first usable version, plan Task 14
+
 ## [2026-12-22 21:09] Commit Summary
 
 **Change Type:** Feature

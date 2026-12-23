@@ -99,6 +99,11 @@ summary {
   cursor: pointer;
 }
 
+/* Room between the button and the help that follows it. */
+.doorway details {
+  margin-top: 1.75rem;
+}
+
 .bar {
   display: flex;
   flex-wrap: wrap;
