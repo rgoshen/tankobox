@@ -1,5 +1,21 @@
 # Summary
 
+## [2026-12-23 07:00] Commit Summary
+
+**Change Type:** Feature
+**Scope:** container
+
+**Summary:**
+`tankobox serve` upgrades the database and then runs the web and worker processes, restarting one that ends. SIGTERM and SIGINT stop both and exit 0; what is still running after 20 seconds is killed. After 5 restarts in 60 seconds the other process is stopped and the command exits with 1. `tankobox web` and `tankobox worker` run one process.
+
+**Rationale:**
+The database is upgraded once, before either process starts, as two that create it at once find it locked. Each process leads its own process group, so that the `unar` and `djxl` it leaves behind can be killed, and a replacement starts only when the group is empty. The waits before a restart double, from half a second to 8. Signals are only noted by the handlers and acted on by the loop, so that one arriving during the upgrade or between the two starts leaves nothing behind. A configuration folder that can't be written and library folders that can't be read are said in one line each.
+
+A signal that arrives while Python is still importing the application is collected too: the handlers are installed first, by a module that imports only the standard library.
+
+**References:**
+- TODO.md: Feature, Part B first usable version (plan Task 17)
+
 ## [2026-12-23 06:59] Commit Summary
 
 **Change Type:** Fix
