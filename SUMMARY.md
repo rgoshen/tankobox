@@ -3,6 +3,20 @@
 ## [2026-12-22 17:08] Commit Summary
 
 **Change Type:** Feature
+**Scope:** images
+
+**Summary:**
+Covers: the first page as a 300x450 WebP, opened only as a page format, within the pixel limit, stored by fingerprint in one step.
+
+**Rationale:**
+Task 12 serves and remakes them with the same functions.
+
+**References:**
+- TODO.md: Part B first usable version, plan Task 11
+
+## [2026-12-22 17:08] Commit Summary
+
+**Change Type:** Feature
 **Scope:** domain
 
 **Summary:**
