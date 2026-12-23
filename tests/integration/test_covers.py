@@ -11,6 +11,7 @@ from PIL import Image, ImageFile
 from factories import make_cbz
 from tankobox.application import image_drawing
 from tankobox.application.image_drawing import cover_path, make_cover, save_cover
+from tankobox.domain import image_rules
 from tankobox.infrastructure.archives import Limits, UnreadableComic, open_comic
 
 
@@ -94,13 +95,13 @@ def test_an_image_with_too_many_pixels_is_not_decoded(tmp_path: Path) -> None:
 
 def test_the_limit_for_covers_is_far_below_the_one_for_pages() -> None:
     page_limit = Limits().max_pixels
-    assert page_limit // 4 >= image_drawing.COVER_MAX_PIXELS
+    assert page_limit // 4 >= image_rules.COVER_MAX_PIXELS
 
 
 def test_an_image_over_the_cover_limit_is_not_decoded(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    monkeypatch.setattr(image_drawing, "COVER_MAX_PIXELS", 100 * 100)
+    monkeypatch.setattr(image_rules, "COVER_MAX_PIXELS", 100 * 100)
     monkeypatch.setattr(ImageFile.ImageFile, "load", lambda self: pytest.fail("decoded"))
 
     with pytest.raises(UnreadableComic, match="too large"):
@@ -110,7 +111,7 @@ def test_an_image_over_the_cover_limit_is_not_decoded(
 def test_a_large_jpeg_gets_a_cover_by_decoding_it_smaller(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    monkeypatch.setattr(image_drawing, "COVER_MAX_PIXELS", 1000 * 1000)
+    monkeypatch.setattr(image_rules, "COVER_MAX_PIXELS", 1000 * 1000)
     data = encoded(Image.new("RGB", (2400, 3600), "red"), "JPEG")
 
     cover = cover_of(tmp_path, data, "p1.jpg")
@@ -139,7 +140,7 @@ def test_an_image_is_shrunk_before_it_is_converted(
 def test_only_one_large_cover_is_decoded_at_a_time(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    monkeypatch.setattr(image_drawing, "LARGE_PIXELS", 10)
+    monkeypatch.setattr(image_rules, "LARGE_PIXELS", 10)
     data = encoded(Image.new("RGB", (40, 60), "red"))
     path = make_cbz(tmp_path / "x.cbz", files=[("p1.png", data)])
     lock = threading.Lock()

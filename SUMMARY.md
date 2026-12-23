@@ -1,5 +1,19 @@
 # Summary
 
+## [2026-12-22 23:40] Commit Summary
+
+**Change Type:** Refactor
+**Scope:** images
+
+**Summary:**
+The size limits, the formats that are converted or sent as they are, `PageImage`, `Served` and `showable` move from the drawing module to `domain/image_rules.py`, with unit tests.
+
+**Rationale:**
+None of them needs Pillow, and the application keeps to them once drawing is in `infrastructure`. Existing tests change only in which module names a limit.
+
+**References:**
+- TODO.md: Refactor, application ports, phase 5
+
 ## [2026-12-22 23:37] Commit Summary
 
 **Change Type:** Docs

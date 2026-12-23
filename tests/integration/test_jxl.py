@@ -52,6 +52,7 @@ from tankobox.application.images import ImageService
 from tankobox.application.jobs import JobContext, JobStopped, Lane
 from tankobox.application.scanning import scan_library
 from tankobox.config import Settings
+from tankobox.domain import image_rules
 from tankobox.domain.comic import LibraryType
 from tankobox.infrastructure import jxl
 from tankobox.infrastructure.archives import (
@@ -202,7 +203,7 @@ def test_a_jxl_over_the_limit_is_never_decoded(
     fake_tools(monkeypatch, tmp_path, f"touch '{ran}'", size="20000x20000")
 
     with pytest.raises(UnreadableComic):
-        jxl.Jxl().to_png(PAGE, image_drawing.MAX_CONVERT_PIXELS)
+        jxl.Jxl().to_png(PAGE, image_rules.MAX_CONVERT_PIXELS)
 
     assert not ran.exists()
 

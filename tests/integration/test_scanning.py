@@ -25,11 +25,12 @@ from factories import (
     make_rar5,
     page_image,
 )
-from tankobox.application import catalog, image_drawing, scanning
+from tankobox.application import catalog, scanning
 from tankobox.application.image_drawing import cover_path
 from tankobox.application.jobs import Job, JobContext, JobQueue, JobState, JobStopped, Lane
 from tankobox.application.libraries import LibraryService, NothingToConfirm
 from tankobox.config import Settings
+from tankobox.domain import image_rules
 from tankobox.domain.comic import (
     ComicFormat,
     FileStatus,
@@ -1811,7 +1812,7 @@ def test_covers_are_not_made_twice(env: Env, monkeypatch: pytest.MonkeyPatch) ->
     env.scan()
 
     assert made == []
-    assert image_drawing.COVER_SIZE == (300, 450)
+    assert image_rules.COVER_SIZE == (300, 450)
 
 
 def test_the_worker_scans_every_library_by_itself(env: Env) -> None:

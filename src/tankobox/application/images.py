@@ -20,7 +20,6 @@ from pathlib import Path
 
 from sqlalchemy.orm import Session, sessionmaker
 
-from tankobox.application import image_drawing
 from tankobox.application.comic_files import (
     ComicRef,
     check_still_there,
@@ -29,17 +28,12 @@ from tankobox.application.comic_files import (
 )
 from tankobox.application.cover_job import read_failure
 from tankobox.application.image_drawing import (
-    CONVERTED,
-    MEDIA_TYPES,
     PLACEHOLDER,
     PLACEHOLDER_SIZE,
-    PageImage,
-    Served,
     convert,
     cover_path,
     probe,
     resize,
-    showable,
 )
 from tankobox.application.image_errors import (
     PASSING,
@@ -60,7 +54,9 @@ from tankobox.application.jobs import JobQueue, Lane
 from tankobox.application.libraries import queue_scan
 from tankobox.application.ports.unit_of_work import DatabaseFull
 from tankobox.config import Settings
+from tankobox.domain import image_rules
 from tankobox.domain.comic import ComicFormat, FileStatus
+from tankobox.domain.image_rules import CONVERTED, MEDIA_TYPES, PageImage, Served, showable
 from tankobox.infrastructure.archives import (
     AbortedError,
     ComicReader,
@@ -225,7 +221,7 @@ class ImageService:
         return await self._draw(
             lambda: self._shape(ref, index, width if resizing else None, original, info),
             # A JPEG XL may wait its turn to be decoded, which must not hold up other pages.
-            large=info.format == "JXL" or info.width * info.height > image_drawing.LARGE_PIXELS,
+            large=info.format == "JXL" or info.width * info.height > image_rules.LARGE_PIXELS,
         )
 
     def _shape(
@@ -247,7 +243,7 @@ class ImageService:
 
     def _shape_jxl(self, ref: ComicRef, index: int, width: int | None, original: bytes) -> Served:
         """Decoded to PNG first, which is then treated as any page is."""
-        png = self._jxl.to_png(original, image_drawing.MAX_CONVERT_PIXELS)
+        png = self._jxl.to_png(original, image_rules.MAX_CONVERT_PIXELS)
         info = probe(png, self._jxl)
         if info is None:
             return _BROKEN
