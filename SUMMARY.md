@@ -1,5 +1,19 @@
 # Summary
 
+## [2026-12-22 21:17] Commit Summary
+
+**Change Type:** Feature
+**Scope:** web
+
+**Summary:**
+Library screens: add a library with a keyboard folder picker, the list with scan progress and failures, offline, read-only and missing-comic states, edit and remove, and live updates over one shared connection with polling as the fallback.
+
+**Rationale:**
+Status is announced by quarters, not every tick. A button that goes away or is disabled hands its focus somewhere sensible. Checked in a real browser in both themes down to 320px.
+
+**References:**
+- TODO.md: Part B first usable version, plan Task 14
+
 ## [2026-12-25 00:13] Commit Summary
 
 **Change Type:** Fix

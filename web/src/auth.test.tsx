@@ -38,8 +38,9 @@ test('setup asks for the code from the container log and creates the admin', asy
   await expectNoViolations()
   await fillSetup(user, 'ABCD2345', PASSWORD)
 
-  await heading('Libraries')
-  expect(history.location.pathname).not.toBe('/setup')
+  // After creating the account, the app asks where the library is.
+  await heading('Where is your library?')
+  expect(history.location.pathname).toBe('/add')
   expect(server.sent('POST', '/api/setup')[0]?.body).toEqual({
     code: 'ABCD2345',
     username: 'sam',

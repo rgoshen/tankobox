@@ -2,11 +2,13 @@ import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { Link, Outlet, useNavigate } from '@tanstack/react-router'
 
 import { api } from '../api'
+import { useEvents } from '../events'
 import { errorText, strings } from '../strings'
 
 export function Shell() {
   const queryClient = useQueryClient()
   const navigate = useNavigate()
+  useEvents()
   const signOut = useMutation({
     mutationFn: () => api('/api/logout', { method: 'POST' }),
     onSuccess: async () => {

@@ -12,6 +12,7 @@ import { ApiError } from './api'
 import { LoadFailed, Loading, NotFound } from './components/Page'
 import { Shell } from './components/Shell'
 import { meQuery, setupQuery } from './queries'
+import { AddLibrary } from './routes/add'
 import { Libraries } from './routes/library'
 import { Login } from './routes/login'
 import { Setup } from './routes/setup'
@@ -65,10 +66,16 @@ const librariesRoute = createRoute({
   component: Libraries,
 })
 
+const addRoute = createRoute({
+  getParentRoute: () => appRoute,
+  path: '/add',
+  component: AddLibrary,
+})
+
 const routeTree = rootRoute.addChildren([
   setupRoute,
   loginRoute,
-  appRoute.addChildren([librariesRoute]),
+  appRoute.addChildren([librariesRoute, addRoute]),
 ])
 
 export function createAppRouter(queryClient: QueryClient, history?: RouterHistory) {

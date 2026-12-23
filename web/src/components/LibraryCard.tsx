@@ -1,0 +1,233 @@
+/** One library, drawn as a volume: its spine is on the side a book of its kind has it. */
+import { useMutation, useQueryClient } from '@tanstack/react-query'
+import { type FormEvent, useId, useRef, useState } from 'react'
+
+import { api } from '../api'
+import { isUnfinished, type Job, jobsQuery, librariesQuery, type Library } from '../queries'
+import { errorText, strings } from '../strings'
+import { Dialog } from './Dialog'
+import { Field } from './Field'
+import { JobStatus } from './JobStatus'
+import { TypeChoice } from './TypeChoice'
+
+const text = strings.library
+
+interface Props {
+  library: Library
+  /** Its newest scan. */
+  job: Job | undefined
+  onRemoved: () => void
+}
+
+export function LibraryCard({ library, job, onRemoved }: Props) {
+  const queryClient = useQueryClient()
+  const [dialog, setDialog] = useState<'edit' | 'remove'>()
+  const id = useId()
+  const title = useRef<HTMLHeadingElement>(null)
+  // For a button that is about to go: the focus would otherwise fall to the top of the page.
+  const keepFocus = () => title.current?.focus()
+  const url = `/api/libraries/${library.id}`
+  const refresh = () => {
+    void queryClient.invalidateQueries({ queryKey: jobsQuery.queryKey })
+    void queryClient.invalidateQueries({ queryKey: librariesQuery.queryKey })
+  }
+  const start = (action: 'scan' | 'confirm-missing') =>
+    api<{ job_id: number }>(`${url}/${action}`, { method: 'POST' })
+  const scan = useMutation({ mutationFn: () => start('scan'), onSuccess: refresh })
+  const confirm = useMutation({ mutationFn: () => start('confirm-missing'), onSettled: refresh })
+  const scanning = job !== undefined && isUnfinished(job)
+  const problem = scan.error ?? confirm.error
+
+  return (
+    <article className={`volume ${library.type}`} aria-labelledby={id}>
+      <h2 id={id} ref={title} tabIndex={-1}>
+        <bdi>{library.name}</bdi>
+      </h2>
+      <p>
+        {text.comics(library.comic_count)} {text.in} <bdi className="path">{library.path}</bdi>
+      </p>
+      <p className="hint">{text.type[library.type]}</p>
+
+      {library.status === 'offline' && <p className="obi">{text.offline}</p>}
+
+      {library.pending_missing > 0 && (
+        <div className="obi">
+          <p>
+            <strong>{text.gone(library.pending_missing)}</strong>
+          </p>
+          <div className="answer">
+            <button
+              type="button"
+              aria-describedby={`${id}-mark`}
+              disabled={confirm.isPending}
+              onClick={() => confirm.mutate(undefined, { onSuccess: keepFocus })}
+            >
+              {text.markMissing}
+            </button>
+            <p id={`${id}-mark`}>{text.markMissingHint}</p>
+          </div>
+          <div className="answer">
+            <button
+              type="button"
+              aria-describedby={`${id}-check`}
+              disabled={scan.isPending || scanning}
+              onClick={() => scan.mutate(undefined, { onSuccess: keepFocus })}
+            >
+              {text.checkAgain}
+            </button>
+            <p id={`${id}-check`}>{text.checkAgainHint}</p>
+          </div>
+        </div>
+      )}
+
+      {!library.writable && (
+        <p className="read-only">
+          {text.readOnly} {library.writable_reason}
+        </p>
+      )}
+
+      <JobStatus library={library} job={job} asked={scan.data?.job_id} onCancel={keepFocus} />
+
+      {problem && (
+        <p className="error" role="alert">
+          {errorText(problem)}
+        </p>
+      )}
+
+      <div className="actions">
+        <button
+          type="button"
+          aria-disabled={scan.isPending || scanning}
+          onClick={() => {
+            if (!scan.isPending && !scanning) scan.mutate()
+          }}
+        >
+          {text.scanNow}
+        </button>
+        <button type="button" onClick={() => setDialog('edit')}>
+          {text.edit}
+        </button>
+        <button type="button" onClick={() => setDialog('remove')}>
+          {text.remove}
+        </button>
+      </div>
+
+      {dialog === 'edit' && (
+        <EditDialog library={library} onClose={() => setDialog(undefined)} onSaved={refresh} />
+      )}
+      {dialog === 'remove' && (
+        <RemoveDialog library={library} onClose={() => setDialog(undefined)} onRemoved={onRemoved} />
+      )}
+    </article>
+  )
+}
+
+interface EditProps {
+  library: Library
+  onClose: () => void
+  onSaved: () => void
+}
+
+function EditDialog({ library, onClose, onSaved }: EditProps) {
+  const [name, setName] = useState(library.name)
+  const [type, setType] = useState(library.type)
+  const [unnamed, setUnnamed] = useState(false)
+  const url = `/api/libraries/${library.id}`
+  const save = useMutation({
+    mutationFn: async () => {
+      await api(url, { method: 'PATCH', json: { name, type } })
+      // Names are read differently for the other type, which takes a scan.
+      if (type !== library.type) await api(`${url}/scan`, { method: 'POST' })
+    },
+    onSettled: onSaved,
+  })
+
+  return (
+    <Dialog title={text.editTitle(library.name)} onClose={onClose}>
+      {(close) => (
+        <form
+          noValidate
+          onSubmit={(event: FormEvent) => {
+            event.preventDefault()
+            setUnnamed(!name.trim())
+            if (name.trim()) save.mutate(undefined, { onSuccess: close })
+          }}
+        >
+          <Field
+            label={strings.add.name}
+            value={name}
+            maxLength={100}
+            error={unnamed && !name.trim() ? strings.add.missingName : undefined}
+            onChange={(event) => setName(event.target.value)}
+          />
+          <TypeChoice value={type} onChange={setType} />
+          <p className="hint">{text.typeChange}</p>
+          {save.isError && (
+            <p className="error" role="alert">
+              {errorText(save.error)}
+            </p>
+          )}
+          <div className="actions">
+            <button type="submit" className="primary" disabled={save.isPending}>
+              {text.save}
+            </button>
+            <button type="button" onClick={close}>
+              {text.cancel}
+            </button>
+          </div>
+        </form>
+      )}
+    </Dialog>
+  )
+}
+
+interface RemoveProps {
+  library: Library
+  onClose: () => void
+  onRemoved: () => void
+}
+
+function RemoveDialog({ library, onClose, onRemoved }: RemoveProps) {
+  const queryClient = useQueryClient()
+  const remove = useMutation({
+    mutationFn: () => api(`/api/libraries/${library.id}`, { method: 'DELETE' }),
+  })
+
+  return (
+    <Dialog title={text.removeTitle(library.name)} onClose={onClose}>
+      {(close) => (
+        <>
+          <p>{text.removeWarning}</p>
+          {remove.isError && (
+            <p className="error" role="alert">
+              {errorText(remove.error)}
+            </p>
+          )}
+          <div className="actions">
+            {/* First, so that it is what has the focus when the dialog opens. */}
+            <button type="button" onClick={close}>
+              {text.keep}
+            </button>
+            <button
+              type="button"
+              className="danger"
+              disabled={remove.isPending}
+              onClick={() =>
+                remove.mutate(undefined, {
+                  onSuccess: () => {
+                    close()
+                    // Before the card goes, while this page still has something to focus.
+                    onRemoved()
+                    void queryClient.invalidateQueries({ queryKey: librariesQuery.queryKey })
+                  },
+                })
+              }
+            >
+              {text.removeConfirm}
+            </button>
+          </div>
+        </>
+      )}
+    </Dialog>
+  )
+}

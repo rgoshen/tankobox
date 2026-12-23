@@ -46,7 +46,8 @@ export function Setup() {
       api<Schemas['User']>('/api/setup', { method: 'POST', json: values, expect401: true }),
     onSuccess: async (user) => {
       queryClient.setQueryData(meQuery.queryKey, user)
-      await navigate({ to: '/' })
+      // Next: where the library is.
+      await navigate({ to: '/add' })
     },
     onError: async (error) => {
       if (error instanceof ApiError && error.status === 409) await navigate({ to: '/login' })
