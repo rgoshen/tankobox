@@ -1,5 +1,19 @@
 # Summary
 
+## [2026-12-23 07:04] Commit Summary
+
+**Change Type:** Feature
+**Scope:** container
+
+**Summary:**
+A Docker image for amd64 and arm64 that runs `tankobox serve` as `PUID:PGID`, with a health check, and `tests/e2e/test_container.sh`, which builds it and checks what is in the build context and the image, that comics of every kind are scanned and served, that nothing runs as root or keeps a group or capability of root's, and that no file or folder in a library changes.
+
+**Rationale:**
+The entrypoint runs as root only to fix the ownership of `/config`, then drops to the user before starting `tini`: a root `tini` would need the capability to signal a process of another user. Only what has the wrong owner is changed, and the cover and page folders are gone through only when the folder, or one that files are made in, has the wrong owner, contents first so that an interrupted change is finished later. `.dockerignore` excludes everything and names what is needed. Publishing an image is left for later.
+
+**References:**
+- TODO.md: Feature, Part B first usable version (plan Task 17)
+
 ## [2026-12-23 07:01] Commit Summary
 
 **Change Type:** Feature
