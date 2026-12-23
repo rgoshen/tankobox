@@ -223,7 +223,8 @@ class ImageService:
                 return await self._draw(lambda: _as_served(made, self._jxl))
         return await self._draw(
             lambda: self._shape(ref, index, width if resizing else None, original, info),
-            large=info.width * info.height > image_drawing.LARGE_PIXELS,
+            # A JPEG XL may wait its turn to be decoded, which must not hold up other pages.
+            large=info.format == "JXL" or info.width * info.height > image_drawing.LARGE_PIXELS,
         )
 
     def _shape(
@@ -251,10 +252,6 @@ class ImageService:
             return _BROKEN
         if width is not None and (made := self._resized(ref, index, width, png, info)):
             return made
-        # ``djxl`` writes an animation as an APNG, which browsers show as it is.
-        if info.animated:
-            self.cache.put(ref.key, f"{index}-web", png)
-            return Served(png, "image/png")
         return self._converted(ref, index, png)
 
     def _resized(

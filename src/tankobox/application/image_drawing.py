@@ -8,6 +8,7 @@ import logging
 import os
 import tempfile
 import threading
+from collections.abc import Callable
 from contextlib import nullcontext
 from dataclasses import dataclass
 from io import BytesIO
@@ -50,13 +51,16 @@ class PageChangedError(UnreadableComic):
     """The page is not the one the comic's fingerprint was made from."""
 
 
-def make_cover(reader: ComicReader) -> bytes:
-    """The first page as a WebP within ``COVER_SIZE``, never cropped or enlarged."""
+def make_cover(reader: ComicReader, stopped: Callable[[], bool] = lambda: False) -> bytes:
+    """The first page as a WebP within ``COVER_SIZE``, never cropped or enlarged.
+
+    ``stopped`` ends a wait for a decoder, with ``AbortedError``.
+    """
     data = reader.read_page(0)
     if not reader.unchanged(0, data):
         raise PageChangedError("the cover's page changed while it was being read")
     if is_jxl(data):
-        data = Jxl().to_png(data, COVER_MAX_PIXELS)
+        data = Jxl(stopped).to_png(data, COVER_MAX_PIXELS)
     try:
         with Image.open(BytesIO(data), formats=_FORMATS) as image:
             pixels = image.width * image.height
@@ -232,10 +236,10 @@ def _probe_jxl(data: bytes, jxl: Jxl) -> PageImage | None:
             _missing_logged = True
             log.warning("JPEG XL pages are shown as placeholders: %s", error)
         return None
-    except Exception:
-        log.info("a JPEG XL page can't be read", exc_info=True)
+    except Exception as error:
+        log.info("a JPEG XL page is not shown: %s", error, exc_info=True)
         return None
-    return PageImage("JXL", header.width, header.height, 1, header.animated)
+    return PageImage("JXL", header.width, header.height, 1, False)
 
 
 def _encode(image: Image.Image, format: str, **options: Any) -> bytes:

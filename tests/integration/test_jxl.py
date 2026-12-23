@@ -22,6 +22,7 @@ from pathlib import Path
 import pytest
 from fastapi.testclient import TestClient
 from PIL import Image, PngImagePlugin
+from sqlalchemy import select
 
 # The fixtures and helpers of the image tests.
 from test_images import (  # noqa: F401
@@ -46,7 +47,10 @@ from factories import make_cbz
 from tankobox.application import image_drawing
 from tankobox.application.image_drawing import cover_path, make_cover
 from tankobox.application.images import ImageService
+from tankobox.application.jobs import JobContext, JobStopped, Lane
+from tankobox.application.scanning import scan_library
 from tankobox.config import Settings
+from tankobox.domain.comic import LibraryType
 from tankobox.infrastructure import jxl
 from tankobox.infrastructure.archives import (
     AbortedError,
@@ -55,11 +59,13 @@ from tankobox.infrastructure.archives import (
     UnreadableComic,
     open_comic,
 )
-from tankobox.infrastructure.tables import Comic
+from tankobox.infrastructure.tables import Comic, Library
 
 PAGE = (DATA / "page.jxl").read_bytes()  # 900x1400
 ROTATED = (DATA / "rotated.jxl").read_bytes()  # stored 100x150, shown 150x100
 ANIMATED = (DATA / "animated.jxl").read_bytes()  # 100x150, two frames
+FRAMES = (DATA / "frames.jxl").read_bytes()  # 200x200, ninety frames
+LAYERS = (DATA / "layers.jxl").read_bytes()  # 2000x2000, a still of five layers
 
 linux_only = pytest.mark.skipif(sys.platform != "linux", reason="limits are set with prlimit")
 
@@ -121,16 +127,54 @@ def test_a_rotated_jxl_is_turned_once(
         assert cover.size == (150, 100)
 
 
-def test_an_animated_jxl_keeps_its_frames(
-    admin_client: TestClient, folder: Path, scan: Scanned
+@pytest.mark.parametrize(
+    "data", [ANIMATED, FRAMES, LAYERS], ids=["two frames", "ninety frames", "five layers"]
+)
+def test_an_animated_jxl_is_never_decoded(
+    admin_client: TestClient,
+    folder: Path,
+    scan: Scanned,
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    caplog: pytest.LogCaptureFixture,
+    data: bytes,
 ) -> None:
     require_djxl()
-    comic = jxl_comic(folder, scan, ANIMATED)
+    ran = tmp_path / "ran"
+    monkeypatch.setattr(jxl, "DJXL", script(tmp_path / "fake-djxl", f"touch '{ran}'"))
+    comic = jxl_comic(folder, scan, data)
 
-    response = admin_client.get(url(comic, 0, width=800))
+    with caplog.at_level(logging.INFO):
+        assert_placeholder(admin_client.get(url(comic, 0)))
+        assert_placeholder(admin_client.get(url(comic, 0, width=800)))
 
-    assert response.headers["content-type"] == "image/png"
-    assert Image.open(BytesIO(response.content)).is_animated
+    assert not ran.exists()
+    assert any("animated or layered" in record.getMessage() for record in caplog.records)
+
+
+@pytest.mark.parametrize(
+    "told",
+    [
+        "JPEG XL animation, 9x9, lossless, 8-bit RGB",
+        "JPEG XL image, 9x9, lossless, 8-bit RGB\nAnimation length: 0.2 seconds",
+        "JPEG XL picture, 9x9",
+        "JPEG XL image, 9x9, lossless, 8-bit RGB\\nlayer: full image size",
+        "",
+    ],
+    ids=["animation", "says both", "other words", "layers", "nothing"],
+)
+def test_what_is_not_shown_to_be_a_still_image_is_refused(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path, told: str
+) -> None:
+    ran = tmp_path / "ran"
+    fake_tools(monkeypatch, tmp_path, f"touch '{ran}'")
+    info = script(tmp_path / "info", f"printf '%b\\n' '{told}'")
+    monkeypatch.setattr(jxl, "JXLINFO", info)
+
+    with pytest.raises(UnreadableComic):
+        jxl.Jxl().to_png(PAGE, 40_000_000)
+
+    assert not ran.exists()
 
 
 @pytest.mark.parametrize(
@@ -285,6 +329,134 @@ def test_no_temporary_file_is_left(monkeypatch: pytest.MonkeyPatch, tmp_path: Pa
         jxl.Jxl().to_png(PAGE, 40_000_000)
 
     assert list(temporary.iterdir()) == []
+
+
+# One decoder at a time
+
+
+def test_only_one_djxl_runs_at_a_time(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
+    lock, overlap = tmp_path / "lock", tmp_path / "overlap"
+    fake_tools(
+        monkeypatch,
+        tmp_path,
+        f"mkdir '{lock}' 2>/dev/null || touch '{overlap}'; sleep 0.3; rmdir '{lock}'; exit 1",
+    )
+
+    def decode(_: int) -> None:
+        with pytest.raises(UnreadableComic):
+            jxl.Jxl().to_png(PAGE, 40_000_000)
+
+    with ThreadPoolExecutor(3) as pool:
+        list(pool.map(decode, range(3)))
+
+    assert not overlap.exists()
+
+
+@pytest.mark.parametrize("how", ["stopped", "aborted"])
+def test_waiting_for_the_decoder_can_be_stopped(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path, how: str
+) -> None:
+    started = tmp_path / "started"
+    fake_tools(monkeypatch, tmp_path, f"touch '{started}'\nexec sleep 30")
+    stop = threading.Event()
+    first, second = jxl.Jxl(), jxl.Jxl(stop.is_set)
+
+    with ThreadPoolExecutor(2) as pool:
+        running = pool.submit(first.to_png, PAGE, 40_000_000)
+        while not started.exists():
+            time.sleep(0.01)
+        waiting = pool.submit(second.to_png, PAGE, 40_000_000)
+        time.sleep(0.3)
+        assert not waiting.done()
+        if how == "stopped":
+            stop.set()
+        else:
+            second.abort()
+        with pytest.raises(AbortedError):
+            waiting.result(5)
+        first.abort()
+        with pytest.raises(AbortedError):
+            running.result(5)
+
+
+def test_a_running_djxl_is_killed_when_its_caller_stops(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    fake_tools(monkeypatch, tmp_path, "exec sleep 30")
+    stop = threading.Event()
+    threading.Timer(0.5, stop.set).start()
+    before = time.monotonic()
+
+    with pytest.raises(AbortedError):
+        jxl.Jxl(stop.is_set).to_png(PAGE, 40_000_000)
+
+    assert time.monotonic() - before < 10
+
+
+def test_jxl_pages_waiting_do_not_hold_up_other_drawing(
+    admin_client: TestClient,
+    folder: Path,
+    scan: Scanned,
+    service: ImageService,
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    fake_tools(monkeypatch, tmp_path, "exit 1")
+    make_cbz(folder / "j.cbz", files=[(f"p{n}.jxl", PAGE) for n in range(6)])
+    make_cbz(folder / "plain.cbz", pages=1, size=(900, 100))
+    comics = scan()
+    started = tmp_path / "started"
+    fake_tools(monkeypatch, tmp_path, f"touch '{started}'\nexec sleep 30")
+
+    with ThreadPoolExecutor(7) as pool:
+        held = [pool.submit(admin_client.get, url(comics["j.cbz"], n)) for n in range(6)]
+        while not started.exists():
+            time.sleep(0.01)
+        time.sleep(0.5)
+        try:
+            plain = pool.submit(admin_client.get, url(comics["plain.cbz"], 0, width=800))
+            assert plain.result(10).status_code == 200
+        finally:
+            service.close()
+        assert {r.result(10).status_code for r in held} == {503}
+
+
+def test_a_cancelled_scan_does_not_wait_for_the_decoder(
+    folder: Path, scan: Scanned, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    started = tmp_path / "started"
+    fake_tools(monkeypatch, tmp_path, f"touch '{started}'\nexec sleep 30")
+    # Read first, so that the scan is under way and waiting on the others when it is stopped.
+    make_cbz(folder / "a.cbz", pages=1)
+    for name in ("b", "c", "d"):
+        make_cbz(folder / f"{name}.cbz", files=[("p1.jxl", PAGE)])
+    with scan.sessions() as session:
+        session.add(Library(name="Comics", type=LibraryType.COMICS, root_path="comics"))
+        session.commit()
+        library_id = session.scalar(select(Library.id))
+    scan.queue.enqueue("scan", {"library_id": library_id}, Lane.SCAN)
+    job = scan.queue.claim(Lane.SCAN, "test")
+    assert job is not None
+    stopping = threading.Event()
+    before = time.monotonic()
+
+    def cancel() -> None:
+        while not started.exists() and time.monotonic() - before < 5:
+            time.sleep(0.01)
+        time.sleep(0.3)
+        stopping.set()
+
+    threading.Thread(target=cancel).start()
+
+    with pytest.raises(JobStopped):
+        scan_library(
+            JobContext(scan.queue, job, stopping),
+            job.payload,
+            sessions=scan.sessions,
+            settings=scan.settings,
+        )
+
+    assert time.monotonic() - before < 10
 
 
 # The server as a whole

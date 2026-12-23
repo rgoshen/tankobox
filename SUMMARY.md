@@ -1,5 +1,19 @@
 # Summary
 
+## [2026-12-22 19:29] Commit Summary
+
+**Change Type:** Fix
+**Scope:** images
+
+**Summary:**
+Animated and layered JPEG XL files are refused from jxlinfo's header, one djxl runs at a time per process, its address space limit is 1.5 GiB, and a scan waiting for it can be cancelled.
+
+**Rationale:**
+djxl holds every frame: a 61 KB file took 1.4 GB and three together 4.2 GB. Comic pages are stills.
+
+**References:**
+- TODO.md: Part B first usable version, plan Task 12
+
 ## [2026-12-22 19:28] Commit Summary
 
 **Change Type:** Fix
