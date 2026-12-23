@@ -1,5 +1,19 @@
 # Summary
 
+## [2026-12-22 23:43] Commit Summary
+
+**Change Type:** Refactor
+**Scope:** images
+
+**Summary:**
+Adds `ComicFileRepository` and its SQLite implementation: a comic's file and library as a plain record. Nothing uses it yet.
+
+**Rationale:**
+It runs the same two statements as the current lookup. Scans queued for a changed file use the job repositories of the same transaction, so no other write is needed.
+
+**References:**
+- TODO.md: Refactor, application ports, phase 5
+
 ## [2026-12-22 23:42] Commit Summary
 
 **Change Type:** Refactor
