@@ -2,7 +2,7 @@
 import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { type FormEvent, type RefObject, useId, useRef, useState } from 'react'
 
-import { api } from '../api'
+import { api, ApiError } from '../api'
 import { isUnfinished, type Job, librariesQuery, type Library, scansQuery } from '../queries'
 import { errorText, strings } from '../strings'
 import { Dialog } from './Dialog'
@@ -11,6 +11,12 @@ import { JobStatus } from './JobStatus'
 import { TypeChoice } from './TypeChoice'
 
 const text = strings.library
+
+/** Whether a failed request is known to have changed nothing: the server said no. */
+function changedNothing(error: unknown): boolean {
+  if (!(error instanceof ApiError)) return false
+  return error.code === 'database_busy' || (error.status >= 400 && error.status < 500)
+}
 
 interface Props {
   library: Library
@@ -155,9 +161,16 @@ function EditDialog({ library, scanOwedRef, onClose, onSaved }: EditProps) {
   const url = `/api/libraries/${library.id}`
   const save = useMutation({
     mutationFn: async () => {
-      await api(url, { method: 'PATCH', json: { name, type } })
-      // Names are read differently for the other type, which takes a scan.
+      // Names are read differently for the other type, which takes a scan. It is owed before
+      // the change is sent, as the change can be made and its answer lost.
+      const owedBefore = scanOwedRef.current
       if (type !== library.type) scanOwedRef.current = true
+      try {
+        await api(url, { method: 'PATCH', json: { name, type } })
+      } catch (error) {
+        if (changedNothing(error)) scanOwedRef.current = owedBefore
+        throw error
+      }
       if (scanOwedRef.current) {
         await api(`${url}/scan`, { method: 'POST' })
         scanOwedRef.current = false

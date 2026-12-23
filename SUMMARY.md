@@ -6,6 +6,20 @@
 **Scope:** web
 
 **Summary:**
+A scan is owed from before a type change is sent, and dropped again only if the server refuses the change.
+
+**Rationale:**
+A change can be made and its answer lost, after which saving again sent no scan.
+
+**References:**
+- TODO.md: Part B first usable version, plan Task 14
+
+## [2026-12-22 21:37] Commit Summary
+
+**Change Type:** Fix
+**Scope:** web
+
+**Summary:**
 Live updates keep a library's running scan on its card when a newer one queues or is cancelled behind it, and fetch the next one when it ends.
 
 **Rationale:**

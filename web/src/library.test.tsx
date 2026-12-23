@@ -422,3 +422,54 @@ test('cancel cancels the running scan, not the one queued behind it', async () =
   expect(server.sent('POST', '/api/jobs/1/cancel')).toHaveLength(1)
   expect(server.sent('POST', '/api/jobs/2/cancel')).toHaveLength(0)
 })
+
+async function changeType(user: ReturnType<typeof renderApp>['user'], to: 'Manga' | 'Comics') {
+  await user.click(screen.getByRole('radio', { name: to }))
+  await user.click(screen.getByRole('button', { name: 'Save' }))
+}
+
+test('a change whose answer is lost still scans on the next save', async () => {
+  const server = withLibrary()
+  let lost = true
+  server.on('PATCH', '/api/libraries/1', (request) => {
+    server.libraries = [library(request.body as object)]
+    if (lost) {
+      lost = false
+      throw new TypeError('the connection dropped')
+    }
+    return json(server.libraries[0])
+  })
+  server.on('POST', '/api/libraries/1/scan', () => json({ job_id: 4 }, 202))
+  const { user } = renderApp('/')
+  await user.click(await screen.findByRole('button', { name: 'Edit' }))
+  await changeType(user, 'Manga')
+  await screen.findByRole('alert')
+  await screen.findByText('Manga, read right to left')
+  expect(server.sent('POST', '/api/libraries/1/scan')).toHaveLength(0)
+
+  await user.click(screen.getByRole('button', { name: 'Save' }))
+
+  await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument())
+  expect(server.sent('POST', '/api/libraries/1/scan')).toHaveLength(1)
+})
+
+test('a change that is refused owes no scan', async () => {
+  const server = withLibrary()
+  let refused = true
+  server.on('PATCH', '/api/libraries/1', () => {
+    if (refused) {
+      refused = false
+      return json({ detail: 'No.' }, 422)
+    }
+    return json(server.libraries[0])
+  })
+  const { user } = renderApp('/')
+  await user.click(await screen.findByRole('button', { name: 'Edit' }))
+  await changeType(user, 'Manga')
+  await screen.findByRole('alert')
+
+  await changeType(user, 'Comics')
+
+  await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument())
+  expect(server.sent('POST', '/api/libraries/1/scan')).toHaveLength(0)
+})
