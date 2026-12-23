@@ -1,5 +1,22 @@
 # Summary
 
+## [2026-12-23 09:32] Commit Summary
+
+**Change Type:** Fix
+**Scope:** web errors
+
+**Summary:**
+A full database is answered 507 with code `disk_full` on every route, as the image routes already did, and the schema says so. The reader adds the reason to its note that a place couldn't be saved.
+
+**Rationale:**
+One handler in the outermost layer covers routes and the guard alike, with the words the image routes use. Signing in and starting a scan already showed them.
+
+**Bug Fix Context:**
+Nothing handled `DatabaseFull` outside the image routes, so saving progress, signing in and starting a scan answered 500 "Something went wrong".
+
+**References:**
+- TODO.md: Feature, Part B first usable version (plan Task 18)
+
 ## [2026-12-25 00:13] Commit Summary
 
 **Change Type:** Docs

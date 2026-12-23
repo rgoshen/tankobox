@@ -11,6 +11,7 @@ import { useEffect, useState, useSyncExternalStore } from 'react'
 
 import { api, ApiError } from '../api'
 import { comicQuery, type Schemas } from '../queries'
+import { errorText } from '../strings'
 
 type Comic = Schemas['ComicDetail']
 type Of = Pick<Comic, 'id' | 'library_id'>
@@ -63,6 +64,8 @@ export class Saver {
   /** The timer is for another try after a failure. */
   private retrying = false
   private failures = 0
+  /** Why the last try failed, where it is something the person can put right. */
+  private cause: string | undefined
   /** When the server last said the comic was read. */
   private stamp: string | null = null
   private readonly listeners = new Set<() => void>()
@@ -79,6 +82,8 @@ export class Saver {
 
   /** The place that could not be saved, while there is one. */
   readonly failed = (): Place | undefined => (this.failures ? this.unsaved : undefined)
+
+  readonly why = (): string | undefined => (this.failures ? this.cause : undefined)
 
   /** A place the server has not confirmed, failed or not. */
   get pending(): Place | undefined {
@@ -292,6 +297,8 @@ export class Saver {
       if (error instanceof ApiError && (error.status === 404 || error.status === 401)) {
         return this.settle()
       }
+      const full = error instanceof ApiError && error.code === 'disk_full'
+      this.cause = full ? errorText(error) : undefined
       this.again()
     }
   }
@@ -319,8 +326,9 @@ export function useProgress(comic: Of) {
   const client = useQueryClient()
   const [saver] = useState(() => saverFor(comic, client))
   const failed = useSyncExternalStore(saver.subscribe, saver.failed)
+  const why = useSyncExternalStore(saver.subscribe, saver.why)
   useEffect(() => () => saver.leave(), [saver])
-  return { saver, failed: !!failed }
+  return { saver, failed: !!failed, why }
 }
 
 /** For a page that is not the reader: the place still waiting to be saved, if saving failed. */

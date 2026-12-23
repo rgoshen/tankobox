@@ -601,6 +601,24 @@ test('a place that cannot be saved is said quietly, and reading goes on', async 
   )
 })
 
+test('a place that a full disk turns away is said to be for that reason', async () => {
+  const tankobox = withPages()
+  let full = true
+  tankobox.server.on('PUT', PROGRESS, () =>
+    full ? json({ detail: 'Full.', code: 'disk_full' }, 507) : json(progress(2)),
+  )
+  const { user } = renderApp('/comics/1/read')
+  await waitFor(() => expect(onScreen()).toEqual(['Page 1']))
+
+  await user.keyboard('{ArrowRight}')
+
+  const why = 'The disk holding Tankobox’s settings is full.'
+  expect(await screen.findByText(`Your place couldn’t be saved. ${why}`)).toBeInTheDocument()
+  full = false
+  await user.keyboard('{ArrowRight}')
+  await waitFor(() => expect(screen.queryByText(new RegExp(why))).not.toBeInTheDocument())
+})
+
 test('a busy database is tried again, with only the newest place', async () => {
   const tankobox = withPages()
   let busy = true

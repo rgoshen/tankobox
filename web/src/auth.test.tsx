@@ -193,6 +193,20 @@ test('signing in never leaves the app', async () => {
   expect(history.location.href).toBe('/')
 })
 
+const FULL = { detail: "The disk holding Tankobox's settings is full.", code: 'disk_full' }
+
+test('a full disk is said to be one when signing in', async () => {
+  const server = signedOut()
+  server.on('POST', '/api/login', () => json(FULL, 507))
+  const { user } = renderApp('/login')
+
+  await signIn(user)
+
+  expect(await screen.findByRole('alert')).toHaveTextContent(
+    'The disk holding Tankobox’s settings is full.',
+  )
+})
+
 test('a wrong password says so and stays on login', async () => {
   const server = signedOut()
   server.on('POST', '/api/login', () => json({ detail: 'Wrong username or password.' }, 401))
