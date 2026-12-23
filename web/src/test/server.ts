@@ -59,6 +59,32 @@ export function job(changes: Partial<Job> = {}): Job {
   }
 }
 
+export type Comic = components['schemas']['ComicItem']
+
+export function comic(changes: Partial<Comic> = {}): Comic {
+  const id = changes.id ?? 1
+  return {
+    id,
+    library_id: 1,
+    title: `Comic ${id}`,
+    series: null,
+    volume: null,
+    number: null,
+    file_name: `comic-${id}.cbz`,
+    page_count: 20,
+    file_status: 'present',
+    fingerprint: `f${id}`,
+    reading_direction: 'ltr',
+    progress: null,
+    ...changes,
+  }
+}
+
+function statuses(c: Comic): string[] {
+  const read = c.progress?.finished ? 'read' : c.progress?.page ? 'in_progress' : 'unread'
+  return [read, c.file_status]
+}
+
 export interface Request {
   method: string
   url: string
@@ -81,6 +107,7 @@ export class Server {
   signedIn = true
   libraries: Library[] = []
   jobs: Job[] = []
+  comics: Comic[] = []
   /** The folders in each path. */
   folders: Record<string, string[]> = { '': ['comics', 'manga'], comics: [], manga: [] }
   requests: Request[] = []
@@ -98,6 +125,11 @@ export class Server {
 
   sent(method: string, path: string): Request[] {
     return this.requests.filter((r) => r.method === method && r.url.split('?')[0] === path)
+  }
+
+  /** The query of each request to a path, in order. */
+  asked(path: string): URLSearchParams[] {
+    return this.sent('GET', path).map((r) => new URLSearchParams(r.url.split('?')[1]))
   }
 
   private answer(url: string, init: RequestInit): Response | Promise<Response> {
@@ -148,6 +180,7 @@ export class Server {
         }),
       )
     }
+    if (key === 'GET /api/comics') return json(this.listed(new URLSearchParams(query)))
     if (key === 'GET /api/folders') {
       const at = new URLSearchParams(query).get('path') ?? ''
       const names = this.folders[at]
@@ -159,5 +192,20 @@ export class Server {
       })
     }
     return json({ detail: 'Not Found' }, 404)
+  }
+
+  /** Enough of the server's filtering to tell whether the app asked for the right thing. */
+  private listed(query: URLSearchParams) {
+    const q = query.get('q')?.toLowerCase()
+    const status = query.get('status')
+    const found = this.comics.filter(
+      (c) =>
+        (!query.has('library') || c.library_id === Number(query.get('library'))) &&
+        (!q || `${c.title} ${c.series} ${c.file_name}`.toLowerCase().includes(q)) &&
+        (!status || statuses(c).includes(status)),
+    )
+    const offset = Number(query.get('offset') ?? 0)
+    const limit = Number(query.get('limit') ?? 50)
+    return { total: found.length, items: found.slice(offset, offset + limit) }
   }
 }

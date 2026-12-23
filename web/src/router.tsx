@@ -9,12 +9,13 @@ import {
 } from '@tanstack/react-router'
 
 import { ApiError } from './api'
+import { readSearch } from './browsing'
 import { LoadFailed, Loading, NotFound } from './components/Page'
 import { Shell } from './components/Shell'
 import { meQuery, setupQuery } from './queries'
 import { AddLibrary } from './routes/add'
 import { Comic } from './routes/comic'
-import { Libraries } from './routes/library'
+import { Libraries, LibraryPage } from './routes/library'
 import { Login } from './routes/login'
 import { Setup } from './routes/setup'
 
@@ -73,6 +74,13 @@ const addRoute = createRoute({
   component: AddLibrary,
 })
 
+const libraryRoute = createRoute({
+  getParentRoute: () => appRoute,
+  path: '/libraries/$libraryId',
+  validateSearch: readSearch,
+  component: LibraryPage,
+})
+
 const comicRoute = createRoute({
   getParentRoute: () => appRoute,
   path: '/comics/$comicId',
@@ -82,7 +90,7 @@ const comicRoute = createRoute({
 const routeTree = rootRoute.addChildren([
   setupRoute,
   loginRoute,
-  appRoute.addChildren([librariesRoute, addRoute, comicRoute]),
+  appRoute.addChildren([librariesRoute, addRoute, libraryRoute, comicRoute]),
 ])
 
 export function createAppRouter(queryClient: QueryClient, history?: RouterHistory) {
@@ -90,6 +98,9 @@ export function createAppRouter(queryClient: QueryClient, history?: RouterHistor
     routeTree,
     history,
     context: { queryClient },
+    // A new page starts at the top, and one gone back to where it was. A library's grid puts
+    // itself back, once it knows how tall it is, so the router leaves that page alone.
+    scrollRestoration: ({ location }) => !location.pathname.startsWith('/libraries/'),
     defaultPendingComponent: Loading,
     defaultErrorComponent: LoadFailed,
     defaultNotFoundComponent: NotFound,
@@ -97,6 +108,10 @@ export function createAppRouter(queryClient: QueryClient, history?: RouterHistor
 }
 
 declare module '@tanstack/react-router' {
+  interface HistoryState {
+    /** Set on a comic opened from its library, so that going back there can be just that. */
+    fromLibrary?: boolean
+  }
   interface Register {
     router: ReturnType<typeof createAppRouter>
   }

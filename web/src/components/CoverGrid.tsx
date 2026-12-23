@@ -44,8 +44,8 @@ export function CoverGrid(props: Props<CoverItem>) {
           />
           <span className="cell-title" title={item.title}>
             {item.title}
-          </span>
-          {!item.problem && item.detail && <span className="cell-detail">{item.detail}</span>}
+          </span>{' '}
+          {!item.problem && item.detail && <span className="cell-detail">{item.detail}</span>}{' '}
           {item.status && (
             <span className={item.problem ? 'cell-status problem' : 'cell-status'}>
               {item.status}

@@ -141,8 +141,18 @@ test('a missing comic can be removed after being told no file is deleted', async
     within(screen.getByRole('dialog')).getByRole('button', { name: 'Remove comic' }),
   )
 
-  await waitFor(() => expect(history.location.pathname).toBe('/'))
+  await waitFor(() => expect(history.location.pathname).toBe('/libraries/1'))
   expect(server.sent('DELETE', '/api/comics/1')).toHaveLength(1)
+})
+
+test('links back to its library', async () => {
+  withComic()
+  const { user, history } = renderApp('/comics/1')
+
+  await user.click(await screen.findByRole('link', { name: 'Back to Shelf' }))
+
+  await heading('Shelf')
+  expect(history.location.pathname).toBe('/libraries/1')
 })
 
 test('only a missing comic can be removed', async () => {
@@ -256,8 +266,8 @@ test('a mark stored after the page was opened again keeps what has been read sin
   server.on('PUT', '/api/comics/1/progress', () => put.response)
   const { user, history } = renderApp('/comics/1')
   await user.click(await screen.findByRole('button', { name: 'Mark as read' }))
-  history.push('/')
-  await heading('Libraries')
+  await user.click(screen.getByRole('link', { name: 'Back to Shelf' }))
+  await heading('Shelf')
   server.on('GET', '/api/comics/1', () => json(detail({ fields: { Title: field('New') } })))
   history.push('/comics/1')
   await heading('New')
@@ -277,15 +287,15 @@ test.each([
   const server = withComic()
   const put = deferred()
   server.on('PUT', '/api/comics/1/progress', () => put.response)
-  const { user, history, queryClient } = renderApp('/comics/1')
+  const { user, queryClient } = renderApp('/comics/1')
   await user.click(await screen.findByRole('button', { name: 'Mark as read' }))
   const older = deferred()
   server.on('GET', '/api/comics/1', () => older.response)
   void queryClient.invalidateQueries({ queryKey: ['comic', 1] })
   await waitFor(() => expect(server.sent('GET', '/api/comics/1')).toHaveLength(2))
   if (leave) {
-    history.push('/')
-    await heading('Libraries')
+    await user.click(screen.getByRole('link', { name: 'Back to Shelf' }))
+    await heading('Shelf')
   }
   server.on('GET', '/api/comics/1', () => json(detail({ progress: stored })))
 

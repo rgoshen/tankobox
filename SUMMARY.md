@@ -1,5 +1,19 @@
 # Summary
 
+## [2026-12-23 03:11] Commit Summary
+
+**Change Type:** Feature
+**Scope:** web
+
+**Summary:**
+A library's page at /libraries/<id>: covers with search, sort, order, a filter by status and the total, all in the address. Going back or reloading returns to the same place. A page that could not be fetched can be tried again from wherever the list is scrolled to. Each library with comics links to it; a comic links back, and removing one goes back to the list as it was, leaving no step that leads to the removed comic.
+
+**Rationale:**
+Filters replace the history entry, so Back leaves the library. The router's scroll restoration is on for other pages and off for this one, where only the grid knows how tall the page is. The list carries no reason for an unreadable comic, so a cell says what the state means and the comic page gives the server's reason.
+
+**References:**
+- TODO.md: Feature, Part B first usable version (plan Task 15)
+
 ## [2026-12-25 00:14] Commit Summary
 
 **Change Type:** Fix
