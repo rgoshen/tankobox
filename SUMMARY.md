@@ -1,5 +1,19 @@
 # Summary
 
+## [2026-12-23 03:19] Commit Summary
+
+**Change Type:** Docs
+**Scope:** web, project
+
+**Summary:**
+Screenshots of the browsing screens and the comic page, and CLAUDE.md brought up to date with them.
+
+**Rationale:**
+All titles and covers in the screenshots are invented and drawn by a script; nothing comes from a real library.
+
+**References:**
+- TODO.md: Feature, Part B first usable version (plan Task 15)
+
 ## [2026-12-23 03:12] Commit Summary
 
 **Change Type:** Feature
