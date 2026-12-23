@@ -1,6 +1,6 @@
 /** One library, drawn as a volume: its spine is on the side a book of its kind has it. */
 import { useMutation, useQueryClient } from '@tanstack/react-query'
-import { type FormEvent, useId, useRef, useState } from 'react'
+import { type FormEvent, type RefObject, useId, useRef, useState } from 'react'
 
 import { api } from '../api'
 import { isUnfinished, type Job, librariesQuery, type Library, scansQuery } from '../queries'
@@ -26,6 +26,8 @@ export function LibraryCard({ library, job, onRemoved }: Props) {
   const title = useRef<HTMLHeadingElement>(null)
   // For a button that is about to go: the focus would otherwise fall to the top of the page.
   const keepFocus = () => title.current?.focus()
+  // A changed type needs a scan, which is owed until one has been asked for successfully.
+  const scanOwedRef = useRef(false)
   const url = `/api/libraries/${library.id}`
   const refresh = () => {
     void queryClient.invalidateQueries({ queryKey: scansQuery.queryKey })
@@ -33,7 +35,13 @@ export function LibraryCard({ library, job, onRemoved }: Props) {
   }
   const start = (action: 'scan' | 'confirm-missing') =>
     api<{ job_id: number }>(`${url}/${action}`, { method: 'POST' })
-  const scan = useMutation({ mutationFn: () => start('scan'), onSuccess: refresh })
+  const scan = useMutation({
+    mutationFn: () => start('scan'),
+    onSuccess: () => {
+      scanOwedRef.current = false
+      refresh()
+    },
+  })
   const confirm = useMutation({ mutationFn: () => start('confirm-missing'), onSettled: refresh })
   const scanning = job !== undefined && isUnfinished(job)
   const problem = scan.error ?? confirm.error
@@ -113,7 +121,12 @@ export function LibraryCard({ library, job, onRemoved }: Props) {
       </div>
 
       {dialog === 'edit' && (
-        <EditDialog library={library} onClose={() => setDialog(undefined)} onSaved={refresh} />
+        <EditDialog
+          library={library}
+          scanOwedRef={scanOwedRef}
+          onClose={() => setDialog(undefined)}
+          onSaved={refresh}
+        />
       )}
       {dialog === 'remove' && (
         <RemoveDialog library={library} onClose={() => setDialog(undefined)} onRemoved={onRemoved} />
@@ -124,11 +137,12 @@ export function LibraryCard({ library, job, onRemoved }: Props) {
 
 interface EditProps {
   library: Library
+  scanOwedRef: RefObject<boolean>
   onClose: () => void
   onSaved: () => void
 }
 
-function EditDialog({ library, onClose, onSaved }: EditProps) {
+function EditDialog({ library, scanOwedRef, onClose, onSaved }: EditProps) {
   const [name, setName] = useState(library.name)
   const [type, setType] = useState(library.type)
   const [unnamed, setUnnamed] = useState(false)
@@ -137,7 +151,11 @@ function EditDialog({ library, onClose, onSaved }: EditProps) {
     mutationFn: async () => {
       await api(url, { method: 'PATCH', json: { name, type } })
       // Names are read differently for the other type, which takes a scan.
-      if (type !== library.type) await api(`${url}/scan`, { method: 'POST' })
+      if (type !== library.type) scanOwedRef.current = true
+      if (scanOwedRef.current) {
+        await api(`${url}/scan`, { method: 'POST' })
+        scanOwedRef.current = false
+      }
     },
     onSettled: onSaved,
   })

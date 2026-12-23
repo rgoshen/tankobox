@@ -6,6 +6,20 @@
 **Scope:** web
 
 **Summary:**
+A scan owed after a type change is remembered until one is asked for successfully.
+
+**Rationale:**
+Saving again after a failed scan request sent no scan and closed as if it had worked.
+
+**References:**
+- TODO.md: Part B first usable version, plan Task 14
+
+## [2026-12-22 21:27] Commit Summary
+
+**Change Type:** Fix
+**Scope:** web
+
+**Summary:**
 Cards read each library's latest scan from its own route, and live updates ignore other kinds of job.
 
 **Rationale:**

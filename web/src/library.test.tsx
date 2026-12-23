@@ -301,3 +301,39 @@ test('scan now keeps the focus while it can’t be pressed', async () => {
   await user.click(scan)
   expect(server.sent('POST', '/api/libraries/1/scan')).toHaveLength(1)
 })
+
+test.each([
+  ['in the same dialog', false],
+  ['after the dialog was closed', true],
+])('a scan that failed to start is still owed %s', async (_, reopen) => {
+  const server = withLibrary()
+  server.on('PATCH', '/api/libraries/1', (request) => {
+    server.libraries = [library(request.body as object)]
+    return json(server.libraries[0])
+  })
+  let failures = 1
+  server.on('POST', '/api/libraries/1/scan', () =>
+    failures-- > 0 ? json({ detail: 'Something broke.' }, 500) : json({ job_id: 4 }, 202),
+  )
+  const { user } = renderApp('/')
+  await user.click(await screen.findByRole('button', { name: 'Edit' }))
+  await user.click(screen.getByRole('radio', { name: 'Manga' }))
+  await user.click(screen.getByRole('button', { name: 'Save' }))
+  await screen.findByRole('alert')
+  await screen.findByText('Manga, read right to left')
+
+  if (reopen) {
+    await user.click(screen.getByRole('button', { name: 'Cancel' }))
+    await user.click(screen.getByRole('button', { name: 'Edit' }))
+  }
+  await user.click(screen.getByRole('button', { name: 'Save' }))
+
+  await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument())
+  expect(server.sent('POST', '/api/libraries/1/scan')).toHaveLength(2)
+
+  // And it is owed only once.
+  await user.click(screen.getByRole('button', { name: 'Edit' }))
+  await user.click(screen.getByRole('button', { name: 'Save' }))
+  await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument())
+  expect(server.sent('POST', '/api/libraries/1/scan')).toHaveLength(2)
+})
