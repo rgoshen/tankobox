@@ -90,7 +90,7 @@ def list_jobs(
 
 @router.get("/jobs/latest-scans", response_model=list[JobWithFailures], responses=errors(401))
 def list_latest_scans(request: Request) -> list[JobWithFailures]:
-    """The newest scan of each library that has had one."""
+    """Each library's running scan, or else its newest one."""
     with request.app.state.sessions() as session:
         return _with_failures(session, latest_scans(session))
 

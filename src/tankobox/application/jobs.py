@@ -93,14 +93,21 @@ def job_summaries(
 
 
 def latest_scans(session: Session) -> list[JobSummary]:
-    """The newest scan of each library, newest first, however many jobs have come since."""
+    """Each library's running scan, or else its newest, however many jobs have come since.
+
+    A scan queued behind a running one, as the hourly schedule does, must not hide it.
+    """
     library = JobRow.payload["library_id"].as_integer()
-    latest = (
-        select(func.max(JobRow.id))
-        .where(JobRow.kind == "scan", library.in_(select(Library.id)))
-        .group_by(library)
+    place = func.row_number().over(
+        partition_by=library,
+        order_by=((JobRow.state == JobState.RUNNING).desc(), JobRow.id.desc()),
     )
-    return _summaries(session, JobRow.id.in_(latest))
+    ranked = (
+        select(JobRow.id, place.label("place"))
+        .where(JobRow.kind == "scan", library.in_(select(Library.id)))
+        .subquery()
+    )
+    return _summaries(session, JobRow.id.in_(select(ranked.c.id).where(ranked.c.place == 1)))
 
 
 def _summaries(session: Session, wanted: ColumnElement[bool]) -> list[JobSummary]:

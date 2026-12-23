@@ -1,5 +1,19 @@
 # Summary
 
+## [2026-12-22 21:37] Commit Summary
+
+**Change Type:** Fix
+**Scope:** web
+
+**Summary:**
+A library's latest scan is its running one, if it has one, and otherwise its newest.
+
+**Rationale:**
+The hourly schedule queues a scan behind a running one, which then hid it: the card said it was waiting, and Cancel scan cancelled the queued one.
+
+**References:**
+- TODO.md: Part B first usable version, plan Task 14
+
 ## [2026-12-22 21:25] Commit Summary
 
 **Change Type:** Feature

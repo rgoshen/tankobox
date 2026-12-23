@@ -535,6 +535,27 @@ def test_each_library_keeps_its_latest_scan_however_many_jobs_follow(
     assert {scan["kind"] for scan in scans} == {"scan"}
 
 
+@pytest.mark.parametrize("behind", ["queued", "cancelled"])
+def test_a_running_scan_is_the_latest_until_it_ends(
+    client: TestClient, queue: JobQueue, engine: Engine, behind: str
+) -> None:
+    with session_factory(engine).begin() as session:
+        session.add(Library(name="one", type=LibraryType.COMICS, root_path="one"))
+    queue.enqueue("scan", {"library_id": 1}, Lane.SCAN)
+    running = queue.claim(Lane.SCAN, "worker")
+    assert running is not None
+    after = queue.enqueue("scan", {"library_id": 1}, Lane.SCAN)
+    if behind == "cancelled":
+        assert queue.cancel(after)
+
+    def shown() -> list[tuple[int, str]]:
+        return [(s["id"], s["state"]) for s in client.get("/api/jobs/latest-scans").json()]
+
+    assert shown() == [(running.id, "running")]
+    queue.finish(running)
+    assert shown() == [(after, behind)]
+
+
 def test_jobs_are_listed_newest_first_with_their_failures(
     client: TestClient, queue: JobQueue
 ) -> None:
