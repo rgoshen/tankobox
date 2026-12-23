@@ -1,4 +1,5 @@
 import getpass
+import sqlite3
 import sys
 from collections.abc import Iterator
 from pathlib import Path
@@ -9,8 +10,10 @@ from sqlalchemy import Engine
 
 from tankobox import cli
 from tankobox.application.auth import AuthService
+from tankobox.application.ports.unit_of_work import DatabaseBusy, DatabaseUnavailable
 from tankobox.config import Settings
 from tankobox.infrastructure.db import session_factory, upgrade
+from tankobox.infrastructure.unit_of_work import SqliteUnitOfWork
 from tankobox.web.app import create_app
 
 OLD = "the old password"
@@ -27,7 +30,7 @@ def config_dir(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> Path:
 @pytest.fixture
 def auth(engine: Engine) -> AuthService:
     upgrade(engine)
-    return AuthService(session_factory(engine))
+    return AuthService(SqliteUnitOfWork(session_factory(engine)))
 
 
 @pytest.fixture
@@ -140,6 +143,25 @@ def test_it_says_when_setup_has_not_been_done(
     assert "Setup hasn't been done yet" in capsys.readouterr().err
     assert next(unread) == NEW
     assert database.exists() == (state != "no database")
+
+
+@pytest.mark.parametrize("fault", ["locked", "broken"])
+def test_another_database_fault_is_not_taken_for_a_missing_setup(
+    admin: AuthService, config_dir: Path, monkeypatch: pytest.MonkeyPatch, fault: str
+) -> None:
+    answer(monkeypatch, NEW, NEW)
+    other = sqlite3.connect(config_dir / "tankobox.db")
+    if fault == "locked":
+        # Met only when the password is written, after the busy timeout.
+        other.execute("BEGIN IMMEDIATE")
+    else:
+        other.execute("ALTER TABLE admin RENAME COLUMN username TO name")
+    expected = DatabaseBusy if fault == "locked" else DatabaseUnavailable
+    try:
+        with pytest.raises(expected):
+            cli.main(["reset-password"])
+    finally:
+        other.close()
 
 
 def test_the_password_cannot_be_given_as_an_argument(

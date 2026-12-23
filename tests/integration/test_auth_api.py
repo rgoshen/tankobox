@@ -22,7 +22,6 @@ from fastapi.routing import iter_route_contexts
 from fastapi.testclient import TestClient
 from sqlalchemy import Engine, delete, event, func, select, text, update
 from sqlalchemy.engine.interfaces import DBAPIConnection
-from sqlalchemy.orm import Session, sessionmaker
 from starlette.routing import Mount
 from starlette.websockets import WebSocketDisconnect
 
@@ -30,6 +29,7 @@ from tankobox.application.jobs import HEARTBEAT_KEY, JobQueue
 from tankobox.config import Settings
 from tankobox.infrastructure.db import session_factory, upgrade, write_transaction
 from tankobox.infrastructure.tables import Admin, LoginSession, Setting
+from tankobox.infrastructure.unit_of_work import SqliteRepositories, SqliteUnitOfWork
 from tankobox.web import openapi
 from tankobox.web.app import create_app
 from tankobox.web.deps import allow_body
@@ -812,17 +812,67 @@ def test_a_locked_database_does_not_fail_a_request_that_would_renew(
     assert {row.expires_at for row in sessions_stored(engine)} == {due}
 
 
+def make_read_only(app: FastAPI) -> None:
+    """The app's connections can read the database but not write to it, as if it could not."""
+
+    def read_only(connection: DBAPIConnection, record: object) -> None:
+        connection.cursor().execute("PRAGMA query_only=ON")
+
+    event.listen(app.state.engine, "connect", read_only)
+    app.state.engine.dispose()
+
+
+def test_a_database_that_cannot_write_does_not_fail_a_request_that_would_renew(
+    admin_client: TestClient, app: FastAPI, engine: Engine, caplog: pytest.LogCaptureFixture
+) -> None:
+    due = datetime.now(UTC) + timedelta(days=2)
+    set_expiry(engine, due)
+    make_read_only(app)
+
+    response = admin_client.get("/api/me")
+
+    assert response.status_code == 200
+    assert "set-cookie" not in response.headers
+    assert {row.expires_at for row in sessions_stored(engine)} == {due}
+    assert "a session could not be renewed" in caplog.text
+
+
+@pytest.mark.parametrize(
+    "url, body",
+    [("/api/logout", None), ("/api/login", {"username": "rick", "password": PASSWORD})],
+)
+def test_a_write_that_fails_for_another_reason_than_a_lock_is_a_500(
+    admin_client: TestClient,
+    app: FastAPI,
+    caplog: pytest.LogCaptureFixture,
+    url: str,
+    body: object,
+) -> None:
+    make_read_only(app)
+
+    response = admin_client.post(url, json=body)
+
+    assert response.status_code == 500
+    assert response.json() == {"detail": "Something went wrong. The log has the details."}
+    assert "retry-after" not in response.headers
+    assert [record.message for record in errors_logged(caplog)] == ["a request failed"]
+    assert "readonly database" in caplog.text
+    assert PASSWORD not in caplog.text
+
+
 def test_a_logout_during_renewal_signs_the_request_out(
     admin_client: TestClient, engine: Engine, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     set_expiry(engine, datetime.now(UTC) + timedelta(days=2))
 
-    def log_out_first(sessions: sessionmaker[Session]) -> AbstractContextManager[Session]:
-        with write_transaction(sessions) as session:
-            session.execute(delete(LoginSession))
-        return write_transaction(sessions)
+    real_write = SqliteUnitOfWork.write
 
-    monkeypatch.setattr("tankobox.application.auth.write_transaction", log_out_first)
+    def log_out_first(uow: SqliteUnitOfWork) -> AbstractContextManager[SqliteRepositories]:
+        with write_transaction(session_factory(engine)) as session:
+            session.execute(delete(LoginSession))
+        return real_write(uow)
+
+    monkeypatch.setattr(SqliteUnitOfWork, "write", log_out_first)
 
     assert admin_client.get("/api/me").status_code == 401
     assert sessions_stored(engine) == []

@@ -17,12 +17,9 @@ from datetime import UTC, datetime, timedelta
 
 from argon2 import PasswordHasher
 from argon2.exceptions import VerifyMismatchError
-from sqlalchemy import delete, select, update
-from sqlalchemy.exc import OperationalError
-from sqlalchemy.orm import Session, sessionmaker
 
-from tankobox.infrastructure.db import write_transaction
-from tankobox.infrastructure.tables import Admin, LoginSession, Setting
+from tankobox.application.ports.login import LoginRepositories, SessionRecord
+from tankobox.application.ports.unit_of_work import DatabaseUnavailable, UnitOfWork
 
 log = logging.getLogger(__name__)
 
@@ -37,7 +34,6 @@ _RENEW_AFTER = timedelta(days=1)
 # No I, L, O, 0 or 1, which are easy to mistake for each other.
 _CODE_ALPHABET = "ABCDEFGHJKMNPQRSTUVWXYZ23456789"
 _CODE_LENGTH = 8
-_CODE_KEY = "setup_code_hash"
 
 
 class SetupDoneError(Exception):
@@ -67,105 +63,95 @@ def _digest(text: str) -> str:
     return hashlib.sha256(text.encode("utf-8", "backslashreplace")).hexdigest()
 
 
-def _has_admin(session: Session) -> bool:
-    return session.scalar(select(Admin.id).limit(1)) is not None
-
-
-def _code_matches(session: Session, code: str) -> bool:
-    stored = session.scalar(select(Setting.value).where(Setting.key == _CODE_KEY))
+def _code_matches(repos: LoginRepositories, code: str) -> bool:
+    stored = repos.setup_code.stored_hash()
     return stored is not None and hmac.compare_digest(stored, _digest(code.strip().upper()))
 
 
 class AuthService:
     def __init__(
-        self, sessions: sessionmaker[Session], clock: Callable[[], datetime] = _utcnow
+        self, uow: UnitOfWork[LoginRepositories], clock: Callable[[], datetime] = _utcnow
     ) -> None:
-        self._sessions = sessions
+        self._uow = uow
         self._clock = clock
         self._hasher = PasswordHasher()
         # Checked when the username is unknown, so that takes as long as a wrong password.
         self._decoy_hash = self._hasher.hash(secrets.token_urlsafe())
 
     def needs_setup(self) -> bool:
-        with self._sessions() as session:
-            return not _has_admin(session)
+        with self._uow.read() as repos:
+            return not repos.admins.exists()
 
     def admin_name(self) -> str | None:
-        with self._sessions() as session:
-            return session.scalar(select(Admin.username).limit(1))
+        with self._uow.read() as repos:
+            return repos.admins.username()
 
     def issue_setup_code(self) -> str | None:
         """Makes a new code, replacing any earlier one. None once there is an admin."""
         code = "".join(secrets.choice(_CODE_ALPHABET) for _ in range(_CODE_LENGTH))
-        with write_transaction(self._sessions) as session:
-            if _has_admin(session):
+        with self._uow.write() as repos:
+            if repos.admins.exists():
                 return None
-            session.merge(Setting(key=_CODE_KEY, value=_digest(code)))
+            repos.setup_code.store(_digest(code))
         return code
 
     def check_setup_code(self, code: str) -> bool:
-        with self._sessions() as session:
-            return _code_matches(session, code)
+        with self._uow.read() as repos:
+            return _code_matches(repos, code)
 
     def create_admin(self, code: str, username: str, password: str) -> str:
         """Creates the one admin account and returns a session token for it."""
         password_hash = self._hasher.hash(password)
-        with write_transaction(self._sessions) as session:
+        with self._uow.write() as repos:
             # Checked again here, where no other request can change the answer.
-            if _has_admin(session):
+            if repos.admins.exists():
                 raise SetupDoneError
-            if not _code_matches(session, code):
+            if not _code_matches(repos, code):
                 raise WrongCodeError
-            session.add(Admin(username=username, password_hash=password_hash))
-            session.execute(delete(Setting).where(Setting.key == _CODE_KEY))
-            return self._new_session(session)
+            repos.admins.add(username, password_hash)
+            repos.setup_code.clear()
+            return self._new_session(repos)
 
     def log_in(self, username: str, password: str) -> str | None:
         """A new session token, or None if the username or password is wrong."""
-        with self._sessions() as session:
-            stored = session.scalar(select(Admin.password_hash).where(Admin.username == username))
+        with self._uow.read() as repos:
+            stored = repos.admins.password_hash(username)
         try:
             self._hasher.verify(stored or self._decoy_hash, password)
         except VerifyMismatchError:
             return None
         if stored is None:
             return None
-        with write_transaction(self._sessions) as session:
+        with self._uow.write() as repos:
             # A reset while the password was being checked must still shut this out.
-            if session.scalar(select(Admin.id).where(Admin.password_hash == stored)) is None:
+            if not repos.admins.has_password_hash(stored):
                 return None
-            return self._new_session(session)
+            return self._new_session(repos)
 
-    def _new_session(self, session: Session) -> str:
-        self._delete_expired(session)
+    def _new_session(self, repos: LoginRepositories) -> str:
+        repos.login_sessions.delete_expired(self._clock())
         token = secrets.token_urlsafe(32)
-        session.add(
-            LoginSession(token_hash=_digest(token), expires_at=self._clock() + SESSION_LIFETIME)
-        )
+        repos.login_sessions.add(SessionRecord(_digest(token), self._clock() + SESSION_LIFETIME))
         return token
 
-    def _delete_expired(self, session: Session) -> None:
-        session.execute(delete(LoginSession).where(LoginSession.expires_at <= self._clock()))
-
     def purge_expired(self) -> None:
-        with write_transaction(self._sessions) as session:
-            self._delete_expired(session)
+        with self._uow.write() as repos:
+            repos.login_sessions.delete_expired(self._clock())
 
     def authenticate(self, token: str) -> SignedIn | None:
         """Who the token belongs to. Using a session extends it, at most once a day."""
         now = self._clock()
-        with self._sessions() as session:
-            row = session.get(LoginSession, _digest(token))
-            username = session.scalar(select(Admin.username).limit(1))
-            if row is None or username is None or row.expires_at <= now:
-                return None
-            due = row.expires_at - now < SESSION_LIFETIME - _RENEW_AFTER
-        if not due:
+        with self._uow.read() as repos:
+            session = repos.login_sessions.find(_digest(token))
+            username = repos.admins.username()
+        if session is None or username is None or session.expires_at <= now:
+            return None
+        if session.expires_at - now >= SESSION_LIFETIME - _RENEW_AFTER:
             return SignedIn(username, False)
         try:
             if not self._renew(token):
                 return None
-        except OperationalError:
+        except DatabaseUnavailable:
             # The session is still good, and a later request can extend it.
             log.warning("a session could not be renewed", exc_info=True)
             return SignedIn(username, False)
@@ -174,14 +160,8 @@ class AuthService:
     def _renew(self, token: str) -> bool:
         """False if the session has gone since it was read."""
         now = self._clock()
-        with write_transaction(self._sessions) as session:
-            renewed = session.scalar(
-                update(LoginSession)
-                .where(LoginSession.token_hash == _digest(token), LoginSession.expires_at > now)
-                .values(expires_at=now + SESSION_LIFETIME)
-                .returning(LoginSession.token_hash)
-            )
-        return renewed is not None
+        with self._uow.write() as repos:
+            return repos.login_sessions.renew(_digest(token), now + SESSION_LIFETIME, now)
 
     @staticmethod
     def token_hash(token: str) -> str:
@@ -190,23 +170,20 @@ class AuthService:
 
     def live_sessions(self) -> frozenset[str]:
         """The hash of every session that has not ended."""
-        query = select(LoginSession.token_hash).where(LoginSession.expires_at > self._clock())
-        with self._sessions() as session:
-            return frozenset(session.scalars(query))
+        with self._uow.read() as repos:
+            return repos.login_sessions.live(self._clock())
 
     def log_out(self, token: str) -> None:
-        with write_transaction(self._sessions) as session:
-            session.execute(delete(LoginSession).where(LoginSession.token_hash == _digest(token)))
+        with self._uow.write() as repos:
+            repos.login_sessions.delete(_digest(token))
 
     def reset_password(self, password: str) -> None:
         """Changes the admin's password and ends every session."""
         password_hash = self._hasher.hash(password)
-        with write_transaction(self._sessions) as session:
-            admin = session.scalar(select(Admin).limit(1))
-            if admin is None:
+        with self._uow.write() as repos:
+            if not repos.admins.set_password_hash(password_hash):
                 raise NoAdminError
-            admin.password_hash = password_hash
-            session.execute(delete(LoginSession))
+            repos.login_sessions.delete_all()
 
 
 class RateLimiter:

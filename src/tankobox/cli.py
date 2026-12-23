@@ -5,16 +5,16 @@ import getpass
 import sys
 from collections.abc import Sequence
 
-from sqlalchemy.exc import OperationalError
-
 from tankobox.application.auth import (
     PASSWORD_MAX_LENGTH,
     PASSWORD_MIN_LENGTH,
     AuthService,
     NoAdminError,
 )
+from tankobox.application.ports.unit_of_work import DatabaseUnavailable
 from tankobox.config import Settings
 from tankobox.infrastructure.db import make_engine, session_factory
+from tankobox.infrastructure.unit_of_work import SqliteUnitOfWork
 
 _NOT_SET_UP = "Setup hasn't been done yet. Open Tankobox in a browser to create the admin account."
 
@@ -48,11 +48,11 @@ def _reset_password(settings: Settings) -> str:
         raise _RefusedError(f"{_NOT_SET_UP} (There is no database at {settings.database_path}.)")
     engine = make_engine(settings.database_path)
     try:
-        auth = AuthService(session_factory(engine))
+        auth = AuthService(SqliteUnitOfWork(session_factory(engine)))
         try:
             username = auth.admin_name()
-        except OperationalError as error:
-            if "no such table" not in str(error.orig):
+        except DatabaseUnavailable as error:
+            if "no such table" not in str(error.__cause__):
                 raise
             raise _RefusedError(_NOT_SET_UP) from None
         if username is None:
