@@ -4,6 +4,29 @@ import type { components } from '../api-types'
 
 export type Library = components['schemas']['Library']
 export type Job = components['schemas']['JobWithFailures']
+export type ComicDetail = components['schemas']['ComicDetail']
+
+export function detail(changes: Partial<ComicDetail> = {}): ComicDetail {
+  return {
+    id: 1,
+    library_id: 1,
+    relative_path: 'Saga/Saga 005.cbz',
+    format: 'cbz',
+    size: 52_428_800,
+    modified_at: '2026-02-03T12:00:00Z',
+    added_at: '2026-03-04T12:00:00Z',
+    page_count: 20,
+    fingerprint: 'f1',
+    file_status: 'present',
+    status_reason: null,
+    reading_direction: 'ltr',
+    progress: null,
+    fields: {},
+    ...changes,
+  }
+}
+
+export const field = (value: string) => ({ value, source: 'file', locked: false })
 
 export function library(changes: Partial<Library> = {}): Library {
   return {

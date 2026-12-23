@@ -47,3 +47,9 @@ export const FAILURES_SENT = 50
 
 export const isUnfinished = (job: JobSummary) =>
   job.state === 'queued' || job.state === 'running' || job.state === 'waiting'
+
+export const comicQuery = (id: number) =>
+  queryOptions({
+    queryKey: ['comic', id],
+    queryFn: ({ signal }) => api<Schemas['ComicDetail']>(`/api/comics/${id}`, { signal }),
+  })

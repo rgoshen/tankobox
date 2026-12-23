@@ -1,5 +1,19 @@
 # Summary
 
+## [2026-12-23 03:09] Commit Summary
+
+**Change Type:** Feature
+**Scope:** web
+
+**Summary:**
+A page for one comic at /comics/$comicId: cover, title, the stored details under plain names, the file, progress, mark as read or unread, and removing a missing comic after a confirmation that says no file is deleted. Its links, the header's name, the way out of a page that is not there and the folder picker's rows are at least 44 px high.
+
+**Rationale:**
+Both mark buttons stay and are only marked as unavailable, so the focus is never lost to a button that goes away. Field names the server gives are translated in strings.ts, and one not listed is shown as it is. A missing comic with no stored cover will never get one, so it is asked for once.
+
+**References:**
+- TODO.md: Feature, Part B first usable version (plan Task 15)
+
 ## [2026-12-25 00:13] Commit Summary
 
 **Change Type:** Fix
