@@ -364,6 +364,24 @@ def test_a_failed_item_is_listed_once_in_the_order_reported(uow: Uow) -> None:
         assert repos.job_items.any(other)
 
 
+def test_an_unknown_job_takes_no_failed_item(uow: Uow) -> None:
+    unknown = Job(99, "scan", {}, Lane.SCAN, JobState.RUNNING, "w", 1, 0, 0, "")
+    with uow.write() as repos:
+        repos.job_items.record(unknown, "a.cbz", "damaged")
+
+    with uow.read() as repos:
+        assert not repos.job_items.any(99)
+
+
+def test_taking_back_an_unknown_stale_job_does_nothing(uow: Uow) -> None:
+    with uow.write() as repos:
+        repos.jobs.requeue_stale(99)
+        repos.jobs.give_up_stale(99, "gave up")
+
+    with uow.read() as repos:
+        assert repos.jobs.find(99) is None
+
+
 def test_the_workers_last_heartbeat_is_kept(uow: Uow) -> None:
     with uow.read() as repos:
         assert repos.worker.last_beat() is None

@@ -1,5 +1,19 @@
 # Summary
 
+## [2026-12-22 22:55] Commit Summary
+
+**Change Type:** Fix
+**Scope:** tests, docs
+
+**Summary:**
+The in-memory `record` refuses an unknown job, and `requeue_stale` and `give_up_stale` ignore one, as SQLite does; a contract test pins both. The test of a reader that stops reading waits for its place to be given up instead of expecting it at once. The plan says in-memory versions can't show waiting or races, as the ADR does.
+
+**Rationale:**
+Left over from the review of phase 2.
+
+**References:**
+- TODO.md: Refactor, application ports, phase 3
+
 ## [2026-12-25 00:13] Commit Summary
 
 **Change Type:** Docs

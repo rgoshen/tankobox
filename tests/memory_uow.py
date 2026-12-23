@@ -339,10 +339,12 @@ class _Jobs:
         return stale
 
     def requeue_stale(self, job_id: int) -> None:
-        self._set(job_id, state=JobState.QUEUED, done=0, total=0, message="")
+        if self.find(job_id) is not None:
+            self._set(job_id, state=JobState.QUEUED, done=0, total=0, message="")
 
     def give_up_stale(self, job_id: int, message: str) -> None:
-        self._set(job_id, state=JobState.FAILED, message=message)
+        if self.find(job_id) is not None:
+            self._set(job_id, state=JobState.FAILED, message=message)
 
 
 class _JobItems:
