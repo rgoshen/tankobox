@@ -1,5 +1,19 @@
 # Summary
 
+## [2026-12-22 22:59] Commit Summary
+
+**Change Type:** Refactor
+**Scope:** application ports, infrastructure
+
+**Summary:**
+The library ports (`application/ports/libraries.py` and `folders.py`) with the SQLite repository, an in-memory one and contract tests run against both. The rules for hidden and unstorable names move to `domain/names.py`, and `WriteAccess` to the ports. `storage_for` asks only for a record's location and root path. The libraries use case does not use the ports yet.
+
+**Rationale:**
+The use case can't build a storage itself, so it needs a small port for folders that stays after the last phase. Moving the `Storage` protocol now would have brought `ComicSource` with it. Conditional writes (approving, removing) are one repository method each.
+
+**References:**
+- TODO.md: Refactor, application ports, phase 3
+
 ## [2026-12-22 22:55] Commit Summary
 
 **Change Type:** Fix

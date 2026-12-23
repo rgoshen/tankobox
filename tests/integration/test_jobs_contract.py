@@ -8,9 +8,7 @@ from datetime import UTC, datetime, timedelta
 from typing import Any
 
 import pytest
-from sqlalchemy import Engine
 
-from memory_uow import MemoryUnitOfWork
 from tankobox.application.ports.jobs import (
     Job,
     JobRepositories,
@@ -20,9 +18,9 @@ from tankobox.application.ports.jobs import (
     NewJob,
     StaleJob,
 )
+from tankobox.application.ports.libraries import LibraryRepositories, NewLibrary
 from tankobox.application.ports.unit_of_work import UnitOfWork
-from tankobox.infrastructure.db import session_factory, write_transaction
-from tankobox.infrastructure.tables import Library
+from tankobox.domain.comic import LibraryType
 
 NOW = datetime(2026, 1, 1, tzinfo=UTC)
 MINUTE = timedelta(minutes=1)
@@ -61,26 +59,12 @@ def summaries(uow: Uow, newest: int = 100, also: list[int] | None = None) -> lis
 
 
 @pytest.fixture
-def add_library(uow: Uow, request: pytest.FixtureRequest) -> Callable[[str], int]:
-    """Libraries are not behind the ports yet, so each version is given one its own way."""
-    if isinstance(uow, MemoryUnitOfWork):
+def add_library(uow: UnitOfWork[LibraryRepositories]) -> Callable[[str], int]:
+    def add_one(name: str) -> int:
+        with uow.write() as repos:
+            return repos.libraries.add(NewLibrary(name, LibraryType.COMICS, name, True, None))
 
-        def in_memory(name: str) -> int:
-            library_id = len(uow.committed.libraries) + 1
-            uow.committed.libraries.add(library_id)
-            return library_id
-
-        return in_memory
-    engine: Engine = request.getfixturevalue("engine")
-
-    def in_sqlite(name: str) -> int:
-        with write_transaction(session_factory(engine)) as session:
-            row = Library(name=name, type="comics", root_path=name, writable=True)
-            session.add(row)
-            session.flush()
-            return row.id
-
-    return in_sqlite
+    return add_one
 
 
 def test_a_job_is_added_queued_and_found(uow: Uow) -> None:

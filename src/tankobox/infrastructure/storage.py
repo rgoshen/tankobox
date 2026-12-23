@@ -19,9 +19,10 @@ from pathlib import Path, PurePosixPath
 from typing import BinaryIO, Protocol
 from uuid import uuid4
 
+from tankobox.application.ports.folders import WriteAccess
+from tankobox.domain.names import is_ignored, is_utf8
 from tankobox.infrastructure.archives import ComicSource
 from tankobox.infrastructure.safe_path import PathOutsideRoot, resolve_inside
-from tankobox.infrastructure.tables import Library
 
 log = logging.getLogger(__name__)
 
@@ -29,19 +30,6 @@ _PROBE_PREFIX = ".tankobox-probe-"
 _PROBE_NAME = re.compile(re.escape(_PROBE_PREFIX) + r"[0-9a-f]{32}")
 _PROBE_BYTES = b"tankobox"
 _FOLDER = os.O_RDONLY | os.O_DIRECTORY
-# Folders that NAS boxes and operating systems keep for themselves. Compared without case.
-_SYSTEM_NAMES = frozenset(
-    name.casefold()
-    for name in (
-        "@eaDir",
-        "#recycle",
-        "#snapshot",
-        "$RECYCLE.BIN",
-        "System Volume Information",
-        "lost+found",
-        "__MACOSX",
-    )
-)
 _PERMISSIONS = "Give the user set by PUID and PGID"
 _CHANGED = "The folder changed while it was being read."
 
@@ -76,12 +64,6 @@ class Skipped:
 
     path: str
     reason: str
-
-
-@dataclass(frozen=True)
-class WriteAccess:
-    writable: bool
-    reason: str | None = None
 
 
 class Storage(Protocol):
@@ -120,20 +102,6 @@ class Storage(Protocol):
 
     def probe_write(self) -> WriteAccess:
         """Tests whether files can be created and removed in the root."""
-
-
-def is_ignored(name: str) -> bool:
-    """True for hidden names and system folders, which are never looked at."""
-    return name.startswith(".") or name.casefold() in _SYSTEM_NAMES
-
-
-def is_utf8(name: str) -> bool:
-    """False for a name the file system holds that can't be stored or sent."""
-    try:
-        name.encode()
-    except UnicodeEncodeError:
-        return False
-    return True
 
 
 def _nfc(text: str) -> str:
@@ -472,7 +440,17 @@ class LocalStorage:
         return None
 
 
-def storage_for(library: Library, libraries_dir: Path) -> Storage:
+class _Stored(Protocol):
+    """What a library's record says about where its files are."""
+
+    @property
+    def location(self) -> str: ...
+
+    @property
+    def root_path(self) -> str: ...
+
+
+def storage_for(library: _Stored, libraries_dir: Path) -> Storage:
     """The storage holding ``library``, whose ``root_path`` is below ``libraries_dir``."""
     if library.location != "local":
         raise ValueError(f"there is no storage for a {library.location} library yet")
