@@ -6,6 +6,7 @@ import time
 from pathlib import Path
 from typing import Any
 
+import PIL
 from sqlalchemy.orm import Session, sessionmaker
 
 from tankobox.application.comic_files import (
@@ -22,6 +23,7 @@ from tankobox.application.image_drawing import (
 )
 from tankobox.application.image_errors import (
     ComicUnreadableError,
+    CoverFailedError,
     FileChangedError,
     ImageError,
     OutsideLibraryError,
@@ -31,33 +33,69 @@ from tankobox.application.jobs import JobContext, JobQueue
 from tankobox.application.libraries import queue_scan
 from tankobox.config import Settings
 from tankobox.domain.comic import FileStatus
-from tankobox.infrastructure.archives import MissingToolError, UnreadableComic, open_comic
+from tankobox.infrastructure.archives import (
+    MissingToolError,
+    UnpackTimeoutError,
+    UnreadableComic,
+    open_comic,
+)
 from tankobox.infrastructure.db import write_transaction
 from tankobox.infrastructure.safe_path import PathOutsideRoot
 
 log = logging.getLogger(__name__)
+
+# Noted with a cover that could not be drawn. Raise the number when the drawing here improves.
+DECODER = f"pillow-{PIL.__version__}-1"
+_FIRST_RETRY_SECONDS = 60.0
+_LAST_RETRY_SECONDS = 3600.0
 
 
 def _failure_path(config_dir: Path, fingerprint: str) -> Path:
     return cover_path(config_dir, fingerprint).with_suffix(".failed")
 
 
-def read_failure(config_dir: Path, ref: ComicRef) -> tuple[str, float] | None:
-    """Why the cover could not be made from this very file, and when."""
+def _read_note(config_dir: Path, ref: ComicRef) -> dict[str, Any] | None:
+    """What is noted of the last failure to draw a cover from this very file."""
     assert ref.fingerprint is not None
     try:
         note = json.loads(_failure_path(config_dir, ref.fingerprint).read_bytes())
         if (note["size"], note["mtime_ns"]) != ref.stamp:
             return None
-        return str(note["code"]), float(note["at"])
+        # A newer decoder may manage what an older one could not.
+        if note["code"] == ComicUnreadableError.code and note["decoder"] != DECODER:
+            return None
+        return {"code": str(note["code"]), "at": float(note["at"]), "tries": int(note["tries"])}
     except OSError, ValueError, KeyError, TypeError:
         return None
+
+
+def read_failure(config_dir: Path, ref: ComicRef) -> str | None:
+    """The error to give instead of queueing the cover again, if any.
+
+    A damaged image stays so. Anything else is tried again, after twice as long each time.
+    """
+    note = _read_note(config_dir, ref)
+    if note is None:
+        return None
+    if note["code"] != ComicUnreadableError.code:
+        wait = min(_FIRST_RETRY_SECONDS * 2 ** min(note["tries"] - 1, 16), _LAST_RETRY_SECONDS)
+        if time.time() - note["at"] >= wait:
+            return None
+    return str(note["code"])
 
 
 def _note_failure(config_dir: Path, ref: ComicRef, code: str) -> None:
     assert ref.fingerprint is not None
     path = _failure_path(config_dir, ref.fingerprint)
-    note = {"size": ref.size, "mtime_ns": ref.mtime_ns, "code": code, "at": time.time()}
+    before = _read_note(config_dir, ref)
+    note = {
+        "size": ref.size,
+        "mtime_ns": ref.mtime_ns,
+        "code": code,
+        "at": time.time(),
+        "tries": before["tries"] + 1 if before else 1,
+        "decoder": DECODER,
+    }
     try:
         path.parent.mkdir(parents=True, exist_ok=True)
         path.write_text(json.dumps(note))
@@ -95,6 +133,8 @@ def make_missing_cover(
                 failure = _changed(sessions, ref)
         except PageChangedError:
             failure = _changed(sessions, ref)
+        except UnpackTimeoutError:
+            failure = CoverFailedError()
         except UnreadableComic:
             check_still_there(ref.storage, ref.disk_path)
             failure = ComicUnreadableError()
@@ -106,7 +146,8 @@ def make_missing_cover(
         # Pillow raises ``OSError`` with no error number for a damaged image.
         failure = ComicUnreadableError() if error.errno is None else storage_error(ref, error)
     except Exception:
-        log.info("comic %d has no drawable cover", ref.id, exc_info=True)
-        failure = ComicUnreadableError()
+        # Memory, the database, a program of ours: nothing that says the comic is damaged.
+        log.warning("the cover of comic %d could not be made", ref.id, exc_info=True)
+        failure = CoverFailedError()
     _note_failure(settings.config_dir, ref, failure.code)
     ctx.item_failed(ref.disk_path, failure.detail)

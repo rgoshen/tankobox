@@ -44,6 +44,13 @@ class NeedsLocalFile(UnreadableComic):
     """This kind of comic can't be read from a stream. It says nothing about the file."""
 
 
+class UnpackTimeoutError(UnreadableComic):
+    """Unpacking took too long, which a slow or busy machine can do to a good comic."""
+
+    def __init__(self) -> None:
+        super().__init__("unpacking it took too long")
+
+
 class ToolError(RuntimeError):
     """Something of ours went wrong while reading. It says nothing about the comic."""
 
@@ -169,7 +176,8 @@ def translated(stream: GuardedStream | None, reason: str) -> Iterator[None]:
     """
     try:
         yield
-    except UnreadableComic, ToolError:
+    except UnreadableComic, ToolError, MemoryError:
+        # None of the last two says anything about the comic.
         _raise_failure(stream)
         raise
     except OSError as error:
@@ -229,6 +237,8 @@ class ComicReader(ABC):
         self._closed = False
         # What ``fingerprint`` found for pages the index has no checksum for.
         self._summed: dict[int, tuple[int, int]] = {}
+        # Set when pages were given up as unreadable only because they took too long.
+        self._timed_out = False
         self._running: list[Generator[tuple[int, bytes | None]]] = []
 
     def _set_entries(self, entries: list[Entry]) -> None:
@@ -330,6 +340,8 @@ class ComicReader(ABC):
                 if index not in unknown:
                     continue
                 if data is None:
+                    if self._timed_out:
+                        raise UnpackTimeoutError
                     raise UnreadableComic("a page cannot be read")
                 sums[index] = self._summed[index] = (len(data), zlib.crc32(data))
         text = "".join(f"{size}:{crc:08x}\n" for size, crc in sums)

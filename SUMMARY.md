@@ -1,5 +1,19 @@
 # Summary
 
+## [2026-12-22 18:29] Commit Summary
+
+**Change Type:** Fix
+**Scope:** images
+
+**Summary:**
+Out of memory, a locked database, a failing or slow unar and unknown errors are noted as passing (cover_failed) and retried after 60 s, doubling up to an hour. The note of a damaged cover names the decoder, so an upgrade retries it. MemoryError is no longer reported as a damaged comic.
+
+**Rationale:**
+Each of these wrote the permanent comic_unreadable note and lost the cover for good.
+
+**References:**
+- TODO.md: Part B first usable version, plan Task 12
+
 ## [2026-12-22 18:27] Commit Summary
 
 **Change Type:** Fix

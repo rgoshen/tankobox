@@ -13,6 +13,7 @@ from tankobox.infrastructure.archives.base import (
     MissingToolError,
     NeedsLocalFile,
     ToolError,
+    UnpackTimeoutError,
     UnreadableComic,
     translated,
 )
@@ -29,6 +30,7 @@ __all__ = [
     "MissingToolError",
     "NeedsLocalFile",
     "ToolError",
+    "UnpackTimeoutError",
     "UnreadableComic",
     "open_comic",
 ]

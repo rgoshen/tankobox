@@ -2,6 +2,7 @@ import json
 import os
 import shutil
 import threading
+import time
 import zipfile
 from collections.abc import Callable, Iterator
 from concurrent.futures import ThreadPoolExecutor
@@ -25,7 +26,7 @@ from tankobox.application.jobs import JobContext, JobQueue, Lane
 from tankobox.application.scanning import scan_library
 from tankobox.config import Settings
 from tankobox.domain.comic import FileStatus, LibraryStatus, LibraryType
-from tankobox.infrastructure.archives import Limits, MissingToolError
+from tankobox.infrastructure.archives import Limits, MissingToolError, ToolError, rar
 from tankobox.infrastructure.archives.folder import FolderReader
 from tankobox.infrastructure.archives.rar import RarReader
 from tankobox.infrastructure.archives.zip import ZipReader
@@ -1077,3 +1078,85 @@ def test_a_strip_too_tall_for_a_jpeg_is_served_as_it_is(
 
     assert response.content == data
     assert "x-page-error" not in response.headers
+
+
+# Failures that say nothing about the comic
+
+
+def age_note(scan: Scanned, comic: Comic, seconds: float) -> None:
+    note = cover_path(scan.settings.config_dir, comic.fingerprint).with_suffix(".failed")
+    found = json.loads(note.read_text())
+    note.write_text(json.dumps(found | {"at": time.time() - seconds}))
+
+
+@pytest.mark.parametrize(
+    "error",
+    [
+        ToolError("unar could not be started"),
+        MemoryError(),
+        OperationalError("insert", {}, Exception("database is locked")),
+        RuntimeError("something of ours"),
+    ],
+    ids=["tool", "memory", "locked", "unknown"],
+)
+def test_a_cover_that_failed_for_no_fault_of_the_comic_is_tried_again(
+    admin_client: TestClient,
+    comic: Comic,
+    scan: Scanned,
+    monkeypatch: pytest.MonkeyPatch,
+    error: Exception,
+) -> None:
+    cover_path(scan.settings.config_dir, comic.fingerprint).unlink()
+    admin_client.get(cover_url(comic))
+
+    def failing(*args: object) -> None:
+        raise error
+
+    monkeypatch.setattr(cover_job, "save_cover", failing)
+    run_cover_job(scan)
+
+    assert error_of(admin_client.get(cover_url(comic))) == (503, "cover_failed")
+    age_note(scan, comic, 61)
+    assert admin_client.get(cover_url(comic)).status_code == 202
+
+    # Each failure waits longer than the last, so that it can't go round and round.
+    run_cover_job(scan)
+    age_note(scan, comic, 61)
+    assert error_of(admin_client.get(cover_url(comic))) == (503, "cover_failed")
+    age_note(scan, comic, 121)
+    assert admin_client.get(cover_url(comic)).status_code == 202
+
+
+def test_an_unar_that_takes_too_long_does_not_lose_the_cover(
+    admin_client: TestClient,
+    folder: Path,
+    scan: Scanned,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    require_unar()
+    shutil.copy(DATA / "solid.cbr", folder / "s.cbr")
+    comic = scan()["s.cbr"]
+    cover_path(scan.settings.config_dir, comic.fingerprint).unlink()
+    admin_client.get(cover_url(comic))
+    monkeypatch.setattr(rar, "UNAR_TIMEOUT", 0.0)
+
+    run_cover_job(scan)
+
+    assert error_of(admin_client.get(cover_url(comic))) == (503, "cover_failed")
+
+
+def test_a_damaged_cover_is_tried_again_after_an_upgrade(
+    admin_client: TestClient,
+    folder: Path,
+    scan: Scanned,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    make_cbz(folder / "bad.cbz", files=[("p1.png", b"not an image")])
+    comic = scan()["bad.cbz"]
+    admin_client.get(cover_url(comic))
+    run_cover_job(scan)
+    assert_placeholder(admin_client.get(cover_url(comic)))
+
+    monkeypatch.setattr(cover_job, "DECODER", "a newer one")
+
+    assert admin_client.get(cover_url(comic)).status_code == 202

@@ -43,12 +43,18 @@ def make_cover(reader: ComicReader) -> bytes:
     data = reader.read_page(0)
     if not reader.unchanged(0, data):
         raise PageChangedError("the cover's page changed while it was being read")
-    with Image.open(BytesIO(data), formats=_FORMATS) as image:
-        pixels = image.width * image.height
-        if pixels > reader.limits.max_pixels:
-            raise UnreadableComic("the cover is too large to draw")
-        with _large if pixels > _LARGE_PIXELS else nullcontext():
-            cover = _draw(image)
+    try:
+        with Image.open(BytesIO(data), formats=_FORMATS) as image:
+            pixels = image.width * image.height
+            if pixels > reader.limits.max_pixels:
+                raise UnreadableComic("the cover is too large to draw")
+            with _large if pixels > _LARGE_PIXELS else nullcontext():
+                cover = _draw(image)
+    except OSError, MemoryError, UnreadableComic:
+        raise
+    except Exception as error:
+        # Pillow's parsers raise all sorts on a damaged file.
+        raise UnreadableComic("the cover can't be drawn") from error
     buffer = BytesIO()
     cover.save(buffer, "WEBP", quality=_QUALITY)
     return buffer.getvalue()

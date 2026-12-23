@@ -34,6 +34,7 @@ from tankobox.infrastructure.archives import (
     UnreadableComic,
     open_comic,
 )
+from tankobox.infrastructure.archives.zip import ZipReader
 
 
 @pytest.mark.parametrize("make", MAKERS)
@@ -233,3 +234,17 @@ def test_comicinfo_is_found_beside_pages_named_with_backslashes(tmp_path: Path) 
 
     with open_comic(path) as comic:
         assert comic.comicinfo() == b"<ComicInfo/>"
+
+
+def test_running_out_of_memory_is_not_a_damaged_comic(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    path = make_cbz(tmp_path / "x.cbz")
+
+    def out(*args: object) -> bytes:
+        raise MemoryError
+
+    monkeypatch.setattr(ZipReader, "_read", out)
+
+    with open_comic(path) as comic, pytest.raises(MemoryError):
+        comic.read_page(0)

@@ -46,6 +46,11 @@ class FileUnavailableError(ImageError):
     status, code, detail = 503, "file_unavailable", "This comic's file can't be opened."
 
 
+class CoverFailedError(ImageError):
+    status, code = 503, "cover_failed"
+    detail = "The cover couldn't be made just now. It will be tried again."
+
+
 class ToolMissingError(ImageError):
     status, code = 503, "tool_missing"
     detail = "A program Tankobox needs to read this comic is not installed."
@@ -67,6 +72,7 @@ PASSING = {
         OutsideLibraryError,
         LibraryOfflineError,
         FileUnavailableError,
+        CoverFailedError,
         ToolMissingError,
         DiskFullError,
     )

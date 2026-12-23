@@ -29,6 +29,7 @@ from tankobox.infrastructure.archives.base import (
     Limits,
     MissingToolError,
     ToolError,
+    UnpackTimeoutError,
     UnreadableComic,
 )
 
@@ -58,11 +59,6 @@ def _use_only_unar() -> None:
         rarfile.tool_setup(
             unrar=False, unar=True, bsdtar=False, sevenzip=False, sevenzip2=False, force=True
         )
-
-
-class _TimedOutError(UnreadableComic):
-    def __init__(self) -> None:
-        super().__init__("unpacking it took too long")
 
 
 class _MismatchError(UnreadableComic):
@@ -112,7 +108,7 @@ class _Unar:
                     if self._deadline is not None:
                         wait = min(wait, self._deadline - time.monotonic())
                     if wait <= 0 or not selector.select(wait):
-                        raise _TimedOutError
+                        raise UnpackTimeoutError
                     chunk = os.read(descriptor, min(size, CHUNK))
                     if not chunk:
                         return
@@ -343,7 +339,8 @@ class RarReader(ComicReader):
                 for index, data in self._unpack(pages):
                     wanted.remove(index)
                     yield index, data
-        except _TimedOutError:
+        except UnpackTimeoutError:
+            self._timed_out = True
             yield from ((index, None) for index in sorted(wanted))
             return
         except UnreadableComic:
@@ -380,9 +377,10 @@ class RarReader(ComicReader):
                             self.limits.max_page_bytes,
                             deadline=started + FALLBACK_TIMEOUT - spent,
                         )
-                except _TimedOutError:
+                except UnpackTimeoutError:
                     # One hang is enough: waiting it out for every page could take hours.
                     gave_up = True
+                    self._timed_out = True
                 except UnreadableComic:
                     gave_up = self._archive.is_solid()
                 spent += time.monotonic() - started

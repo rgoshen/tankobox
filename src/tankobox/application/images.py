@@ -61,6 +61,7 @@ from tankobox.infrastructure.archives import (
     ComicReader,
     Limits,
     MissingToolError,
+    UnpackTimeoutError,
     UnreadableComic,
     open_comic,
 )
@@ -79,8 +80,6 @@ _DRAWING_AT_ONCE = min(4, os.cpu_count() or 1)
 MAX_QUEUED_COVERS = 100
 # How long a page that could not be read is not tried again.
 _BAD_PAGE_SECONDS = 300.0
-# How long a cover that failed through no fault of the comic is not tried again.
-_RETRY_COVER_SECONDS = 60.0
 # The comics whose page sizes, or troubles, are remembered.
 _REMEMBERED = 200
 _SIZES = "sizes.json"
@@ -316,6 +315,8 @@ class ImageService:
                 raise OutsideLibraryError from error
             except MissingToolError as error:
                 raise ToolMissingError from error
+            except UnpackTimeoutError as error:
+                raise FileUnavailableError from error
             except UnreadableComic as error:
                 # A share that drops can make a good file look cut off.
                 try:
@@ -417,13 +418,11 @@ class ImageService:
             raise ComicMissingError
         if ref.status is FileStatus.UNREADABLE or ref.fingerprint is None:
             return _BROKEN
-        failure = read_failure(config_dir, ref)
-        if failure is not None:
-            code, at = failure
-            if code == ComicUnreadableError.code:
-                return _BROKEN
-            if time.time() - at < _RETRY_COVER_SECONDS:
-                raise PASSING.get(code, FileUnavailableError)()
+        code = read_failure(config_dir, ref)
+        if code == ComicUnreadableError.code:
+            return _BROKEN
+        if code is not None:
+            raise PASSING.get(code, FileUnavailableError)()
         if ref.offline:
             raise LibraryOfflineError
         try:
