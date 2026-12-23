@@ -1,5 +1,22 @@
 # Summary
 
+## [2026-12-22 17:36] Commit Summary
+
+**Change Type:** Fix
+**Scope:** images
+
+**Summary:**
+Covers have a 40 megapixel decode limit, applied after JPEG draft; images over 16 megapixels are decoded one at a time; shrinking comes before converting and turning.
+
+**Rationale:**
+Pages may be far larger than anything worth decoding for a 300x450 cover. A comic over the limit stays present without a cover, and the log says which.
+
+**Bug Fix Context:**
+Four comics each holding an 800 KB 14000x14000 RGBA PNG took a scan to 13.4 GB; the same four now peak at 114 MB.
+
+**References:**
+- TODO.md: Part B first usable version, plan Task 11
+
 ## [2026-12-22 17:33] Commit Summary
 
 **Change Type:** Fix

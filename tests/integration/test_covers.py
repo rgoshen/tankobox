@@ -1,12 +1,15 @@
 """Covers, which are made from untrusted images."""
 
+import threading
+import time
 from io import BytesIO
 from pathlib import Path
 
 import pytest
-from PIL import Image
+from PIL import Image, ImageFile
 
 from factories import make_cbz
+from tankobox.application import images
 from tankobox.application.images import cover_path, make_cover, save_cover
 from tankobox.infrastructure.archives import Limits, UnreadableComic, open_comic
 
@@ -87,6 +90,86 @@ def test_an_image_with_too_many_pixels_is_not_decoded(tmp_path: Path) -> None:
 
     with pytest.raises(UnreadableComic, match="too large"):
         cover_of(tmp_path, data, max_pixels=9_999)
+
+
+def test_the_limit_for_covers_is_far_below_the_one_for_pages() -> None:
+    page_limit = Limits().max_pixels
+    assert page_limit // 4 >= images.COVER_MAX_PIXELS
+
+
+def test_an_image_over_the_cover_limit_is_not_decoded(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(images, "COVER_MAX_PIXELS", 100 * 100)
+    monkeypatch.setattr(ImageFile.ImageFile, "load", lambda self: pytest.fail("decoded"))
+
+    with pytest.raises(UnreadableComic, match="too large"):
+        cover_of(tmp_path, encoded(Image.new("RGBA", (101, 100))))
+
+
+def test_a_large_jpeg_gets_a_cover_by_decoding_it_smaller(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(images, "COVER_MAX_PIXELS", 1000 * 1000)
+    data = encoded(Image.new("RGB", (2400, 3600), "red"), "JPEG")
+
+    cover = cover_of(tmp_path, data, "p1.jpg")
+
+    assert cover.size == (300, 450)
+    assert near(cover, (254, 0, 0))
+
+
+def test_an_image_is_shrunk_before_it_is_converted(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    seen: list[tuple[int, int]] = []
+    real = images._flatten
+
+    def flatten(image: Image.Image) -> Image.Image:
+        seen.append(image.size)
+        return real(image)
+
+    monkeypatch.setattr(images, "_flatten", flatten)
+
+    cover_of(tmp_path, encoded(Image.new("RGBA", (900, 1800), "red")))
+
+    assert seen == [(225, 450)]
+
+
+def test_only_one_large_cover_is_decoded_at_a_time(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(images, "_LARGE_PIXELS", 10)
+    data = encoded(Image.new("RGB", (40, 60), "red"))
+    path = make_cbz(tmp_path / "x.cbz", files=[("p1.png", data)])
+    lock = threading.Lock()
+    inside: list[int] = []
+    busy = 0
+    real = images._flatten
+
+    def slow(image: Image.Image) -> Image.Image:
+        nonlocal busy
+        with lock:
+            busy += 1
+            inside.append(busy)
+        time.sleep(0.05)
+        with lock:
+            busy -= 1
+        return real(image)
+
+    monkeypatch.setattr(images, "_flatten", slow)
+
+    def draw() -> None:
+        with open_comic(path) as comic:
+            make_cover(comic)
+
+    threads = [threading.Thread(target=draw) for _ in range(4)]
+    for thread in threads:
+        thread.start()
+    for thread in threads:
+        thread.join()
+
+    assert inside == [1, 1, 1, 1]
 
 
 def test_only_page_formats_are_opened(tmp_path: Path) -> None:
