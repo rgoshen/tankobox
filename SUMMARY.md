@@ -3,6 +3,20 @@
 ## [2026-12-22 20:59] Commit Summary
 
 **Change Type:** Fix
+**Scope:** db
+
+**Summary:**
+Migration 0008 writes sqlite_sequence with bound parameters. Editing it is safe because nothing has been released.
+
+**Rationale:**
+Semgrep Guardian flags SQL built from strings, although these values were fixed names and an integer.
+
+**References:**
+- TODO.md: Part B first usable version, plan Task 13
+
+## [2026-12-22 20:59] Commit Summary
+
+**Change Type:** Fix
 **Scope:** web
 
 **Summary:**
