@@ -1,37 +1,17 @@
 """What every unit of work does, run against SQLite and the in-memory version."""
 
 from datetime import UTC, datetime, timedelta
-from typing import Any
 
 import pytest
-from sqlalchemy import Engine, event
 from sqlalchemy.exc import StatementError
 
-from memory_uow import MemoryUnitOfWork
 from tankobox.application.ports.login import LoginRepositories, SessionRecord
 from tankobox.application.ports.unit_of_work import DatabaseBusy, UnitOfWork
-from tankobox.infrastructure.db import session_factory, upgrade
-from tankobox.infrastructure.unit_of_work import SqliteUnitOfWork
 
 NOW = datetime(2026, 1, 1, tzinfo=UTC)
 LATER = NOW + timedelta(days=1)
 # What a refused value raises: SQLAlchemy wraps SQLite's refusals, and memory raises its own.
 REFUSED = (StatementError, ValueError)
-
-
-@pytest.fixture(params=["sqlite", "memory"])
-def uow(request: pytest.FixtureRequest) -> UnitOfWork[LoginRepositories]:
-    if request.param == "memory":
-        return MemoryUnitOfWork()
-    engine: Engine = request.getfixturevalue("engine")
-    upgrade(engine)
-
-    def impatient(connection: Any, record: Any) -> None:
-        connection.execute("PRAGMA busy_timeout=20")
-
-    event.listen(engine, "connect", impatient)
-    engine.dispose()
-    return SqliteUnitOfWork(session_factory(engine))
 
 
 def add_session(uow: UnitOfWork[LoginRepositories], token_hash: str, expires_at: datetime) -> None:

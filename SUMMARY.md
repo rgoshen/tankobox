@@ -6,6 +6,20 @@
 **Scope:** application ports, infrastructure
 
 **Summary:**
+The job ports (`application/ports/jobs.py`) with their SQLite implementation, an in-memory one and contract tests run against both. `Job`, `JobSummary`, `JobState` and `Lane` are defined with the ports and still exported by `application.jobs`. The job queue does not use the repositories yet.
+
+**Rationale:**
+Conditional writes are one repository method each, so the database still decides them. Taking back stale jobs is one update that disowns them, then one per job in the same write, which leaves the retry limit and its message in the application.
+
+**References:**
+- TODO.md: Refactor, application ports, phase 2
+
+## [2026-12-22 22:30] Commit Summary
+
+**Change Type:** Refactor
+**Scope:** application ports, infrastructure
+
+**Summary:**
 `DatabaseFull`, a `DatabaseUnavailable`, is what the unit of work raises when the database cannot grow. Nothing catches it yet.
 
 **Rationale:**
