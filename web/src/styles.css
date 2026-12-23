@@ -427,6 +427,30 @@ legend {
   cursor: default;
 }
 
+/* Virtual grids: rows are placed by their number, so none needs measuring. */
+.virtual {
+  position: relative;
+  overflow-anchor: none;
+}
+
+.virtual-row {
+  position: absolute;
+  left: 0;
+  right: 0;
+  display: grid;
+}
+
+.virtual a {
+  display: block;
+  min-width: 0;
+  color: var(--ink);
+  text-decoration: none;
+}
+
+.covers a {
+  border-radius: 0.35rem;
+}
+
 /* The box is a cover's usual shape; one of another shape is shown whole within it. */
 .cover {
   position: relative;
@@ -457,6 +481,46 @@ legend {
   font-weight: 600;
   text-align: center;
   overflow-wrap: anywhere;
+}
+
+.cell-title,
+.cell-detail,
+.cell-status {
+  display: block;
+  overflow: hidden;
+  font-size: 0.875rem;
+  line-height: 1.35;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.cell-title {
+  display: -webkit-box;
+  margin-top: 0.25rem;
+  font-weight: 600;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  line-clamp: 2;
+}
+
+.cell-detail {
+  color: var(--ink-soft);
+}
+
+.cell-status {
+  font-weight: 600;
+}
+
+/* Why a file has a problem must not be cut off. It has the detail's line as well. */
+.cell-status.problem {
+  display: -webkit-box;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  line-clamp: 2;
 }
 
 /* The page behind a dialog stays put. On the root, as overscroll-behavior on the dialog and its

@@ -1,5 +1,19 @@
 # Summary
 
+## [2026-12-23 03:08] Commit Summary
+
+**Change Type:** Feature
+**Scope:** web
+
+**Summary:**
+A grid of covers that draws only the rows near the view, with one tab stop moved by the arrow keys, keeping the first comic on screen through a change of width and returning to it on going back. A problem with a file has two lines, and a cell that could not be fetched says so.
+
+**Rationale:**
+The ARIA layout grid: one tab stop over a set of links, with row and column positions told while only some are drawn. TanStack Virtual's window virtualiser scrolls the page itself, which suits a phone.
+
+**References:**
+- TODO.md: Feature, Part B first usable version (plan Task 15)
+
 ## [2026-12-25 00:12] Commit Summary
 
 **Change Type:** Fix
