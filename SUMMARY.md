@@ -2,6 +2,20 @@
 
 ## [2026-12-23 08:49] Commit Summary
 
+**Change Type:** Fix
+**Scope:** repository
+
+**Summary:**
+Git now ignores what following the README makes inside a clone: `compose.yml`, the `comics` and `manga` folders, the backup and the `config` folders set aside by restoring or going back.
+
+**Rationale:**
+The repository is public. A `compose.yml` holds paths from the owner's machine, and a backup holds their library's titles.
+
+**References:**
+- TODO.md: Feature, Part B first usable version (plan Task 18)
+
+## [2026-12-23 08:49] Commit Summary
+
 **Change Type:** Docs
 **Scope:** project documents
 
