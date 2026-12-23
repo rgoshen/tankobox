@@ -6,6 +6,7 @@
 import http.client
 import logging
 import os
+import shutil
 import signal
 import socket
 import subprocess
@@ -28,6 +29,7 @@ from sqlalchemy import select
 from test_images import (  # noqa: F401
     Scanned,
     admin_client,
+    age_note,
     app,
     assert_placeholder,
     cover_url,
@@ -44,7 +46,7 @@ from test_images import (  # noqa: F401
 
 from archive_support import DATA, require_djxl
 from factories import make_cbz
-from tankobox.application import image_drawing
+from tankobox.application import cover_job, image_drawing
 from tankobox.application.image_drawing import cover_path, make_cover
 from tankobox.application.images import ImageService
 from tankobox.application.jobs import JobContext, JobStopped, Lane
@@ -54,6 +56,7 @@ from tankobox.domain.comic import LibraryType
 from tankobox.infrastructure import jxl
 from tankobox.infrastructure.archives import (
     AbortedError,
+    DecoderStoppedError,
     MissingToolError,
     UnpackTimeoutError,
     UnreadableComic,
@@ -457,6 +460,88 @@ def test_a_cancelled_scan_does_not_wait_for_the_decoder(
         )
 
     assert time.monotonic() - before < 10
+
+
+# A decoder that was stopped from outside, or had no room
+
+
+def killing(signal_name: str) -> str:
+    return f"kill -{signal_name} $$"
+
+
+@pytest.mark.parametrize("name", ["KILL", "TERM"])
+def test_a_djxl_killed_from_outside_says_nothing_about_the_comic(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path, name: str
+) -> None:
+    fake_tools(monkeypatch, tmp_path, killing(name))
+
+    with pytest.raises(DecoderStoppedError):
+        jxl.Jxl().to_png(PAGE, 40_000_000)
+
+
+@pytest.mark.parametrize("name", ["SEGV", "ABRT", "XFSZ", "XCPU"])
+def test_a_djxl_that_the_file_brings_down_marks_it_unreadable(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path, name: str
+) -> None:
+    fake_tools(monkeypatch, tmp_path, killing(name))
+
+    with pytest.raises(UnreadableComic):
+        jxl.Jxl().to_png(PAGE, 40_000_000)
+
+
+@pytest.mark.parametrize("when", ["before", "during"])
+def test_a_full_temporary_disk_says_nothing_about_the_comic(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path, when: str
+) -> None:
+    ran = tmp_path / "ran"
+    fake_tools(monkeypatch, tmp_path, f"touch '{ran}'; exit 1")
+    real = shutil.disk_usage
+
+    def usage(path: str) -> object:
+        full = when == "before" or ran.exists()
+        return real(path)._replace(free=0) if full else real(path)
+
+    monkeypatch.setattr(shutil, "disk_usage", usage)
+
+    with pytest.raises(DecoderStoppedError):
+        jxl.Jxl().to_png(PAGE, 40_000_000)
+
+    assert ran.exists() == (when == "during")
+
+
+def test_a_cover_whose_decoder_keeps_being_killed_is_given_up_in_the_end(
+    admin_client: TestClient,
+    folder: Path,
+    scan: Scanned,
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    fake_tools(monkeypatch, tmp_path, killing("KILL"))
+    comic = jxl_comic(folder, scan, PAGE)
+
+    for attempt in range(cover_job.MAX_DECODER_TRIES):
+        assert admin_client.get(cover_url(comic)).status_code == 202, attempt
+        run_cover_job(scan)
+        if attempt < cover_job.MAX_DECODER_TRIES - 1:
+            assert error_of(admin_client.get(cover_url(comic))) == (503, "cover_failed")
+            age_note(scan, comic, 4000)
+
+    age_note(scan, comic, 100_000)
+    assert_placeholder(admin_client.get(cover_url(comic)))
+
+
+def test_the_decoder_version_is_part_of_what_a_cover_note_names_and_is_read_once(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    asked = tmp_path / "asked"
+    fake_tools(monkeypatch, tmp_path, f"echo x >> '{asked}'; echo 'djxl v9.8.7 [TEST]'")
+    jxl.version.cache_clear()
+    try:
+        assert "9.8.7" in cover_job.decoder()
+        assert "9.8.7" in cover_job.decoder()
+        assert asked.read_text() == "x\n"
+    finally:
+        jxl.version.cache_clear()
 
 
 # The server as a whole

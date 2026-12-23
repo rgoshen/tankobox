@@ -1164,7 +1164,7 @@ def test_a_damaged_cover_is_tried_again_after_an_upgrade(
     run_cover_job(scan)
     assert_placeholder(admin_client.get(cover_url(comic)))
 
-    monkeypatch.setattr(cover_job, "DECODER", "a newer one")
+    monkeypatch.setattr(cover_job, "decoder", lambda: "a newer one")
 
     assert admin_client.get(cover_url(comic)).status_code == 202
 

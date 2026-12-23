@@ -1,5 +1,19 @@
 # Summary
 
+## [2026-12-22 19:31] Commit Summary
+
+**Change Type:** Fix
+**Scope:** images
+
+**Summary:**
+A djxl killed from outside, or stopped for want of temporary room, is a passing failure with the usual increasing waits, given up after five times. The djxl version is noted with a failed cover.
+
+**Rationale:**
+Neither says anything about the comic, yet both marked its cover unreadable for good.
+
+**References:**
+- TODO.md: Part B first usable version, plan Task 12
+
 ## [2026-12-22 19:29] Commit Summary
 
 **Change Type:** Fix

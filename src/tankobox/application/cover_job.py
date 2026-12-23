@@ -33,7 +33,9 @@ from tankobox.application.jobs import JobContext, JobQueue
 from tankobox.application.libraries import queue_scan
 from tankobox.config import Settings
 from tankobox.domain.comic import FileStatus
+from tankobox.infrastructure import jxl
 from tankobox.infrastructure.archives import (
+    DecoderStoppedError,
     MissingToolError,
     UnpackTimeoutError,
     UnreadableComic,
@@ -44,10 +46,17 @@ from tankobox.infrastructure.safe_path import PathOutsideRoot
 
 log = logging.getLogger(__name__)
 
-# Noted with a cover that could not be drawn. Raise the number when the drawing here improves.
-DECODER = f"pillow-{PIL.__version__}-2"
+# Raise the number when the drawing here improves.
+_DRAWING = 3
+# How often a decoder may be killed, or run out of room, over one file before it is given up.
+MAX_DECODER_TRIES = 5
 _FIRST_RETRY_SECONDS = 60.0
 _LAST_RETRY_SECONDS = 3600.0
+
+
+def decoder() -> str:
+    """Noted with a cover that could not be drawn."""
+    return f"pillow-{PIL.__version__}-{_DRAWING}+djxl-{jxl.version()}"
 
 
 def _failure_path(config_dir: Path, fingerprint: str) -> Path:
@@ -62,9 +71,14 @@ def _read_note(config_dir: Path, ref: ComicRef) -> dict[str, Any] | None:
         if (note["size"], note["mtime_ns"]) != ref.stamp:
             return None
         # A newer decoder may manage what an older one could not.
-        if note["code"] == ComicUnreadableError.code and note["decoder"] != DECODER:
+        if note["code"] == ComicUnreadableError.code and note["decoder"] != decoder():
             return None
-        return {"code": str(note["code"]), "at": float(note["at"]), "tries": int(note["tries"])}
+        return {
+            "code": str(note["code"]),
+            "at": float(note["at"]),
+            "tries": int(note["tries"]),
+            "stopped": int(note.get("stopped", 0)),
+        }
     except OSError, ValueError, KeyError, TypeError:
         return None
 
@@ -84,17 +98,21 @@ def read_failure(config_dir: Path, ref: ComicRef) -> str | None:
     return str(note["code"])
 
 
-def _note_failure(config_dir: Path, ref: ComicRef, code: str) -> None:
+def _note_failure(config_dir: Path, ref: ComicRef, code: str, *, stopped: bool = False) -> None:
     assert ref.fingerprint is not None
     path = _failure_path(config_dir, ref.fingerprint)
     before = _read_note(config_dir, ref)
+    stops = (before["stopped"] if before else 0) + stopped
+    if stops >= MAX_DECODER_TRIES:
+        code = ComicUnreadableError.code
     note = {
         "size": ref.size,
         "mtime_ns": ref.mtime_ns,
         "code": code,
         "at": time.time(),
         "tries": before["tries"] + 1 if before else 1,
-        "decoder": DECODER,
+        "stopped": stops,
+        "decoder": decoder(),
     }
     try:
         path.parent.mkdir(parents=True, exist_ok=True)
@@ -124,6 +142,7 @@ def make_missing_cover(
     if cover_path(settings.config_dir, fingerprint).exists():
         return
     failure: ImageError
+    stopped = False
     try:
         try:
             with open_comic(ref.storage.source(ref.disk_path)) as comic:
@@ -142,6 +161,9 @@ def make_missing_cover(
         failure = OutsideLibraryError()
     except MissingToolError:
         failure = ToolMissingError()
+    except DecoderStoppedError:
+        log.warning("the cover of comic %d could not be made", ref.id, exc_info=True)
+        failure, stopped = CoverFailedError(), True
     except OSError as error:
         # Pillow raises ``OSError`` with no error number for a damaged image.
         failure = ComicUnreadableError() if error.errno is None else storage_error(ref, error)
@@ -149,5 +171,5 @@ def make_missing_cover(
         # Memory, the database, a program of ours: nothing that says the comic is damaged.
         log.warning("the cover of comic %d could not be made", ref.id, exc_info=True)
         failure = CoverFailedError()
-    _note_failure(settings.config_dir, ref, failure.code)
+    _note_failure(settings.config_dir, ref, failure.code, stopped=stopped)
     ctx.item_failed(ref.disk_path, failure.detail)

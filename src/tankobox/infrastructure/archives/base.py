@@ -59,6 +59,10 @@ class AbortedError(ToolError):
     """The reader was told to stop, from another thread."""
 
 
+class DecoderStoppedError(ToolError):
+    """A decoding program was killed from outside, or had no room to write in."""
+
+
 class MissingToolError(ToolError):
     """A program Tankobox needs is not installed. It says nothing about the comic."""
 

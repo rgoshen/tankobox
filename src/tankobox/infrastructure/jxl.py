@@ -6,9 +6,12 @@ run without a shell, on a copy under a name of ours, with a time limit and, on L
 on memory, on processor time and on the size of what they write. One ``djxl`` runs at a time.
 """
 
+import errno
+import functools
 import os
 import re
 import shutil
+import signal
 import subprocess
 import sys
 import tempfile
@@ -21,6 +24,7 @@ from pathlib import Path
 
 from tankobox.infrastructure.archives import (
     AbortedError,
+    DecoderStoppedError,
     MissingToolError,
     UnpackTimeoutError,
     UnreadableComic,
@@ -36,7 +40,11 @@ MEMORY_BYTES = 1536 * 1024**2
 MAX_OUTPUT_BYTES = 512 * 1024**2
 # A header is a few lines. More than this is a file made to say a lot.
 _MAX_HEADER_BYTES = 64 * 1024
+# Less than this left after a failure means the disk was the trouble.
+_MIN_FREE_BYTES = 16 * 1024**2
 _POLL_SECONDS = 0.1
+# Signals that djxl does not bring on itself, the first being the kernel's when out of memory.
+_FROM_OUTSIDE = (signal.SIGKILL, signal.SIGTERM, signal.SIGINT, signal.SIGHUP)
 # Held while ``djxl`` runs, by whichever ``Jxl`` of this process.
 _decoding = threading.Lock()
 
@@ -51,6 +59,27 @@ _ORIENTATION = re.compile(rb"^Orientation: (\d)", re.MULTILINE)
 
 def is_jxl(data: bytes) -> bool:
     return data.startswith(_SIGNATURES)
+
+
+@functools.cache
+def version() -> str:
+    """The version of ``djxl``, asked for once."""
+    program = shutil.which(DJXL)
+    if program is None:
+        return "none"
+    try:
+        told = subprocess.run(
+            [program, "--version"], capture_output=True, timeout=10, check=False
+        ).stdout
+    except OSError, subprocess.SubprocessError:
+        return "unknown"
+    found = re.search(rb"\bv(\d+(\.\d+)+)", told)
+    return "unknown" if found is None else found[1].decode()
+
+
+def _check_room(directory: str) -> None:
+    if shutil.disk_usage(directory).free < _MIN_FREE_BYTES:
+        raise DecoderStoppedError("there is no room left for temporary files")
 
 
 @dataclass(frozen=True)
@@ -109,19 +138,30 @@ class Jxl:
             raise UnreadableComic("the image is too large to decode")
         with self._turn(), self._working(data) as (directory, source):
             made = Path(directory, "page.png")
-            self._run([DJXL, "--quiet", "--num_threads", "2", str(source), str(made)], None)
+            try:
+                self._run([DJXL, "--quiet", "--num_threads", "2", str(source), str(made)], None)
+            except UnreadableComic:
+                _check_room(directory)
+                raise
             # Where there is no limit on what is written, it is checked afterwards.
             if not made.is_file() or made.stat().st_size > MAX_OUTPUT_BYTES:
+                _check_room(directory)
                 raise UnreadableComic("the image could not be decoded")
             return made.read_bytes()
 
     @contextmanager
     def _working(self, data: bytes) -> Iterator[tuple[str, Path]]:
         """A temporary folder holding a copy of the image."""
-        with tempfile.TemporaryDirectory(prefix="tankobox-jxl-") as directory:
-            source = Path(directory, "page.jxl")
-            source.write_bytes(data)
-            yield directory, source
+        try:
+            with tempfile.TemporaryDirectory(prefix="tankobox-jxl-") as directory:
+                _check_room(directory)
+                source = Path(directory, "page.jxl")
+                source.write_bytes(data)
+                yield directory, source
+        except OSError as error:
+            if error.errno != errno.ENOSPC:
+                raise
+            raise DecoderStoppedError("there is no room left for temporary files") from error
 
     @contextmanager
     def _turn(self) -> Iterator[None]:
@@ -175,6 +215,8 @@ class Jxl:
             with self._lock:
                 self._running.discard(process)
         self._check_aborted()
+        if code < 0 and -code in _FROM_OUTSIDE:
+            raise DecoderStoppedError(f"the decoder was stopped by signal {-code}")
         if code != 0:
             raise UnreadableComic("the image could not be decoded")
 
