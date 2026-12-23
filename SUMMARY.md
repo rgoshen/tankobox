@@ -1,5 +1,19 @@
 # Summary
 
+## [2026-12-23 04:37] Commit Summary
+
+**Change Type:** Feature
+**Scope:** reader
+
+**Summary:**
+Arrows, Space, Page Up and Down, Home, End and Escape; a click or tap on either side; and a finger swiped across. After a pinch a tap goes by the side of the part on screen.
+
+**Rationale:**
+Keys held with Ctrl, Cmd or Alt, and keys in a field or dialog, are left to the browser, and so are a pinch, a drag and a finger it has taken to scroll with.
+
+**References:**
+- TODO.md: Feature, Part B first usable version (plan Task 16)
+
 ## [2026-12-25 01:30] Commit Summary
 
 **Change Type:** Fix

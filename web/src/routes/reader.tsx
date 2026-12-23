@@ -23,7 +23,9 @@ import {
   spreadAt,
   TALL,
 } from '../reader/spreads'
+import { useGestures } from '../reader/useGestures'
 import { pickWidth, sameFile, usePreload, type Wanted } from '../reader/usePreload'
+import { type Action, useReaderKeys } from '../reader/useReaderKeys'
 import { errorText, strings } from '../strings'
 
 const text = strings.reader
@@ -227,6 +229,29 @@ function Book({ comic, library }: { comic: Comic; library: Library | undefined }
     loader.retryFailed()
   }
   const rtl = direction === 'rtl'
+  const turn = (by: number) => go(at + by)
+  const towards = (side: 'left' | 'right') => turn((side === 'right') !== rtl ? 1 : -1)
+
+  const close = useClose(comic.id)
+  useReaderKeys((action: Action) => {
+    if (action === 'left' || action === 'right') towards(action)
+    else if (action === 'forward') turn(1)
+    else if (action === 'back') turn(-1)
+    else if (action === 'first') go(0)
+    else if (action === 'last') go(spreads.length - 1)
+    else if (action === 'escape') close()
+    else return false
+    return true
+  })
+  const gestures = useGestures({
+    swipes: true,
+    // A finger drawn leftwards brings in what is on the right.
+    onSwipe: (side) => towards(side === 'left' ? 'right' : 'left'),
+    onTap: (place) => {
+      if (place !== 'middle') towards(place)
+    },
+  })
+
   const reading = [...spread].sort((a, b) => a - b)
   const turns = [
     { ...text.first, to: 0, extra: true },
@@ -246,6 +271,7 @@ function Book({ comic, library }: { comic: Comic; library: Library | undefined }
         role="region"
         aria-label={text.pagesOf(title)}
         tabIndex={0}
+        {...gestures}
       >
         {shown.length === 0 && <p className="loading">{strings.loading}</p>}
         <Spread

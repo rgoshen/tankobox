@@ -1,12 +1,12 @@
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 
-import { screen, waitFor } from '@testing-library/react'
+import { fireEvent, screen, waitFor } from '@testing-library/react'
 import { expect, onTestFinished, test, vi } from 'vitest'
 
 import { expectNoViolations } from '../test/axe'
 import { setGridWidth } from '../test/layout'
-import { onScreen, showing, stage, where, withPages } from '../test/reader'
+import { onScreen, showing, stage, swipe, tap, where, withPages } from '../test/reader'
 import { picture } from '../test/pages'
 import { renderApp } from '../test/render'
 import { json } from '../test/server'
@@ -239,6 +239,151 @@ test('a page that failed while fetched ahead is asked for again on a turn', asyn
 
   await waitFor(() => expect(onScreen()).toEqual(['Page 3']))
   expect(screen.queryByRole('alert')).not.toBeInTheDocument()
+})
+
+test('left arrow goes forward in right-to-left mode and back in left-to-right', async () => {
+  const rtl = await open({ type: 'manga' })
+  await rtl.user.keyboard('{ArrowLeft}{ArrowLeft}')
+  await showing('Page 3 of 24')
+  await rtl.user.keyboard('{ArrowRight}')
+  await showing('Page 2 of 24')
+  rtl.unmount()
+
+  const ltr = await open()
+  await ltr.user.keyboard('{ArrowRight}{ArrowRight}')
+  await showing('Page 3 of 24')
+  await ltr.user.keyboard('{ArrowLeft}')
+  await showing('Page 2 of 24')
+})
+
+test('space, Page Down, Page Up, Home and End work', async () => {
+  const { user } = await open()
+
+  await user.keyboard(' ')
+  await showing('Page 2 of 24')
+  await user.keyboard('{PageDown}')
+  await showing('Page 3 of 24')
+  await user.keyboard('{Shift>} {/Shift}')
+  await showing('Page 2 of 24')
+  await user.keyboard('{End}')
+  await showing('Page 24 of 24')
+  await user.keyboard('{PageUp}')
+  await showing('Page 23 of 24')
+  await user.keyboard('{Home}')
+  await showing('Page 1 of 24')
+  await user.keyboard('{ArrowLeft}')
+  await showing('Page 1 of 24')
+})
+
+test('keys with Ctrl, Cmd or Alt, and in a form control, are left to the browser', async () => {
+  const { user } = await open()
+  const field = document.body.appendChild(document.createElement('input'))
+
+  await user.keyboard('{Control>}{ArrowRight}{/Control}{Alt>}{ArrowRight}{/Alt}')
+  await user.keyboard('{Meta>}{End}{/Meta}')
+  field.focus()
+  await user.keyboard('{ArrowRight}{End} ')
+
+  expect(where()).toBe('Page 1 of 24')
+  field.remove()
+})
+
+test('a focused button keeps Space and Enter to itself, and lets the arrows turn', async () => {
+  const { user } = await open()
+
+  button('Next page').focus()
+  await user.keyboard(' ')
+  await showing('Page 2 of 24')
+  await user.keyboard('{Enter}')
+  await showing('Page 3 of 24')
+  await user.keyboard('{ArrowRight}')
+  await showing('Page 4 of 24')
+})
+
+test('clicking or swiping either side turns the page', async () => {
+  await open()
+
+  tap(0.9)
+  await showing('Page 2 of 24')
+  tap(0.1)
+  await showing('Page 1 of 24')
+  swipe(0.7, 0.3)
+  await showing('Page 2 of 24')
+  swipe(0.3, 0.7)
+  await showing('Page 1 of 24')
+  // Mostly downwards is scrolling, not a turn.
+  swipe(0.7, 0.5, 400)
+  expect(where()).toBe('Page 1 of 24')
+})
+
+test('right to left turns the other way by click and swipe', async () => {
+  await open({ type: 'manga' })
+
+  tap(0.1)
+  await showing('Page 2 of 24')
+  swipe(0.3, 0.7)
+  await showing('Page 3 of 24')
+  tap(0.9)
+  await showing('Page 2 of 24')
+})
+
+test('a drag is not a click', async () => {
+  await open()
+  const point = (clientX: number) => ({ pointerId: 1, isPrimary: true, clientX, clientY: 300 })
+
+  fireEvent.pointerDown(stage(), point(900))
+  fireEvent.pointerMove(stage(), point(960))
+  fireEvent.pointerUp(stage(), point(960))
+  fireEvent.click(stage(), point(960))
+
+  expect(where()).toBe('Page 1 of 24')
+})
+
+test('Escape goes back as Close does', async () => {
+  const direct = await open()
+  await direct.user.keyboard('{Escape}')
+  await waitFor(() => expect(direct.history.location.pathname).toBe('/comics/1'))
+  expect(direct.history.location.state.__TSR_index).toBe(0)
+})
+
+const finger = (pointerId: number, share: number, isPrimary = true) => ({
+  pointerId,
+  isPrimary,
+  pointerType: 'touch',
+  clientX: window.innerWidth * share,
+  clientY: 300,
+})
+
+test('two fingers pinch, and neither swipes nor taps', async () => {
+  await open()
+
+  fireEvent.pointerDown(stage(), finger(1, 0.7))
+  fireEvent.pointerDown(stage(), finger(2, 0.8, false))
+  fireEvent.pointerUp(stage(), finger(1, 0.3))
+  fireEvent.click(stage(), finger(1, 0.9))
+
+  expect(where()).toBe('Page 1 of 24')
+})
+
+test('a finger the browser takes to scroll with taps nothing', async () => {
+  await open()
+
+  fireEvent.pointerDown(stage(), finger(1, 0.9))
+  fireEvent.pointerCancel(stage(), finger(1, 0.9))
+  fireEvent.click(stage(), finger(1, 0.9))
+
+  expect(where()).toBe('Page 1 of 24')
+})
+
+test('zoomed in by a pinch, a tap goes by the side of what is seen', async () => {
+  const seen = Object.assign(new EventTarget(), { scale: 2, offsetLeft: 512, width: 512 })
+  vi.stubGlobal('visualViewport', seen)
+  await open({ comic: { progress: progress(4) } })
+
+  // In the right half of the page, and on the left of the screen.
+  tap(0.55)
+
+  await showing('Page 4 of 24')
 })
 
 function progress(page: number, finished = false) {

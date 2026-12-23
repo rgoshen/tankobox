@@ -1,5 +1,5 @@
 /** A server with one comic to read, its pages, and the controls to look at it by. */
-import { screen } from '@testing-library/react'
+import { fireEvent, screen } from '@testing-library/react'
 import { expect, vi } from 'vitest'
 
 import { installBlobUrls, picture } from './pages'
@@ -67,3 +67,25 @@ export async function showing(text: string): Promise<void> {
 }
 
 export const stage = () => document.querySelector<HTMLElement>('.stage')!
+
+/** A click or tap at a share of the window's width. */
+export function tap(at: number): void {
+  const point = { pointerId: 1, isPrimary: true, clientX: window.innerWidth * at, clientY: 300 }
+  fireEvent.pointerDown(stage(), point)
+  fireEvent.pointerUp(stage(), point)
+  fireEvent.click(stage(), point)
+}
+
+/** A finger drawn across the page, as shares of the window's width. */
+export function swipe(from: number, to: number, down = 0): void {
+  const point = (at: number, y: number) => ({
+    pointerId: 1,
+    isPrimary: true,
+    pointerType: 'touch',
+    clientX: window.innerWidth * at,
+    clientY: y,
+  })
+  fireEvent.pointerDown(stage(), point(from, 300))
+  fireEvent.pointerMove(stage(), point(to, 300 + down))
+  fireEvent.pointerUp(stage(), point(to, 300 + down))
+}
