@@ -3,11 +3,19 @@
 # The fixtures imported below are used by naming them as parameters.
 # ruff: noqa: F811
 
+import http.client
 import logging
+import os
+import signal
+import socket
+import subprocess
 import sys
 import threading
 import time
+import urllib.error
+import urllib.request
 from concurrent.futures import ThreadPoolExecutor
+from contextlib import suppress
 from io import BytesIO
 from pathlib import Path
 
@@ -38,6 +46,7 @@ from factories import make_cbz
 from tankobox.application import image_drawing
 from tankobox.application.image_drawing import cover_path, make_cover
 from tankobox.application.images import ImageService
+from tankobox.config import Settings
 from tankobox.infrastructure import jxl
 from tankobox.infrastructure.archives import (
     AbortedError,
@@ -276,3 +285,84 @@ def test_no_temporary_file_is_left(monkeypatch: pytest.MonkeyPatch, tmp_path: Pa
         jxl.Jxl().to_png(PAGE, 40_000_000)
 
     assert list(temporary.iterdir()) == []
+
+
+# The server as a whole
+
+SERVE = """
+import sys
+from pathlib import Path
+from tankobox.config import Settings
+from tankobox.infrastructure import jxl
+from tankobox.web.app import run
+
+jxl.JXLINFO, jxl.DJXL = sys.argv[4], sys.argv[5]
+settings = Settings(
+    config_dir=Path(sys.argv[1]), libraries_dir=Path(sys.argv[2]), port=int(sys.argv[3])
+)
+run(settings, host="127.0.0.1")
+"""
+
+
+def test_the_server_stops_soon_while_a_request_waits_on_a_hung_program(
+    admin_client: TestClient,
+    folder: Path,
+    scan: Scanned,
+    settings: Settings,
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    fake_tools(monkeypatch, tmp_path, "exit 1")
+    comic = jxl_comic(folder, scan, PAGE)
+    started = tmp_path / "started"
+    fake_tools(monkeypatch, tmp_path, f"echo $$ > '{started}'\nexec sleep 45")
+    with socket.socket() as free:
+        free.bind(("127.0.0.1", 0))
+        port = free.getsockname()[1]
+    token = admin_client.cookies["tankobox_session"]
+    arguments = [settings.config_dir, settings.libraries_dir, port, jxl.JXLINFO, jxl.DJXL]
+    server = subprocess.Popen([sys.executable, "-c", SERVE, *map(str, arguments)])
+    address = f"http://127.0.0.1:{port}"
+
+    def ask() -> None:
+        request = urllib.request.Request(
+            address + url(comic, 0), headers={"Cookie": f"tankobox_session={token}"}
+        )
+        # Whether it is answered or cut off is all the same here.
+        try:
+            urllib.request.urlopen(request, timeout=60).read()
+        except urllib.error.HTTPError as answer:
+            answer.close()
+        except OSError, http.client.HTTPException:
+            pass
+
+    try:
+        until = time.monotonic() + 20
+        while True:
+            # Any answer will do, and with no worker running it is not a good one.
+            with suppress(urllib.error.URLError):
+                try:
+                    urllib.request.urlopen(address + "/api/health", timeout=1).close()
+                except urllib.error.HTTPError as answer:
+                    answer.close()
+                break
+            assert time.monotonic() < until
+            time.sleep(0.05)
+        waiting = threading.Thread(target=ask)
+        waiting.start()
+        while not started.exists() or not started.read_text().strip():
+            assert time.monotonic() < until
+            time.sleep(0.05)
+        before = time.monotonic()
+        server.send_signal(signal.SIGTERM)
+        server.wait(40)
+        took = time.monotonic() - before
+        waiting.join(10)
+    finally:
+        server.kill()
+        server.wait()
+
+    # Docker gives a container ten seconds before it kills it.
+    assert took < 8
+    with pytest.raises(ProcessLookupError):
+        os.kill(int(started.read_text()), 0)

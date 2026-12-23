@@ -1,5 +1,19 @@
 # Summary
 
+## [2026-12-22 19:28] Commit Summary
+
+**Change Type:** Fix
+**Scope:** web
+
+**Summary:**
+uvicorn gives open requests three seconds at shutdown before cancelling them, then closes the image service, which stops the programs.
+
+**Rationale:**
+It waits for requests before calling close(), so SIGTERM with a hung program took as long as the program did, past Docker's ten seconds. A response still being sent after three seconds is cut off.
+
+**References:**
+- TODO.md: Part B first usable version, plan Task 12
+
 ## [2026-12-22 18:52] Commit Summary
 
 **Change Type:** Feature

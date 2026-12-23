@@ -305,6 +305,9 @@ def create_app(settings: Settings) -> FastAPI:
     return app
 
 
+SHUTDOWN_SECONDS = 3
+
+
 def run(settings: Settings | None = None, host: str = "0.0.0.0") -> None:
     """The web process: serves until SIGTERM or Ctrl+C."""
     settings = settings or Settings()
@@ -317,4 +320,7 @@ def run(settings: Settings | None = None, host: str = "0.0.0.0") -> None:
         # Uvicorn would otherwise believe forwarded headers from this machine by itself.
         proxy_headers=False,
         server_header=False,
+        # Uvicorn waits for open requests before the app is closed, which is what stops the
+        # programs they wait on. Docker kills a container ten seconds after asking it to stop.
+        timeout_graceful_shutdown=SHUTDOWN_SECONDS,
     )
