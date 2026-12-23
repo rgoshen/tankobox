@@ -4,7 +4,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## Status
 
-Tankobox is a self-hosted web app, shipped as one Docker image, for organizing, tagging, converting and reading comics and manga. Part A was approved on 2026-12-22; Part B is under way on `feature/libraries-and-reader`. Tasks 5 to 10 are done: the project setup, settings, core enums, database schema, CI, the domain rules for filenames, page order and metadata ranking, the archive and `ComicInfo.xml` readers, the job queue and worker, and the web app's setup, login, health, library and folder picker routes exist. The `tankobox` command only has `reset-password` so far. The rest of the commands and code layout below come from the plan and don't exist until the task that creates them is done. Update this file as they land.
+Tankobox is a self-hosted web app, shipped as one Docker image, for organizing, tagging, converting and reading comics and manga. Part A was approved on 2026-12-22; Part B is under way on `feature/libraries-and-reader`. Tasks 5 to 11 are done: the project setup, settings, core enums, database schema, CI, the domain rules for filenames, page order and metadata ranking, the archive and `ComicInfo.xml` readers, the job queue and worker, the web app's setup, login, health, library and folder picker routes, and the library scanner with its covers and scheduled scans exist. The `tankobox` command only has `reset-password` so far, so nothing starts the server or the worker yet. The rest of the commands and code layout below come from the plan and don't exist until the task that creates them is done. Update this file as they land.
 
 - **Design spec** (what and why; approved): `docs/superpowers/specs/2026-12-22-tankobox-design.md`. Items marked **(call)** were the document author's choices, not Rick's.
 - **Current plan** (how, task by task): `docs/superpowers/plans/2026-12-22-libraries-and-reader.md`. It covers the spikes and the first usable version. Cloud storage, metadata editing and file changes, plugins, Comic Vine and smart lists each get a later plan, so don't build them early.
@@ -34,6 +34,7 @@ uv run tankobox reset-password                              # new admin password
 uv sync --locked                                            # set up .venv
 uv run pytest                                               # all tests
 uv run pytest tests/unit/test_config.py -v                  # one file
+uv run pytest tests/integration/test_scan_fuzz.py           # random scans; run after changing the scanner
 uv run pytest tests/unit/test_config.py::test_empty_variable_keeps_the_default -v   # one test
 uv run pytest --cov=tankobox --cov-fail-under=80            # as CI runs it
 uv run ruff check && uv run ruff format --check
@@ -78,7 +79,9 @@ Two interfaces keep the rest of the code independent of where and how comics are
 **Files and scanning**
 
 - Losing or silently changing a user's comics is the worst possible failure. The first version never writes to a library folder, apart from a temporary `.tankobox-probe-*` file that tests write access. Later file changes all go through the single journaled service in spec section 8.
-- An unreachable or unexpectedly empty library is **offline**, not deleted. Scans mark comics missing as their very last step, and ask for confirmation when more than 20% (and at least 10) vanish at once.
+- An unreachable or unexpectedly empty library is **offline**, not deleted. Scans mark comics missing as their very last step, and ask for confirmation when more than 20% (and at least 10) vanish at once. An approval covers the comic ids that were waiting, not a number of them.
+- A file that can't be read, or is damaged, may be a copy still arriving. While one is new or changed, the scan holds back anything it could be part of (a whole rename chain, or a path that now holds something else). A file that is the same as at the last finished scan (`library.unread_files`) is not waited for again.
+- A once-good comic whose file is now damaged keeps everything. If another new or changed file has its pages, the comic moves there and the damaged path gets its own record.
 - A comic's identity across moves is its **fingerprint**: a hash of page sizes and CRCs in reading order. It must not change with filename or `ComicInfo.xml`. A new file counts as a move only if exactly one comic with its fingerprint left its path in this scan (including one waiting to be confirmed as missing), or, if none did, exactly one already missing comic has it. Two new files with the same fingerprint are never a move.
 - Paths are stored twice: `relative_path` (NFC, for comparing) and `disk_path` (the exact name, for opening). macOS can return the same Japanese filename in either form.
 
@@ -89,7 +92,7 @@ Two interfaces keep the rest of the code independent of where and how comics are
 
 **Security and licensing**
 
-- Archives are untrusted input. Enforce limits on bytes actually read, not declared sizes, and never extract using an archive's own paths.
+- Archives are untrusted input. Enforce limits on bytes actually read, not declared sizes, and never extract using an archive's own paths. Covers have their own, much lower pixel limit (`application/images.py`), and large ones are decoded one at a time.
 - Every `/api` route requires login except those in `PUBLIC` (`web/app.py`): setup, login and health. Middleware enforces it, so new routes are protected by default; take the `Admin` dependency from `web/deps.py` for the username. State-changing requests need the `X-Tankobox: 1` header.
 - Request bodies are capped at 64 KiB. A route that needs more uses `@allow_body(size)` under its route decorator, not FastAPI's `max_body_size`, which answers outside our headers and logs a traceback.
 - Only `web/deps.py` reads `X-Forwarded-*`, and only from `trusted_proxies`. Uvicorn runs with `proxy_headers=False`.

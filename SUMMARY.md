@@ -2,6 +2,20 @@
 
 ## [2026-12-22 17:39] Commit Summary
 
+**Change Type:** Docs
+**Scope:** CLAUDE.md
+
+**Summary:**
+Status, the scanner fuzz command and the scanning rules that are easy to break.
+
+**Rationale:**
+The file asks to be updated as tasks land.
+
+**References:**
+- TODO.md: Part B first usable version, plan Task 11
+
+## [2026-12-22 17:39] Commit Summary
+
 **Change Type:** Test
 **Scope:** scanner
 
