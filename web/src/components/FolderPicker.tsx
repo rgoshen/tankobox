@@ -23,6 +23,7 @@ export function FolderPicker({ onChoose }: Props) {
   const [activeName, setActiveName] = useState<string>()
   const [filter, setFilter] = useState('')
   const list = useRef<HTMLUListElement>(null)
+  const mountHelp = useRef<HTMLElement>(null)
   const id = useId()
   const listing = useQuery(foldersQuery(path))
 
@@ -34,11 +35,14 @@ export function FolderPicker({ onChoose }: Props) {
   )
   const activeId = folders.length ? `${id}-${active}` : undefined
   const names = path.split('/').filter(Boolean)
+  const nothingMounted = !!listing.data && !path && !listing.data.mounted
 
-  // When the picker opens, and when the list comes back after an error.
+  // When the picker opens, when the list comes back, and when it gives way to the
+  // instructions, so that focus is never left on something that has gone.
   useEffect(() => {
-    if (!listing.isError) list.current?.focus()
-  }, [listing.isError])
+    if (nothingMounted) mountHelp.current?.focus()
+    else if (!listing.isError) list.current?.focus()
+  }, [nothingMounted, listing.isError])
 
   useEffect(() => {
     if (activeId) document.getElementById(activeId)?.scrollIntoView({ block: 'nearest' })
@@ -79,10 +83,10 @@ export function FolderPicker({ onChoose }: Props) {
     action()
   }
 
-  if (listing.data && !path && !listing.data.mounted) {
+  if (nothingMounted) {
     return (
-      <section>
-        <p>{text.nothingMounted}</p>
+      <section ref={mountHelp} tabIndex={-1} aria-labelledby={`${id}-nothing`}>
+        <p id={`${id}-nothing`}>{text.nothingMounted}</p>
         <pre tabIndex={0}>
           <code>{text.compose}</code>
         </pre>

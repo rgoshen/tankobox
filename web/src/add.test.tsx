@@ -188,3 +188,21 @@ test('a long list of folders can be filtered', async () => {
 
   expect(screen.getAllByRole('option')).toHaveLength(1)
 })
+
+test('with nothing mounted, focus goes to what to do, and to the list once there is one', async () => {
+  const server = new Server()
+  server.folders = { '': [] }
+  const { user } = await onThisComputer()
+
+  const help = await screen.findByRole('region', { name: /can’t see any folders/ })
+  expect(help).toHaveFocus()
+
+  await user.click(screen.getByRole('button', { name: 'Look again' }))
+  expect(screen.getByRole('button', { name: 'Look again' })).toHaveFocus()
+
+  server.folders = { '': ['comics'] }
+  await user.click(screen.getByRole('button', { name: 'Look again' }))
+
+  await screen.findByRole('option', { name: 'comics' })
+  expect(screen.getByRole('listbox')).toHaveFocus()
+})

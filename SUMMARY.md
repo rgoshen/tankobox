@@ -6,6 +6,20 @@
 **Scope:** web
 
 **Summary:**
+The folder picker focuses the compose instructions when they appear, and the list when it returns.
+
+**Rationale:**
+Focus fell to the top of the page and nothing was read out.
+
+**References:**
+- TODO.md: Part B first usable version, plan Task 14
+
+## [2026-12-22 21:27] Commit Summary
+
+**Change Type:** Fix
+**Scope:** web
+
+**Summary:**
 A scan owed after a type change is remembered until one is asked for successfully.
 
 **Rationale:**
