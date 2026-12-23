@@ -223,8 +223,11 @@ class Detail:
     fields: dict[str, Field]
 
 
-def _progress(row: ReadingProgress | None) -> Progress | None:
-    return None if row is None else Progress(row.last_page, row.finished, row.last_read_at)
+def _progress(row: ReadingProgress, page_count: int | None) -> Progress:
+    # The file may have been replaced by a shorter one. The stored page is kept, in case it
+    # comes back.
+    page = row.last_page if not page_count else min(row.last_page, page_count - 1)
+    return Progress(page, row.finished, row.last_read_at)
 
 
 def _finished() -> ColumnElement[bool]:
@@ -383,7 +386,9 @@ class CatalogService:
                     row.file_status,
                     row.fingerprint,
                     reading_direction(fields[row.id].get("Manga"), row.type),
-                    _progress(row.ReadingProgress),
+                    None
+                    if row.ReadingProgress is None
+                    else _progress(row.ReadingProgress, row.page_count),
                 )
                 for row in rows
             ]
@@ -467,10 +472,17 @@ class CatalogService:
 
     def comic(self, comic_id: int) -> Detail:
         with self._sessions() as session:
-            comic = session.get(Comic, comic_id)
-            if comic is None:
+            # Both at once, as the library may be removed at any moment.
+            query = (
+                select(Comic, Library.type)
+                .join(Library, Library.id == Comic.library_id)
+                .where(Comic.id == comic_id)
+            )
+            found = session.execute(query).one_or_none()
+            if found is None:
                 raise NoSuchComicError
-            library = session.get_one(Library, comic.library_id)
+            comic, library_type = found
+            progress = session.get(ReadingProgress, comic_id)
             rows = session.scalars(
                 select(ComicField).where(ComicField.comic_id == comic_id).order_by(ComicField.name)
             )
@@ -491,8 +503,8 @@ class CatalogService:
                 comic.fingerprint,
                 comic.file_status,
                 comic.status_reason,
-                reading_direction(None if manga is None else manga.value, library.type),
-                _progress(session.get(ReadingProgress, comic_id)),
+                reading_direction(None if manga is None else manga.value, library_type),
+                None if progress is None else _progress(progress, comic.page_count),
                 fields,
             )
 
@@ -525,7 +537,7 @@ class CatalogService:
                 and row.sequence is not None
                 and sequence <= row.sequence
             ):
-                return Progress(row.last_page, row.finished, row.last_read_at)
+                return _progress(row, comic.page_count)
             last = False
             # A count that is not known must not move the page.
             if comic.page_count:
@@ -534,7 +546,9 @@ class CatalogService:
             row.last_page = page
             row.finished = (row.finished or last) if finished is None else finished
             row.last_read_at = datetime.now(UTC)
-            row.reader, row.sequence = reader, sequence
+            # A report that says nothing of its order leaves the last one's to be compared with.
+            if reader is not None and sequence is not None:
+                row.reader, row.sequence = reader, sequence
             return Progress(row.last_page, row.finished, row.last_read_at)
 
     def remove_missing(self, comic_id: int) -> None:

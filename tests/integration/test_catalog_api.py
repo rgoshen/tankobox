@@ -1,6 +1,7 @@
 """Browsing, search, progress and removal, over comics a real scan found."""
 # ruff: noqa: RUF001
 
+import sqlite3
 import threading
 import unicodedata
 from collections.abc import Iterator
@@ -19,7 +20,7 @@ from tankobox.application.jobs import Job, JobContext, JobQueue, Lane
 from tankobox.config import Settings
 from tankobox.domain.comic import FileStatus, LibraryType
 from tankobox.infrastructure.db import session_factory, upgrade, write_transaction
-from tankobox.infrastructure.tables import Comic, Library
+from tankobox.infrastructure.tables import Comic, Library, ReadingProgress
 from tankobox.web.app import create_app
 
 
@@ -452,6 +453,55 @@ def test_a_late_request_does_not_undo_a_newer_one(api: Catalog) -> None:
     # Another reader, such as the same comic opened again, counts from the start.
     assert api.progress("a.cbz", 1, reader="other", sequence=0)["page"] == 1
     assert api.progress("a.cbz", 6)["page"] == 6
+
+
+def test_progress_past_the_last_page_is_shown_on_it(api: Catalog) -> None:
+    api.add("a.cbz", pages=9)
+    api.scan()
+    api.progress("a.cbz", 7, reader="tab", sequence=1)
+    comic_id = api.id("a.cbz")
+    with write_transaction(api.sessions) as session:
+        session.get_one(Comic, comic_id).page_count = 3
+
+    assert api.get(f"/api/comics/{comic_id}")["progress"]["page"] == 2
+    assert api.comics()[0]["progress"]["page"] == 2
+    assert api.progress("a.cbz", 0, reader="tab", sequence=1)["page"] == 2
+    # What was stored is kept, in case the longer file comes back.
+    with api.sessions() as session:
+        assert session.get_one(ReadingProgress, comic_id).last_page == 7
+
+
+def test_a_report_with_no_reader_does_not_let_an_old_one_back_in(api: Catalog) -> None:
+    api.add("a.cbz", pages=9)
+    api.scan()
+    api.progress("a.cbz", 5, reader="tab", sequence=2)
+    assert api.progress("a.cbz", 6)["page"] == 6
+
+    assert api.progress("a.cbz", 3, reader="tab", sequence=1)["page"] == 6
+
+
+def test_a_comic_whose_library_goes_while_it_is_read_is_no_error(api: Catalog) -> None:
+    api.add("a.cbz")
+    api.scan()
+    comic_id = api.id("a.cbz")
+    gone = False
+
+    def remove(connection: Any, cursor: Any, statement: str, *args: Any) -> None:
+        nonlocal gone
+        if not gone and "FROM comic" in statement:
+            gone = True
+            other = sqlite3.connect(api.engine.url.database or "")
+            other.execute("PRAGMA foreign_keys=ON")
+            with other:
+                other.execute("DELETE FROM library")
+            other.close()
+
+    event.listen(api.app.state.engine, "after_cursor_execute", remove)
+
+    response = api.client.get(f"/api/comics/{comic_id}")
+
+    assert gone
+    assert response.status_code in (200, 404), response.text
 
 
 @pytest.mark.parametrize(

@@ -3,6 +3,20 @@
 ## [2026-12-22 20:35] Commit Summary
 
 **Change Type:** Fix
+**Scope:** catalog
+
+**Summary:**
+Progress past the last page is shown on the last page, and kept as stored. A report without reader and sequence keeps the stored pair. A comic and its library are read in one query.
+
+**Rationale:**
+A shorter replacement file showed page 7 of 3; a plain save let an older report back in; a library removed between two reads gave a 500.
+
+**References:**
+- TODO.md: Part B first usable version, plan Task 13
+
+## [2026-12-22 20:35] Commit Summary
+
+**Change Type:** Fix
 **Scope:** web
 
 **Summary:**
