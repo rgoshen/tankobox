@@ -1,5 +1,22 @@
 # Summary
 
+## [2026-12-22 17:33] Commit Summary
+
+**Change Type:** Fix
+**Scope:** scanner
+
+**Summary:**
+A new file is matched first against comics that left their path in this scan, then against those already missing; exactly one in the first that has any. While a file is unread, a vanished comic with a missing twin is not marked yet. Design spec, plan Task 11 and CLAUDE.md say the new rule.
+
+**Rationale:**
+The owner approved this change to the move rule on 2026-12-22.
+
+**Bug Fix Context:**
+An older missing copy made a later rename of the other copy a new comic, leaving its progress behind.
+
+**References:**
+- TODO.md: Part B first usable version, plan Task 11
+
 ## [2026-12-22 17:31] Commit Summary
 
 **Change Type:** Docs

@@ -116,10 +116,19 @@ def test_marking_missing_waits_for_the_user(
 
 
 def test_move_needs_exactly_one_missing_match() -> None:
-    assert match_moves({"b.cbz": "f1"}, {7: "f1"}) == {"b.cbz": 7}
-    assert match_moves({"b.cbz": "f1"}, {7: "f1", 8: "f1"}) == {}
-    assert match_moves({"b.cbz": "f1", "c.cbz": "f1"}, {7: "f1"}) == {}
+    assert match_moves({"b.cbz": "f1"}, {7: "f1"}, {}) == {"b.cbz": 7}
+    assert match_moves({"b.cbz": "f1"}, {}, {7: "f1"}) == {"b.cbz": 7}
+    assert match_moves({"b.cbz": "f1"}, {7: "f1", 8: "f1"}, {}) == {}
+    assert match_moves({"b.cbz": "f1"}, {}, {7: "f1", 8: "f1"}) == {}
+    assert match_moves({"b.cbz": "f1", "c.cbz": "f1"}, {7: "f1"}, {}) == {}
+
+
+def test_a_comic_that_left_in_this_scan_comes_before_an_older_missing_one() -> None:
+    assert match_moves({"c": "f1"}, {8: "f1"}, {7: "f1"}) == {"c": 8}
+    # Two that left are no move, and the older one is not turned to instead.
+    assert match_moves({"c": "f1"}, {8: "f1", 9: "f1"}, {7: "f1"}) == {}
+    assert match_moves({"c": "f1", "d": "f1"}, {8: "f1"}, {7: "f1"}) == {}
 
 
 def test_swapped_files_are_matched_both_ways() -> None:
-    assert match_moves({"a": "f2", "b": "f1"}, {1: "f1", 2: "f2"}) == {"a": 2, "b": 1}
+    assert match_moves({"a": "f2", "b": "f1"}, {1: "f1", 2: "f2"}, {}) == {"a": 2, "b": 1}

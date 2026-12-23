@@ -79,7 +79,7 @@ Two interfaces keep the rest of the code independent of where and how comics are
 
 - Losing or silently changing a user's comics is the worst possible failure. The first version never writes to a library folder, apart from a temporary `.tankobox-probe-*` file that tests write access. Later file changes all go through the single journaled service in spec section 8.
 - An unreachable or unexpectedly empty library is **offline**, not deleted. Scans mark comics missing as their very last step, and ask for confirmation when more than 20% (and at least 10) vanish at once.
-- A comic's identity across moves is its **fingerprint**: a hash of page sizes and CRCs in reading order. It must not change with filename or `ComicInfo.xml`. A new file counts as a move only if exactly one missing comic matches it.
+- A comic's identity across moves is its **fingerprint**: a hash of page sizes and CRCs in reading order. It must not change with filename or `ComicInfo.xml`. A new file counts as a move only if exactly one comic with its fingerprint left its path in this scan (including one waiting to be confirmed as missing), or, if none did, exactly one already missing comic has it. Two new files with the same fingerprint are never a move.
 - Paths are stored twice: `relative_path` (NFC, for comparing) and `disk_path` (the exact name, for opening). macOS can return the same Japanese filename in either form.
 
 **Metadata**

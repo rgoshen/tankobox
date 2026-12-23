@@ -547,6 +547,105 @@ def test_renaming_a_large_folder_asks_nothing(env: Env) -> None:
     assert set(statuses(env).values()) == {FileStatus.PRESENT}
 
 
+# Several comics with the same pages
+
+
+def copies(env: Env, *names: str) -> None:
+    """The first name is a book, and the others copies of it, all scanned."""
+    book(env.root / names[0], 1)
+    for name in names[1:]:
+        shutil.copy(env.root / names[0], env.root / name)
+    env.scan()
+
+
+def test_the_comic_that_left_in_this_scan_is_the_one_that_moved(env: Env) -> None:
+    """a is copied to b, the copy read, a deleted, and b renamed to c."""
+    copies(env, "a.cbz")
+    shutil.copy(env.root / "a.cbz", env.root / "b.cbz")
+    env.scan()
+    env.read("b.cbz", 2)
+    older, newer = ids(env)["a.cbz"], ids(env)["b.cbz"]
+    (env.root / "a.cbz").unlink()
+    env.scan()
+
+    (env.root / "b.cbz").rename(env.root / "c.cbz")
+    env.scan()
+
+    assert ids(env) == {"a.cbz": older, "c.cbz": newer}
+    assert statuses(env) == {"a.cbz": FileStatus.MISSING, "c.cbz": FileStatus.PRESENT}
+    assert env.progress() == {newer: 2}
+
+
+def test_two_comics_that_left_together_are_no_move(env: Env) -> None:
+    copies(env, "a.cbz", "b.cbz")
+    before = set(ids(env).values())
+    (env.root / "a.cbz").rename(env.root / "c.cbz")
+    (env.root / "b.cbz").unlink()
+
+    env.scan()
+
+    assert ids(env)["c.cbz"] not in before
+    assert statuses(env) == {
+        "a.cbz": FileStatus.MISSING,
+        "b.cbz": FileStatus.MISSING,
+        "c.cbz": FileStatus.PRESENT,
+    }
+
+
+def test_two_comics_missing_from_before_are_no_move(env: Env) -> None:
+    copies(env, "a.cbz", "b.cbz")
+    book(env.root / "other.cbz", 2)
+    before = set(ids(env).values())
+    (env.root / "a.cbz").unlink()
+    (env.root / "b.cbz").unlink()
+    env.scan()
+
+    book(env.root / "c.cbz", 1)
+    env.scan()
+
+    assert ids(env)["c.cbz"] not in before
+
+
+def test_a_comic_waiting_to_be_confirmed_has_left_in_this_scan(env: Env) -> None:
+    thirty(env)
+    shutil.copy(env.root / "00.cbz", env.root / "copy.cbz")
+    env.scan()
+    copy = ids(env)["copy.cbz"]
+    (env.root / "00.cbz").unlink()
+    env.scan()
+    (env.root / "copy.cbz").rename(env.root.parent / "kept")
+    for number in range(1, 12):
+        (env.root / f"{number:02}.cbz").unlink()
+    env.scan()
+    assert env.library().pending_missing == 12
+
+    (env.root.parent / "kept").rename(env.root / "new.cbz")
+    env.scan()
+
+    assert ids(env)["new.cbz"] == copy
+
+
+def test_a_move_that_cannot_be_read_yet_is_still_preferred_later(
+    env: Env, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """b is renamed to c while an older copy is missing, and c fails to read once."""
+    copies(env, "a.cbz", "b.cbz")
+    book(env.root / "other.cbz", 2)
+    env.read("b.cbz", 2)
+    moved = ids(env)["b.cbz"]
+    (env.root / "a.cbz").unlink()
+    env.scan()
+
+    (env.root / "b.cbz").rename(env.root / "c.cbz")
+    with monkeypatch.context() as patch:
+        fail_on(patch, "c.cbz", PermissionError(errno.EACCES, "Permission denied"))
+        env.scan()
+    env.scan()
+
+    assert ids(env)["c.cbz"] == moved
+    assert env.progress() == {moved: 2}
+
+
 # Partial copies
 
 

@@ -528,17 +528,18 @@ class _Scan:
         with self.write() as session:
             library = self.library(session)
             gone = self._apply_moves(session, library, considered, set(vanished), listed)
-            marked = may_be_marked(
-                total, set(gone), set(library.waiting_ids), set(library.approved_ids)
-            )
+            approved = set(library.approved_ids)
+            marked = may_be_marked(total, set(gone), set(library.waiting_ids), approved)
+            asked = [comic_id for comic_id in gone if comic_id not in marked]
+            if fresh:
+                marked -= self._still_wanted(considered) - approved
             for start in range(0, len(gone), _CHUNK):
                 session.execute(
                     update(Comic)
                     .where(Comic.id.in_([i for i in gone[start : start + _CHUNK] if i in marked]))
                     .values(file_status=FileStatus.MISSING, status_reason=None)
                 )
-            library.waiting_ids = [comic_id for comic_id in gone if comic_id not in marked]
-            library.pending_missing = len(library.waiting_ids)
+            library.waiting_ids, library.pending_missing = asked, len(asked)
             library.approved_ids = []
             library.unread_files = self.unread
 
@@ -575,6 +576,21 @@ class _Scan:
                     del self.held[path]
                     self.ctx.item_failed(path, _LATER)
                     doubted.extend(ties[path])
+
+    def _still_wanted(self, considered: list[_Known]) -> set[int]:
+        """Comics that are not to be marked missing while some file is still unread.
+
+        Once marked, one is no longer preferred over an older missing comic with the same
+        pages, and a move still to be seen would be lost.
+        """
+        older = {k.fingerprint for k in considered if k.comic.status is FileStatus.MISSING}
+        return {
+            k.comic.id
+            for k in considered
+            if k.comic.status is not FileStatus.MISSING
+            and k.fingerprint is not None
+            and k.fingerprint in older
+        }
 
     def _check_before_finishing(self, *, may_be_missing: bool) -> None:
         self.ctx.raise_if_cancelled()
@@ -614,14 +630,23 @@ class _Scan:
             )
         }
         damaged_ids = {comic_id for comic_id, _ in self.damaged}
-        sources = {
-            k.comic.id: k.fingerprint
-            for k in considered
-            if k.fingerprint is not None and self._left(k, listed, damaged_ids)
-        }
-        moves = match_moves(new, sources)
+        # Comics that left their path in this scan, and those that had already gone. One
+        # that is waiting to be confirmed as missing is still not marked, so it is in the
+        # first, as is one whose file has just turned out damaged.
+        left: dict[int, str] = {}
+        missing: dict[int, str] = {}
+        for k in considered:
+            if k.fingerprint is None or not self._left(k, listed, damaged_ids):
+                continue
+            path, status = k.comic.relative_path, k.comic.status
+            stayed_damaged = (
+                status is FileStatus.UNREADABLE and k.comic.id in damaged_ids and path in listed
+            )
+            gone_before = status is FileStatus.MISSING or stayed_damaged
+            (missing if gone_before else left)[k.comic.id] = k.fingerprint
+        moves = match_moves(new, left, missing)
         # A comic may have been removed by hand while the files were being read.
-        rows = _comics_of(session, list(sources))
+        rows = _comics_of(session, [*left, *missing])
         moves = {path: comic_id for path, comic_id in moves.items() if comic_id in rows}
         moved = set(moves.values())
 

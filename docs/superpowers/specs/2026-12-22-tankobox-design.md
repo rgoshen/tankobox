@@ -103,7 +103,7 @@ The container runs as a non-root user set by `PUID` and `PGID`. **(call)**
 
 **Content fingerprint (call):** a hash over the size and CRC32 of each image in page order, read from the archive's index. It survives renames, metadata writes and repacking, so a moved comic keeps its history. PDFs and image folders use a hash of file contents. For cloud files that would need a full download, the fingerprint is calculated when the comic is first downloaded; until then a move is recognized by the service's checksum, where there is one. iCloud has none, so a CBR or PDF moved there before it was ever downloaded is treated as a new comic.
 
-If two present files share a fingerprint they are separate comics and count as duplicates. A new file is treated as a move only when exactly one comic with that fingerprint is missing.
+If two present files share a fingerprint they are separate comics and count as duplicates. A new file is treated as a move only when exactly one comic with that fingerprint left its path in this scan, or, if none did, when exactly one comic with that fingerprint was already missing. A comic waiting to be confirmed as missing counts as having left in this scan. Two or more new files with the same fingerprint are never a move.
 
 ## 7. Features
 

@@ -1,6 +1,6 @@
 """What a scan should change. Plain rules, with no disk or database."""
 
-from collections import Counter
+from collections import Counter, defaultdict
 from collections.abc import Sequence
 from dataclasses import dataclass
 from typing import Protocol
@@ -68,20 +68,29 @@ def plan_scan[F: FoundFile](
     return ScanPlan(False, to_read, [c.id for c in there if c.relative_path not in listed])
 
 
-def match_moves(new: dict[str, str], missing: dict[int, str]) -> dict[str, int]:
+def match_moves(
+    new: dict[str, str], left: dict[int, str], missing: dict[int, str]
+) -> dict[str, int]:
     """Which comic is now at which path, going by fingerprint.
 
-    ``new`` maps a path to what is at it, and ``missing`` a comic to what it was. They are
-    matched only where exactly one path and exactly one comic share a fingerprint.
+    ``new`` maps a path to what is at it, and ``left`` and ``missing`` a comic to what it
+    was: those that left their path in this scan, and those missing from before. A path is
+    matched only if no other path holds the same. It takes the one comic in ``left`` with its
+    fingerprint, or, if ``left`` has none, the one in ``missing``. Two or more are no match.
     """
     paths = Counter(new.values())
-    comics = Counter(missing.values())
-    found = {fingerprint: comic for comic, fingerprint in missing.items()}
-    return {
-        path: found[fingerprint]
-        for path, fingerprint in new.items()
-        if paths[fingerprint] == 1 and comics[fingerprint] == 1
-    }
+    tiers: list[defaultdict[str, list[int]]] = []
+    for comics in (left, missing):
+        tier: defaultdict[str, list[int]] = defaultdict(list)
+        for comic, fingerprint in comics.items():
+            tier[fingerprint].append(comic)
+        tiers.append(tier)
+    moves = {}
+    for path, fingerprint in new.items():
+        found = next((tier[fingerprint] for tier in tiers if fingerprint in tier), [])
+        if paths[fingerprint] == 1 and len(found) == 1:
+            moves[path] = found[0]
+    return moves
 
 
 def needs_confirmation(total: int, missing: int) -> bool:
