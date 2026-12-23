@@ -27,11 +27,15 @@ A Docker web app that scans comic and manga libraries, lets you browse and searc
 **Approach:**
 Test-first on `feature/libraries-and-reader`, following the plan. Approved 2026-12-22 after the Part A checkpoint, with the plan changes recorded in the plan.
 
+Tasks 5 to 18 are done, apart from step 4 of Task 18: Rick's trial with a real library mounted read-only.
+
+Left for later: a published image; clearing covers of comics that are gone; trying a Linux host or NAS, a real manga collection, a reverse proxy in front, and the CI browser tests, which have not run yet; choosing a licence.
+
 **Tests:**
 As listed in each plan task, with at least 80% coverage on changed code.
 
 **Risks & Tradeoffs:**
-For Task 18's README: don't mount host folders that overlap (one inside another, or the same one twice) under `/libraries`. Inside the container they look like separate folders, so the library overlap check can't detect it, and the same comics would be listed twice and later changed from two places.
+Don't mount host folders that overlap (one inside another, or the same one twice) under `/libraries`. Inside the container they look like separate folders, so the library overlap check can't detect it, and the same comics would be listed twice and later changed from two places.
 
 The compressed, solid and Blake2 RAR test files were made once with the `rar` program and are in `tests/data/`; changing them needs `rar` again. Part A was measured on one fast Mac, so speed on a home server is still unproven.
 

@@ -1,5 +1,19 @@
 # Summary
 
+## [2026-12-23 08:49] Commit Summary
+
+**Change Type:** Docs
+**Scope:** project documents
+
+**Summary:**
+The README is now an install guide for someone with a home server. New: `CONTRIBUTING.md`, `ARCHITECTURE.md`, and ADRs 0002 (Python web app) and 0003 (SQLite job queue). `TODO.md` and `CLAUDE.md` say what is built. Two screenshots that nothing used, showing a line the app no longer has, are deleted.
+
+**Rationale:**
+The documents say what this version can't do and what has not been tried: a Linux host, a real manga collection, a reverse proxy in front. The install, proxy setting, password reset, backup and restore commands were run against a container built from a copy of this branch, as were restarting and going back to an earlier version. ADR 0002 lists the alternatives the design spec weighed.
+
+**References:**
+- TODO.md: Feature, Part B first usable version (plan Task 18)
+
 ## [2026-12-25 00:56] Commit Summary
 
 **Change Type:** Fix
