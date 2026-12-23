@@ -29,7 +29,7 @@ from factories import (
 from tankobox.application import catalog, scan_reading, scanning
 from tankobox.application.jobs import Job, JobContext, JobQueue, JobState, JobStopped, Lane
 from tankobox.application.libraries import LibraryService, NothingToConfirm
-from tankobox.application.ports.comics import MissingToolError, NeedsLocalFile
+from tankobox.application.ports.comics import AbortedError, MissingToolError, NeedsLocalFile
 from tankobox.application.ports.storage import PathOutsideRoot
 from tankobox.config import Settings
 from tankobox.domain import image_rules
@@ -1848,6 +1848,27 @@ def test_covers_are_not_made_twice(env: Env, monkeypatch: pytest.MonkeyPatch) ->
 
     assert made == []
     assert image_rules.COVER_SIZE == (300, 450)
+
+
+@pytest.mark.parametrize(
+    "error, warned", [(AbortedError("decoding was stopped"), False), (ValueError("boom"), True)]
+)
+def test_only_a_cover_that_failed_is_warned_of_not_one_that_was_stopped(
+    env: Env,
+    monkeypatch: pytest.MonkeyPatch,
+    caplog: pytest.LogCaptureFixture,
+    error: Exception,
+    warned: bool,
+) -> None:
+    def fail(reader: object, stopped: object) -> bytes:
+        raise error
+
+    book(env.root / "a.cbz", 1)
+    monkeypatch.setattr(image_drawing, "make_cover", fail)
+
+    env.scan()
+
+    assert ("a cover could not be made for a.cbz" in caplog.text) is warned
 
 
 def test_the_worker_scans_every_library_by_itself(env: Env) -> None:

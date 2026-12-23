@@ -1,5 +1,22 @@
 # Summary
 
+## [2026-12-23 06:59] Commit Summary
+
+**Change Type:** Fix
+**Scope:** scanner
+
+**Summary:**
+A scan that is stopped while it draws covers no longer logs a warning with a traceback for each.
+
+**Rationale:**
+The cover is made when it is first asked for, so there is nothing to report. Other failures are still logged.
+
+**Bug Fix Context (if applicable):**
+Stopping a decoder raises `AbortedError`, which `_cover` caught with everything else.
+
+**References:**
+- TODO.md: Feature, Part B first usable version
+
 ## [2026-12-23 05:32] Commit Summary
 
 **Change Type:** Fix

@@ -13,6 +13,7 @@ from itertools import islice
 from tankobox.application.comic_files import check_still_there
 from tankobox.application.listing import FORMATS, extension
 from tankobox.application.ports.comics import (
+    AbortedError,
     ComicReader,
     MissingToolError,
     NeedsLocalFile,
@@ -81,6 +82,9 @@ def _cover(
     try:
         if not covers.path(fingerprint).exists():
             covers.save(fingerprint, drawing.make_cover(comic, stopped))
+    except AbortedError:
+        # The scan is ending, which is no fault of the comic's.
+        pass
     except Exception:
         # It is made again when it is first asked for.
         log.warning("a cover could not be made for %s", path, exc_info=True)
