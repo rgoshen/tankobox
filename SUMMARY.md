@@ -3,6 +3,20 @@
 ## [2026-12-22 18:08] Commit Summary
 
 **Change Type:** Feature
+**Scope:** images
+
+**Summary:**
+Cover, page list and page routes; one shared unpack per comic; resizing to fixed widths; a shipped placeholder; a worker job for missing covers.
+
+**Rationale:**
+Pages unpack once on two threads and each request waits only for its own page. JPEG q90 4:4:4 with Lanczos for resized pages. JXL pages are placeholders: no suitable licensed decoder.
+
+**References:**
+- TODO.md: Part B first usable version, plan Task 12
+
+## [2026-12-22 18:08] Commit Summary
+
+**Change Type:** Feature
 **Scope:** page cache
 
 **Summary:**

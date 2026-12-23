@@ -4,7 +4,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## Status
 
-Tankobox is a self-hosted web app, shipped as one Docker image, for organizing, tagging, converting and reading comics and manga. Part A was approved on 2026-12-22; Part B is under way on `feature/libraries-and-reader`. Tasks 5 to 11 are done: the project setup, settings, core enums, database schema, CI, the domain rules for filenames, page order and metadata ranking, the archive and `ComicInfo.xml` readers, the job queue and worker, the web app's setup, login, health, library and folder picker routes, and the library scanner with its covers and scheduled scans exist. The `tankobox` command only has `reset-password` so far, so nothing starts the server or the worker yet. The rest of the commands and code layout below come from the plan and don't exist until the task that creates them is done. Update this file as they land.
+Tankobox is a self-hosted web app, shipped as one Docker image, for organizing, tagging, converting and reading comics and manga. Part A was approved on 2026-12-22; Part B is under way on `feature/libraries-and-reader`. Tasks 5 to 12 are done: the project setup, settings, core enums, database schema, CI, the domain rules for filenames, page order and metadata ranking, the archive and `ComicInfo.xml` readers, the job queue and worker, the web app's setup, login, health, library and folder picker routes, the library scanner with its covers and scheduled scans, and the cover and page routes with their page cache exist. The `tankobox` command only has `reset-password` so far, so nothing starts the server or the worker yet. The rest of the commands and code layout below come from the plan and don't exist until the task that creates them is done. Update this file as they land.
 
 - **Design spec** (what and why; approved): `docs/superpowers/specs/2026-12-22-tankobox-design.md`. Items marked **(call)** were the document author's choices, not Rick's.
 - **Current plan** (how, task by task): `docs/superpowers/plans/2026-12-22-libraries-and-reader.md`. It covers the spikes and the first usable version. Cloud storage, metadata editing and file changes, plugins, Comic Vine and smart lists each get a later plan, so don't build them early.
@@ -84,6 +84,12 @@ Two interfaces keep the rest of the code independent of where and how comics are
 - A once-good comic whose file is now damaged, or can't be read and is not the size and time on record, keeps everything. If another new or changed file has its pages, the comic moves there. A damaged file then gets its own record; one that can't be read gets none until it can be.
 - A comic's identity across moves is its **fingerprint**: a hash of page sizes and CRCs in reading order. It must not change with filename or `ComicInfo.xml`. A new file counts as a move only if exactly one comic with its fingerprint left its path in this scan (including one waiting to be confirmed as missing), or, if none did, exactly one already missing comic has it. Two new files with the same fingerprint are never a move.
 - Paths are stored twice: `relative_path` (NFC, for comparing) and `disk_path` (the exact name, for opening). macOS can return the same Japanese filename in either form.
+
+**Page images**
+
+- Cache pages and covers by fingerprint, never by comic id (SQLite reuses ids). Never store or serve a page before the opened file's fingerprint has matched the database.
+- Only a URL whose `v` is the current fingerprint is `immutable`. Placeholders, 202s and errors are `no-store`. Image errors carry a `code` for the web app to translate.
+- Only the web process may own the page cache (`/config/cache/pages`). JXL can't be decoded, so those pages are placeholders.
 
 **Metadata**
 
