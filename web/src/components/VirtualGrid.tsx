@@ -17,20 +17,9 @@ import {
 } from 'react'
 
 import { strings } from '../strings'
+import { keep, recall } from './places'
 
 const OVERSCAN = 4
-
-interface Place {
-  /** The first item of the first row on screen. */
-  anchor: number
-  /** How far that row is scrolled past; below zero above the grid. */
-  delta: number
-  /** The item with the tab stop. */
-  active: number
-}
-
-// By history entry, so that going back returns to the same place.
-const places = new Map<string, Place>()
 
 export interface Layout {
   columns: number
@@ -67,7 +56,7 @@ export function VirtualGrid<T extends { href: string }>(props: GridProps<T>) {
   const grid = useRef<HTMLDivElement>(null)
   const [width, setWidth] = useState(0)
   const [margin, setMargin] = useState(0)
-  const [remembered] = useState(() => (memoryKey ? places.get(memoryKey) : undefined))
+  const [remembered] = useState(() => (memoryKey ? recall(memoryKey) : undefined))
   const [chosen, setChosen] = useState(remembered?.active ?? 0)
   const active = clamp(chosen, total - 1)
 
@@ -108,7 +97,7 @@ export function VirtualGrid<T extends { href: string }>(props: GridProps<T>) {
   }, [])
 
   const remember = useCallback(() => {
-    if (key.current) places.set(key.current, { ...place.current })
+    if (key.current) keep(key.current, place.current)
   }, [])
 
   useLayoutEffect(() => {

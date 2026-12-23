@@ -20,6 +20,7 @@ HTMLElement.prototype.scrollIntoView ??= () => {}
 beforeEach(() => {
   FakeEventSource.instances = []
   installLayout()
+  sessionStorage.clear()
   vi.stubGlobal('EventSource', FakeEventSource)
 })
 

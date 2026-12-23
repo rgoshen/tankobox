@@ -1,5 +1,19 @@
 # Summary
 
+## [2026-12-23 03:09] Commit Summary
+
+**Change Type:** Feature
+**Scope:** web
+
+**Summary:**
+Where each list was left is kept in the tab's session storage, under its history entry, so reloading the list, or a comic opened from it, returns to the same place. The latest 50 are kept, and a browser that refuses storage still remembers while the page is open.
+
+**Rationale:**
+Session storage lasts as long as the history it is keyed by. The router's own scroll restoration is off for a library's page, as only the grid knows how tall that page will be.
+
+**References:**
+- TODO.md: Feature, Part B first usable version (plan Task 15)
+
 ## [2026-12-25 00:19] Commit Summary
 
 **Change Type:** Fix
