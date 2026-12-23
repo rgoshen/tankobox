@@ -206,3 +206,15 @@ test('with nothing mounted, focus goes to what to do, and to the list once there
   await screen.findByRole('option', { name: 'comics' })
   expect(screen.getByRole('listbox')).toHaveFocus()
 })
+
+test('a folder with nothing inside says so to a screen reader', async () => {
+  new Server()
+  const { user } = await onThisComputer()
+  await screen.findByRole('option', { name: 'comics' })
+  const status = screen.getByRole('status')
+  expect(status).toBeEmptyDOMElement()
+
+  await user.click(screen.getByRole('option', { name: 'comics' }))
+
+  await waitFor(() => expect(status).toHaveTextContent('No folders inside this one'))
+})

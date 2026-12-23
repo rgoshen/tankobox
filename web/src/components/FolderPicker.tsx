@@ -99,6 +99,7 @@ export function FolderPicker({ onChoose }: Props) {
   }
 
   const current = names.at(-1)
+  const none = filter ? text.noMatch : text.empty
   return (
     <div className="picker">
       <nav aria-label={text.pathLabel}>
@@ -116,6 +117,11 @@ export function FolderPicker({ onChoose }: Props) {
           ))}
         </ol>
       </nav>
+
+      {/* An option that can't be chosen is not read out on its own. */}
+      <p role="status" className="visually-hidden">
+        {listing.data && folders.length === 0 ? none : ''}
+      </p>
 
       {listing.isError ? (
         <>
@@ -173,7 +179,7 @@ export function FolderPicker({ onChoose }: Props) {
             ))}
             {folders.length === 0 && (
               <li role="option" aria-selected={false} aria-disabled="true">
-                {listing.isPending ? text.loading : filter ? text.noMatch : text.empty}
+                {listing.isPending ? text.loading : none}
               </li>
             )}
           </ul>

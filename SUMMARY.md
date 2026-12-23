@@ -6,6 +6,20 @@
 **Scope:** web
 
 **Summary:**
+Opening a folder with none inside is announced through a status region.
+
+**Rationale:**
+The disabled option that says so is not read out by itself.
+
+**References:**
+- TODO.md: Part B first usable version, plan Task 14
+
+## [2026-12-22 21:28] Commit Summary
+
+**Change Type:** Fix
+**Scope:** web
+
+**Summary:**
 The highlighted folder keeps a highlight when the system forces its colours.
 
 **Rationale:**
