@@ -6,6 +6,20 @@
 **Scope:** scanner
 
 **Summary:**
+The cover and read failure log lines name the file relative to the library.
+
+**Rationale:**
+Without it a log line could not be traced to a comic.
+
+**References:**
+- TODO.md: Part B first usable version, plan Task 11
+
+## [2026-12-22 17:29] Commit Summary
+
+**Change Type:** Fix
+**Scope:** scanner
+
+**Summary:**
 A rename or type change keeps locked values that came from the name. Names are read again for every comic of the old type, including those about to be read.
 
 **Rationale:**

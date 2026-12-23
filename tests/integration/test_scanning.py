@@ -1164,6 +1164,22 @@ def test_a_comic_that_stays_damaged_has_its_name_read_again_for_a_new_type(env: 
     assert env.comics()["Saga v02 c003.cbz"].number_sort == 3
 
 
+@pytest.mark.parametrize("fault", ["cover", "read"])
+def test_the_log_says_which_comic_failed(
+    env: Env, monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture, fault: str
+) -> None:
+    book(env.root / "Saga" / "a.cbz", 1)
+
+    def broken(*args: object) -> None:
+        raise RuntimeError("a fault of ours")
+
+    monkeypatch.setattr(scanning, "make_cover" if fault == "cover" else "open_comic", broken)
+
+    env.scan()
+
+    assert "Saga/a.cbz" in caplog.text
+
+
 # Interruption
 
 

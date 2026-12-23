@@ -124,13 +124,13 @@ def _comicinfo(comic: ComicReader) -> tuple[dict[str, str], str | None]:
         return {}, f"Its ComicInfo.xml was not used: {error.reason}."
 
 
-def _cover(comic: ComicReader, config_dir: Path, fingerprint: str) -> None:
+def _cover(comic: ComicReader, config_dir: Path, fingerprint: str, path: str) -> None:
     try:
         if not cover_path(config_dir, fingerprint).exists():
             save_cover(config_dir, fingerprint, make_cover(comic))
     except Exception:
         # It is made again when it is first asked for.
-        log.warning("a cover could not be made", exc_info=True)
+        log.warning("a cover could not be made for %s", path, exc_info=True)
 
 
 def _check_still_there(storage: Storage, disk_path: str) -> None:
@@ -155,7 +155,7 @@ def _read_comic(storage: Storage, file: DiskFile, config_dir: Path) -> _Read | _
             with open_comic(storage.source(file.disk_path)) as comic:
                 fingerprint = comic.fingerprint()
                 metadata, note = _comicinfo(comic)
-                _cover(comic, config_dir, fingerprint)
+                _cover(comic, config_dir, fingerprint, file.relative_path)
                 return _Read(file, comic.format, fingerprint, len(comic.pages), metadata, note)
         except NeedsLocalFile as error:
             return _Failed(file, f"Not read: {error.reason}.")
@@ -172,7 +172,7 @@ def _read_comic(storage: Storage, file: DiskFile, config_dir: Path) -> _Read | _
     except MissingToolError:
         return _Failed(file, "A program Tankobox needs to read it is not installed.")
     except Exception:
-        log.exception("a comic could not be read")
+        log.exception("a comic could not be read: %s", file.relative_path)
         return _Failed(file, "Something went wrong while reading it. The log has the details.")
 
 
