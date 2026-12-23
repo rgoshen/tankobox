@@ -1,5 +1,19 @@
 # Summary
 
+## [2026-12-22 21:44] Commit Summary
+
+**Change Type:** Docs
+**Scope:** docs
+
+**Summary:**
+Screenshots of the setup, sign-in and library screens, made with generated comics. A comment on the library card now says which scan it shows.
+
+**Rationale:**
+Pull requests that change screens need screenshots, and the README will use them.
+
+**References:**
+- TODO.md: Part B first usable version, plan Task 14
+
 ## [2026-12-22 21:37] Commit Summary
 
 **Change Type:** Fix

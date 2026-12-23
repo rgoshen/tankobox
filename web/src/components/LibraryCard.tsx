@@ -20,7 +20,7 @@ function changedNothing(error: unknown): boolean {
 
 interface Props {
   library: Library
-  /** Its newest scan. */
+  /** Its running scan, or else its newest. */
   job: Job | undefined
   onRemoved: () => void
 }
