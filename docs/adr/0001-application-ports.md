@@ -31,7 +31,7 @@ It was done in seven phases ([plan](../superpowers/plans/2026-12-22-application-
 | `comics` | `ComicReader`, `OpenComic`, `ParseComicInfo` and the errors of reading | `archives/`, `comicinfo` |
 | `images` | the page cache, cover store, drawing and JPEG XL decoder | `page_cache`, `image_drawing`, `jxl` |
 
-Two things stay outside the ports. A cover is reached through the `Path` that `CoverStore` gives, and the note of a failed cover is kept beside it by the cover job. A comic in a local folder is looked at through `ComicSource.local_path`, to see whether the file changed while it was read.
+Two things stay outside the ports. A cover is reached through the `Path` that `CoverStore` gives, and the note of a failed cover is kept beside it by the cover job. `ComicSource.local_path`, set for a comic on this computer, is also used past the port: to see whether the file changed while it was read, and to test for and list a folder of images.
 
 ## Alternative considered: keep SQLAlchemy in the application layer
 

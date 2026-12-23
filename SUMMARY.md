@@ -1,5 +1,19 @@
 # Summary
 
+## [2026-12-23 02:25] Commit Summary
+
+**Change Type:** Refactor
+**Scope:** web, scanning, ports, docs
+
+**Summary:**
+`web/app.py` answers 503 for `DatabaseBusy` only; the branch for SQLAlchemy's own error is gone. The scanner uses `check_still_there` from `comic_files` instead of its own copy. The spec, `CLAUDE.md`, ADR 0001 and the port docstrings are brought up to date: what a storage without local paths can't give, the other use of `local_path`, and `ToolError` from the readers.
+
+**Rationale:**
+Every database access of the web process goes through the unit of work, which already turns a locked database into `DatabaseBusy`, including session opening, commit and rollback; the health route catches everything itself. So nothing could reach the removed branch.
+
+**References:**
+- TODO.md: Refactor, application ports, phase 7
+
 ## [2026-12-23 02:05] Commit Summary
 
 **Change Type:** Test

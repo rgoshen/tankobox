@@ -10,6 +10,7 @@ from concurrent.futures import FIRST_COMPLETED, Future, ThreadPoolExecutor, wait
 from dataclasses import dataclass, field
 from itertools import islice
 
+from tankobox.application.comic_files import check_still_there
 from tankobox.application.listing import FORMATS, extension
 from tankobox.application.ports.comics import (
     ComicReader,
@@ -85,16 +86,6 @@ def _cover(
         log.warning("a cover could not be made for %s", path, exc_info=True)
 
 
-def _check_still_there(storage: Storage, disk_path: str) -> None:
-    """Raises ``OSError`` if the file can no longer be read at all."""
-    source = storage.source(disk_path)
-    if source.local_path is not None and source.local_path.is_dir():
-        next(source.local_path.iterdir(), None)
-        return
-    with source.open() as stream:
-        stream.read(1)
-
-
 def system_words(error: OSError) -> str:
     # The rest of the error names server paths.
     return f"It can't be read: {error.strerror or 'unknown error'}."
@@ -121,7 +112,7 @@ def _read_comic(
             return Failed(file, f"Not read: {error.reason}.")
         except UnreadableComic as error:
             # A share that drops can make a good file look cut off.
-            _check_still_there(storage, file.disk_path)
+            check_still_there(storage, file.disk_path)
             return Read(file, by_name, damaged=f"Not a readable comic: {error.reason}.")
     except PathOutsideRoot:
         return Failed(file, "It leads outside the library.")

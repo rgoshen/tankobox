@@ -135,8 +135,10 @@ class OpenComic(Protocol):
     def __call__(self, source: ComicSource, limits: Limits | None = None) -> ComicReader:
         """The reader for the file's format, which its contents say, not its name.
 
-        Raises ``UnreadableComic`` for a file that is not a usable comic, and ``OSError`` when the
-        storage fails. The reader must be closed, which using it in ``with`` does.
+        Raises ``UnreadableComic`` for a file that is not a usable comic, ``OSError`` when the
+        storage fails, and ``ToolError`` for a fault of ours, such as ``MissingToolError`` for a
+        program that is not installed. The reader must be closed, which using it in ``with``
+        does.
         """
 
 
