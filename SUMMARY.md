@@ -1,5 +1,19 @@
 # Summary
 
+## [2026-12-22 17:08] Commit Summary
+
+**Change Type:** Feature
+**Scope:** domain
+
+**Summary:**
+Rules for what a scan should change: what to read, what vanished, which comic moved where, and when marking comics missing needs the user's word.
+
+**Rationale:**
+Plain functions, so the riskiest decisions are tested without disk or database.
+
+**References:**
+- TODO.md: Part B first usable version, plan Task 11
+
 ## [2026-12-22 16:58] Commit Summary
 
 **Change Type:** Fix
