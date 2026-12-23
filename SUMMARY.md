@@ -2,6 +2,20 @@
 
 ## [2026-12-22 17:31] Commit Summary
 
+**Change Type:** Docs
+**Scope:** migrations
+
+**Summary:**
+Reworded a comment in migration 0006.
+
+**Rationale:**
+upgrade() already turns foreign keys off, so a rebuild would not have deleted comics, as the comment and the previous entry's rationale said. The column is dropped in place because that is simpler.
+
+**References:**
+- TODO.md: Part B first usable version, plan Task 11
+
+## [2026-12-22 17:31] Commit Summary
+
 **Change Type:** Fix
 **Scope:** scanner
 

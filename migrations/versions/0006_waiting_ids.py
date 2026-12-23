@@ -14,8 +14,7 @@ depends_on = None
 
 
 def upgrade() -> None:
-    # SQLite drops the column in place. A batch operation would rebuild the table, and
-    # dropping the old one would delete every comic with it.
+    # SQLite drops the column in place, so the table need not be rebuilt.
     op.drop_column("library", "approved_missing")
     for name in ("waiting_ids", "approved_ids"):
         op.add_column("library", sa.Column(name, sa.JSON(), nullable=False, server_default="[]"))
