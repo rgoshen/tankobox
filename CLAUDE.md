@@ -62,7 +62,7 @@ RAR tests need `unar` installed, and JPEG XL tests need `djxl` and `jxlinfo` (li
 
 Database changes go in a new migration under `migrations/versions/`, and `infrastructure/tables.py` must match it (`test_models_match_migrations` checks). The schema is only ever changed through `upgrade()`, which runs all pending migrations in one transaction. The `comic_search` and `comic_search_trigram` FTS5 tables have no model.
 
-The scanner calls `catalog.reindex` in the transaction that changes a comic's fields or path, and anything else that changes them must too. A trigger removes a comic's index rows with it. Comic and library ids are never used again (`AUTOINCREMENT`). A migration that rebuilds either table must keep that, and one that rebuilds `comic` must create the trigger again. `domain/search.py` folds both what is indexed and what is asked for; changing it needs a migration that reindexes.
+A comic's search rows are written in the transaction that changes its fields or path: the scanner through `search_index.write`, anything else through `catalog.reindex`. A trigger removes a comic's index rows with it. Comic and library ids are never used again (`AUTOINCREMENT`). A migration that rebuilds either table must keep that, and one that rebuilds `comic` must create the trigger again. `domain/search.py` folds both what is indexed and what is asked for; changing it needs a migration that reindexes.
 
 ## Architecture
 
@@ -75,7 +75,7 @@ They communicate only through one SQLite database (WAL mode) in `/config`, which
 
 Layers are `domain` → `application` → `infrastructure`, with `web/` and `worker/` at the edges. `domain/` may import only the standard library and itself; `tests/unit/test_layers.py` enforces this.
 
-`application/` is to depend only on interfaces it owns, in `application/ports/`, and to import nothing from `infrastructure` and no database library (`docs/adr/0001-application-ports.md`). It is being converted in phases (`docs/superpowers/plans/2026-12-22-application-ports.md`), login, jobs and libraries first. Only `auth`, `jobs` and `libraries` use the ports so far. `tests/unit/test_layers.py` checks the rule and lists the modules not converted yet; take a module off the list when you convert it.
+`application/` is to depend only on interfaces it owns, in `application/ports/`, and to import nothing from `infrastructure` and no database library (`docs/adr/0001-application-ports.md`). It is being converted in phases (`docs/superpowers/plans/2026-12-22-application-ports.md`), login, jobs, libraries, and browsing and search first. Only `auth`, `jobs`, `libraries` and `catalog` use the ports so far. `tests/unit/test_layers.py` checks the rule and lists the modules not converted yet; take a module off the list when you convert it.
 
 Two interfaces keep the rest of the code independent of where and how comics are stored:
 

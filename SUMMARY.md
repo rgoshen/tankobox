@@ -1,5 +1,19 @@
 # Summary
 
+## [2026-12-22 23:22] Commit Summary
+
+**Change Type:** Docs
+**Scope:** docs
+
+**Summary:**
+CLAUDE.md lists the catalogue as converted and says how search rows are written, and TODO.md marks phase 4 done.
+
+**Rationale:**
+Keeps the status true for the next phase.
+
+**References:**
+- TODO.md: Refactor, application ports, phase 4
+
 ## [2026-12-22 23:20] Commit Summary
 
 **Change Type:** Refactor
