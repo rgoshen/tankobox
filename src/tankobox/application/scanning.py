@@ -378,6 +378,7 @@ def _store(
         elif read.damaged is not None and comic.fingerprint is not None:
             # It was a good comic once: everything about it is kept.
             comic.disk_path = read.file.disk_path
+            comic.size, comic.mtime_ns = read.file.size, read.file.mtime_ns
             comic.file_status, comic.status_reason = FileStatus.UNREADABLE, read.damaged
             continue
         else:
@@ -571,7 +572,11 @@ class _Scan:
             else:
                 self.damaged.append((comic_id, result))
                 assert known is not None
-                if known.comic.status is not FileStatus.UNREADABLE:
+                # Newly damaged, or still changing since the last scan: perhaps a copy that
+                # is arriving. A file that stays as it was found is taken to be damaged.
+                before = (known.comic.status, known.comic.size, known.comic.mtime_ns)
+                now = (FileStatus.UNREADABLE, result.file.size, result.file.mtime_ns)
+                if before != now:
                     self.unsettled.add(fingerprint)
             return
         assert result.fingerprint is not None

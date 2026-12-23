@@ -623,12 +623,27 @@ def test_a_copy_still_arriving_at_the_old_name_does_not_take_the_progress(env: E
     (env.root / "02.cbz").write_bytes(arriving[:100])
 
     env.scan()
+    # Still arriving an hour later.
+    (env.root / "02.cbz").write_bytes(arriving[:200])
+    env.scan()
     (env.root / "02.cbz").write_bytes(arriving)
     env.scan()
 
     assert ids(env)["03.cbz"] == original
     assert ids(env)["02.cbz"] != original
     assert env.progress() == {original: 2}
+
+
+def test_a_file_that_stays_damaged_does_not_hold_up_a_good_copy(env: Env) -> None:
+    book(env.root / "a.cbz", 1)
+    env.scan()
+    shutil.copy(env.root / "a.cbz", env.root / "good.cbz")
+    (env.root / "a.cbz").write_bytes(b"junk")
+
+    env.scan()
+    env.scan()
+
+    assert statuses(env) == {"a.cbz": FileStatus.UNREADABLE, "good.cbz": FileStatus.PRESENT}
 
 
 def test_a_comic_moved_by_copying_keeps_its_progress(env: Env) -> None:

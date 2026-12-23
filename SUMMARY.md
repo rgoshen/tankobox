@@ -1,5 +1,22 @@
 # Summary
 
+## [2026-12-22 17:12] Commit Summary
+
+**Change Type:** Fix
+**Scope:** scanning
+
+**Summary:**
+A damaged file that is still changing keeps holding back its content's new home, not just on the first scan. Its size and time are now stored as last seen.
+
+**Rationale:**
+A file that stays the same is taken to be damaged, so a good copy of it is not held for ever.
+
+**Bug Fix Context:**
+A copy still arriving at a renamed comic's old name on two scans let the renamed file be imported as new, and the progress then stayed with the wrong pages.
+
+**References:**
+- TODO.md: Part B first usable version, plan Task 11
+
 ## [2026-12-22 17:08] Commit Summary
 
 **Change Type:** Feature
