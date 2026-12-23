@@ -1,0 +1,112 @@
+import { useMutation, useQueryClient } from '@tanstack/react-query'
+import { useNavigate } from '@tanstack/react-router'
+import { type FormEvent, useEffect, useRef, useState } from 'react'
+
+import { api, ApiError } from '../api'
+import { Field } from '../components/Field'
+import { Doorway, Heading } from '../components/Page'
+import { meQuery, type Schemas } from '../queries'
+import { errorText, strings } from '../strings'
+
+const text = strings.setup
+type Name = 'code' | 'username' | 'password'
+type Errors = Partial<Record<Name, string>>
+
+// The server's rules. It checks them again.
+function check({ code, username, password }: Record<Name, string>): Errors {
+  const errors: Errors = {}
+  if (!code.trim()) errors.code = text.missingCode
+  if (!username.trim() || username.trim().length > 64) errors.username = text.badUsername
+  if (password.length < 12 || password.length > 1024) errors.password = text.badPassword
+  return errors
+}
+
+/** What the server refused, beside the field it is about. */
+function fieldErrors(error: unknown): Errors {
+  if (!(error instanceof ApiError)) return {}
+  // A 403 is also how a request from somewhere else is refused, which is not the code's fault.
+  if (error.status === 403 && /setup code/i.test(error.message)) return { code: text.wrongCode }
+  if (error.status !== 422) return {}
+  const errors: Errors = {}
+  if (error.message.includes('body.code')) errors.code = text.wrongCode
+  if (error.message.includes('body.username')) errors.username = text.badUsername
+  if (error.message.includes('body.password')) errors.password = text.badPassword
+  return errors
+}
+
+export function Setup() {
+  const navigate = useNavigate()
+  const queryClient = useQueryClient()
+  const [values, setValues] = useState({ code: '', username: '', password: '' })
+  const [errors, setErrors] = useState<Errors>({})
+  const form = useRef<HTMLFormElement>(null)
+
+  const create = useMutation({
+    mutationFn: () =>
+      api<Schemas['User']>('/api/setup', { method: 'POST', json: values, expect401: true }),
+    onSuccess: async (user) => {
+      queryClient.setQueryData(meQuery.queryKey, user)
+      await navigate({ to: '/' })
+    },
+    onError: async (error) => {
+      if (error instanceof ApiError && error.status === 409) await navigate({ to: '/login' })
+      else setErrors(fieldErrors(error))
+    },
+  })
+
+  useEffect(() => {
+    const first = (['code', 'username', 'password'] as const).find((name) => errors[name])
+    if (first) (form.current?.elements.namedItem(first) as HTMLInputElement | null)?.focus()
+  }, [errors])
+
+  const submit = (event: FormEvent) => {
+    event.preventDefault()
+    const found = check(values)
+    setErrors(found)
+    create.reset()
+    if (Object.keys(found).length === 0) create.mutate()
+  }
+
+  const field = (name: Name) => ({
+    name,
+    label: text[name],
+    value: values[name],
+    error: errors[name],
+    onChange: (event: { target: HTMLInputElement }) =>
+      setValues((old) => ({ ...old, [name]: event.target.value })),
+  })
+  const formError = create.isError && Object.keys(fieldErrors(create.error)).length === 0
+
+  return (
+    <Doorway>
+      <Heading>{text.title}</Heading>
+      <p>{text.codeHelp}</p>
+      <pre tabIndex={0}>
+        <code>{text.logCommand}</code>
+      </pre>
+      <form ref={form} onSubmit={submit} noValidate>
+        <Field
+          {...field('code')}
+          autoComplete="one-time-code"
+          autoCapitalize="characters"
+          spellCheck={false}
+        />
+        <Field {...field('username')} autoComplete="username" autoCapitalize="none" />
+        <Field
+          {...field('password')}
+          type="password"
+          autoComplete="new-password"
+          hint={text.passwordHint}
+        />
+        {formError && (
+          <p className="error" role="alert">
+            {errorText(create.error)}
+          </p>
+        )}
+        <button type="submit" className="primary" disabled={create.isPending}>
+          {create.isPending ? text.submitting : text.submit}
+        </button>
+      </form>
+    </Doorway>
+  )
+}

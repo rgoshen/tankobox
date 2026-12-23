@@ -1,5 +1,19 @@
 # Summary
 
+## [2026-12-22 21:09] Commit Summary
+
+**Change Type:** Feature
+**Scope:** web
+
+**Summary:**
+Setup and login screens, the signed-in shell with sign out, and routing: setup first, then login, then back to the page that was asked for.
+
+**Rationale:**
+Code-based TanStack routes keep Tasks 15 and 16 to adding a route. Return paths are limited to this app's own pages, and a 403 is blamed on the setup code only when the server says so.
+
+**References:**
+- TODO.md: Part B first usable version, plan Task 14
+
 ## [2026-12-25 00:12] Commit Summary
 
 **Change Type:** Fix

@@ -27,3 +27,157 @@ h3 {
   line-height: 1.15;
   overflow-wrap: anywhere;
 }
+
+a {
+  color: var(--action);
+}
+
+a.wordmark {
+  text-decoration: none;
+}
+
+.wordmark {
+  font-family: 'Bricolage Grotesque Variable', system-ui, sans-serif;
+  font-size: 1.25rem;
+  font-weight: 800;
+  color: var(--ink);
+}
+
+:focus-visible {
+  outline: 3px solid var(--action);
+  outline-offset: 2px;
+}
+
+h1:focus:not(:focus-visible) {
+  outline: none;
+}
+
+button,
+input {
+  font: inherit;
+  color: inherit;
+}
+
+button {
+  min-height: 2.75rem;
+  padding: 0.4rem 1rem;
+  background: var(--surface);
+  border: 1px solid var(--edge);
+  border-radius: 0.5rem;
+  cursor: pointer;
+}
+
+button.primary {
+  background: var(--action);
+  border-color: var(--action);
+  color: var(--on-action);
+  font-weight: 600;
+}
+
+button.danger {
+  background: var(--danger);
+  border-color: var(--danger);
+  color: var(--on-danger);
+  font-weight: 600;
+}
+
+button:disabled {
+  cursor: default;
+  opacity: 0.6;
+}
+
+pre {
+  overflow-x: auto;
+  padding: 0.75rem 1rem;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: 0.5rem;
+  font-size: 0.875rem;
+}
+
+summary {
+  cursor: pointer;
+}
+
+.bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+  padding: 0.75rem 1rem;
+  border-bottom: 1px solid var(--line);
+  background: var(--surface);
+}
+
+.page {
+  max-width: 48rem;
+  margin: 0 auto;
+  padding: 1.5rem 1rem 4rem;
+}
+
+.doorway {
+  max-width: 26rem;
+  margin: 0 auto;
+  padding: 2rem 1rem 4rem;
+}
+
+/* The obi across the doorway: the one band of colour before signing in. */
+.doorway > .wordmark {
+  margin: 0 0 1.5rem;
+  padding-bottom: 0.5rem;
+  border-bottom: 0.6rem solid var(--obi);
+}
+
+.field {
+  margin-bottom: 1.25rem;
+}
+
+.field label {
+  display: block;
+  font-weight: 600;
+}
+
+.field input {
+  width: 100%;
+  min-height: 2.75rem;
+  padding: 0.4rem 0.6rem;
+  background: var(--surface);
+  border: 1px solid var(--edge);
+  border-radius: 0.5rem;
+}
+
+.field input[aria-invalid='true'] {
+  border: 2px solid var(--danger);
+}
+
+.hint {
+  margin: 0 0 0.25rem;
+  color: var(--ink-soft);
+  font-size: 0.9rem;
+}
+
+.error {
+  margin: 0.25rem 0 0.75rem;
+  color: var(--danger);
+}
+
+.notice {
+  margin-top: 2rem;
+  padding: 0.75rem 1rem;
+  background: var(--obi);
+  color: var(--on-obi);
+  border-radius: 0.5rem;
+}
+
+.loading {
+  padding: 1rem;
+  color: var(--ink-soft);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  * {
+    transition: none !important;
+    animation: none !important;
+  }
+}
