@@ -1,0 +1,178 @@
+"""Browsing and searching comics, reading progress, and removing missing ones."""
+
+from dataclasses import asdict
+from datetime import datetime
+from typing import Annotated
+
+from fastapi import APIRouter, Depends, Query, Request
+from pydantic import BaseModel, ConfigDict, Field
+from starlette.responses import JSONResponse
+
+from tankobox.application.catalog import (
+    CatalogError,
+    CatalogService,
+    Filters,
+    Order,
+    Sort,
+    Status,
+)
+from tankobox.domain.comic import ComicFormat, FileStatus
+from tankobox.domain.search import ReadingDirection
+from tankobox.web.deps import coded_errors, require_admin
+from tankobox.web.routes.images import ComicId
+
+router = APIRouter(prefix="/api", tags=["comics"], dependencies=[Depends(require_admin)])
+
+Library = Annotated[int | None, Query(ge=1, le=2**63 - 1)]
+Search = Annotated[str | None, Query(max_length=200)]
+# Long enough for any series a file can name.
+Series = Annotated[str | None, Query(max_length=1000)]
+Offset = Annotated[int, Query(ge=0, le=2**31 - 1)]
+Limit = Annotated[int, Query(ge=1, le=200)]
+
+
+class FromAttributes(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+
+class Progress(FromAttributes):
+    # Counted from 0.
+    page: int
+    finished: bool
+    last_read_at: datetime
+
+
+class ComicItem(FromAttributes):
+    id: int
+    library_id: int
+    title: str | None
+    series: str | None
+    volume: str | None
+    number: str | None
+    file_name: str
+    page_count: int | None
+    file_status: FileStatus
+    # The ``v`` of its image URLs.
+    fingerprint: str | None
+    reading_direction: ReadingDirection
+    progress: Progress | None
+
+
+class ComicList(BaseModel):
+    total: int
+    items: list[ComicItem]
+
+
+class SeriesGroup(FromAttributes):
+    # None for the comics with no series. Ask for those with ``series=``.
+    series: str | None
+    count: int
+    unread: int
+    cover_comic_id: int | None
+    cover_fingerprint: str | None
+
+
+class SeriesList(BaseModel):
+    total: int
+    items: list[SeriesGroup]
+
+
+class Value(FromAttributes):
+    value: str
+    source: str
+    locked: bool
+
+
+class ComicDetail(FromAttributes):
+    id: int
+    library_id: int
+    relative_path: str
+    format: ComicFormat
+    size: int
+    # None for a folder of images.
+    modified_at: datetime | None
+    added_at: datetime
+    page_count: int | None
+    fingerprint: str | None
+    file_status: FileStatus
+    status_reason: str | None
+    reading_direction: ReadingDirection
+    progress: Progress | None
+    fields: dict[str, Value]
+
+
+class NewProgress(BaseModel):
+    page: int = Field(ge=0, le=2**31 - 1)
+    # Left out, reaching the last page finishes the comic.
+    finished: bool | None = None
+    # A name the reader makes up when it opens, and a count it raises with each report, so that
+    # a report overtaken by a later one is ignored.
+    reader: str | None = Field(None, max_length=64)
+    sequence: int | None = Field(None, ge=0, le=2**53)
+
+
+def catalog_error(request: Request, error: Exception) -> JSONResponse:
+    assert isinstance(error, CatalogError)
+    return JSONResponse({"detail": error.detail, "code": error.code}, error.status)
+
+
+def get_catalog(request: Request) -> CatalogService:
+    service: CatalogService = request.app.state.catalog
+    return service
+
+
+Catalog = Annotated[CatalogService, Depends(get_catalog)]
+
+
+@router.get("/comics", response_model=ComicList, responses=coded_errors(401, 422))
+def list_comics(
+    catalog: Catalog,
+    library: Library = None,
+    q: Search = None,
+    series: Series = None,
+    status: Status | None = None,
+    sort: Sort = Sort.SERIES,
+    order: Order | None = None,
+    offset: Offset = 0,
+    limit: Limit = 50,
+) -> ComicList:
+    """``order`` is ``asc`` for series and title, ``desc`` for added and last_read."""
+    filters = Filters(library, q, series, status)
+    total, items = catalog.comics(filters, sort, order, offset, limit)
+    return ComicList(total=total, items=[ComicItem.model_validate(item) for item in items])
+
+
+@router.get("/series", response_model=SeriesList, responses=coded_errors(401, 422))
+def list_series(
+    catalog: Catalog,
+    library: Library = None,
+    q: Search = None,
+    offset: Offset = 0,
+    limit: Limit = 50,
+) -> SeriesList:
+    total, items = catalog.series(library, q, offset, limit)
+    return SeriesList(total=total, items=[SeriesGroup.model_validate(item) for item in items])
+
+
+@router.get("/comics/{comic_id}", response_model=ComicDetail, responses=coded_errors(401, 404, 422))
+def get_comic(comic_id: ComicId, catalog: Catalog) -> ComicDetail:
+    return ComicDetail.model_validate(asdict(catalog.comic(comic_id)))
+
+
+@router.put(
+    "/comics/{comic_id}/progress",
+    response_model=Progress,
+    responses=coded_errors(401, 403, 404, 413, 422),
+)
+def set_progress(comic_id: ComicId, body: NewProgress, catalog: Catalog) -> Progress:
+    """Answers with what is now stored, which a report that came late leaves unchanged."""
+    stored = catalog.set_progress(comic_id, body.page, body.finished, body.reader, body.sequence)
+    return Progress.model_validate(stored)
+
+
+@router.delete(
+    "/comics/{comic_id}", status_code=204, responses=coded_errors(401, 403, 404, 409, 422)
+)
+def remove_comic(comic_id: ComicId, catalog: Catalog) -> None:
+    """Removes the record of a comic whose file is missing. Never a file."""
+    catalog.remove_missing(comic_id)

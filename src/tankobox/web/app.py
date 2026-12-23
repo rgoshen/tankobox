@@ -24,6 +24,7 @@ from starlette.responses import JSONResponse, Response
 from starlette.types import ASGIApp, Message, Receive, Scope, Send
 
 from tankobox.application.auth import AuthService, RateLimiter
+from tankobox.application.catalog import CatalogError, CatalogService
 from tankobox.application.image_errors import ImageError
 from tankobox.application.images import ImageService
 from tankobox.application.jobs import JobQueue
@@ -38,7 +39,7 @@ from tankobox.web.deps import (
     Proxies,
     set_session_cookie,
 )
-from tankobox.web.routes import auth, health, images, libraries, setup
+from tankobox.web.routes import auth, comics, health, images, libraries, setup
 
 log = logging.getLogger(__name__)
 
@@ -288,6 +289,7 @@ def create_app(settings: Settings) -> FastAPI:
     app.state.libraries = LibraryService(
         app.state.sessions, JobQueue(app.state.sessions), settings.libraries_dir
     )
+    app.state.catalog = CatalogService(app.state.sessions)
     app.state.images = ImageService(app.state.sessions, settings, JobQueue(app.state.sessions))
     app.state.limiter = RateLimiter()
     app.state.hashing = HashingSlots()
@@ -297,10 +299,11 @@ def create_app(settings: Settings) -> FastAPI:
     app.add_exception_handler(RequestValidationError, _invalid_request)
     app.add_exception_handler(LibraryError, libraries.library_error)
     app.add_exception_handler(ImageError, images.image_error)
+    app.add_exception_handler(CatalogError, comics.catalog_error)
     # The last one added is the outermost.
     app.add_middleware(_Guard)
     app.add_middleware(_Shell)
-    for module in (setup, auth, libraries, images, health):
+    for module in (setup, auth, libraries, comics, images, health):
         app.include_router(module.router)
     return app
 

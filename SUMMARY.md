@@ -3,6 +3,20 @@
 ## [2026-12-22 20:01] Commit Summary
 
 **Change Type:** Feature
+**Scope:** web
+
+**Summary:**
+Routes to list, search and group comics, show one, save reading progress and remove the record of a missing comic.
+
+**Rationale:**
+A list item carries all a grid cell needs. A progress report may name its reader and count, so that one arriving late is ignored. Removal checks the status in the deleting transaction and never touches a file.
+
+**References:**
+- TODO.md: Part B first usable version, plan Task 13
+
+## [2026-12-22 20:01] Commit Summary
+
+**Change Type:** Feature
 **Scope:** catalog
 
 **Summary:**
