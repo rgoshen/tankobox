@@ -75,6 +75,8 @@ They communicate only through one SQLite database (WAL mode) in `/config`, which
 
 Layers are `domain` → `application` → `infrastructure`, with `web/` and `worker/` at the edges. `domain/` may import only the standard library and itself; `tests/unit/test_layers.py` enforces this.
 
+`application/` is to depend only on interfaces it owns, in `application/ports/`, and to import nothing from `infrastructure` and no database library (`docs/adr/0001-application-ports.md`). It is being converted in phases (`docs/superpowers/plans/2026-12-22-application-ports.md`), login first. No module is converted yet.
+
 Two interfaces keep the rest of the code independent of where and how comics are stored:
 
 - **`Storage`** (`infrastructure/storage.py`): `storage_for(library, libraries_dir)` is the only way other code reaches library files; a library's `root_path` is relative to the libraries folder (`""` is all of it). Local folders come first; rclone-backed cloud storage is added in plan 2 and must pass the same contract tests.

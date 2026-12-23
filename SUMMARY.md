@@ -1,5 +1,19 @@
 # Summary
 
+## [2026-12-22 21:52] Commit Summary
+
+**Change Type:** Docs
+**Scope:** architecture
+
+**Summary:**
+Plan and decision record for putting the application layer behind interfaces it owns. The design spec, CLAUDE.md and TODO.md say so.
+
+**Rationale:**
+Rick chose this over keeping SQLAlchemy in the application layer; ADR 0001 weighs both.
+
+**References:**
+- TODO.md: Refactor, application ports, phase 1
+
 ## [2026-12-22 21:44] Commit Summary
 
 **Change Type:** Docs
