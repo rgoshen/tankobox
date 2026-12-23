@@ -1,5 +1,19 @@
 # Summary
 
+## [2026-12-22 20:20] Commit Summary
+
+**Change Type:** Fix
+**Scope:** catalog
+
+**Summary:**
+Migration 0007 carries its own copy of the folding, column list and sort keys.
+
+**Rationale:**
+It imported live code, so adding a search column made the upgrade from 0006 fail.
+
+**References:**
+- TODO.md: Part B first usable version, plan Task 13
+
 ## [2026-12-22 20:01] Commit Summary
 
 **Change Type:** Feature

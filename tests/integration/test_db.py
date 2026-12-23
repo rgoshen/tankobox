@@ -13,6 +13,7 @@ from sqlalchemy.exc import IntegrityError, OperationalError, StatementError
 from sqlalchemy.orm import Session
 
 from tankobox.application import catalog
+from tankobox.domain import search
 from tankobox.domain.comic import (
     ComicFormat,
     FileStatus,
@@ -250,6 +251,32 @@ def test_comics_already_scanned_are_indexed_quickly(engine: Engine) -> None:
         assert scalar(match) == 20000
         assert scalar("SELECT series_sort FROM comic WHERE id = 7") == "serie 進撃の巨人"
         assert scalar("SELECT title_sort FROM comic WHERE id = 7") == "file 0000000007"
+
+
+def test_the_search_migration_does_not_change_with_the_code(
+    engine: Engine, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    migrate_to(engine, "0006")
+    with engine.begin() as connection:
+        connection.exec_driver_sql(
+            "INSERT INTO library (id, name, type, location, root_path, status, writable,"
+            " pending_missing) VALUES (1, 'L', 'comics', 'local', '', 'online', 0, 0)"
+        )
+        connection.exec_driver_sql(
+            "INSERT INTO comic (id, library_id, relative_path, disk_path, format, size,"
+            " mtime_ns, file_status, added_at)"
+            " VALUES (1, 1, 'Saga 001.cbz', 'x', 'cbz', 1, 1, 'present', '2026-01-01 00:00:00')"
+        )
+    # What a later version of the search could look like.
+    monkeypatch.setattr(search, "SEARCH_COLUMNS", (*search.SEARCH_COLUMNS, "story_arc"))
+    monkeypatch.setattr(search, "_COLUMNS", {**search._COLUMNS, "story_arc": ("StoryArc",)})
+    monkeypatch.setattr(search, "fold", lambda text: "changed")
+
+    migrate_to(engine, "0007")
+
+    with engine.connect() as connection:
+        query = "SELECT count(*) FROM comic_search WHERE comic_search MATCH 'saga'"
+        assert connection.exec_driver_sql(query).scalar() == 1
 
 
 def add_migration(monkeypatch: pytest.MonkeyPatch, tmp_path: Path, body: str) -> None:
