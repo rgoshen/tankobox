@@ -109,7 +109,7 @@ Two interfaces keep the rest of the code independent of where and how comics are
 
 **Page images**
 
-- Cache pages and covers by fingerprint, never by comic id (SQLite reuses ids). Never store or serve a page before the opened file's fingerprint has matched the database.
+- Cache pages and covers by fingerprint, never by comic id (a comic's file can be replaced). Never store or serve a page before the opened file's fingerprint has matched the database.
 - Only a URL whose `v` is the current fingerprint is `immutable`. Placeholders, 202s and errors are `no-store`. Image errors carry a `code` for the web app to translate.
 - Only the web process may own the page cache (`/config/cache/pages`). JXL pages are decoded by libjxl's `djxl` and `jxlinfo` (`infrastructure/jxl.py`), never by Pillow; without them they are placeholders. Only still images are decoded (an animated or layered one is a placeholder), and one `djxl` runs at a time in each process, as each can take over 1 GiB.
 

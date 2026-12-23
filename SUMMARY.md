@@ -2,6 +2,20 @@
 
 ## [2026-12-23 09:36] Commit Summary
 
+**Change Type:** Docs
+**Scope:** comments
+
+**Summary:**
+Three comments no longer contradict the code: two said SQLite gives comic and library ids out again, which migration 0008 ended, and one named a plan task. CLAUDE.md's note on the page cache key says the same.
+
+**Rationale:**
+Caching by fingerprint is still needed because a comic keeps its id when its file is replaced.
+
+**References:**
+- TODO.md: Feature, Part B first usable version (plan Task 18)
+
+## [2026-12-23 09:36] Commit Summary
+
 **Change Type:** Fix
 **Scope:** command line
 

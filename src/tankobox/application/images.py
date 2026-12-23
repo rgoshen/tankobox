@@ -1,8 +1,8 @@
 """Serving covers and pages.
 
 ``ImageService`` serves them in the web process. It unpacks a comic once into ``PageCache``,
-which is keyed by fingerprint and never by comic id, as SQLite gives ids out again. Covers
-that are missing are made by the worker, in ``cover_job``.
+which is keyed by fingerprint and never by comic id, as a comic's file can be replaced by
+another. Covers that are missing are made by the worker, in ``cover_job``.
 """
 
 import asyncio

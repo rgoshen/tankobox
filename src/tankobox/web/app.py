@@ -310,7 +310,7 @@ async def _invalid_request(request: Request, error: Exception) -> JSONResponse:
 
 
 def _operation_id(route: APIRoute) -> str:
-    # Task 14 generates TypeScript from these, so they are the function names.
+    # The web app's types are generated from these, so they are the function names.
     return route.name
 
 
