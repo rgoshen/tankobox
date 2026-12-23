@@ -374,3 +374,20 @@ test('the scan after marking comics missing is announced, however fast it ends',
   const status = within(await card('Shelf')).getByRole('status')
   await waitFor(() => expect(status).toHaveTextContent('Scan of Shelf finished.'))
 })
+
+test('an offline library doesn’t also list itself as unreadable', async () => {
+  const server = withLibrary({ status: 'offline' })
+  server.jobs = [
+    job({
+      state: 'done_with_errors',
+      failure_count: 1,
+      failures: [{ item: 'comics', reason: 'The library folder is not there.' }],
+    }),
+  ]
+  renderApp('/')
+
+  const shelf = await card('Shelf')
+
+  await within(shelf).findByText(/last scan finished with problems/)
+  expect(shelf).not.toHaveTextContent('could not be read')
+})

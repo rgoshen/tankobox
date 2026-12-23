@@ -61,12 +61,13 @@ export function JobStatus({ library, job, asked, onCancel }: Props) {
           {errorText(cancel.error)}
         </p>
       )}
-      {job && !running && <Outcome job={job} />}
+      {/* While offline, the only thing it could not read is the library, which is said above. */}
+      {job && !running && <Outcome job={job} listFailures={library.status !== 'offline'} />}
     </div>
   )
 }
 
-function Outcome({ job }: { job: Job }) {
+function Outcome({ job, listFailures }: { job: Job; listFailures: boolean }) {
   if (job.state === 'queued' || job.state === 'running' || job.state === 'waiting') return null
   const unlisted = job.failure_count - job.failures.length
   return (
@@ -74,7 +75,7 @@ function Outcome({ job }: { job: Job }) {
       <p className="hint">
         {text.ended[job.state]} {job.state === 'failed' && job.message}
       </p>
-      {job.failure_count > 0 && (
+      {listFailures && job.failure_count > 0 && (
         <details>
           <summary>{text.failures(job.failure_count)}</summary>
           <ul className="failures">

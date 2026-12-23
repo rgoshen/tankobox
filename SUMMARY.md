@@ -6,6 +6,20 @@
 **Scope:** web
 
 **Summary:**
+The list of failures is hidden while a library is offline.
+
+**Rationale:**
+The card already says it is offline; the list repeated it less clearly.
+
+**References:**
+- TODO.md: Part B first usable version, plan Task 14
+
+## [2026-12-22 21:29] Commit Summary
+
+**Change Type:** Fix
+**Scope:** web
+
+**Summary:**
 Choose another folder returns to the folder that was open.
 
 **Rationale:**
