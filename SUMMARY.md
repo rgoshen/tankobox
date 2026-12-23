@@ -1,5 +1,19 @@
 # Summary
 
+## [2026-12-23 01:09] Commit Summary
+
+**Change Type:** Refactor
+**Scope:** scanning
+
+**Summary:**
+The functions that read comics off the job handler's thread move to `application/scan_reading.py`. Their bodies are unchanged; `Read`, `Failed`, `read_all` and `system_words` lose their leading underscore, as the scanner now imports them. Their log lines still go under the scanner's name, and the scanner's own unused logger is removed.
+
+**Rationale:**
+`scanning.py` had grown long, and reading, which never touches the database, is a clear seam. The scanner now imports only `storage` from `infrastructure`.
+
+**References:**
+- TODO.md: Refactor, application ports, phase 6
+
 ## [2026-12-23 01:06] Commit Summary
 
 **Change Type:** Refactor

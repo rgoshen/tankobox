@@ -25,7 +25,7 @@ from factories import (
     make_rar5,
     page_image,
 )
-from tankobox.application import catalog, scanning
+from tankobox.application import catalog, scan_reading, scanning
 from tankobox.application.jobs import Job, JobContext, JobQueue, JobState, JobStopped, Lane
 from tankobox.application.libraries import LibraryService, NothingToConfirm
 from tankobox.config import Settings
@@ -185,7 +185,7 @@ def spy_open(monkeypatch: pytest.MonkeyPatch) -> list[str]:
         opened.append(source.name)
         return open_comic(source, limits)
 
-    monkeypatch.setattr(scanning, "open_comic", record)
+    monkeypatch.setattr(scan_reading, "open_comic", record)
     return opened
 
 
@@ -784,7 +784,7 @@ def fail_on(monkeypatch: pytest.MonkeyPatch, name: str, error: Exception) -> Non
             raise error
         return open_comic(source, limits)
 
-    monkeypatch.setattr(scanning, "open_comic", failing)
+    monkeypatch.setattr(scan_reading, "open_comic", failing)
 
 
 @pytest.mark.parametrize(
@@ -844,7 +844,7 @@ def test_share_lost_mid_scan_marks_nothing_missing(
             drop_share(env.root)
         raise error
 
-    monkeypatch.setattr(scanning, "open_comic", lost)
+    monkeypatch.setattr(scan_reading, "open_comic", lost)
     job = env.scan()
 
     assert env.library().status is LibraryStatus.OFFLINE
@@ -865,9 +865,9 @@ def test_a_share_lost_that_looks_like_damage_records_none(
 
     def lost(source: Any, limits: Any = None) -> Any:
         drop_share(env.root)
-        raise scanning.UnreadableComic("the ZIP file is damaged")
+        raise scan_reading.UnreadableComic("the ZIP file is damaged")
 
-    monkeypatch.setattr(scanning, "open_comic", lost)
+    monkeypatch.setattr(scan_reading, "open_comic", lost)
     env.scan()
 
     assert env.library().status is LibraryStatus.OFFLINE
@@ -934,7 +934,7 @@ def test_a_share_lost_before_a_read_replaces_no_comic_with_what_it_uncovers(
         book(env.root / "a.cbz", 3, pages=5)
         return open_comic(source, limits)
 
-    monkeypatch.setattr(scanning, "open_comic", uncovered)
+    monkeypatch.setattr(scan_reading, "open_comic", uncovered)
     env.scan()
 
     assert env.library().status is LibraryStatus.OFFLINE
@@ -959,7 +959,7 @@ def test_a_read_that_fails_once_the_files_have_gone_stops_the_scan_at_once(
             book(env.root / "under.cbz", 3)
         raise OSError(errno.EIO, "I/O error")
 
-    monkeypatch.setattr(scanning, "open_comic", lost)
+    monkeypatch.setattr(scan_reading, "open_comic", lost)
     job = env.scan()
 
     assert env.library().status is LibraryStatus.OFFLINE
@@ -992,7 +992,7 @@ def test_a_linked_root_turned_elsewhere_during_a_read_changes_no_comic(
         env.root.symlink_to(second, target_is_directory=True)
         return open_comic(source, limits)
 
-    monkeypatch.setattr(scanning, "open_comic", turned)
+    monkeypatch.setattr(scan_reading, "open_comic", turned)
     env.scan()
 
     assert env.library().status is LibraryStatus.OFFLINE
@@ -1499,7 +1499,7 @@ def test_the_log_says_which_comic_failed(
     if fault == "cover":
         monkeypatch.setattr(image_drawing, "make_cover", broken)
     else:
-        monkeypatch.setattr(scanning, "open_comic", broken)
+        monkeypatch.setattr(scan_reading, "open_comic", broken)
 
     env.scan()
 
@@ -1532,7 +1532,7 @@ def test_a_scan_cancelled_at_any_write_ends_up_the_same(
     upgrade(engine)
     monkeypatch.setattr(scanning, "BATCH", 1)
     # One at a time, so that new comics get the same ids however often it is run.
-    monkeypatch.setattr(scanning, "READERS", 1)
+    monkeypatch.setattr(scan_reading, "READERS", 1)
     env = Env(engine, tmp_path)
     real = JobContext.raise_if_cancelled
     real_in = JobContext.raise_if_cancelled_in
@@ -1667,7 +1667,7 @@ def credit(name: str) -> str:
 def test_a_comic_removed_during_the_scan_that_finds_its_file_is_new_again(
     env: Env, monkeypatch: pytest.MonkeyPatch, returns_as: str
 ) -> None:
-    monkeypatch.setattr(scanning, "READERS", 1)
+    monkeypatch.setattr(scan_reading, "READERS", 1)
     book(env.root / "a.cbz", 1, comicinfo=credit("A"))
     env.scan()
     book(env.root / "b.cbz", 2, comicinfo=credit("B"))

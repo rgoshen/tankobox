@@ -32,7 +32,10 @@ UNTIL_PHASE_7 = {
     "tankobox.application.cover_job": _READING,
     "tankobox.application.images": _READING,
     "tankobox.application.listing": _STORAGE,
-    "tankobox.application.scanning": _READING | _STORAGE | {"tankobox.infrastructure.comicinfo"},
+    "tankobox.application.scan_reading": _READING
+    | _STORAGE
+    | {"tankobox.infrastructure.comicinfo"},
+    "tankobox.application.scanning": _STORAGE,
 }
 
 
