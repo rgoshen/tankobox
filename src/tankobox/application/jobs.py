@@ -16,7 +16,7 @@ from sqlalchemy import ColumnElement, and_, delete, func, or_, select, update
 from sqlalchemy.exc import OperationalError
 from sqlalchemy.orm import Session, sessionmaker
 
-from tankobox.infrastructure.db import write_transaction
+from tankobox.infrastructure.db import is_locked, write_transaction
 from tankobox.infrastructure.tables import Job as JobRow
 from tankobox.infrastructure.tables import JobItem, Setting
 
@@ -422,15 +422,11 @@ def retry_while_locked(write: Callable[[], object], stopping: threading.Event, w
             write()
             return True
         except OperationalError as error:
-            if not _is_locked(error):
+            if not is_locked(error):
                 raise
             log.warning("the database is locked; trying again")
         if stopping.wait(wait):
             return False
-
-
-def _is_locked(error: OperationalError) -> bool:
-    return "locked" in str(error.orig)
 
 
 class JobContext:
@@ -468,7 +464,7 @@ class JobContext:
         try:
             self.flush()
         except OperationalError as error:
-            if not _is_locked(error):
+            if not is_locked(error):
                 raise
             return  # A later call, or the end of the job, writes it.
         self._written_at = now
@@ -486,7 +482,7 @@ class JobContext:
         try:
             self.flush()
         except Exception as error:
-            if isinstance(error, OperationalError) and _is_locked(error):
+            if isinstance(error, OperationalError) and is_locked(error):
                 raise
             log.exception("job %s: its last progress could not be saved", self._job.id)
             self._unwritten = None

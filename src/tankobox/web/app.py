@@ -20,6 +20,7 @@ import uvicorn
 from fastapi import FastAPI, HTTPException, Request
 from fastapi.exceptions import RequestValidationError
 from fastapi.routing import APIRoute
+from sqlalchemy.exc import OperationalError
 from starlette._utils import get_route_path
 from starlette.concurrency import run_in_threadpool
 from starlette.datastructures import Headers, MutableHeaders
@@ -34,7 +35,7 @@ from tankobox.application.images import ImageService
 from tankobox.application.jobs import JobQueue
 from tankobox.application.libraries import LibraryError, LibraryService
 from tankobox.config import Settings
-from tankobox.infrastructure.db import make_engine, session_factory
+from tankobox.infrastructure.db import is_locked, make_engine, session_factory
 from tankobox.logs import configure_logging
 from tankobox.web.deps import (
     BODY_LIMIT_ATTRIBUTE,
@@ -85,6 +86,14 @@ def _api_path(scope: Scope) -> str | None:
 
 def _refusal(status: int, detail: str) -> JSONResponse:
     return JSONResponse({"detail": detail}, status)
+
+
+def _busy() -> JSONResponse:
+    return JSONResponse(
+        {"detail": "The server is busy. Try again.", "code": "database_busy"},
+        503,
+        {"Retry-After": "1"},
+    )
 
 
 class _Throttle:
@@ -239,7 +248,12 @@ class _Shell:
 
         try:
             await self._app(scope, _limited(scope, receive), send_with_headers)
-        except Exception:
+        except Exception as error:
+            # Here, so that it covers every route and the guard's own queries alike.
+            if not started and isinstance(error, OperationalError) and is_locked(error):
+                log.warning("the database was locked, so a request was turned away")
+                await _busy()(scope, receive, send_with_headers)
+                return
             log.exception("a request failed")
             if started:
                 raise

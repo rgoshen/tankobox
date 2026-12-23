@@ -1,5 +1,19 @@
 # Summary
 
+## [2026-12-22 20:35] Commit Summary
+
+**Change Type:** Fix
+**Scope:** web
+
+**Summary:**
+A request that finds the database locked gets 503 with the code database_busy and Retry-After, on every route.
+
+**Rationale:**
+It was a 500, which gives a client no reason to try again.
+
+**References:**
+- TODO.md: Part B first usable version, plan Task 13
+
 ## [2026-12-22 20:33] Commit Summary
 
 **Change Type:** Fix

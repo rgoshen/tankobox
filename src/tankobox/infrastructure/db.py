@@ -8,6 +8,7 @@ from alembic import command
 from alembic.config import Config
 from sqlalchemy import URL, Engine, create_engine, event
 from sqlalchemy.engine.interfaces import DBAPIConnection
+from sqlalchemy.exc import OperationalError
 from sqlalchemy.orm import Session, sessionmaker
 from sqlalchemy.pool import ConnectionPoolEntry
 
@@ -41,6 +42,11 @@ def write_transaction(sessions: sessionmaker[Session]) -> Iterator[Session]:
         session.connection().exec_driver_sql("BEGIN IMMEDIATE")
         yield session
         session.commit()
+
+
+def is_locked(error: OperationalError) -> bool:
+    """Whether it failed only because another connection holds the database."""
+    return "locked" in str(error.orig)
 
 
 def migrations_dir() -> Path:
