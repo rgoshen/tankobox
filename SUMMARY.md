@@ -1,5 +1,19 @@
 # Summary
 
+## [2026-12-23 01:10] Commit Summary
+
+**Change Type:** Docs
+**Scope:** TODO
+
+**Summary:**
+`TODO.md` marks phase 6 of the ports refactor, the scanner, as done.
+
+**Rationale:**
+Only phase 7, which moves the storage and comic-reading interfaces into the ports, is left.
+
+**References:**
+- TODO.md: Refactor, application ports, phase 6
+
 ## [2026-12-23 01:09] Commit Summary
 
 **Change Type:** Refactor
