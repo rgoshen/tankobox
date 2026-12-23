@@ -1,5 +1,19 @@
 # Summary
 
+## [2026-12-22 20:01] Commit Summary
+
+**Change Type:** Feature
+**Scope:** search
+
+**Summary:**
+Rules for what of a comic is searched and sorted, how a query is read, and which way a comic is read.
+
+**Rationale:**
+Both sides of a search are folded the same way, so case, accents and width never matter. Japanese, Chinese and Korean runs go to a separate substring index. ComicInfo's plain `Yes` is read as right to left.
+
+**References:**
+- TODO.md: Part B first usable version, plan Task 13
+
 ## [2026-12-22 19:43] Commit Summary
 
 **Change Type:** Fix
