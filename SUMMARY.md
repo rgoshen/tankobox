@@ -1,5 +1,19 @@
 # Summary
 
+## [2026-12-22 18:52] Commit Summary
+
+**Change Type:** Fix
+**Scope:** tests
+
+**Summary:**
+The PDF memory test reads VmHWM on Linux instead of ru_maxrss.
+
+**Rationale:**
+Linux keeps ru_maxrss across exec, so the subprocess reported the pytest process's peak; it failed in a Linux container once earlier tests had passed 400 MB (382 MB before this work).
+
+**References:**
+- TODO.md: Part B first usable version, plan Task 12
+
 ## [2026-12-22 15:58] Commit Summary
 
 **Change Type:** Fix

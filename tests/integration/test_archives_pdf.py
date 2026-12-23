@@ -124,8 +124,12 @@ def test_drawing_a_huge_page_holds_one_copy_of_it(tmp_path: Path) -> None:
         "from tankobox.infrastructure.archives import open_comic\n"
         "with open_comic(Path(sys.argv[1])) as comic:\n"
         "    comic.read_page(0)\n"
-        "peak = resource.getrusage(resource.RUSAGE_SELF).ru_maxrss\n"
-        "print(peak if sys.platform == 'darwin' else peak * 1024)\n"
+        # Linux keeps ``ru_maxrss`` across exec, so it would count what the tests before used.
+        "if sys.platform == 'linux':\n"
+        "    status = Path('/proc/self/status').read_text()\n"
+        "    print(int(status.split('VmHWM:')[1].split()[0]) * 1024)\n"
+        "else:\n"
+        "    print(resource.getrusage(resource.RUSAGE_SELF).ru_maxrss)\n"
     )
 
     # Its own process, since the memory is PDFium's and Pillow's, not Python's.
