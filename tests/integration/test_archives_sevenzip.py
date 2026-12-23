@@ -23,12 +23,9 @@ from factories import (
     page_image,
     sevenzip_number,
 )
+from tankobox.application.ports.comics import Limits, UnreadableComic
 from tankobox.domain.comic import ComicFormat
-from tankobox.infrastructure.archives import (
-    Limits,
-    UnreadableComic,
-    open_comic,
-)
+from tankobox.infrastructure.archives import open_comic
 
 
 def test_a_7z_fingerprint_matches_the_zip_with_the_same_pages(tmp_path: Path) -> None:

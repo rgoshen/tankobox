@@ -16,15 +16,9 @@ from typing import BinaryIO
 import py7zr
 from py7zr.helpers import get_sanitized_output_path
 
+from tankobox.application.ports.comics import Limits, UnreadableComic
 from tankobox.domain.comic import ComicFormat
-from tankobox.infrastructure.archives.base import (
-    ComicReader,
-    Entry,
-    GuardedStream,
-    Limits,
-    UnreadableComic,
-    translated,
-)
+from tankobox.infrastructure.archives.base import ArchiveReader, Entry, GuardedStream, translated
 from tankobox.infrastructure.archives.sevenzip_header import check_header
 
 _PROTECTED = "it is password protected"
@@ -92,7 +86,7 @@ class _Factory(py7zr.WriterFactory):
         return _Writer(filename, self._handover, self._limit)
 
 
-class SevenZipReader(ComicReader):
+class SevenZipReader(ArchiveReader):
     format = ComicFormat.CB7
 
     def __init__(

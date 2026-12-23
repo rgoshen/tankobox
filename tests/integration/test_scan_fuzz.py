@@ -24,8 +24,9 @@ from test_scanning import Env, book
 
 from tankobox.application import scan_reading, scanning
 from tankobox.application.jobs import JobContext, JobStopped
+from tankobox.application.ports.comics import MissingToolError
 from tankobox.domain.comic import FileStatus
-from tankobox.infrastructure.archives import MissingToolError, open_comic
+from tankobox.infrastructure.archives import open_comic
 from tankobox.infrastructure.db import upgrade
 from tankobox.infrastructure.tables import Comic, Library
 

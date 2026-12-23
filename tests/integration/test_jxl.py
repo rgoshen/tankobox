@@ -49,19 +49,19 @@ from factories import make_cbz
 from tankobox.application import cover_job
 from tankobox.application.images import ImageService
 from tankobox.application.jobs import JobContext, JobStopped, Lane
-from tankobox.application.scanning import scan_library
-from tankobox.config import Settings
-from tankobox.domain import image_rules
-from tankobox.domain.comic import LibraryType
-from tankobox.infrastructure import image_drawing, jxl
-from tankobox.infrastructure.archives import (
+from tankobox.application.ports.comics import (
     AbortedError,
     DecoderStoppedError,
     MissingToolError,
     UnpackTimeoutError,
     UnreadableComic,
-    open_comic,
 )
+from tankobox.application.scanning import scan_library
+from tankobox.config import Settings
+from tankobox.domain import image_rules
+from tankobox.domain.comic import LibraryType
+from tankobox.infrastructure import image_drawing, jxl
+from tankobox.infrastructure.archives import open_comic
 from tankobox.infrastructure.image_drawing import CoverFiles, PillowDrawing, cover_path, make_cover
 from tankobox.infrastructure.tables import Comic, Library
 from tankobox.infrastructure.unit_of_work import SqliteUnitOfWork

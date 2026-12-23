@@ -6,7 +6,7 @@ from typing import Any
 
 import pytest
 
-from tankobox.infrastructure.archives import UnreadableComic
+from tankobox.application.ports.comics import UnreadableComic
 from tankobox.infrastructure.comicinfo import parse_comicinfo
 
 SAMPLE = """<?xml version="1.0" encoding="utf-8"?>

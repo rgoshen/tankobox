@@ -13,11 +13,9 @@ from factories import (
     page_image,
     page_name,
 )
+from tankobox.application.ports.comics import UnreadableComic
 from tankobox.domain.comic import ComicFormat
-from tankobox.infrastructure.archives import (
-    UnreadableComic,
-    open_comic,
-)
+from tankobox.infrastructure.archives import open_comic
 
 
 def empty_folder(folder: Path) -> Path:

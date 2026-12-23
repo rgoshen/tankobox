@@ -20,9 +20,9 @@ from pathlib import Path, PurePosixPath
 from typing import BinaryIO, Protocol
 from uuid import uuid4
 
+from tankobox.application.ports.comics import ComicSource
 from tankobox.application.ports.folders import WriteAccess
 from tankobox.domain.names import is_ignored, is_utf8
-from tankobox.infrastructure.archives import ComicSource
 from tankobox.infrastructure.safe_path import PathOutsideRoot, resolve_inside
 
 log = logging.getLogger(__name__)

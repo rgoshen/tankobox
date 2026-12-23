@@ -3,12 +3,13 @@
 import os
 from pathlib import Path
 
+from tankobox.application.ports.comics import Limits
 from tankobox.domain.comic import ComicFormat
 from tankobox.domain.pages import page_entries
-from tankobox.infrastructure.archives.base import CHUNK, ComicReader, Entry, Limits
+from tankobox.infrastructure.archives.base import CHUNK, ArchiveReader, Entry
 
 
-class FolderReader(ComicReader):
+class FolderReader(ArchiveReader):
     format = ComicFormat.FOLDER
 
     def __init__(self, path: Path, limits: Limits) -> None:

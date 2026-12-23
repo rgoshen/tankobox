@@ -19,12 +19,9 @@ from factories import (
     make_pdf,
     page_image,
 )
+from tankobox.application.ports.comics import Limits, UnreadableComic
 from tankobox.domain.comic import ComicFormat
-from tankobox.infrastructure.archives import (
-    Limits,
-    UnreadableComic,
-    open_comic,
-)
+from tankobox.infrastructure.archives import open_comic
 
 
 def broken_pdf(folder: Path) -> Path:

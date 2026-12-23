@@ -11,15 +11,15 @@ from dataclasses import dataclass, field
 from itertools import islice
 
 from tankobox.application.listing import FORMATS, extension
-from tankobox.application.ports.images import CoverStore, Drawing
-from tankobox.domain.comic import ComicFormat
-from tankobox.infrastructure.archives import (
+from tankobox.application.ports.comics import (
     ComicReader,
     MissingToolError,
     NeedsLocalFile,
     UnreadableComic,
-    open_comic,
 )
+from tankobox.application.ports.images import CoverStore, Drawing
+from tankobox.domain.comic import ComicFormat
+from tankobox.infrastructure.archives import open_comic
 from tankobox.infrastructure.comicinfo import parse_comicinfo
 from tankobox.infrastructure.safe_path import PathOutsideRoot
 from tankobox.infrastructure.storage import DiskFile, Storage, StorageUnavailable

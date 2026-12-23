@@ -18,11 +18,8 @@ from factories import (
     make_rar4,
     make_rar5,
 )
-from tankobox.infrastructure.archives import (
-    ComicSource,
-    Limits,
-    open_comic,
-)
+from tankobox.application.ports.comics import ComicSource, Limits
+from tankobox.infrastructure.archives import open_comic
 
 MAKERS = [make_cbz, make_cb7, make_pdf, make_folder, make_rar4, make_rar5]
 

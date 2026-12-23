@@ -9,9 +9,10 @@ import pytest
 from PIL import Image, ImageFile
 
 from factories import make_cbz
+from tankobox.application.ports.comics import Limits, UnreadableComic
 from tankobox.domain import image_rules
 from tankobox.infrastructure import image_drawing
-from tankobox.infrastructure.archives import Limits, UnreadableComic, open_comic
+from tankobox.infrastructure.archives import open_comic
 from tankobox.infrastructure.image_drawing import cover_path, make_cover, save_cover
 from tankobox.infrastructure.jxl import Jxl
 

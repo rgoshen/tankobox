@@ -23,17 +23,17 @@ from tankobox.application.image_errors import (
 )
 from tankobox.application.jobs import JobContext, JobQueue
 from tankobox.application.libraries import queue_scan
-from tankobox.application.ports.images import CoverStore, Drawing, ImageRepositories
-from tankobox.application.ports.unit_of_work import UnitOfWork
-from tankobox.domain.comic import FileStatus
-from tankobox.infrastructure.archives import (
+from tankobox.application.ports.comics import (
     DecoderStoppedError,
     MissingToolError,
     PageChangedError,
     UnpackTimeoutError,
     UnreadableComic,
-    open_comic,
 )
+from tankobox.application.ports.images import CoverStore, Drawing, ImageRepositories
+from tankobox.application.ports.unit_of_work import UnitOfWork
+from tankobox.domain.comic import FileStatus
+from tankobox.infrastructure.archives import open_comic
 from tankobox.infrastructure.safe_path import PathOutsideRoot
 
 log = logging.getLogger(__name__)

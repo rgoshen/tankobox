@@ -42,6 +42,14 @@ from tankobox.application.image_errors import (
 )
 from tankobox.application.jobs import JobQueue, Lane
 from tankobox.application.libraries import queue_scan
+from tankobox.application.ports.comics import (
+    AbortedError,
+    ComicReader,
+    Limits,
+    MissingToolError,
+    UnpackTimeoutError,
+    UnreadableComic,
+)
 from tankobox.application.ports.images import (
     CoverStore,
     Drawing,
@@ -54,15 +62,7 @@ from tankobox.application.ports.unit_of_work import DatabaseFull, UnitOfWork
 from tankobox.domain import image_rules
 from tankobox.domain.comic import ComicFormat, FileStatus
 from tankobox.domain.image_rules import CONVERTED, MEDIA_TYPES, PageImage, Served, showable
-from tankobox.infrastructure.archives import (
-    AbortedError,
-    ComicReader,
-    Limits,
-    MissingToolError,
-    UnpackTimeoutError,
-    UnreadableComic,
-    open_comic,
-)
+from tankobox.infrastructure.archives import open_comic
 from tankobox.infrastructure.safe_path import PathOutsideRoot
 
 log = logging.getLogger(__name__)

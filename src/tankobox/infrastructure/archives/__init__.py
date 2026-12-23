@@ -5,41 +5,20 @@
 
 from pathlib import Path
 
-from tankobox.infrastructure.archives.base import (
-    AbortedError,
-    ComicReader,
+from tankobox.application.ports.comics import (
     ComicSource,
-    DecoderStoppedError,
-    GuardedStream,
     Limits,
-    MissingToolError,
     NeedsLocalFile,
-    PageChangedError,
-    ToolError,
-    UnpackTimeoutError,
     UnreadableComic,
-    translated,
 )
+from tankobox.infrastructure.archives.base import ArchiveReader, GuardedStream, translated
 from tankobox.infrastructure.archives.folder import FolderReader
 from tankobox.infrastructure.archives.pdf import PdfReader
 from tankobox.infrastructure.archives.rar import RarReader
 from tankobox.infrastructure.archives.sevenzip import SevenZipReader
 from tankobox.infrastructure.archives.zip import ZipReader, open_index
 
-__all__ = [
-    "AbortedError",
-    "ComicReader",
-    "ComicSource",
-    "DecoderStoppedError",
-    "Limits",
-    "MissingToolError",
-    "NeedsLocalFile",
-    "PageChangedError",
-    "ToolError",
-    "UnpackTimeoutError",
-    "UnreadableComic",
-    "open_comic",
-]
+__all__ = ["open_comic"]
 
 _ZIP = (b"PK\x03\x04", b"PK\x05\x06")
 _RAR = b"Rar!\x1a\x07"
@@ -48,12 +27,13 @@ _7Z = b"7z\xbc\xaf\x27\x1c"
 _HEAD = 1024
 
 
-def open_comic(source: Path | ComicSource, limits: Limits | None = None) -> ComicReader:
+def open_comic(source: Path | ComicSource, limits: Limits | None = None) -> ArchiveReader:
     """Open a comic for reading. A ``Path`` is a local file or folder of images.
 
     Raises ``UnreadableComic`` for a file that is not a usable comic, ``OSError`` when the storage
     fails, and ``ToolError`` for a fault of ours, such as ``MissingToolError`` for a program that
-    is not installed (see ``base``). The reader must be closed, which using it in ``with`` does.
+    is not installed (see ``application.ports.comics``). The reader must be closed, which using it
+    in ``with`` does.
     """
     if isinstance(source, Path):
         source = ComicSource.local(source)
@@ -68,7 +48,7 @@ def open_comic(source: Path | ComicSource, limits: Limits | None = None) -> Comi
         raise
 
 
-def _reader(source: ComicSource, stream: GuardedStream, limits: Limits) -> ComicReader:
+def _reader(source: ComicSource, stream: GuardedStream, limits: Limits) -> ArchiveReader:
     # A cloud file is nearly always a ZIP, and asking for its index first saves a request.
     if (
         source.local_path is None

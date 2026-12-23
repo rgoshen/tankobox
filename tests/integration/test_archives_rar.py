@@ -31,14 +31,9 @@ from factories import (
     page_image,
     page_name,
 )
+from tankobox.application.ports.comics import MissingToolError, ToolError, UnreadableComic
 from tankobox.domain.comic import ComicFormat
-from tankobox.infrastructure.archives import (
-    MissingToolError,
-    ToolError,
-    UnreadableComic,
-    open_comic,
-    rar,
-)
+from tankobox.infrastructure.archives import open_comic, rar
 
 RAR_KINDS = ["rar4.cbr", "rar5.cbr", "solid.cbr", "blake2.cbr"]
 

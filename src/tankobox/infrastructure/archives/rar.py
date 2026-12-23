@@ -22,18 +22,16 @@ from typing import Any, Self
 
 import rarfile  # type: ignore[import-untyped]
 
-from tankobox.domain.comic import ComicFormat
-from tankobox.infrastructure.archives.base import (
-    CHUNK,
+from tankobox.application.ports.comics import (
     AbortedError,
-    ComicReader,
-    Entry,
     Limits,
     MissingToolError,
     ToolError,
     UnpackTimeoutError,
     UnreadableComic,
 )
+from tankobox.domain.comic import ComicFormat
+from tankobox.infrastructure.archives.base import CHUNK, ArchiveReader, Entry
 
 UNAR = "unar"
 # The longest unar may go without sending anything.
@@ -168,7 +166,7 @@ def _matches(info: Any, data: bytes) -> bool:
     return bool(digest.digest() == expected)
 
 
-class RarReader(ComicReader):
+class RarReader(ArchiveReader):
     format = ComicFormat.CBR
 
     def __init__(self, path: Path, limits: Limits) -> None:

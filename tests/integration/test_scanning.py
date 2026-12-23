@@ -28,6 +28,7 @@ from factories import (
 from tankobox.application import catalog, scan_reading, scanning
 from tankobox.application.jobs import Job, JobContext, JobQueue, JobState, JobStopped, Lane
 from tankobox.application.libraries import LibraryService, NothingToConfirm
+from tankobox.application.ports.comics import MissingToolError, NeedsLocalFile
 from tankobox.config import Settings
 from tankobox.domain import image_rules
 from tankobox.domain.comic import (
@@ -38,7 +39,7 @@ from tankobox.domain.comic import (
     Source,
 )
 from tankobox.infrastructure import image_drawing
-from tankobox.infrastructure.archives import MissingToolError, NeedsLocalFile, open_comic
+from tankobox.infrastructure.archives import open_comic
 from tankobox.infrastructure.db import session_factory, upgrade
 from tankobox.infrastructure.image_drawing import CoverFiles, PillowDrawing, cover_path
 from tankobox.infrastructure.jxl import Jxl

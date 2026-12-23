@@ -17,16 +17,16 @@ from typing import Any
 import PIL
 from PIL import Image, ImageFile, ImageOps
 
-from tankobox.application.ports.images import CoverSource
-from tankobox.domain import image_rules
-from tankobox.domain.image_rules import PageImage, Served
-from tankobox.infrastructure.archives import (
+from tankobox.application.ports.comics import (
     AbortedError,
     Limits,
     MissingToolError,
     PageChangedError,
     UnreadableComic,
 )
+from tankobox.application.ports.images import CoverSource
+from tankobox.domain import image_rules
+from tankobox.domain.image_rules import PageImage, Served
 from tankobox.infrastructure.jxl import Jxl, is_jxl, version
 
 log = logging.getLogger(__name__)
