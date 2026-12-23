@@ -1,5 +1,19 @@
 # Summary
 
+## [2026-12-23 02:05] Commit Summary
+
+**Change Type:** Test
+**Scope:** libraries
+
+**Summary:**
+A folder replaced by a link out of the libraries folder while a new library is checked is refused.
+
+**Rationale:**
+The overlap check now has its own handler for this, which no test reached. The test passes before and after the refactor.
+
+**References:**
+- TODO.md: Refactor, application ports, phase 7
+
 ## [2026-12-23 01:57] Commit Summary
 
 **Change Type:** Docs

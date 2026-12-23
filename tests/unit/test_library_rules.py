@@ -181,3 +181,20 @@ def test_only_waiting_comics_are_approved(
 
     assert uow.committed.libraries[library_id].approved_ids == [3, 5]
     assert job_id != first.id
+
+
+def test_a_folder_replaced_by_a_link_outside_while_it_is_checked_is_refused(
+    uow: MemoryUnitOfWork, queue: JobQueue, root: Path
+) -> None:
+    class Swapped(Folders):
+        def subfolders(self, path: str) -> list[str]:
+            names = super().subfolders(path)
+            (root / "b").rmdir()
+            (root / "b").symlink_to(root.parent)
+            return names
+
+    service = LibraryService(uow, queue, Swapped(root, uow))
+
+    with pytest.raises(UnusableFolder, match="libraries folder"):
+        add(service, "b")
+    assert service.libraries() == []
