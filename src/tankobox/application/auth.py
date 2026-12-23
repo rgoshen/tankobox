@@ -183,6 +183,17 @@ class AuthService:
             )
         return renewed is not None
 
+    @staticmethod
+    def token_hash(token: str) -> str:
+        """What a session is kept under, to look for among ``live_sessions``."""
+        return _digest(token)
+
+    def live_sessions(self) -> frozenset[str]:
+        """The hash of every session that has not ended."""
+        query = select(LoginSession.token_hash).where(LoginSession.expires_at > self._clock())
+        with self._sessions() as session:
+            return frozenset(session.scalars(query))
+
     def log_out(self, token: str) -> None:
         with write_transaction(self._sessions) as session:
             session.execute(delete(LoginSession).where(LoginSession.token_hash == _digest(token)))

@@ -3,6 +3,20 @@
 ## [2026-12-22 20:01] Commit Summary
 
 **Change Type:** Feature
+**Scope:** jobs
+
+**Summary:**
+Routes to list, cancel and retry jobs, a server-sent event stream of jobs and libraries, and speed tests at 20,000 comics.
+
+**Rationale:**
+One poller reads for all streams and each stream is sent the difference from the latest reading, so a slow reader holds nothing up. The server ends streams on the stop signal, because uvicorn would otherwise wait for them.
+
+**References:**
+- TODO.md: Part B first usable version, plan Task 13
+
+## [2026-12-22 20:01] Commit Summary
+
+**Change Type:** Feature
 **Scope:** web
 
 **Summary:**

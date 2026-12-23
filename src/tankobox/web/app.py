@@ -5,12 +5,16 @@ around the whole application rather than route by route, so a route or mounted a
 added later is protected without saying so.
 """
 
+import asyncio
 import logging
+import sys
 import threading
 import time
 from collections.abc import AsyncIterator, Iterable
-from contextlib import asynccontextmanager
+from contextlib import asynccontextmanager, suppress
+from functools import partial
 from importlib.metadata import version
+from types import FrameType
 
 import uvicorn
 from fastapi import FastAPI, HTTPException, Request
@@ -39,7 +43,8 @@ from tankobox.web.deps import (
     Proxies,
     set_session_cookie,
 )
-from tankobox.web.routes import auth, comics, health, images, libraries, setup
+from tankobox.web.events import EventHub
+from tankobox.web.routes import auth, comics, health, images, jobs, libraries, setup
 
 log = logging.getLogger(__name__)
 
@@ -263,9 +268,13 @@ async def _lifespan(app: FastAPI) -> AsyncIterator[None]:
     if code := service.issue_setup_code():
         # The one secret that is logged: it is how the owner proves the server is theirs.
         log.info("No admin account yet. Setup code: %s", code)
+    events: EventHub = app.state.events
+    polling = asyncio.create_task(events.run())
     try:
         yield
     finally:
+        events.stop()
+        await polling
         images_service: ImageService = app.state.images
         await run_in_threadpool(images_service.close)
         app.state.engine.dispose()
@@ -286,11 +295,15 @@ def create_app(settings: Settings) -> FastAPI:
     app.state.engine = make_engine(settings.database_path)
     app.state.sessions = session_factory(app.state.engine)
     app.state.auth = AuthService(app.state.sessions)
+    app.state.queue = JobQueue(app.state.sessions)
     app.state.libraries = LibraryService(
-        app.state.sessions, JobQueue(app.state.sessions), settings.libraries_dir
+        app.state.sessions, app.state.queue, settings.libraries_dir
     )
     app.state.catalog = CatalogService(app.state.sessions)
-    app.state.images = ImageService(app.state.sessions, settings, JobQueue(app.state.sessions))
+    app.state.events = EventHub(
+        partial(jobs.read_events, app.state.sessions, app.state.libraries, app.state.auth)
+    )
+    app.state.images = ImageService(app.state.sessions, settings, app.state.queue)
     app.state.limiter = RateLimiter()
     app.state.hashing = HashingSlots()
     app.state.origin_log = _Throttle()
@@ -303,7 +316,7 @@ def create_app(settings: Settings) -> FastAPI:
     # The last one added is the outermost.
     app.add_middleware(_Guard)
     app.add_middleware(_Shell)
-    for module in (setup, auth, libraries, comics, images, health):
+    for module in (setup, auth, libraries, comics, images, jobs, health):
         app.include_router(module.router)
     return app
 
@@ -311,12 +324,29 @@ def create_app(settings: Settings) -> FastAPI:
 SHUTDOWN_SECONDS = 3
 
 
+class _Server(uvicorn.Server):
+    """Ends the event streams as soon as it is told to stop.
+
+    Uvicorn waits for open requests to finish before it shuts the application down, and these
+    would otherwise never do so.
+    """
+
+    def __init__(self, config: uvicorn.Config, events: EventHub) -> None:
+        super().__init__(config)
+        self._events = events
+
+    def handle_exit(self, sig: int, frame: FrameType | None) -> None:
+        self._events.stop()
+        super().handle_exit(sig, frame)
+
+
 def run(settings: Settings | None = None, host: str = "0.0.0.0") -> None:
     """The web process: serves until SIGTERM or Ctrl+C."""
     settings = settings or Settings()
     configure_logging()
-    uvicorn.run(
-        create_app(settings),
+    app = create_app(settings)
+    config = uvicorn.Config(
+        app,
         host=host,
         port=settings.port,
         log_config=None,
@@ -327,3 +357,8 @@ def run(settings: Settings | None = None, host: str = "0.0.0.0") -> None:
         # programs they wait on. Docker kills a container ten seconds after asking it to stop.
         timeout_graceful_shutdown=SHUTDOWN_SECONDS,
     )
+    server = _Server(config, app.state.events)
+    with suppress(KeyboardInterrupt):
+        server.run()
+    if not server.started:
+        sys.exit(3)
