@@ -1,5 +1,22 @@
 # Summary
 
+## [2026-12-23 09:35] Commit Summary
+
+**Change Type:** Fix
+**Scope:** file name parsing
+
+**Summary:**
+In a folder name, a hyphen or dash with spaces about it after a bare number is now a range only if the second number is larger: `Mob Psycho 100 - 3巻/Chapter 5.cbz` is series "Mob Psycho 100", volume 3, chapter 5, and `Naruto 11 - 20巻` is still a set. Ranges written tight, with a wave dash, or with volume words or 巻 on the near side are read as before.
+
+**Rationale:**
+A set's numbers rise, so falling ones are a title's number and a volume. Comparing them never turns a set into a wrong volume, which is worse than a missing one. The limit left is a title number smaller than the volume, as in `Kaiju No. 8 - 12巻`, which reads as it did before.
+
+**Bug Fix Context:**
+The set pattern took "100 - 3巻" for a range, so the series was "Mob Psycho" and the volume was dropped.
+
+**References:**
+- TODO.md: Feature, Part B first usable version (plan Task 18)
+
 ## [2026-12-23 09:34] Commit Summary
 
 **Change Type:** Fix

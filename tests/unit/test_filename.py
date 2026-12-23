@@ -143,6 +143,27 @@ def test_parse_other_names(path: str, kind: LibraryType, expected: dict[str, str
             MANGA,
             {"Series": "Kaiju No. 8", "Volume": "3", "Number": "1"},
         ),
+        # A spaced dash after a title's number separates it from the volume.
+        (
+            "Mob Psycho 100 - 3巻/Chapter 5.cbz",
+            MANGA,
+            {"Series": "Mob Psycho 100", "Volume": "3", "Number": "5"},
+        ),
+        (
+            "Area 88 \u2013 3巻/c001.cbz",
+            MANGA,
+            {"Series": "Area 88", "Volume": "3", "Number": "1"},
+        ),
+        # A spaced dash between numbers that rise is a range.
+        ("Naruto 11 - 20巻/11.cbz", MANGA, {"Series": "Naruto", "Number": "11"}),
+        ("Naruto 21 \u2013 30巻/Naruto 21話.cbz", MANGA, {"Series": "Naruto", "Number": "21"}),
+        # A known limit: the volume is larger than the title's number, so it reads as a range.
+        ("Kaiju No. 8 - 12巻/c001.cbz", MANGA, {"Series": "Kaiju No.", "Number": "1"}),
+        # A range is also one counted from the first volume, written tight or with a wave dash.
+        ("進撃の巨人 1 - 34巻/c002.cbz", MANGA, {"Series": "進撃の巨人", "Number": "2"}),
+        ("進撃の巨人 01 - 34巻/c002.cbz", MANGA, {"Series": "進撃の巨人", "Number": "2"}),
+        ("進撃の巨人 11-20巻/c002.cbz", MANGA, {"Series": "進撃の巨人", "Number": "2"}),
+        ("進撃の巨人 11 ～ 20巻/c002.cbz", MANGA, {"Series": "進撃の巨人", "Number": "2"}),
         # A range away from the volume leaves it alone.
         (
             "Saga 1-3 Omnibus v05/c001.cbz",
