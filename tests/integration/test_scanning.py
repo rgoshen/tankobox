@@ -1132,6 +1132,38 @@ def test_a_change_of_type_reads_the_names_again_without_opening(
     assert env.comics()["Saga v02 c003.cbz"].number_sort == float("inf")
 
 
+@pytest.mark.parametrize("change", ["rename", "type"])
+def test_a_locked_value_from_the_name_is_kept(env: Env, change: str) -> None:
+    book(env.root / "Saga 001.cbz", 1)
+    env.scan()
+    with env.sessions.begin() as session:
+        for row in session.scalars(select(ComicField)):
+            row.locked = True
+    before = env.fields("Saga 001.cbz")
+
+    if change == "rename":
+        (env.root / "Saga 001.cbz").rename(env.root / "Other 009.cbz")
+    else:
+        env.service.update(env.library_id, type=LibraryType.MANGA)
+    env.scan()
+
+    (path,) = env.comics()
+    assert env.fields(path) == before
+
+
+def test_a_comic_that_stays_damaged_has_its_name_read_again_for_a_new_type(env: Env) -> None:
+    book(env.root / "Saga v02 c003.cbz", 1)
+    env.scan()
+    (env.root / "Saga v02 c003.cbz").write_bytes(b"junk")
+    env.scan()
+
+    env.service.update(env.library_id, type=LibraryType.MANGA)
+    env.scan()
+
+    assert env.fields("Saga v02 c003.cbz")["Number"] == ("3", Source.FILENAME)
+    assert env.comics()["Saga v02 c003.cbz"].number_sort == 3
+
+
 # Interruption
 
 

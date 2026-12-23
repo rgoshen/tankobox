@@ -1,5 +1,22 @@
 # Summary
 
+## [2026-12-22 17:29] Commit Summary
+
+**Change Type:** Fix
+**Scope:** scanner
+
+**Summary:**
+A rename or type change keeps locked values that came from the name. Names are read again for every comic of the old type, including those about to be read.
+
+**Rationale:**
+A damaged comic ignores what its read gives, so leaving it out of the pass meant it was never re-derived.
+
+**Bug Fix Context:**
+Locked filename values were dropped with the rest; a comic that stayed damaged kept values for the old library type.
+
+**References:**
+- TODO.md: Part B first usable version, plan Task 11
+
 ## [2026-12-22 17:27] Commit Summary
 
 **Change Type:** Fix

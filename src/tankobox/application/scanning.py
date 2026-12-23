@@ -234,7 +234,7 @@ def _merge_fields(
     stored = {r.name: FieldValue(r.value, r.source, r.locked) for r in rows}
     # What the old name or the old type gave no longer holds.
     if renamed or comic.filename_type != library_type:
-        stored = {n: v for n, v in stored.items() if v.source is not Source.FILENAME}
+        stored = {n: v for n, v in stored.items() if v.locked or v.source is not Source.FILENAME}
     name = _NO_FILE.sub("", comic.relative_path)
     merged = merge_scan(stored, metadata, parse_filename(name, library_type)).fields
     for field_name, row in by_name.items():
@@ -437,17 +437,17 @@ class _Scan:
             if renamed:
                 session.execute(update(Comic), renamed)
             library_type = library.type
-        self._rederive(library_type, unread)
+        self._rederive(library_type)
 
-    def _rederive(self, library_type: LibraryType, unread: set[str]) -> None:
+    def _rederive(self, library_type: LibraryType) -> None:
         """Reads names again for comics whose values were worked out for another library type."""
-        query = select(Comic.id, Comic.relative_path).where(
+        # Those about to be read too: a damaged one keeps its values whatever the read gives.
+        query = select(Comic.id).where(
             Comic.library_id == self.library_id,
             or_(Comic.filename_type.is_(None), Comic.filename_type != library_type),
         )
         with self.sessions() as session:
-            # Comics about to be read are dealt with then.
-            stale = [comic_id for comic_id, path in session.execute(query) if path not in unread]
+            stale = list(session.scalars(query))
         for start in range(0, len(stale), _CHUNK):
             ids = stale[start : start + _CHUNK]
             with self.write() as session:
