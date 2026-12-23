@@ -3,6 +3,20 @@
 ## [2026-12-22 18:08] Commit Summary
 
 **Change Type:** Feature
+**Scope:** page cache
+
+**Summary:**
+A size-limited, least-recently-used cache of pages on disk, one folder per comic.
+
+**Rationale:**
+The files are the index, so it survives restarts. Comics in use are never removed; a full disk or a too-large page means nothing is stored rather than an error.
+
+**References:**
+- TODO.md: Part B first usable version, plan Task 12
+
+## [2026-12-22 18:08] Commit Summary
+
+**Change Type:** Feature
 **Scope:** jobs
 
 **Summary:**
