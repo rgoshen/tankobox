@@ -1,0 +1,44 @@
+# Copy this to compose.yml, change the folders, then: docker compose up -d --build
+# The first start prints a setup code, for creating your account: docker compose logs tankobox
+services:
+  tankobox:
+    # Built from this checkout. No image is published yet.
+    build: .
+    image: tankobox:local
+    restart: unless-stopped
+    ports:
+      # Only this computer can connect. To serve others, put a reverse proxy with HTTPS in front.
+      - "127.0.0.1:8080:8080"
+    environment:
+      # The user and group that own your comics, as "id -u" and "id -g" print them. Not 0.
+      PUID: "1000"
+      PGID: "1000"
+      TZ: "Etc/UTC"
+      # Behind a reverse proxy, name its address or network here. Without it, every attempt to
+      # sign in counts as coming from the proxy, so one person's mistakes block everyone, and the
+      # cookie is not marked as for HTTPS only.
+      # TANKOBOX_TRUSTED_PROXIES: "172.16.0.0/12"
+    volumes:
+      # The database and covers. It must be on a local disk, not a network share: SQLite's
+      # locking does not work reliably over one, and the database can be damaged.
+      - ./config:/config
+      # One line for each folder of comics, under /libraries. Read-only, as this version never
+      # changes a library; a later one that edits or organizes files will need ":ro" removed.
+      # Don't mount folders that overlap (one inside another, or one twice): Tankobox can't tell,
+      # and would list the same comics twice.
+      - ./comics:/libraries/comics:ro
+      - ./manga:/libraries/manga:ro
+    # Tankobox writes only to /config and /tmp.
+    read_only: true
+    tmpfs:
+      - /tmp
+    # What it takes to give /config to PUID:PGID and become that user, and nothing else.
+    cap_drop: [ALL]
+    cap_add: [CHOWN, DAC_READ_SEARCH, SETGID, SETUID]
+    security_opt:
+      - no-new-privileges:true
+    # Time to finish or hand back what it is doing. It kills what is left after 20 seconds.
+    stop_grace_period: 30s
+    # Large pages take memory, and a large JPEG XL one can take over 1 GiB to decode, in the web
+    # and the worker process at once. Under this, a very large one may be shown as a placeholder.
+    mem_limit: 3g
