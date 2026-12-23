@@ -104,6 +104,12 @@ class CoverStore(Protocol):
     def can_save(self, fingerprint: str) -> bool:
         """Whether the folder the cover goes in can be written to."""
 
+    def stored(self) -> list[str]:
+        """The fingerprints that have a cover or a note of one kept here."""
+
+    def remove(self, fingerprint: str) -> None:
+        """Removes the cover and its note, if they are there."""
+
 
 class PixelLimit(Protocol):
     @property

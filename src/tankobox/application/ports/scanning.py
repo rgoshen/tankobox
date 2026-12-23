@@ -82,6 +82,9 @@ PlaceholderRule = Callable[[int, str], str]
 
 
 class ScanRepository(Protocol):
+    def fingerprints(self) -> set[str]:
+        """Those of every library's comics, missing ones included."""
+
     def library_ids(self) -> list[int]:
         """In the order added."""
 

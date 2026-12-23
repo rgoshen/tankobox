@@ -630,4 +630,4 @@ def scan_library(
             scan.library(repos)
             repos.scans.set_status(library_id, LibraryStatus.OFFLINE)
         ctx.item_failed(library.name, str(offline))
-    tidy_after_scan(ctx)
+    tidy_after_scan(ctx, uow, covers)

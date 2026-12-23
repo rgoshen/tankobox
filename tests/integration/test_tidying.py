@@ -1,5 +1,10 @@
-"""What is cleared away after a scan: old finished jobs."""
+"""What is cleared away after a scan: covers no comic has, and old finished jobs.
 
+A cover is Tankobox's own and can be drawn again, but the sweep must still keep every one that
+a comic has, and touch nothing else in its folder.
+"""
+
+import os
 import shutil
 import threading
 from pathlib import Path
@@ -8,16 +13,14 @@ import pytest
 from sqlalchemy import Engine, func, select
 from test_scanning import Env, book
 
-from tankobox.application.jobs import (
-    KEPT_PER_KIND,
-    NEWEST_STREAMED,
-    JobContext,
-    JobState,
-    Lane,
-)
+from tankobox.application import tidying
+from tankobox.application.jobs import KEPT_PER_KIND, NEWEST_STREAMED, JobContext, JobState, Lane
+from tankobox.domain.comic import FileStatus, LibraryType
 from tankobox.infrastructure.db import upgrade
+from tankobox.infrastructure.image_drawing import CoverFiles
 from tankobox.infrastructure.job_repository import SqliteJobs
 from tankobox.infrastructure.tables import Job as JobRow
+from tankobox.infrastructure.unit_of_work import SqliteUnitOfWork
 
 
 @pytest.fixture
@@ -26,13 +29,216 @@ def env(engine: Engine, tmp_path: Path) -> Env:
     return Env(engine, tmp_path)
 
 
-def test_a_tidy_up_that_fails_does_not_fail_the_scan(
+def covers(env: Env) -> CoverFiles:
+    return CoverFiles(env.settings.config_dir)
+
+
+def cover_of(env: Env, path: str) -> Path:
+    fingerprint = env.comics()[path].fingerprint
+    assert fingerprint is not None
+    return covers(env).path(fingerprint)
+
+
+def run_queued(env: Env) -> list[str]:
+    """Runs what a removal left in the scan lane, as the worker would."""
+    ran = []
+    while job := env.queue.claim(Lane.SCAN, "test"):
+        context = JobContext(env.queue, job, threading.Event())
+        assert job.kind == "tidy_covers"
+        tidying.tidy_covers(
+            context, job.payload, uow=SqliteUnitOfWork(env.sessions), covers=covers(env)
+        )
+        env.queue.finish(job)
+        ran.append(job.kind)
+    return ran
+
+
+def test_a_scan_removes_the_cover_of_a_file_that_was_replaced(env: Env) -> None:
+    book(env.root / "a.cbz", 1)
+    env.scan()
+    old = cover_of(env, "a.cbz")
+    note = old.with_suffix(".failed")
+    note.write_text("{}")
+    book(env.root / "a.cbz", 2)
+
+    env.scan()
+
+    assert not old.exists()
+    assert not note.exists()
+    assert cover_of(env, "a.cbz").exists()
+
+
+def test_a_missing_comic_keeps_its_cover(env: Env) -> None:
+    book(env.root / "a.cbz", 1)
+    book(env.root / "b.cbz", 2)
+    env.scan()
+    cover = cover_of(env, "a.cbz")
+    (env.root / "a.cbz").unlink()
+
+    env.scan()
+
+    assert env.comics()["a.cbz"].file_status is FileStatus.MISSING
+    assert cover.exists()
+
+
+def test_removing_a_library_removes_the_covers_no_other_has(env: Env) -> None:
+    book(env.root / "shared.cbz", 1)
+    book(env.root / "own.cbz", 2)
+    env.scan()
+    shared, own = cover_of(env, "shared.cbz"), cover_of(env, "own.cbz")
+    other = env.settings.libraries_dir / "other"
+    other.mkdir()
+    shutil.copy(env.root / "shared.cbz", other / "shared.cbz")
+    second = env.service.add("Other", LibraryType.COMICS, "other")
+    first_job = env.queue.claim(Lane.SCAN, "test")
+    assert first_job is not None
+    env.queue.finish(first_job)
+    env.library_id, first = second.id, env.library_id
+    env.scan()
+
+    env.service.delete(first)
+
+    assert run_queued(env) == ["tidy_covers"]
+    assert shared.exists()
+    assert not own.exists()
+
+    env.service.delete(second.id)
+
+    assert run_queued(env) == ["tidy_covers"]
+    assert not shared.exists()
+
+
+def test_only_files_that_can_be_covers_are_touched(env: Env, tmp_path: Path) -> None:
+    book(env.root / "a.cbz", 1)
+    env.scan()
+    thumbnails = env.settings.config_dir / "thumbnails"
+    digest = "ab" + "0" * 62
+    name = f"v1-{digest}.webp"
+    elsewhere = tmp_path / "elsewhere"
+    elsewhere.mkdir()
+    outside = elsewhere / f"v1-cd{'0' * 62}.webp"
+    outside.write_bytes(b"not ours")
+    others = [
+        thumbnails / "notes.txt",
+        thumbnails / name,  # A cover's name, but not where covers are.
+        thumbnails / "ab" / "notes.webp",
+        thumbnails / "ab" / f"{name}.bak",
+        thumbnails / "ab" / "part.tmp",
+        thumbnails / "ef" / name,  # In another cover's folder.
+    ]
+    for path in others:
+        path.parent.mkdir(exist_ok=True)
+        path.write_bytes(b"not ours")
+    linked_file = thumbnails / "ab" / f"v1-ab{'1' * 62}.webp"
+    linked_file.symlink_to(outside)
+    linked_folder = thumbnails / "cd"
+    linked_folder.symlink_to(elsewhere, target_is_directory=True)
+
+    env.scan()
+
+    assert all(path.exists() for path in others)
+    assert linked_file.is_symlink()
+    assert linked_folder.is_symlink()
+    assert outside.exists()
+
+
+def test_a_thumbnails_folder_that_is_a_link_is_left_alone(env: Env, tmp_path: Path) -> None:
+    elsewhere = tmp_path / "elsewhere"
+    stray = elsewhere / "ab" / f"v1-ab{'0' * 62}.webp"
+    stray.parent.mkdir(parents=True)
+    stray.write_bytes(b"not ours")
+    env.settings.config_dir.mkdir(parents=True, exist_ok=True)
+    (env.settings.config_dir / "thumbnails").symlink_to(elsewhere, target_is_directory=True)
+
+    env.scan()
+
+    assert stray.exists()
+
+
+@pytest.mark.skipif(os.geteuid() == 0, reason="root may read it all the same")
+def test_a_folder_of_covers_that_cannot_be_read_is_warned_of_and_the_rest_are_swept(
+    env: Env, caplog: pytest.LogCaptureFixture
+) -> None:
+    store = covers(env)
+    closed, open_one = f"v1:{'a' * 64}", f"v1:{'b' * 64}"
+    store.save(closed, b"one")
+    store.save(open_one, b"two")
+    folder = store.path(closed).parent
+    folder.chmod(0o000)
+    book(env.root / "a.cbz", 1)
+
+    try:
+        env.scan()
+    finally:
+        folder.chmod(0o755)
+
+    assert store.path(closed).exists()
+    assert not store.path(open_one).exists()
+    [warning] = [record for record in caplog.records if record.levelname != "INFO"]
+    assert warning.levelname == "WARNING"
+    assert "could not be read" in warning.getMessage()
+    assert warning.exc_info is None
+
+
+def test_a_cover_drawn_while_the_covers_are_listed_survives(
+    env: Env, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """As the cover job does, in its own lane, for a comic that is there."""
+    book(env.root / "a.cbz", 1)
+    env.scan()
+    cover = cover_of(env, "a.cbz")
+    cover.unlink()
+    listed = CoverFiles.stored
+    fingerprint = env.comics()["a.cbz"].fingerprint
+    assert fingerprint is not None
+
+    def drawn_meanwhile(store: CoverFiles) -> list[str]:
+        store.save(fingerprint, b"cover")
+        return listed(store)
+
+    monkeypatch.setattr(CoverFiles, "stored", drawn_meanwhile)
+
+    tidying.remove_unused_covers(SqliteUnitOfWork(env.sessions), covers(env))
+
+    assert cover.read_bytes() == b"cover"
+
+
+def test_a_cover_that_cannot_be_removed_is_logged_and_the_rest_still_go(
     env: Env, monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture
+) -> None:
+    store = covers(env)
+    stuck, other = f"v1:{'a' * 64}", f"v1:{'b' * 64}"
+    store.save(stuck, b"one")
+    store.save(other, b"two")
+    remove = CoverFiles.remove
+
+    def failing(files: CoverFiles, fingerprint: str) -> None:
+        if fingerprint == stuck:
+            raise PermissionError(13, "Permission denied")
+        remove(files, fingerprint)
+
+    monkeypatch.setattr(CoverFiles, "remove", failing)
+    book(env.root / "a.cbz", 1)
+
+    job = env.scan()
+
+    assert job.state is JobState.DONE
+    assert store.path(stuck).exists()
+    assert not store.path(other).exists()
+    assert "could not be removed" in caplog.text
+
+
+@pytest.mark.parametrize("what", ["covers", "jobs"])
+def test_a_tidy_up_that_fails_does_not_fail_the_scan(
+    env: Env, monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture, what: str
 ) -> None:
     def fail(*args: object) -> None:
         raise OSError(5, "Input/output error")
 
-    monkeypatch.setattr(SqliteJobs, "drop_finished", fail)
+    if what == "covers":
+        monkeypatch.setattr(CoverFiles, "stored", fail)
+    else:
+        monkeypatch.setattr(SqliteJobs, "drop_finished", fail)
     book(env.root / "a.cbz", 1)
 
     assert env.scan().state is JobState.DONE

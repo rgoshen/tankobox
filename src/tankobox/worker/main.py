@@ -22,6 +22,7 @@ from tankobox.application.jobs import (
     retry_while_locked,
 )
 from tankobox.application.scanning import queue_all_scans, scan_library
+from tankobox.application.tidying import tidy_covers
 from tankobox.config import Settings
 from tankobox.infrastructure.archives import open_comic
 from tankobox.infrastructure.comicinfo import parse_comicinfo
@@ -219,6 +220,7 @@ def run(handlers: Mapping[str, Handler] | None = None, settings: Settings | None
                     parse_comicinfo=parse_comicinfo,
                     storages=storages,
                 ),
+                "tidy_covers": partial(tidy_covers, uow=uow, covers=covers),
                 "cover": partial(
                     make_missing_cover,
                     uow=uow,

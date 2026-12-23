@@ -53,6 +53,12 @@ class SqliteScans:
         # Each loaded comic's rows of fields, by name.
         self._fields: dict[int, dict[str, ComicField]] = {}
 
+    def fingerprints(self) -> set[str]:
+        found = self._session.scalars(
+            select(Comic.fingerprint).where(Comic.fingerprint.is_not(None)).distinct()
+        )
+        return {fingerprint for fingerprint in found if fingerprint is not None}
+
     def library_ids(self) -> list[int]:
         return list(self._session.scalars(select(Library.id).order_by(Library.id)))
 

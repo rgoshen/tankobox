@@ -127,7 +127,12 @@ def test_removing_cancels_the_librarys_jobs_and_no_others(
     service.delete(library_id)
 
     states = {job.library_id: job.state for job in queue.summaries(10)}
-    assert states == {library_id: JobState.CANCELLED, other: JobState.QUEUED}
+    # The job with no library is the one that will remove the covers.
+    assert states == {
+        library_id: JobState.CANCELLED,
+        other: JobState.QUEUED,
+        None: JobState.QUEUED,
+    }
     assert [library.id for library in service.libraries()] == [other]
     assert (root / "a" / "inner").is_dir()
     with pytest.raises(LibraryNotFound):

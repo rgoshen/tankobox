@@ -1,5 +1,22 @@
 # Summary
 
+## [2026-12-23 09:59] Commit Summary
+
+**Change Type:** Fix
+**Scope:** covers
+
+**Summary:**
+After a finished scan, and after a library is removed (a `tidy_covers` job), covers and failure notes whose fingerprint no comic record has are deleted. Missing comics keep theirs. Only files named as a cover is, in the folder of their digest, are touched, and no link is followed. A folder of covers that can't be read is skipped with a warning.
+
+**Rationale:**
+Both run in the scan lane, so never beside a scan, which saves a cover before its record. The files are listed before the records are read, so a cover drawn meanwhile is not on the list. One removed too soon is drawn again when asked for. A failure is logged and the scan stands.
+
+**Bug Fix Context:**
+Nothing ever removed a cover, so replaced and removed comics left theirs behind.
+
+**References:**
+- TODO.md: Feature, Part B first usable version (plan Task 18)
+
 ## [2026-12-23 09:53] Commit Summary
 
 **Change Type:** Fix

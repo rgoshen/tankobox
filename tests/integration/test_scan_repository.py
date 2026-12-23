@@ -221,3 +221,17 @@ def test_a_finished_scan_ends_the_approval_and_keeps_what_it_asks_and_could_not_
         library = session.get_one(Library, 1)
         assert (library.waiting_ids, library.pending_missing) == ([7, 8], 2)
         assert (library.approved_ids, library.unread_files) == ([], {"y.cbz": [3, 4]})
+
+
+def test_the_fingerprints_of_every_librarys_comics_are_listed(uow: SqliteUnitOfWork) -> None:
+    with uow.write() as repos:
+        gone, _shared = [
+            repos.scans.add(1, replace(FILE, relative_path=name, fingerprint=fingerprint))
+            for name, fingerprint in [("gone.cbz", "v1:ab"), ("shared.cbz", "v1:cd")]
+        ]
+        repos.scans.add(2, replace(FILE, fingerprint="v1:cd"))
+        repos.scans.add(2, replace(FILE, relative_path="unread.cbz", fingerprint=None))
+        repos.scans.mark_missing([gone])
+
+    with uow.read() as repos:
+        assert repos.scans.fingerprints() == {"v1:ab", "v1:cd"}
