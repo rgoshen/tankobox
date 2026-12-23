@@ -18,8 +18,6 @@ from contextlib import contextmanager
 from dataclasses import asdict, dataclass
 from pathlib import Path
 
-from sqlalchemy.orm import Session, sessionmaker
-
 from tankobox.application.comic_files import (
     ComicRef,
     check_still_there,
@@ -44,9 +42,15 @@ from tankobox.application.image_errors import (
 )
 from tankobox.application.jobs import JobQueue, Lane
 from tankobox.application.libraries import queue_scan
-from tankobox.application.ports.images import Put
-from tankobox.application.ports.unit_of_work import DatabaseFull
-from tankobox.config import Settings
+from tankobox.application.ports.images import (
+    CoverStore,
+    Drawing,
+    ImageRepositories,
+    JxlDecoder,
+    PageCache,
+    Put,
+)
+from tankobox.application.ports.unit_of_work import DatabaseFull, UnitOfWork
 from tankobox.domain import image_rules
 from tankobox.domain.comic import ComicFormat, FileStatus
 from tankobox.domain.image_rules import CONVERTED, MEDIA_TYPES, PageImage, Served, showable
@@ -59,17 +63,7 @@ from tankobox.infrastructure.archives import (
     UnreadableComic,
     open_comic,
 )
-from tankobox.infrastructure.db import write_transaction
-from tankobox.infrastructure.image_drawing import (
-    convert,
-    cover_path,
-    probe,
-    resize,
-)
-from tankobox.infrastructure.jxl import Jxl
-from tankobox.infrastructure.page_cache import PageCache
 from tankobox.infrastructure.safe_path import PathOutsideRoot
-from tankobox.infrastructure.unit_of_work import SqliteRepositories
 
 log = logging.getLogger(__name__)
 
@@ -124,16 +118,23 @@ class ImageService:
 
     def __init__(
         self,
-        sessions: sessionmaker[Session],
-        settings: Settings,
+        uow: UnitOfWork[ImageRepositories],
         queue: JobQueue,
-        cache_bytes: int = CACHE_BYTES,
+        *,
+        cache: PageCache,
+        covers: CoverStore,
+        drawing: Drawing,
+        jxl: JxlDecoder,
+        libraries_dir: Path,
     ) -> None:
-        self._sessions = sessions
-        self._settings = settings
+        """``cache`` is this process's alone, and ``close`` stops ``jxl`` for good."""
+        self._uow = uow
         self._queue = queue
+        self._covers = covers
+        self._drawing = drawing
+        self._libraries_dir = libraries_dir
         self.limits = Limits()
-        self.cache = PageCache(settings.config_dir / "cache" / "pages", cache_bytes)
+        self.cache = cache
         # Guards everything below, and the state of each unpack.
         self._lock = threading.Lock()
         self._closed = False
@@ -149,7 +150,7 @@ class ImageService:
         self._large_drawer = ThreadPoolExecutor(1, thread_name_prefix="image-large")
         # The comics open for unpacking, to be stopped when closing.
         self._readers: set[ComicReader] = set()
-        self._jxl = Jxl()
+        self._jxl = jxl
 
     @property
     def closed(self) -> bool:
@@ -172,9 +173,7 @@ class ImageService:
             self._fail(unpack, ShuttingDownError())
 
     async def find(self, comic_id: int) -> ComicRef:
-        ref = await asyncio.to_thread(
-            find_comic, self._sessions, self._settings.libraries_dir, comic_id
-        )
+        ref = await asyncio.to_thread(find_comic, self._uow, self._libraries_dir, comic_id)
         if ref is None:
             raise ComicNotFoundError
         return ref
@@ -208,7 +207,7 @@ class ImageService:
         original = await self._original(ref, index)
         if original is None:
             return _BROKEN
-        info = await self._draw(lambda: probe(original, self._jxl))
+        info = await self._draw(lambda: self._drawing.probe(original))
         if info is None or not showable(info, self.limits.max_pixels):
             return _BROKEN
         # Animations are left whole, as resizing would keep only the first frame.
@@ -218,7 +217,7 @@ class ImageService:
                 return Served(original, MEDIA_TYPES[info.format])
             name = f"{index}-web"
             if (made := await asyncio.to_thread(self.cache.get, ref.key, name)) is not None:
-                return await self._draw(lambda: _as_served(made, self._jxl))
+                return await self._draw(lambda: _as_served(made, self._drawing))
         return await self._draw(
             lambda: self._shape(ref, index, width if resizing else None, original, info),
             # A JPEG XL may wait its turn to be decoded, which must not hold up other pages.
@@ -245,7 +244,7 @@ class ImageService:
     def _shape_jxl(self, ref: ComicRef, index: int, width: int | None, original: bytes) -> Served:
         """Decoded to PNG first, which is then treated as any page is."""
         png = self._jxl.to_png(original, image_rules.MAX_CONVERT_PIXELS)
-        info = probe(png, self._jxl)
+        info = self._drawing.probe(png)
         if info is None:
             return _BROKEN
         if width is not None and (made := self._resized(ref, index, width, png, info)):
@@ -255,14 +254,14 @@ class ImageService:
     def _resized(
         self, ref: ComicRef, index: int, width: int, data: bytes, info: PageImage
     ) -> Served | None:
-        made = resize(data, info, width)
+        made = self._drawing.resize(data, info, width)
         if made is None:
             return None
         self.cache.put(ref.key, f"{index}-{width}", made)
         return Served(made, "image/jpeg")
 
     def _converted(self, ref: ComicRef, index: int, original: bytes) -> Served:
-        served = convert(original)
+        served = self._drawing.convert(original)
         self.cache.put(ref.key, f"{index}-web", served.data)
         return served
 
@@ -405,7 +404,7 @@ class ImageService:
                         replaced = data is not None and not comic.unchanged(index, data)
                         if replaced or _file_stamp(source.local_path) != before:
                             self._changed(ref)
-                        info = None if data is None else probe(data, self._jxl)
+                        info = None if data is None else self._drawing.probe(data)
                         if info is None or not showable(info, self.limits.max_pixels):
                             complete = False
                             sizes[index] = PageSize(index, *PLACEHOLDER_SIZE)
@@ -486,8 +485,8 @@ class ImageService:
         self.cache.discard(ref.key)
         with self._lock:
             self._sizes.pop(ref.fingerprint, None)
-        with write_transaction(self._sessions) as session:
-            queue_scan(self._queue, SqliteRepositories(session), ref.library_id)
+        with self._uow.write() as repos:
+            queue_scan(self._queue, repos, ref.library_id)
         raise FileChangedError
 
     def _keep_sizes(self, ref: ComicRef, sizes: list[PageSize], complete: bool) -> None:
@@ -521,17 +520,16 @@ class ImageService:
 
     def cover(self, ref: ComicRef) -> Served | None:
         """The cover, or None once a job has been queued to make it. Blocks."""
-        config_dir = self._settings.config_dir
         if ref.fingerprint is not None:
             try:
-                return Served(cover_path(config_dir, ref.fingerprint).read_bytes(), "image/webp")
+                return Served(self._covers.path(ref.fingerprint).read_bytes(), "image/webp")
             except FileNotFoundError:
                 pass
         if ref.status is FileStatus.MISSING:
             raise ComicMissingError
         if ref.status is FileStatus.UNREADABLE or ref.fingerprint is None:
             return _BROKEN
-        code = read_failure(config_dir, ref)
+        code = read_failure(self._covers, self._drawing.decoder, ref)
         if code == ComicUnreadableError.code:
             return _BROKEN
         if code is not None:
@@ -551,8 +549,8 @@ class ImageService:
         return None
 
 
-def _as_served(converted: bytes, jxl: Jxl) -> Served:
-    info = probe(converted, jxl)
+def _as_served(converted: bytes, drawing: Drawing) -> Served:
+    info = drawing.probe(converted)
     assert info is not None
     return Served(converted, MEDIA_TYPES[info.format])
 

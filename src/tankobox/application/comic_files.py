@@ -4,17 +4,16 @@ import errno
 from dataclasses import dataclass
 from pathlib import Path
 
-from sqlalchemy.orm import Session, sessionmaker
-
 from tankobox.application.image_errors import (
     DiskFullError,
     FileUnavailableError,
     ImageError,
     LibraryOfflineError,
 )
-from tankobox.domain.comic import FileStatus, LibraryStatus
+from tankobox.application.ports.images import ImageRepositories
+from tankobox.application.ports.unit_of_work import UnitOfWork
+from tankobox.domain.comic import FileStatus
 from tankobox.infrastructure.storage import Storage, StorageStatus, storage_for
-from tankobox.infrastructure.tables import Comic, Library
 
 
 @dataclass(frozen=True)
@@ -45,24 +44,23 @@ class ComicRef:
 
 
 def find_comic(
-    sessions: sessionmaker[Session], libraries_dir: Path, comic_id: int
+    uow: UnitOfWork[ImageRepositories], libraries_dir: Path, comic_id: int
 ) -> ComicRef | None:
-    with sessions() as session:
-        comic = session.get(Comic, comic_id)
-        if comic is None:
+    with uow.read() as repos:
+        found = repos.comic_files.find(comic_id)
+        if found is None:
             return None
-        library = session.get_one(Library, comic.library_id)
         return ComicRef(
-            id=comic.id,
-            library_id=library.id,
-            disk_path=comic.disk_path,
-            fingerprint=comic.fingerprint,
-            page_count=comic.page_count or 0,
-            size=comic.size,
-            mtime_ns=comic.mtime_ns,
-            status=comic.file_status,
-            offline=library.status is LibraryStatus.OFFLINE,
-            storage=storage_for(library, libraries_dir),
+            id=found.id,
+            library_id=found.library_id,
+            disk_path=found.disk_path,
+            fingerprint=found.fingerprint,
+            page_count=found.page_count or 0,
+            size=found.size,
+            mtime_ns=found.mtime_ns,
+            status=found.status,
+            offline=found.offline,
+            storage=storage_for(found.library, libraries_dir),
         )
 
 

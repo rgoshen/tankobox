@@ -1,5 +1,19 @@
 # Summary
 
+## [2026-12-22 23:51] Commit Summary
+
+**Change Type:** Refactor
+**Scope:** images
+
+**Summary:**
+`ImageService`, the cover job and `find_comic` take a unit of work and the image ports; `web` and `worker` build the real ones. None imports a database library, Pillow or `tankobox.config`, and they leave `NOT_CONVERTED`. A locked or failing database now reaches their callers as the application's own error.
+
+**Rationale:**
+Each write keeps its one transaction. `open_comic`, `storage_for` and their errors stay direct imports until phase 7, listed one by one in the layer test so that everything else is checked: a port for them now would be replaced then. Existing tests change only in how they build and patch.
+
+**References:**
+- TODO.md: Refactor, application ports, phase 5
+
 ## [2026-12-22 23:44] Commit Summary
 
 **Change Type:** Refactor

@@ -33,13 +33,16 @@ from starlette.types import ASGIApp, Message, Receive, Scope, Send
 from tankobox.application.auth import AuthService, RateLimiter
 from tankobox.application.catalog import CatalogError, CatalogService
 from tankobox.application.image_errors import ImageError
-from tankobox.application.images import ImageService
+from tankobox.application.images import CACHE_BYTES, ImageService
 from tankobox.application.jobs import JobQueue
 from tankobox.application.libraries import LibraryError, LibraryService
 from tankobox.application.ports.unit_of_work import DatabaseBusy
 from tankobox.config import Settings
 from tankobox.infrastructure.db import is_locked, make_engine, session_factory
+from tankobox.infrastructure.image_drawing import CoverFiles, PillowDrawing
+from tankobox.infrastructure.jxl import Jxl
 from tankobox.infrastructure.library_folders import LocalLibraryFolders
+from tankobox.infrastructure.page_cache import PageCache
 from tankobox.infrastructure.unit_of_work import SqliteUnitOfWork
 from tankobox.logs import configure_logging
 from tankobox.web.deps import (
@@ -358,7 +361,16 @@ def create_app(settings: Settings) -> FastAPI:
     app.state.events = EventHub(
         partial(jobs.read_events, app.state.queue, app.state.libraries, app.state.auth)
     )
-    app.state.images = ImageService(app.state.sessions, settings, app.state.queue)
+    jxl = Jxl()
+    app.state.images = ImageService(
+        uow,
+        app.state.queue,
+        cache=PageCache(settings.config_dir / "cache" / "pages", CACHE_BYTES),
+        covers=CoverFiles(settings.config_dir),
+        drawing=PillowDrawing(jxl),
+        jxl=jxl,
+        libraries_dir=settings.libraries_dir,
+    )
     app.state.limiter = RateLimiter()
     app.state.hashing = HashingSlots()
     app.state.origin_log = _Throttle()

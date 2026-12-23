@@ -14,6 +14,7 @@ from io import BytesIO
 from pathlib import Path
 from typing import Any
 
+import PIL
 from PIL import Image, ImageFile, ImageOps
 
 from tankobox.application.ports.images import CoverSource
@@ -26,7 +27,7 @@ from tankobox.infrastructure.archives import (
     PageChangedError,
     UnreadableComic,
 )
-from tankobox.infrastructure.jxl import Jxl, is_jxl
+from tankobox.infrastructure.jxl import Jxl, is_jxl, version
 
 # The name it had before it moved here, so that its log lines read as they did.
 log = logging.getLogger("tankobox.application.image_drawing")
@@ -34,6 +35,8 @@ log = logging.getLogger("tankobox.application.image_drawing")
 _missing_logged = False
 
 _QUALITY = 80
+# Raise the number when the drawing here improves.
+_DRAWING = 3
 _large = threading.Lock()
 # Named, so that Pillow never tries one of its other parsers, some of which run programs.
 _FORMATS = ("JPEG", "PNG", "WEBP", "GIF", "AVIF", "BMP")
@@ -42,6 +45,11 @@ _TRANSPARENT = ("RGBA", "RGBa", "LA", "La", "PA")
 # Pillow's own guard against huge images, set to ours: below it, it would warn about pages
 # that are allowed.
 Image.MAX_IMAGE_PIXELS = Limits().max_pixels
+
+
+def decoder() -> str:
+    """Noted with a cover that could not be drawn."""
+    return f"pillow-{PIL.__version__}-{_DRAWING}+djxl-{version()}"
 
 
 def make_cover(reader: CoverSource, stopped: Callable[[], bool] = lambda: False) -> bytes:
@@ -278,3 +286,6 @@ class PillowDrawing:
 
     def convert(self, data: bytes) -> Served:
         return convert(data)
+
+    def decoder(self) -> str:
+        return decoder()

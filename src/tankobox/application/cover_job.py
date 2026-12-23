@@ -3,11 +3,9 @@
 import json
 import logging
 import time
+from collections.abc import Callable
 from pathlib import Path
 from typing import Any
-
-import PIL
-from sqlalchemy.orm import Session, sessionmaker
 
 from tankobox.application.comic_files import (
     ComicRef,
@@ -25,9 +23,9 @@ from tankobox.application.image_errors import (
 )
 from tankobox.application.jobs import JobContext, JobQueue
 from tankobox.application.libraries import queue_scan
-from tankobox.config import Settings
+from tankobox.application.ports.images import CoverStore, Drawing, ImageRepositories
+from tankobox.application.ports.unit_of_work import UnitOfWork
 from tankobox.domain.comic import FileStatus
-from tankobox.infrastructure import jxl
 from tankobox.infrastructure.archives import (
     DecoderStoppedError,
     MissingToolError,
@@ -36,35 +34,27 @@ from tankobox.infrastructure.archives import (
     UnreadableComic,
     open_comic,
 )
-from tankobox.infrastructure.db import write_transaction
-from tankobox.infrastructure.image_drawing import cover_path, make_cover, save_cover
 from tankobox.infrastructure.safe_path import PathOutsideRoot
-from tankobox.infrastructure.unit_of_work import SqliteRepositories, SqliteUnitOfWork
 
 log = logging.getLogger(__name__)
 
-# Raise the number when the drawing here improves.
-_DRAWING = 3
 # How often a decoder may be killed, or run out of room, over one file before it is given up.
 MAX_DECODER_TRIES = 5
 _FIRST_RETRY_SECONDS = 60.0
 _LAST_RETRY_SECONDS = 3600.0
 
 
-def decoder() -> str:
-    """Noted with a cover that could not be drawn."""
-    return f"pillow-{PIL.__version__}-{_DRAWING}+djxl-{jxl.version()}"
+def _failure_path(covers: CoverStore, fingerprint: str) -> Path:
+    return covers.path(fingerprint).with_suffix(".failed")
 
 
-def _failure_path(config_dir: Path, fingerprint: str) -> Path:
-    return cover_path(config_dir, fingerprint).with_suffix(".failed")
-
-
-def _read_note(config_dir: Path, ref: ComicRef) -> dict[str, Any] | None:
+def _read_note(
+    covers: CoverStore, decoder: Callable[[], str], ref: ComicRef
+) -> dict[str, Any] | None:
     """What is noted of the last failure to draw a cover from this very file."""
     assert ref.fingerprint is not None
     try:
-        note = json.loads(_failure_path(config_dir, ref.fingerprint).read_bytes())
+        note = json.loads(_failure_path(covers, ref.fingerprint).read_bytes())
         if (note["size"], note["mtime_ns"]) != ref.stamp:
             return None
         # A newer decoder may manage what an older one could not.
@@ -80,12 +70,12 @@ def _read_note(config_dir: Path, ref: ComicRef) -> dict[str, Any] | None:
         return None
 
 
-def read_failure(config_dir: Path, ref: ComicRef) -> str | None:
+def read_failure(covers: CoverStore, decoder: Callable[[], str], ref: ComicRef) -> str | None:
     """The error to give instead of queueing the cover again, if any.
 
     A damaged image stays so. Anything else is tried again, after twice as long each time.
     """
-    note = _read_note(config_dir, ref)
+    note = _read_note(covers, decoder, ref)
     if note is None:
         return None
     if note["code"] != ComicUnreadableError.code:
@@ -95,10 +85,17 @@ def read_failure(config_dir: Path, ref: ComicRef) -> str | None:
     return str(note["code"])
 
 
-def _note_failure(config_dir: Path, ref: ComicRef, code: str, *, stopped: bool = False) -> None:
+def _note_failure(
+    covers: CoverStore,
+    decoder: Callable[[], str],
+    ref: ComicRef,
+    code: str,
+    *,
+    stopped: bool = False,
+) -> None:
     assert ref.fingerprint is not None
-    path = _failure_path(config_dir, ref.fingerprint)
-    before = _read_note(config_dir, ref)
+    path = _failure_path(covers, ref.fingerprint)
+    before = _read_note(covers, decoder, ref)
     stops = (before["stopped"] if before else 0) + stopped
     if stops >= MAX_DECODER_TRIES:
         code = ComicUnreadableError.code
@@ -118,10 +115,9 @@ def _note_failure(config_dir: Path, ref: ComicRef, code: str, *, stopped: bool =
         log.warning("a failed cover could not be noted", exc_info=True)
 
 
-def _changed(sessions: sessionmaker[Session], ref: ComicRef) -> ImageError:
-    with write_transaction(sessions) as session:
-        queue = JobQueue(SqliteUnitOfWork(sessions))
-        queue_scan(queue, SqliteRepositories(session), ref.library_id)
+def _changed(uow: UnitOfWork[ImageRepositories], ref: ComicRef) -> ImageError:
+    with uow.write() as repos:
+        queue_scan(JobQueue(uow), repos, ref.library_id)
     return FileChangedError()
 
 
@@ -129,15 +125,17 @@ def make_missing_cover(
     ctx: JobContext,
     payload: dict[str, Any],
     *,
-    sessions: sessionmaker[Session],
-    settings: Settings,
+    uow: UnitOfWork[ImageRepositories],
+    covers: CoverStore,
+    drawing: Drawing,
+    libraries_dir: Path,
 ) -> None:
     """The ``cover`` job. Does nothing if the comic is gone or is no longer that file."""
-    ref = find_comic(sessions, settings.libraries_dir, payload["comic_id"])
+    ref = find_comic(uow, libraries_dir, payload["comic_id"])
     fingerprint = payload["fingerprint"]
     if ref is None or ref.fingerprint != fingerprint or ref.status is not FileStatus.PRESENT:
         return
-    if cover_path(settings.config_dir, fingerprint).exists():
+    if covers.path(fingerprint).exists():
         return
     failure: ImageError
     stopped = False
@@ -145,11 +143,11 @@ def make_missing_cover(
         try:
             with open_comic(ref.storage.source(ref.disk_path)) as comic:
                 if comic.fingerprint() == fingerprint:
-                    save_cover(settings.config_dir, fingerprint, make_cover(comic))
+                    covers.save(fingerprint, drawing.make_cover(comic))
                     return
-                failure = _changed(sessions, ref)
+                failure = _changed(uow, ref)
         except PageChangedError:
-            failure = _changed(sessions, ref)
+            failure = _changed(uow, ref)
         except UnpackTimeoutError:
             failure = CoverFailedError()
         except UnreadableComic:
@@ -169,5 +167,5 @@ def make_missing_cover(
         # Memory, the database, a program of ours: nothing that says the comic is damaged.
         log.warning("the cover of comic %d could not be made", ref.id, exc_info=True)
         failure = CoverFailedError()
-    _note_failure(settings.config_dir, ref, failure.code, stopped=stopped)
+    _note_failure(covers, drawing.decoder, ref, failure.code, stopped=stopped)
     ctx.item_failed(ref.disk_path, failure.detail)

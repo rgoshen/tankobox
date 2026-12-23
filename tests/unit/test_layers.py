@@ -27,13 +27,19 @@ DATABASE_MODULES = frozenset({"dbm", "sqlite3"})
 # last one deletes it (docs/superpowers/plans/2026-12-22-application-ports.md).
 NOT_CONVERTED = frozenset(
     {
-        "tankobox.application.comic_files",
-        "tankobox.application.cover_job",
-        "tankobox.application.images",
         "tankobox.application.listing",
         "tankobox.application.scanning",
     }
 )
+
+# What a converted module may still import from ``infrastructure``: how comics are stored and
+# read. Phase 7 moves those interfaces into the ports, and this goes.
+_READING = frozenset({"tankobox.infrastructure.archives", "tankobox.infrastructure.safe_path"})
+UNTIL_PHASE_7 = {
+    "tankobox.application.comic_files": frozenset({"tankobox.infrastructure.storage"}),
+    "tankobox.application.cover_job": _READING,
+    "tankobox.application.images": _READING,
+}
 
 
 def imported_names(code: str, package: str) -> list[str]:
@@ -83,6 +89,12 @@ def forbidden_in_application(code: str, package: str = "tankobox.application") -
     return found
 
 
+def excused(module: str, names: list[str]) -> list[str]:
+    """``names`` without what ``module`` may import until phase 7."""
+    allowed = UNTIL_PHASE_7.get(module, frozenset())
+    return [name for name in names if not any(within(name, other) for other in allowed)]
+
+
 def application_modules() -> dict[str, list[str]]:
     """What each module of ``application`` imports that it may not."""
     modules: dict[str, list[str]] = {}
@@ -90,7 +102,7 @@ def application_modules() -> dict[str, list[str]]:
         parts = file.relative_to(SOURCE).with_suffix("").parts
         package = ".".join(parts[:-1])
         name = package if parts[-1] == "__init__" else ".".join(parts)
-        modules[name] = forbidden_in_application(file.read_text(), package)
+        modules[name] = excused(name, forbidden_in_application(file.read_text(), package))
     return modules
 
 
@@ -182,7 +194,30 @@ def test_every_module_listed_as_not_converted_still_needs_to_be() -> None:
 
 
 def test_the_ports_are_never_excused() -> None:
-    assert not [name for name in NOT_CONVERTED if within(name, "tankobox.application.ports")]
+    excuses = NOT_CONVERTED | UNTIL_PHASE_7.keys()
+
+    assert not [name for name in excuses if within(name, "tankobox.application.ports")]
+
+
+def test_only_what_a_module_is_excused_for_is_let_through() -> None:
+    names = [
+        "tankobox.infrastructure.storage.storage_for",
+        "tankobox.infrastructure.tables.Comic",
+        "sqlalchemy.select",
+    ]
+
+    assert excused("tankobox.application.comic_files", names) == names[1:]
+    assert excused("tankobox.application.auth", names) == names
+
+
+def test_every_excuse_until_phase_7_is_still_needed() -> None:
+    for module, allowed in UNTIL_PHASE_7.items():
+        file = SOURCE.joinpath(*module.split(".")).with_suffix(".py")
+        imported = imported_names(file.read_text(), "tankobox.application")
+        for other in allowed:
+            assert any(within(name, other) for name in imported), (
+                f"{module} no longer needs {other}"
+            )
 
 
 @pytest.mark.parametrize(

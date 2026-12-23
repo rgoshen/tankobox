@@ -538,8 +538,8 @@ def test_the_decoder_version_is_part_of_what_a_cover_note_names_and_is_read_once
     fake_tools(monkeypatch, tmp_path, f"echo x >> '{asked}'; echo 'djxl v9.8.7 [TEST]'")
     jxl._told_version.cache_clear()
     try:
-        assert "9.8.7" in cover_job.decoder()
-        assert "9.8.7" in cover_job.decoder()
+        assert "9.8.7" in image_drawing.decoder()
+        assert "9.8.7" in image_drawing.decoder()
         assert asked.read_text() == "x\n"
     finally:
         jxl._told_version.cache_clear()

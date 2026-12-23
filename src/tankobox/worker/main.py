@@ -24,6 +24,8 @@ from tankobox.application.jobs import (
 from tankobox.application.scanning import queue_all_scans, scan_library
 from tankobox.config import Settings
 from tankobox.infrastructure.db import make_engine, session_factory
+from tankobox.infrastructure.image_drawing import CoverFiles, PillowDrawing
+from tankobox.infrastructure.jxl import Jxl
 from tankobox.infrastructure.unit_of_work import SqliteUnitOfWork
 from tankobox.logs import configure_logging
 
@@ -198,11 +200,18 @@ def run(handlers: Mapping[str, Handler] | None = None, settings: Settings | None
     engine = make_engine(settings.database_path)
     try:
         sessions = session_factory(engine)
-        queue = JobQueue(SqliteUnitOfWork(sessions))
+        uow = SqliteUnitOfWork(sessions)
+        queue = JobQueue(uow)
         if handlers is None:
             handlers = {
                 "scan": partial(scan_library, sessions=sessions, settings=settings),
-                "cover": partial(make_missing_cover, sessions=sessions, settings=settings),
+                "cover": partial(
+                    make_missing_cover,
+                    uow=uow,
+                    covers=CoverFiles(settings.config_dir),
+                    drawing=PillowDrawing(Jxl()),
+                    libraries_dir=settings.libraries_dir,
+                ),
             }
         worker = Worker(
             queue,
