@@ -1,5 +1,19 @@
 # Summary
 
+## [2026-12-22 23:17] Commit Summary
+
+**Change Type:** Refactor
+**Scope:** catalog
+
+**Summary:**
+Adds the catalogue port, with plain records and one method for each thing browsing and reading need, and its SQLite implementation. The application doesn't use it yet.
+
+**Rationale:**
+A progress report is judged by a rule the application hands in, so the read, the decision and the write stay one repository method under the write lock. Removing a comic is one method too, and says which of the three things happened without a further query.
+
+**References:**
+- TODO.md: Refactor, application ports, phase 4
+
 ## [2026-12-22 23:16] Commit Summary
 
 **Change Type:** Refactor

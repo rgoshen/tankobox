@@ -1,9 +1,120 @@
 """What is kept about the comics for browsing and reading them, and the index for searching."""
 
-from collections.abc import Mapping
+from collections.abc import Callable, Collection, Mapping
+from dataclasses import dataclass
+from datetime import datetime
+from enum import Enum, auto
 from typing import Protocol
 
+from tankobox.domain.browsing import Filters, Order, ProgressRecord, Sort
+from tankobox.domain.comic import ComicFormat, FileStatus, LibraryType, Source
 from tankobox.domain.search import Document
+
+
+@dataclass(frozen=True)
+class ListedComic:
+    id: int
+    library_id: int
+    relative_path: str
+    page_count: int | None
+    file_status: FileStatus
+    fingerprint: str | None
+    library_type: LibraryType
+    progress: ProgressRecord | None
+    # Those of the asked-for fields that it has.
+    fields: Mapping[str, str]
+
+
+@dataclass(frozen=True)
+class SeriesGroup:
+    # None for the comics with no series.
+    series: str | None
+    count: int
+    # Comics not finished.
+    unread: int
+    cover_comic_id: int | None
+    cover_fingerprint: str | None
+
+
+@dataclass(frozen=True)
+class StoredField:
+    name: str
+    value: str
+    source: Source
+    locked: bool
+
+
+@dataclass(frozen=True)
+class ComicRecord:
+    id: int
+    library_id: int
+    relative_path: str
+    format: ComicFormat
+    size: int
+    mtime_ns: int
+    added_at: datetime
+    page_count: int | None
+    fingerprint: str | None
+    file_status: FileStatus
+    status_reason: str | None
+    library_type: LibraryType
+    progress: ProgressRecord | None
+    # In order of name.
+    fields: list[StoredField]
+
+
+# Given what is stored of a comic's progress and its page count, what is to be stored instead,
+# or None to leave it.
+ProgressRule = Callable[[ProgressRecord | None, int | None], ProgressRecord | None]
+
+
+@dataclass(frozen=True)
+class ReadingState:
+    """A comic's progress as it now stands."""
+
+    # None only if nothing was stored and the rule asked for nothing to be.
+    record: ProgressRecord | None
+    page_count: int | None
+
+
+class Removal(Enum):
+    REMOVED = auto()
+    NOT_FOUND = auto()
+    NOT_MISSING = auto()
+
+
+class CatalogRepository(Protocol):
+    def count(self, filters: Filters) -> int:
+        """How many comics match."""
+
+    def matching(
+        self,
+        filters: Filters,
+        sort: Sort,
+        order: Order,
+        offset: int,
+        limit: int,
+        field_names: Collection[str],
+    ) -> list[ListedComic]:
+        """The matching comics from ``offset``. Equal ones are always in the same order."""
+
+    def series(self, filters: Filters, offset: int, limit: int) -> tuple[int, list[SeriesGroup]]:
+        """How many series the matching comics are of, and those from ``offset``.
+
+        Comics with no series are one group, the last. A group has its most common spelling and,
+        for its cover, its first readable comic.
+        """
+
+    def find(self, comic_id: int) -> ComicRecord | None: ...
+
+    def change_progress(self, comic_id: int, rule: ProgressRule) -> ReadingState | None:
+        """Stores what ``rule`` makes of the progress. None if there is no such comic.
+
+        Use it in a write transaction, so that nothing changes between the two.
+        """
+
+    def remove_if_missing(self, comic_id: int) -> Removal:
+        """Removes a comic's records if its file is missing."""
 
 
 class SearchIndex(Protocol):
@@ -19,3 +130,10 @@ class SearchRepositories(Protocol):
 
     @property
     def search_index(self) -> SearchIndex: ...
+
+
+class CatalogRepositories(SearchRepositories, Protocol):
+    """What browsing and reading need of one transaction."""
+
+    @property
+    def catalog(self) -> CatalogRepository: ...
