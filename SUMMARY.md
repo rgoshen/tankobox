@@ -1,5 +1,19 @@
 # Summary
 
+## [2026-12-23 05:25] Commit Summary
+
+**Change Type:** Fix
+**Scope:** reader
+
+**Summary:**
+Mark as read or unread only holds the waiting place until it has succeeded, and saving goes on if it fails. A tab closed while the comic is still being asked about sends the place anyway. A turn made while the file is being read again is kept rather than dropped, and an end reached then waits a while for the new file. View closes when the window grows past needing it.
+
+**Rationale:**
+The server is the judge of a place in a doubtful file, but cannot be until it has read the new one, so only an end waits for that, for at most a minute or so; other pages are harmless in either file. A page that is closing sends no doubtful end, as that could finish a comic nobody has read. The window rule is written in the stylesheet and again in the reader, and a test holds them together.
+
+**References:**
+- TODO.md: Feature, Part B first usable version (plan Task 16)
+
 ## [2026-12-23 04:04] Commit Summary
 
 **Change Type:** Docs

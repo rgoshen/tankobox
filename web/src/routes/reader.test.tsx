@@ -10,6 +10,7 @@ import { onScreen, showing, stage, swipe, tap, where, withPages } from '../test/
 import { picture } from '../test/pages'
 import { renderApp } from '../test/render'
 import { json, type Server } from '../test/server'
+import { SMALL } from './reader'
 
 async function open(options: Parameters<typeof withPages>[0] = {}, at = '/comics/1/read') {
   const tankobox = withPages(options)
@@ -173,6 +174,7 @@ test('Close goes back to where the person was, or else to the comic', async () =
 })
 
 test('on a small window the rest of the controls are behind a View button', async () => {
+  smallWindow()
   const { user } = await open()
   const bottom = () => document.querySelector('.reader-bar.bottom')!
   const view = button('View')
@@ -992,6 +994,7 @@ test.each([
 
 test('the controls stay while View is open', async () => {
   vi.useFakeTimers({ shouldAdvanceTime: true })
+  smallWindow()
   const { user } = await open()
 
   await user.click(button('View'))
@@ -1122,6 +1125,34 @@ test('where the file turns out not to have changed, the reader stops saying so',
 
   await showing('Page 2 of 24')
   await waitFor(() => expect(screen.queryByText(/Loading it again/)).not.toBeInTheDocument())
+})
+
+/** A window that is small until it is enlarged. */
+function smallWindow() {
+  const query = Object.assign(new EventTarget(), { matches: true })
+  vi.stubGlobal('matchMedia', () => query)
+  return () =>
+    act(() => {
+      query.matches = false
+      query.dispatchEvent(new Event('change'))
+    })
+}
+
+test('View is closed when the window grows past needing it, and the controls can go', async () => {
+  vi.useFakeTimers({ shouldAdvanceTime: true })
+  const enlarge = smallWindow()
+  const { user } = await open()
+  await user.click(button('View'))
+
+  enlarge()
+
+  expect(button('View')).toHaveAttribute('aria-expanded', 'false')
+  await after(10_000)
+  expect(away()).toBe(true)
+})
+
+test('the window is called small by the same rule as the styles', () => {
+  expect(readFileSync(join(import.meta.dirname, '../styles.css'), 'utf8')).toContain(`@media ${SMALL}`)
 })
 
 /** Gives the stage the size of the window, and what is in it a place to be scrolled to. */

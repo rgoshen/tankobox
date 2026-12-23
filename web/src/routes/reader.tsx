@@ -43,6 +43,8 @@ const BEHIND = 1
 // How far a key pans, as a share of the window.
 const PAN = 0.1
 const PAGE_DOWN = 0.9
+/** A window with too little room for every control. styles.css has the same rule. */
+export const SMALL = '(max-width: 40rem), (max-height: 32rem)'
 // How often a comic whose file was replaced is asked for, until the scan has read the new one.
 const RELOAD_MS = 2000
 
@@ -135,6 +137,15 @@ const pinchListener = (changed: () => void) => {
 /** Whether the browser's own pinch has zoomed the page, which is then its to move about. */
 const usePinched = () =>
   useSyncExternalStore(pinchListener, () => (window.visualViewport?.scale ?? 1) > 1.01)
+
+const smallListener = (changed: () => void) => {
+  const query = window.matchMedia(SMALL)
+  query.addEventListener('change', changed)
+  return () => query.removeEventListener('change', changed)
+}
+
+const useSmall = () =>
+  useSyncExternalStore(smallListener, () => window.matchMedia(SMALL).matches)
 
 /** Where the middle of the window is, as shares of what is drawn. None on a side where the
  * page is at its start. */
@@ -383,8 +394,8 @@ function Book({ comic, library, gone, onGone }: BookProps) {
   useEffect(() => {
     if (turns) openPages.set(entry, { page: leftAt, saved, seen: saver.heard })
   }, [turns, leftAt, saved, entry, saver])
-  // A turn is recorded at once and confirmed by its pictures. One made in a file that has
-  // been replaced must not be saved in the old one's name.
+  // A turn is recorded at once and confirmed by its pictures. Where they say the file has
+  // been replaced, the server is asked about it before anything is sent.
   const done = useRef('')
   const fingerprint = comic.fingerprint!
   useEffect(() => {
@@ -394,9 +405,9 @@ function Book({ comic, library, gone, onGone }: BookProps) {
     saver.save(saved, last || atEnd, fingerprint)
   }, [turns, saved, last, atEnd, fingerprint, saver])
   useEffect(() => {
-    if (changed) saver.drop()
+    if (changed) saver.doubt()
     else if (ready) saver.confirm()
-  }, [changed, ready, turns, saved, saver])
+  }, [changed, ready, turns, saved, last, atEnd, saver])
 
   const go = (to: number) => {
     const next = spreads[to]
@@ -492,6 +503,9 @@ function Book({ comic, library, gone, onGone }: BookProps) {
   if (rtl) buttons.reverse()
   // On a small window all but the place, Previous, Next and View are put away.
   const [open, setOpen] = useState(false)
+  // The button that closes it is shown only in a small window.
+  const small = useSmall()
+  if (open && !small) setOpen(false)
   // From fit width or height, a step goes on from the zoom last used.
   const zoomButton = (label: string, sign: string, to: number | undefined) => (
     <button

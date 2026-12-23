@@ -389,3 +389,132 @@ test('a retry keeps the place in a longer file, without finishing it', async () 
   expect(saves(server).at(-1)).toMatchObject({ page: 23 })
   expect(saves(server).at(-1)!.finished).toBeUndefined()
 })
+
+test.each(['Mark as read', 'Mark as unread'])(
+  'where "%s" fails, the waiting place is kept and tried again',
+  async (name) => {
+    const { server, link, state, user } = await leftUnsaved()
+
+    await user.click(screen.getByRole('button', { name }))
+    await screen.findByRole('alert')
+    expect(screen.getByText(/page 3, isn’t saved yet/)).toBeInTheDocument()
+    link.up = true
+    await after(120_000)
+
+    await waitFor(() => expect(screen.queryByText(/isn’t saved yet/)).not.toBeInTheDocument())
+    expect(state.comic.progress).toMatchObject({ page: 2 })
+    // After the mark in the count, so that the server takes it.
+    const [mark, retry] = saves(server).slice(-2)
+    expect(retry!.sequence).toBeGreaterThan(mark!.sequence!)
+  },
+)
+
+test('a tab closed before the comic has answered still sends the finish', async () => {
+  const { server } = withPages()
+  server.on('GET', '/api/comics/1/pages/23', () => new Promise<Response>(() => {}))
+  const { user } = renderApp('/comics/1/read')
+  await showing('Page 1 of 24')
+  server.on('GET', '/api/comics/1', () => new Promise<Response>(() => {}))
+
+  await user.keyboard('{End}{Escape}')
+  expect(saves(server)).toHaveLength(0)
+  act(() => void window.dispatchEvent(new Event('pagehide')))
+
+  await waitFor(() => expect(saves(server)).toMatchObject([{ page: 23, finished: true }]))
+})
+
+/** A page that says the file has changed, which the scan has not yet read. */
+function changing() {
+  vi.useFakeTimers({ shouldAdvanceTime: true })
+  const tankobox = withPages()
+  const { server, state } = tankobox
+  server.on('GET', '/api/comics/1', () => json(state.comic))
+  for (const page of [1, 23]) {
+    server.on('GET', `/api/comics/1/pages/${page}`, () =>
+      json({ detail: 'Changed.', code: 'file_changed' }, 409),
+    )
+  }
+  return tankobox
+}
+
+test('a turn made while the file is being read again is kept on closing', async () => {
+  const { server } = changing()
+  const { user } = renderApp('/comics/1/read')
+  await showing('Page 1 of 24')
+  await screen.findByText(/Loading it again/)
+
+  await user.keyboard('{ArrowRight}{Escape}')
+
+  await waitFor(() => expect(saves(server)).toMatchObject([{ page: 1 }]))
+})
+
+test('an end reached in a file being read again waits to see the new one', async () => {
+  const { server, state } = changing()
+  const { user } = renderApp('/comics/1/read')
+  await showing('Page 1 of 24')
+  await screen.findByText(/Loading it again/)
+
+  await user.keyboard('{End}{Escape}')
+  act(() => void window.dispatchEvent(new Event('pagehide')))
+  await after(3000)
+  expect(saves(server)).toEqual([])
+  state.comic = { ...state.comic, fingerprint: 'f2', page_count: 30 }
+  await after(60_000)
+
+  expect(saves(server)).toHaveLength(1)
+  expect(saves(server)[0]).toMatchObject({ page: 23 })
+  expect(saves(server)[0]!.finished).toBeUndefined()
+})
+
+test('an end is saved after a while where the file turns out to be the same', async () => {
+  const { server } = changing()
+  const { user } = renderApp('/comics/1/read')
+  await showing('Page 1 of 24')
+  await screen.findByText(/Loading it again/)
+
+  await user.keyboard('{End}{Escape}')
+  await after(200_000)
+
+  expect(saves(server)).toMatchObject([{ page: 23, finished: true }])
+})
+
+/** Presses "Mark as read" on a comic with a place waiting, and holds the answer back. */
+async function marking() {
+  const tankobox = await leftUnsaved()
+  const { server, user } = tankobox
+  let answer!: () => void
+  server.on('PUT', PROGRESS, (request) => {
+    const { page, finished } = request.body as Sent
+    if (finished !== true) return json(at(page, false, 9))
+    return new Promise<Response>((resolve) => (answer = () => resolve(json(at(23, true, 9)))))
+  })
+  await user.click(screen.getByRole('button', { name: 'Mark as read' }))
+  const release = () =>
+    act(() => {
+      answer()
+      return Promise.resolve()
+    })
+  return { ...tankobox, answer: release }
+}
+
+test('nothing of the reader’s is sent while a mark is on its way', async () => {
+  const { server } = await marking()
+  const before = saves(server).length
+
+  act(() => void window.dispatchEvent(new Event('pagehide')))
+  await after(120_000)
+
+  expect(saves(server)).toHaveLength(before)
+})
+
+test('a turn made while a mark is on its way is still saved', async () => {
+  const { server, user, answer } = await marking()
+  await user.click(screen.getByRole('link', { name: /^Continue/ }))
+  await showing('Page 3 of 24')
+  await user.keyboard('{ArrowRight}')
+
+  await answer()
+  await after(1000)
+
+  expect(saves(server).at(-1)).toMatchObject({ page: 3 })
+})
