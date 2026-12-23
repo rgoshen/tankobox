@@ -1,5 +1,19 @@
 # Summary
 
+## [2026-12-22 23:02] Commit Summary
+
+**Change Type:** Refactor
+**Scope:** libraries
+
+**Summary:**
+The libraries use case reaches the database only through the ports and the folders only through `LibraryFolders` (`infrastructure/library_folders.py`), and is off the layer test's list. `queue_scan` takes the caller's repositories; the scanner, the cover job and the image service pass those of their own session. Fast unit tests cover the overlap, naming and approval rules.
+
+**Rationale:**
+Each old transaction is one `read()` or `write()` block, or stays the caller's, and disk access stays outside them as before. Removing deletes the record before cancelling its jobs, so that the unknown library is told apart by the removal itself; both are still one transaction. A failing database now raises `DatabaseUnavailable` rather than SQLAlchemy's error, which the web layer answers as before.
+
+**References:**
+- TODO.md: Refactor, application ports, phase 3
+
 ## [2026-12-25 00:13] Commit Summary
 
 **Change Type:** Fix

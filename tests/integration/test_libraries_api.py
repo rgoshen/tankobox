@@ -389,7 +389,7 @@ def test_a_link_to_a_folder_whose_name_is_not_utf8_is_refused(
 ) -> None:
     # Faked, as not every file system can hold such a name.
     monkeypatch.setattr(
-        "tankobox.application.libraries.resolve_inside",
+        "tankobox.infrastructure.library_folders.resolve_inside",
         lambda root, path: root.resolve() / "bad-\udcff",
     )
 

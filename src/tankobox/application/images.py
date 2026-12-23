@@ -74,6 +74,7 @@ from tankobox.infrastructure.db import write_transaction
 from tankobox.infrastructure.jxl import Jxl
 from tankobox.infrastructure.page_cache import PageCache, Put
 from tankobox.infrastructure.safe_path import PathOutsideRoot
+from tankobox.infrastructure.unit_of_work import SqliteRepositories
 
 log = logging.getLogger(__name__)
 
@@ -489,7 +490,7 @@ class ImageService:
         with self._lock:
             self._sizes.pop(ref.fingerprint, None)
         with write_transaction(self._sessions) as session:
-            queue_scan(self._queue, session, ref.library_id)
+            queue_scan(self._queue, SqliteRepositories(session), ref.library_id)
         raise FileChangedError
 
     def _keep_sizes(self, ref: ComicRef, sizes: list[PageSize], complete: bool) -> None:
