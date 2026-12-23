@@ -1,5 +1,19 @@
 # Summary
 
+## [2026-12-23 08:49] Commit Summary
+
+**Change Type:** Feature
+**Scope:** end-to-end tests
+
+**Summary:**
+Five Playwright tests against the real container (`pnpm --dir web e2e`), in Chromium, Firefox and WebKit. Four run in all three: first run to the last page, manga read right to left and resumed, a file moved on disk, and axe on the setup, libraries, library, comic and reader pages. The fifth, the timings with 20,000 comics, runs in Chromium only. `@playwright/test` 1.66.0 and `@axe-core/playwright` 4.14.1 are new development dependencies (Apache-2.0 and MPL-2.0).
+
+**Rationale:**
+Each test starts a container of its own, run as the compose example runs it, on a free port of 127.0.0.1, and removes it afterwards, so no test depends on another. Nothing is retried, and every wait is for something the page shows or a request it makes. The 20,000 comics are real one-page files that the scanner finds: making them takes about half a minute, and so does scanning them, so no shortcut through the database is needed. The reader's comic among them has pages the size of scanned ones. Each test was seen to fail on an image broken on purpose: among other faults, a turn that fetches its page again, two manga pages in the wrong order, and a server that stores no progress. So the timing test also fails if a turn asks for the page it is about to show, and the last check of a first run is made after a reload. A build that fails or is interrupted removes its image, a failed test attaches both outputs of the server, and a copy of the source without its history can run the tests.
+
+**References:**
+- TODO.md: Feature, Part B first usable version (plan Task 18)
+
 ## [2026-12-23 07:04] Commit Summary
 
 **Change Type:** Feature

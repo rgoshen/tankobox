@@ -12,8 +12,9 @@
     "dev": "vite",
     "build": "vite build",
     "test": "vitest",
-    "typecheck": "tsc --noEmit",
-    "lint": "eslint . --max-warnings 0",
+    "e2e": "playwright test",
+    "typecheck": "tsc --noEmit && tsc -p tsconfig.e2e.json",
+    "lint": "eslint . --max-warnings 0 && cd .. && eslint -c web/eslint.config.js tests/e2e --max-warnings 0",
     "gen:api": "node scripts/gen-api.mjs",
     "check:api": "node scripts/gen-api.mjs --check"
   },
@@ -26,7 +27,9 @@
     "react-dom": "19.3.1"
   },
   "devDependencies": {
+    "@axe-core/playwright": "4.14.1",
     "@eslint/js": "10.0.1",
+    "@playwright/test": "1.66.0",
     "@testing-library/dom": "10.4.2",
     "@testing-library/jest-dom": "8.0.0",
     "@testing-library/react": "16.3.3",
