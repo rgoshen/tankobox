@@ -2,6 +2,20 @@
 
 ## [2026-12-22 23:02] Commit Summary
 
+**Change Type:** Docs
+**Scope:** docs
+
+**Summary:**
+CLAUDE.md lists libraries as converted and names the folders port, and TODO.md marks phase 3 done.
+
+**Rationale:**
+Keeps the status true for the next phase.
+
+**References:**
+- TODO.md: Refactor, application ports, phase 3
+
+## [2026-12-22 23:02] Commit Summary
+
 **Change Type:** Refactor
 **Scope:** libraries
 

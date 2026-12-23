@@ -75,11 +75,11 @@ They communicate only through one SQLite database (WAL mode) in `/config`, which
 
 Layers are `domain` → `application` → `infrastructure`, with `web/` and `worker/` at the edges. `domain/` may import only the standard library and itself; `tests/unit/test_layers.py` enforces this.
 
-`application/` is to depend only on interfaces it owns, in `application/ports/`, and to import nothing from `infrastructure` and no database library (`docs/adr/0001-application-ports.md`). It is being converted in phases (`docs/superpowers/plans/2026-12-22-application-ports.md`), login and jobs first. Only `auth` and `jobs` use the ports so far. `tests/unit/test_layers.py` checks the rule and lists the modules not converted yet; take a module off the list when you convert it.
+`application/` is to depend only on interfaces it owns, in `application/ports/`, and to import nothing from `infrastructure` and no database library (`docs/adr/0001-application-ports.md`). It is being converted in phases (`docs/superpowers/plans/2026-12-22-application-ports.md`), login, jobs and libraries first. Only `auth`, `jobs` and `libraries` use the ports so far. `tests/unit/test_layers.py` checks the rule and lists the modules not converted yet; take a module off the list when you convert it.
 
 Two interfaces keep the rest of the code independent of where and how comics are stored:
 
-- **`Storage`** (`infrastructure/storage.py`): `storage_for(library, libraries_dir)` is the only way other code reaches library files; a library's `root_path` is relative to the libraries folder (`""` is all of it). Local folders come first; rclone-backed cloud storage is added in plan 2 and must pass the same contract tests.
+- **`Storage`** (`infrastructure/storage.py`): `storage_for(library, libraries_dir)` is the only way other code reaches library files; a library's `root_path` is relative to the libraries folder (`""` is all of it). Local folders come first; rclone-backed cloud storage is added in plan 2 and must pass the same contract tests. The libraries use case asks about folders through `LibraryFolders` (`application/ports/folders.py`).
 - **`open_comic`** (`infrastructure/archives/`): one `ComicReader` for every format. Callers handle only `UnreadableComic`. Format is detected from file contents, not the extension. An `OSError` from a reader means the storage failed, not that the comic is damaged. ZIP, 7Z and PDF readers must use only the seekable stream, so cloud files don't need a full download. A CB7 is read only if it uses COPY, LZMA, LZMA2 or BZip2 (with delta or BCJ filters), because `py7zr` cannot bound the other decoders.
 
 ## Rules that are easy to break
