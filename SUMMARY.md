@@ -1,5 +1,19 @@
 # Summary
 
+## [2026-12-22 18:08] Commit Summary
+
+**Change Type:** Feature
+**Scope:** jobs
+
+**Summary:**
+enqueue can keep only the newest N queued jobs of a kind.
+
+**Rationale:**
+Cover jobs asked for by fast scrolling must not pile up; a dropped one is asked for again if still on screen.
+
+**References:**
+- TODO.md: Part B first usable version, plan Task 12
+
 ## [2026-12-25 09:00] Commit Summary
 
 **Change Type:** Fix

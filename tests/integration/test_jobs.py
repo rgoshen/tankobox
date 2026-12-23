@@ -255,6 +255,18 @@ def test_same_dedupe_key_returns_the_waiting_job(queue: JobQueue) -> None:
     assert queue.enqueue("scan", {}, Lane.SCAN) != queue.enqueue("scan", {}, Lane.SCAN)
 
 
+def test_only_the_newest_queued_jobs_of_a_kind_are_kept(queue: JobQueue) -> None:
+    other = queue.enqueue("scan", {}, Lane.INTERACTIVE)
+    running = queue.enqueue("cover", {}, Lane.LONG)
+    claim(queue, Lane.LONG)
+
+    ids = [queue.enqueue("cover", {}, Lane.INTERACTIVE, keep_newest=2) for _ in range(4)]
+
+    assert [queue.get(job_id) is not None for job_id in ids] == [False, False, True, True]
+    assert queue.get(other) is not None
+    assert queue.get(running) is not None
+
+
 def test_a_running_job_does_not_absorb_new_work(queue: JobQueue) -> None:
     first = queue.enqueue("scan", {}, Lane.SCAN, dedupe_key="scan:1")
     claim(queue)
