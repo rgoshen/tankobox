@@ -53,7 +53,9 @@ def alive(pid):
         os.kill(pid, 0)
     except ProcessLookupError:
         return False
-    return True
+    # One that has ended and that nobody has reaped runs nothing.
+    stat = Path(f"/proc/{pid}/stat")
+    return not stat.exists() or stat.read_bytes().rpartition(b")")[2].split()[0] != b"Z"
 """
 
 _SLEEP = "ready()\ntime.sleep(60)"
@@ -89,11 +91,16 @@ def pids(folder: Path, name: str, kind: str = "pids") -> list[int]:
 
 
 def alive(pid: int) -> bool:
+    """Whether it is running: one that has ended and that nobody has reaped is not."""
     try:
         os.kill(pid, 0)
+        stat = Path(f"/proc/{pid}/stat").read_bytes()
     except ProcessLookupError:
         return False
-    return True
+    except FileNotFoundError:
+        # There is no /proc, as on macOS, which reaps orphans at once.
+        return True
+    return stat.rpartition(b")")[2].split()[0] != b"Z"
 
 
 def wait_for(check: Callable[[], object], seconds: float = 20.0) -> None:
@@ -208,6 +215,54 @@ def test_a_replacement_waits_until_the_old_one_and_its_children_are_gone(tmp_pat
     assert supervise(commands, first_delay=0.01) == 0
 
     assert (tmp_path / "old_still_running").read_text() == "0"
+
+
+def test_one_that_ended_and_that_nobody_reaps_does_not_hold_up_the_replacement() -> None:
+    # A process whose child ends in a group of its own, and which never waits for it.
+    code = (
+        "import os, time\n"
+        "pid = os.fork()\n"
+        "if pid == 0:\n"
+        "    os.setsid()\n"
+        "    os._exit(0)\n"
+        "os.waitid(os.P_PID, pid, os.WEXITED | os.WNOWAIT)\n"
+        "print(pid, flush=True)\n"
+        "time.sleep(60)"
+    )
+    with subprocess.Popen([sys.executable, "-c", code], stdout=subprocess.PIPE) as parent:
+        try:
+            assert parent.stdout is not None
+            group = int(parent.stdout.readline())
+
+            assert supervisor._group_gone(group)
+        finally:
+            parent.kill()
+
+
+def test_a_leftover_that_cannot_be_killed_is_reported_once_while_the_replacement_waits(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture
+) -> None:
+    # As one stuck on a network share that is gone, which not even SIGKILL ends.
+    looks: list[int] = []
+
+    def stuck(group: int) -> bool:
+        looks.append(group)
+        if len(looks) == 30:
+            os.kill(os.getpid(), signal.SIGTERM)
+        return False
+
+    monkeypatch.setattr(supervisor, "_group_gone", stuck)
+    monkeypatch.setattr(supervisor, "_STUCK_SECONDS", 0.2, raising=False)
+    monkeypatch.setattr(supervisor, "_REAP_SECONDS", 0.1)
+
+    assert supervise({"worker": command(tmp_path, "worker", "sys.exit(1)")}, first_delay=0.01) == 0
+
+    assert len(pids(tmp_path, "worker")) == 1, "no second one beside what is left of the first"
+    said = [r.message for r in caplog.records if "not started again" in r.message]
+    assert said == [
+        "something the worker process left running cannot be killed, so it is not started again"
+        " until that ends"
+    ]
 
 
 def test_what_a_stopped_process_leaves_running_is_killed(tmp_path: Path) -> None:

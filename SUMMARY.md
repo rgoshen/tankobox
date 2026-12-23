@@ -1,5 +1,24 @@
 # Summary
 
+## [2026-12-23 07:01] Commit Summary
+
+**Change Type:** Fix
+**Scope:** container
+
+**Summary:**
+The supervisor no longer waits for a process that has ended but that nobody has reaped before it starts a replacement.
+
+**Rationale:**
+A process group exists until its last member is reaped, so waiting for the group to empty depended on whatever inherits orphans.
+
+A replacement that has waited 5 seconds for what cannot be killed now says so, once.
+
+**Bug Fix Context (if applicable):**
+Run under a parent that never reaps, as `su` is, a killed `unar` stayed a zombie and the replacement never started. It showed as a test run that hung on Linux. On Linux the members' states are now read from `/proc`; macOS refuses to signal a group of ended processes, which is taken as the answer there.
+
+**References:**
+- TODO.md: Feature, Part B first usable version (plan Task 17)
+
 ## [2026-12-23 07:00] Commit Summary
 
 **Change Type:** Feature

@@ -12,7 +12,7 @@ import sys
 import tempfile
 import time
 from collections import deque
-from collections.abc import Sequence
+from collections.abc import Iterator, Sequence
 from contextlib import suppress
 from pathlib import Path
 
@@ -30,29 +30,45 @@ _MAX_DELAY = 8.0
 _POLL_SECONDS = 0.05
 # How long to wait for killed processes to disappear before leaving them to the system.
 _REAP_SECONDS = 5.0
+# How long a replacement waits for that before the wait is reported.
+_STUCK_SECONDS = 5.0
 _ACCESS = "Give the user set by PUID and PGID"
 
 
-def _signal_group(group: int, number: int) -> bool:
-    """Signals what is left of a process group. False once there is nothing left."""
+def _states(group: int) -> Iterator[bytes]:
+    """The state of each process in a group, on Linux."""
+    for stat in Path("/proc").glob("[0-9]*/stat"):
+        try:
+            text = stat.read_bytes()
+        except OSError:
+            continue
+        # The name, in brackets, may hold anything. After it come the state, parent and group.
+        state, _, leader = text.rpartition(b")")[2].split()[:3]
+        if int(leader) == group:
+            yield state
+
+
+def _kill_group(group: int) -> bool:
+    """Kills what is left of a process group. False once nothing in it is running.
+
+    A process that has ended and that nobody has reaped yet keeps its group in being, but runs
+    nothing. It is not waited for, or a system that never reaps would keep a replacement away.
+    """
     try:
-        os.killpg(group, number)
-    except ProcessLookupError:
+        os.killpg(group, signal.SIGKILL)
+    except ProcessLookupError, PermissionError:
+        # macOS refuses to signal a group that holds only ended processes.
         return False
-    except PermissionError:
-        # macOS says this of a group of processes that have ended but aren't reaped yet.
-        return True
-    return True
+    return sys.platform != "linux" or any(state not in (b"Z", b"X") for state in _states(group))
 
 
 def _group_gone(group: int) -> bool:
     """Kills what is left of a group whose leader has been waited for."""
-    # Orphans are handed to us if we are the first process of a container, and have to be reaped
-    # for the group to empty. Otherwise there is nothing of ours in it.
+    # Orphans are handed to us if we are the first process of a container, and are reaped here.
     with suppress(ChildProcessError):
         while os.waitpid(-group, os.WNOHANG) != (0, 0):
             pass
-    return not _signal_group(group, signal.SIGKILL)
+    return not _kill_group(group)
 
 
 def _how_it_ended(code: int) -> str:
@@ -71,6 +87,8 @@ class _Child:
         self.process: subprocess.Popen[bytes] | None = None
         # The group of a process that has ended, until nothing is left of it.
         self.leftover: int | None = None
+        self.ended_at = 0.0
+        self.stuck_reported = False
         self.restarts: deque[float] = deque()
         self.start_at = 0.0
 
@@ -82,6 +100,7 @@ class _Child:
         if self.process is None or (code := self.process.poll()) is None:
             return None
         self.leftover, self.process = self.process.pid, None
+        self.ended_at, self.stuck_reported = time.monotonic(), False
         return code
 
 
@@ -105,7 +124,7 @@ def _stop(children: Sequence[_Child], stop_seconds: float) -> None:
             log.warning(
                 "the %s process did not stop within %g s and was killed", child.name, stop_seconds
             )
-        _signal_group(child.process.pid, signal.SIGKILL)
+        _kill_group(child.process.pid)
         child.process.wait()
         child.ended()
     deadline = time.monotonic() + _REAP_SECONDS
@@ -160,8 +179,16 @@ def supervise(
                         return 1
                     child.start_at = now + min(first_delay * 2 ** len(child.restarts), _MAX_DELAY)
                     child.restarts.append(now)
-                if child.leftover is not None and _group_gone(child.leftover):
-                    child.leftover = None
+                if child.leftover is not None:
+                    if _group_gone(child.leftover):
+                        child.leftover = None
+                    elif not child.stuck_reported and now - child.ended_at > _STUCK_SECONDS:
+                        child.stuck_reported = True
+                        log.warning(
+                            "something the %s process left running cannot be killed, so it is not"
+                            " started again until that ends",
+                            child.name,
+                        )
                 # Never two of one kind at once: two workers would both run jobs.
                 if child.process is None and child.leftover is None and now >= child.start_at:
                     child.start()
