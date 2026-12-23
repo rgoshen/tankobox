@@ -168,3 +168,46 @@ describe('when live updates fail', () => {
     expect(FakeEventSource.open).toHaveLength(0)
   })
 })
+
+describe('while a scan runs', () => {
+  async function running() {
+    const world = await watching()
+    const source = FakeEventSource.open[0]!
+    const send = (...sent: Parameters<typeof job>[0][]) =>
+      act(() => sent.forEach((changes) => source.send('job', job(changes))))
+    const cached = () => world.shown().scans?.map((j) => [j.id, j.state])
+    send({ id: 1 })
+    await waitFor(() => expect(cached()).toEqual([[1, 'running']]))
+    return { ...world, send, cached }
+  }
+
+  test.each(['queued', 'cancelled'] as const)('a %s one behind it does not hide it', async (state) => {
+    const { send, cached } = await running()
+
+    send({ id: 2, state }, { id: 1, done: 5, total: 10 })
+
+    await waitFor(() => expect(cached()).toEqual([[1, 'running']]))
+  })
+
+  test('the next one appears when it ends', async () => {
+    const { server, send, cached } = await running()
+    send({ id: 2, state: 'queued' })
+    server.jobs = [job({ id: 2, state: 'queued' }), job({ id: 1, state: 'done' })]
+
+    send({ id: 1, state: 'done' })
+
+    await waitFor(() => expect(cached()).toEqual([[2, 'queued']]))
+  })
+
+  test('it replaces a newer one that was heard of first', async () => {
+    const { server, send, cached } = await running()
+    server.jobs = [job({ id: 3, state: 'queued' })]
+    send({ id: 1, state: 'done' })
+    send({ id: 3, state: 'queued' })
+    await waitFor(() => expect(cached()).toEqual([[3, 'queued']]))
+
+    send({ id: 2, state: 'running' })
+
+    await waitFor(() => expect(cached()).toEqual([[2, 'running']]))
+  })
+})

@@ -40,21 +40,28 @@ function onLibrary(client: QueryClient, sent: Library | Removed): void {
   })
 }
 
-/** Only each library's latest scan is shown, so other jobs are left alone. */
+/** Only each library's latest scan is shown, so other jobs are left alone. As on the server,
+ * that is its running scan, if it has one, and otherwise its newest. */
 function onJob(client: QueryClient, sent: JobSummary | Removed): void {
   if (!('removed' in sent) && sent.kind !== 'scan') return
-  let missing = false
+  // True when the cache can't say enough: what failed, or which scan is now the latest.
+  let stale = false
   change<Job>(client, scansQuery.queryKey, (old) => {
     if ('removed' in sent) return old.filter((job) => job.id !== sent.id)
     const known = old.find((job) => job.library_id === sent.library_id)
-    if (known && known.id > sent.id) return old
-    const failures = known?.id === sent.id ? known.failures : []
-    // Events don't carry what failed.
-    missing = !isUnfinished(sent) && failures.length < Math.min(sent.failure_count, FAILURES_SENT)
+    const same = known?.id === sent.id
+    if (known && !same && sent.state !== 'running') {
+      if (known.state === 'running' || known.id > sent.id) return old
+    }
+    const failures = same ? known.failures : []
+    // Events don't carry what failed. And one may be queued behind a scan that has ended.
+    stale =
+      (same && known.state === 'running' && sent.state !== 'running') ||
+      (!isUnfinished(sent) && failures.length < Math.min(sent.failure_count, FAILURES_SENT))
     const others = old.filter((job) => job !== known)
     return [...others, { ...sent, failures }].sort((a, b) => b.id - a.id)
   })
-  if (missing) void client.invalidateQueries({ queryKey: scansQuery.queryKey })
+  if (stale) void client.invalidateQueries({ queryKey: scansQuery.queryKey })
 }
 
 function connect(client: QueryClient): () => void {

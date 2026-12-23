@@ -113,8 +113,12 @@ export class Server {
     }
     if (key === 'GET /api/jobs/latest-scans') {
       const seen = new Set<number | null>()
+      // As the server does: a running scan first, otherwise the newest.
+      const ranked = [...newest].sort(
+        (a, b) => Number(b.state === 'running') - Number(a.state === 'running'),
+      )
       return json(
-        newest.filter((j) => {
+        ranked.filter((j) => {
           if (j.kind !== 'scan' || seen.has(j.library_id)) return false
           seen.add(j.library_id)
           return true

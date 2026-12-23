@@ -81,7 +81,7 @@ test('mass disappearance asks before marking comics missing', async () => {
 })
 
 test('scan progress is announced to screen readers, but not every tick', async () => {
-  withLibrary()
+  const server = withLibrary()
   renderApp('/')
   const status = within(await card('Shelf')).getByRole('status')
   const source = await stream()
@@ -95,7 +95,8 @@ test('scan progress is announced to screen readers, but not every tick', async (
   await screen.findByText('31 of 100')
   expect(status).toHaveTextContent('Scanning Shelf: 25% done.')
 
-  act(() => source.send('job', job({ state: 'done', done: 100, total: 100 })))
+  server.jobs = [job({ state: 'done', done: 100, total: 100 })]
+  act(() => source.send('job', server.jobs[0]))
   await waitFor(() => expect(status).toHaveTextContent('Scan of Shelf finished.'))
 })
 
@@ -350,7 +351,10 @@ test('an error about one scan goes when the next one comes', async () => {
 
   await user.click(await screen.findByRole('button', { name: 'Cancel scan' }))
   await screen.findByText('That scan had already ended.')
-  act(() => source.send('job', job({ id: 8, state: 'done' })))
+  // It ended, and another has come and gone.
+  server.jobs = [job({ id: 8, state: 'done' })]
+  act(() => source.send('job', job({ id: 7, state: 'done' })))
+  act(() => source.send('job', server.jobs[0]))
   await waitFor(() =>
     expect(screen.queryByText('That scan had already ended.')).not.toBeInTheDocument(),
   )
@@ -402,4 +406,19 @@ test('a mark as missing that fails says so, with no scan to tie it to', async ()
   await user.click(await screen.findByRole('button', { name: 'Mark as missing' }))
 
   expect(await screen.findByRole('alert')).toHaveTextContent('No comics are waiting')
+})
+
+test('cancel cancels the running scan, not the one queued behind it', async () => {
+  const server = withLibrary()
+  server.jobs = [job({ id: 1 })]
+  server.on('POST', '/api/jobs/1/cancel', () => new Response(null, { status: 204 }))
+  const { user } = renderApp('/')
+  const source = await stream()
+  await screen.findByRole('button', { name: 'Cancel scan' })
+
+  act(() => source.send('job', job({ id: 2, state: 'queued' })))
+  await user.click(screen.getByRole('button', { name: 'Cancel scan' }))
+
+  expect(server.sent('POST', '/api/jobs/1/cancel')).toHaveLength(1)
+  expect(server.sent('POST', '/api/jobs/2/cancel')).toHaveLength(0)
 })

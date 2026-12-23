@@ -1,5 +1,19 @@
 # Summary
 
+## [2026-12-22 21:37] Commit Summary
+
+**Change Type:** Fix
+**Scope:** web
+
+**Summary:**
+Live updates keep a library's running scan on its card when a newer one queues or is cancelled behind it, and fetch the next one when it ends.
+
+**Rationale:**
+Same rule as the server: a running scan first, otherwise the newest. Cancel scan then acts on the scan that is running.
+
+**References:**
+- TODO.md: Part B first usable version, plan Task 14
+
 ## [2026-12-22 21:30] Commit Summary
 
 **Change Type:** Fix
