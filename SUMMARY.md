@@ -2,6 +2,20 @@
 
 ## [2026-12-23 01:57] Commit Summary
 
+**Change Type:** Docs
+**Scope:** docs
+
+**Summary:**
+CLAUDE.md, ADR 0001, the plan and `TODO.md` describe the finished shape: no list of exceptions, and where each interface is and what implements it. `CoverStore` says why the notes of failed covers are not behind it.
+
+**Rationale:**
+Phase 7 is the last. Moving the notes would have added two methods without making the cover job simpler.
+
+**References:**
+- TODO.md: Refactor, application ports, phase 7
+
+## [2026-12-23 01:57] Commit Summary
+
 **Change Type:** Fix
 **Scope:** images
 

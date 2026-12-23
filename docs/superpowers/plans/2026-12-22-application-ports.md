@@ -4,6 +4,8 @@
 
 **Decided by Rick on 2026-12-22**, over keeping SQLAlchemy in the application layer. The reasons go in `docs/adr/0001-application-ports.md`.
 
+**Status:** all seven phases are done. The layer test has no exceptions; the shape is in the decision record.
+
 **When:** after Task 14, before Task 15. Each phase is its own pull request on the stack.
 
 ## Rules
@@ -27,7 +29,7 @@
 | 4 | Browsing and search | Lists, series, progress, search index | Speed at 20,000 comics |
 | 5 | Covers and pages | Comic lookups, page cache, JPEG XL tool, drawing | Memory limits and shutdown |
 | 6 | Scanner | Known comics, moves, fields, indexing | Moves stay in one transaction, lock time |
-| 7 | Finish | `Storage` and `ComicReader` interfaces move to `application/ports/`; the exception list goes | Import cycles |
+| 7 | Finish | `Storage` and `ComicReader` interfaces move to `application/ports/`, the libraries folder's disk checks behind `LibraryFolders`; the exception list goes | Import cycles |
 
 ## Checks for every phase
 

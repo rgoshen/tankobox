@@ -82,7 +82,12 @@ class PageCache(Protocol):
 
 
 class CoverStore(Protocol):
-    """Where covers are kept, by fingerprint."""
+    """Where covers are kept, by fingerprint.
+
+    The cover job's note of a failure is read and written by the job itself, beside ``path``.
+    Only the job uses it, and it reaches the cover through that path already, so methods for it
+    here would add to the interface and take nothing from the job.
+    """
 
     def path(self, fingerprint: str) -> Path:
         """Where the cover is, if it has been made. What is noted of it goes beside it."""
