@@ -13,7 +13,7 @@ let made = 0
 export class Server {
   readonly name: string
   readonly password = randomBytes(12).toString('hex')
-  /** A folder on this computer, mounted read-only as the library `/libraries/comics`. */
+  /** A folder on this computer, mounted read-only, as `/libraries/comics` unless told. */
   readonly library: string
   url = ''
   private readonly label: string
@@ -47,8 +47,11 @@ export class Server {
     )
   }
 
-  /** `inVolume` keeps the comics in a Docker volume, which is far quicker for very many. */
-  async start(set: string, { inVolume = false } = {}): Promise<void> {
+  /**
+   * `inVolume` keeps the comics in a Docker volume, which is far quicker for very many.
+   * `mountAt` is where the container sees them.
+   */
+  async start(set: string, { inVolume = false, mountAt = '/libraries/comics' } = {}): Promise<void> {
     let comics = this.library
     if (inVolume) {
       comics = this.volume('comics')
@@ -64,7 +67,7 @@ export class Server {
       '--cap-add', 'DAC_READ_SEARCH', '--cap-add', 'SETGID', '--cap-add', 'SETUID',
       '--security-opt', 'no-new-privileges:true',
       '-v', `${this.volume('config')}:/config`,
-      '-v', `${comics}:/libraries/comics:ro`,
+      '-v', `${comics}:${mountAt}:ro`,
       run().image,
     )
     const published = docker('port', this.name, '8080/tcp').split('\n')[0]!

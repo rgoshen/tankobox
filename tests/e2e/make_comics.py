@@ -37,6 +37,9 @@ def scanned_page(number: int) -> bytes:
 
 if wanted == "first-run":
     comic("Invented Comic 001.cbz", pages=3)
+elif wanted == "flat":
+    for issue in range(12):
+        comic(f"Invented Comic {issue + 1:03}.cbz", pages=1, first=issue)
 elif wanted == "manga":
     comic("Invented Manga v01.cbz", pages=6)
 elif wanted == "move":

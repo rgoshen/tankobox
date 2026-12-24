@@ -1,5 +1,19 @@
 # Summary
 
+## [2026-12-23 19:35] Commit Summary
+
+**Change Type:** Fix
+**Scope:** browser tests
+
+**Summary:**
+A test adds a library from twelve comics put straight into the folder mounted at `/libraries`. The test server can mount its comics somewhere other than `/libraries/comics`.
+
+**Rationale:**
+Every other test mounts a folder below `/libraries`, so none covered this.
+
+**References:**
+- TODO.md: Fix, The libraries folder itself as a library
+
 ## [2026-12-23 19:33] Commit Summary
 
 **Change Type:** Fix
