@@ -68,7 +68,8 @@ export function LibraryCard({ library, job, onRemoved }: Props) {
         <bdi>{library.name}</bdi>
       </h2>
       <p>
-        {text.comics(library.comic_count)} {text.in} <bdi className="path">{library.path}</bdi>
+        {text.comics(library.comic_count)} {text.in}{' '}
+        {library.path ? <bdi className="path">{library.path}</bdi> : text.wholeFolder}
       </p>
       <p className="hint">{text.type[library.type]}</p>
 

@@ -1,5 +1,22 @@
 # Summary
 
+## [2026-12-23 19:33] Commit Summary
+
+**Change Type:** Fix
+**Scope:** web app, adding a library
+
+**Summary:**
+The whole libraries folder can be chosen in the folder picker. The add form and the library's card name it in words, and offer "Library" as its name. The instructions appear only when there is nothing there, and say first to put comics in a folder already shared.
+
+**Rationale:**
+The server already took `""` as a library's path, but the picker never offered it. An empty shared folder can't be told from no shared folder, so both are covered.
+
+**Bug Fix Context (if applicable):**
+The "Use" button was disabled at the top folder.
+
+**References:**
+- TODO.md: Fix, The libraries folder itself as a library
+
 ## [2026-12-23 19:32] Commit Summary
 
 **Change Type:** Fix

@@ -32,6 +32,15 @@ test('a library shows its folder, type and number of comics', async () => {
   await expectNoViolations()
 })
 
+test('a library of the whole libraries folder says so', async () => {
+  const server = new Server()
+  server.libraries = [library({ name: 'Everything', path: '', comic_count: 12 })]
+  renderApp('/')
+
+  const card = await screen.findByRole('article', { name: 'Everything' })
+  expect(card).toHaveTextContent('12 comics in the libraries folder')
+})
+
 test('with no libraries, offers to add one', async () => {
   new Server()
   const { user } = renderApp('/')

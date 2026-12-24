@@ -33,7 +33,9 @@ test('with nothing mounted, shows the compose lines to add', async () => {
 
   await onThisComputer()
 
-  expect(await screen.findByText(/\/libraries\/comics/)).toBeInTheDocument()
+  const help = await screen.findByRole('region', { name: /can’t see any comics/ })
+  // An empty shared folder looks the same as none, so that is said first.
+  expect(help.textContent).toMatch(/put your comics in that folder.*If not.*\/libraries\/comics/s)
   await expectNoViolations()
 })
 
@@ -126,8 +128,47 @@ test('the path shows where the picker is, and goes back there', async () => {
 
   await screen.findByRole('option', { name: 'manga' })
   expect(screen.getByRole('listbox')).toHaveFocus()
-  expect(screen.getByRole('button', { name: 'Open a folder to choose it' })).toBeDisabled()
+  expect(screen.getByRole('button', { name: 'Use the whole libraries folder' })).toBeEnabled()
 })
+
+test.each([[[]], [['more']]])(
+  'with comics in the libraries folder itself, it can be chosen (folders beside: %j)',
+  async (beside) => {
+    const server = new Server()
+    server.folders = { '': beside }
+    server.topFiles = true
+    server.on('POST', '/api/libraries', () => json(library({ path: '' }), 201))
+    const { user } = await onThisComputer()
+
+    const list = await screen.findByRole('listbox', { name: 'Folders' })
+    expect(list).toHaveFocus()
+    const whole = screen.getByRole('button', { name: 'Use the whole libraries folder' })
+    await waitFor(() => expect(whole).toBeEnabled())
+    await user.tab()
+    expect(whole).toHaveFocus()
+    await expectNoViolations()
+    await user.keyboard('{Enter}')
+
+    expect(screen.getByRole('radio', { name: 'Comics' })).toHaveFocus()
+    expect(screen.getByLabelText('Name')).toHaveValue('Library')
+    expect(screen.getByText(/^Folder:/)).toHaveTextContent('Folder: Libraries folder')
+    await expectNoViolations()
+
+    await user.click(screen.getByRole('button', { name: 'Choose another folder' }))
+    await user.click(
+      await screen.findByRole('button', { name: 'Use the whole libraries folder' }),
+    )
+    await user.click(screen.getByRole('button', { name: 'Add library' }))
+
+    await waitFor(() =>
+      expect(server.sent('POST', '/api/libraries')[0]?.body).toEqual({
+        name: 'Library',
+        type: 'comics',
+        path: '',
+      }),
+    )
+  },
+)
 
 test('choosing manga explains that it reads right to left', async () => {
   new Server()
@@ -194,7 +235,7 @@ test('with nothing mounted, focus goes to what to do, and to the list once there
   server.folders = { '': [] }
   const { user } = await onThisComputer()
 
-  const help = await screen.findByRole('region', { name: /can’t see any folders/ })
+  const help = await screen.findByRole('region', { name: /can’t see any comics/ })
   expect(help).toHaveFocus()
 
   await user.click(screen.getByRole('button', { name: 'Look again' }))

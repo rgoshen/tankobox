@@ -91,6 +91,7 @@ export function FolderPicker({ start, onChoose }: Props) {
     return (
       <section className="mount-help" ref={mountHelp} tabIndex={-1} aria-labelledby={`${id}-nothing`}>
         <p id={`${id}-nothing`}>{text.nothingMounted}</p>
+        <p>{text.notShared}</p>
         <pre tabIndex={0}>
           <code>{text.compose}</code>
         </pre>
@@ -102,6 +103,7 @@ export function FolderPicker({ start, onChoose }: Props) {
     )
   }
 
+  // Undefined at the top, which has no name of its own.
   const current = names.at(-1)
   const none = filter ? text.noMatch : text.empty
   return (
@@ -194,15 +196,15 @@ export function FolderPicker({ start, onChoose }: Props) {
       <button
         type="button"
         className="primary"
-        disabled={!current || !listing.data}
-        onClick={() => current && onChoose(path, current)}
+        disabled={!listing.data}
+        onClick={() => onChoose(path, current ?? strings.add.wholeName)}
       >
         {current ? (
           <>
             {text.use} “<bdi>{current}</bdi>”
           </>
         ) : (
-          text.openFirst
+          text.useWhole
         )}
       </button>
     </div>
