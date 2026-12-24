@@ -229,7 +229,7 @@ The list shows the title and the series as columns of their own, and every heade
 **Approach:**
 - A, web only: two columns, drawn triangles (two outlined, or the one solid of the way it is sorted), and a measured status column. Done.
 - B, server: the comics route takes several sorts in order. Done.
-- C, web: a press goes ascending, descending, unsorted, and several columns are sorted at once.
+- C, web: a press goes ascending, descending, unsorted, and several columns are sorted at once. Done.
 
 **Tests:**
 `web/src/list.test.tsx` for which columns show at which width and what they say; `tests/e2e/list.spec.ts` for nothing cut or overlapping, and the indicator as a browser paints it.

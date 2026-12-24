@@ -1,5 +1,22 @@
 # Summary
 
+## [2026-12-24 11:53] Commit Summary
+
+**Change Type:** Feature
+**Scope:** web
+
+**Summary:**
+Each press on a column header goes ascending, descending, unsorted, and several columns sort at once, numbered in the order they were pressed. The sorts are in the page's address. With none, the list is in the library's own order, and "Sort by" says so.
+
+**Rationale:**
+Asked for by the owner. `sort` and `order` in the address are lists with commas, so that older addresses read as they did. Only the main sort's header has `aria-sort`, as ARIA cannot say levels of sort; the others say their state and place in their buttons, and a press is announced once.
+
+**Bug Fix Context (if applicable):**
+None.
+
+**References:**
+- TODO.md: Title and Series columns, and sort indicators
+
 ## [2026-12-24 11:48] Commit Summary
 
 **Change Type:** Fix

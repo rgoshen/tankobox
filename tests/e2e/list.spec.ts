@@ -35,10 +35,14 @@ test('the headers stay in view, and no row is left behind them', async ({ page, 
   // Sorting from the header draws the list anew, and the button keeps the focus.
   const added = page.getByRole('button', { name: 'Date added' })
   await added.click()
-  await expect(page).toHaveURL(/sort=added/)
+  await expect(page).toHaveURL(/sort=added&order=asc/)
+  await expect(added).toBeFocused()
+  // Down, which is how dates go unless said otherwise, and then off.
+  await page.keyboard.press('Enter')
+  await expect(page).toHaveURL(/sort=added$/)
   await expect(added).toBeFocused()
   await page.keyboard.press('Enter')
-  await expect(page).toHaveURL(/order=asc/)
+  await expect(page).not.toHaveURL(/sort=/)
   await expect(added).toBeFocused()
 
   // The whole row opens its comic, not the title alone.
@@ -189,24 +193,47 @@ test('the indicator shows which way, and nothing moves as it changes', async ({ 
   await expect(page.getByRole('grid').getByRole('link')).toHaveCount(6)
 
   const both = ['up edged hollow seen', 'down edged hollow seen']
-  const sorted = (header: string, way: string) =>
-    ['Title', 'Series', 'Status changed', 'Last read', 'Date added'].map((name) => ({
-      header: name,
-      triangles: name === header ? [`${way} edged solid seen`] : both,
-    }))
-  await expect.poll(() => indicators(page)).toEqual(sorted('Series', 'up'))
+  /** What each header shows: the ways of those sorted, with their numbers where several. */
+  const sorted = (ways: Record<string, string>) => {
+    const several = Object.keys(ways).length > 1
+    return ['Title', 'Series', 'Status changed', 'Last read', 'Date added'].map((name) => {
+      const place = Object.keys(ways).indexOf(name) + 1
+      return {
+        header:
+          name +
+          (several && place ? String(place) : '') +
+          (place > 1 ? `, sorted ${ways[name] === 'up' ? 'a' : 'de'}scending, sort ${place}` : ''),
+        triangles: ways[name] ? [`${ways[name]} edged solid seen`] : both,
+      }
+    })
+  }
+  await expect.poll(() => indicators(page)).toEqual(sorted({}))
   const before = await places(page)
-  const title = page.getByRole('button', { name: 'Title' })
-  await title.click()
-  await expect.poll(() => indicators(page)).toEqual(sorted('Title', 'up'))
-  await expect.poll(() => places(page)).toEqual(before)
-  await title.click()
-  await expect.poll(() => indicators(page)).toEqual(sorted('Title', 'down'))
-  await expect.poll(() => places(page)).toEqual(before)
+  const title = page.getByRole('button', { name: /^Title/ })
+  const added = page.getByRole('button', { name: /^Date added/ })
+  // Nothing moves, whatever is sorted and however many numbers there are.
+  for (const [button, ways] of [
+    [title, { Title: 'up' }],
+    [title, { Title: 'down' }],
+    [added, { Title: 'down', 'Date added': 'up' }],
+  ] as const) {
+    await button.click()
+    await expect.poll(() => indicators(page)).toEqual(sorted(ways))
+    await expect(button).toBeFocused()
+    await expect.poll(() => places(page)).toEqual(before)
+  }
 
   // In the system's own colours it is drawn still, as the text is.
   await page.emulateMedia({ forcedColors: 'active' })
-  expect(await indicators(page)).toEqual(sorted('Title', 'down'))
+  expect(await indicators(page)).toEqual(sorted({ Title: 'down', 'Date added': 'up' }))
+
+  // A reload keeps them, and so does coming back.
+  await page.reload()
+  await expect.poll(() => indicators(page)).toEqual(sorted({ Title: 'down', 'Date added': 'up' }))
+  await page.getByRole('grid').getByRole('link').first().click()
+  await expect(page).toHaveURL(/\/comics\/\d+$/)
+  await page.goBack()
+  await expect.poll(() => indicators(page)).toEqual(sorted({ Title: 'down', 'Date added': 'up' }))
 })
 
 /** Every element asked for that has more in it than it shows. */
@@ -269,7 +296,17 @@ const overlapping = (page: Page) =>
       .map(({ name }) => name)
   })
 
-const SORTS = ['series', 'title', 'status_changed', 'last_read', 'added']
+const SORTS = [
+  '',
+  'series',
+  'title',
+  'status_changed',
+  'last_read',
+  'added',
+  // Several, with their numbers.
+  'series,title,added',
+  'last_read,status_changed,added,series,title',
+]
 
 /** The spacing a reader may set for themselves (WCAG 1.4.12), which widens any font. */
 const SPACED = '*, *::before, *::after { letter-spacing: 0.12em !important; word-spacing: 0.16em !important }'
@@ -287,7 +324,8 @@ test.describe('where dates are long', () => {
     for (const width of [320, 390, 600, 620, 768, 900, 1280]) {
       await page.setViewportSize({ width, height: 800 })
       for (const sort of SORTS) {
-        await page.goto(`${server.url}/libraries/${library}?view=list&sort=${sort}`)
+        const sorted = sort && `&sort=${sort}`
+        await page.goto(`${server.url}/libraries/${library}?view=list${sorted}`)
         await expect(page.getByText('Missing: its file is gone')).toBeVisible()
         await expect(page.getByText('Unreadable: it can’t be opened')).toBeVisible()
         // Through the style sheet's own object, which the content security policy allows.
