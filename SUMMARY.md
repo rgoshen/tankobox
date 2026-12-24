@@ -2,6 +2,23 @@
 
 ## [2026-12-24 12:23] Commit Summary
 
+**Change Type:** Fix
+**Scope:** tests
+
+**Summary:**
+One long line of the browser tests' comic maker, wrapped as ruff asks.
+
+**Rationale:**
+The commit that added it did not run ruff, and CI would have failed on it.
+
+**Bug Fix Context (if applicable):**
+Formatting only.
+
+**References:**
+- TODO.md: Title and Series columns, and sort indicators
+
+## [2026-12-24 12:23] Commit Summary
+
 **Change Type:** Docs
 **Scope:** docs
 

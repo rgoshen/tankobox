@@ -70,7 +70,12 @@ elif wanted == "numbers":
     titled("Invented Comic 002.cbz", 4, Title="Lost", Series=fern, Volume="2019", Number=day)
     titled("Invented Comic 003.cbz", 8, Title="Found", Series=fern, Volume="2019", Number="1234")
     titled("Invented Comic 004.cbz", 12, Series="Io", Volume="2019", Number=day)
-    titled("Invented Comic 005.cbz", 16, Series="رحلات القبطان العجيبة في البحار البعيدة جدا", Number="7")
+    titled(
+        "Invented Comic 005.cbz",
+        16,
+        Series="رحلات القبطان العجيبة في البحار البعيدة جدا",
+        Number="7",
+    )
 elif wanted == "manga":
     comic("Invented Manga v01.cbz", pages=6)
 elif wanted == "move":
