@@ -3,6 +3,20 @@
 ## [2026-12-23 20:19] Commit Summary
 
 **Change Type:** Feature
+**Scope:** web app, library page
+
+**Summary:**
+"Status changed" is in the Sort by box, newest first.
+
+**Rationale:**
+The sorts by a time are named once, for their order and its labels.
+
+**References:**
+- TODO.md: Feature, When a comic's reading status last changed
+
+## [2026-12-23 20:19] Commit Summary
+
+**Change Type:** Feature
 **Scope:** catalog, reading progress
 
 **Summary:**

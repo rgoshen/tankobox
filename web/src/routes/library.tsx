@@ -16,6 +16,7 @@ import {
   type Order,
   type Sort,
   SORTS,
+  TIME_SORTS,
   type SeriesGroup,
   type Status,
   STATUSES,
@@ -156,7 +157,7 @@ function Browse({ library }: { library: Library }) {
 
   const { q, status, series, view = 'covers', sort = 'series' } = search
   const order = search.order ?? defaultOrder(sort)
-  const orders = sort === 'added' || sort === 'last_read' ? browse.times : browse.names
+  const orders = TIME_SORTS.includes(sort) ? browse.times : browse.names
   const groups = view === 'series' && series === undefined
   const shown: ShownProps = {
     library,

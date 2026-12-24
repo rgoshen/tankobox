@@ -13,12 +13,14 @@ export type Status = Schemas['Status']
 export type SeriesGroup = Schemas['SeriesGroup']
 export type View = 'covers' | 'list' | 'series'
 
-export const SORTS: Sort[] = ['series', 'title', 'added', 'last_read']
+export const SORTS: Sort[] = ['series', 'title', 'added', 'last_read', 'status_changed']
+/** The sorts by a time, which go from oldest or newest rather than from A to Z. */
+export const TIME_SORTS: Sort[] = ['added', 'last_read', 'status_changed']
 export const STATUSES: Status[] = ['unread', 'in_progress', 'read', 'missing', 'unreadable']
 
 /** As the server does without being asked. */
 export const defaultOrder = (sort: Sort): Order =>
-  sort === 'added' || sort === 'last_read' ? 'desc' : 'asc'
+  TIME_SORTS.includes(sort) ? 'desc' : 'asc'
 
 /** What the address can say. What goes without saying is left out of it. */
 export interface BrowseSearch {
