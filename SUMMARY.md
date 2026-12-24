@@ -53,6 +53,20 @@ scrollY moves at once, the scroll event with the next frame; Linux's WebKit relo
 
 ## [2026-12-23 22:09] Commit Summary
 
+**Change Type:** Test
+**Scope:** reader
+
+**Summary:**
+A test that a place newer than an owed end, where that end made the first record, is still saved.
+
+**Rationale:**
+The change it covers is lower in the stack; the case stays tested.
+
+**References:**
+- TODO.md: The review of the reading rules
+
+## [2026-12-23 22:09] Commit Summary
+
 **Change Type:** Fix
 **Scope:** reader
 

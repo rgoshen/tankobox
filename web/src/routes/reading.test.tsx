@@ -430,3 +430,28 @@ test.each(['the reader reaching the end', 'Mark as read'])(
     )
   },
 )
+
+test('a place newer than an owed end that made the first record is still saved', async () => {
+  vi.useFakeTimers({ shouldAdvanceTime: true })
+  const { server, state } = withPages()
+  let up = false
+  server.on('PUT', PROGRESS, (request) => {
+    const { page, finished, past } = request.body as Sent
+    // Only the owed end gets through at first, and is all the server has.
+    if (!past && !up) return json({ detail: 'Broke.' }, 500)
+    const progress = at(page, finished ? 'read' : 'in_progress', past ? 3 : 9)
+    state.comic = { ...state.comic, progress }
+    return json(progress)
+  })
+  const { user } = renderApp('/comics/1/read')
+  await showing('Page 1 of 24')
+
+  // So quickly that the end is owed before it was ever sent.
+  await user.keyboard('{End}{Home}{ArrowRight}')
+  await after(1000)
+  expect(owed(server)).toHaveLength(1)
+  up = true
+  await after(70_000)
+
+  expect(state.comic.progress).toMatchObject({ page: 1 })
+})
