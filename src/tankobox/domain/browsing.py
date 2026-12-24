@@ -1,6 +1,6 @@
 """How comics can be listed, and the rules of reading progress."""
 
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import datetime, timedelta
 from enum import StrEnum
 
@@ -9,8 +9,8 @@ class Status(StrEnum):
     """What comics can be listed by: how far they have been read, or what became of the file.
 
     A comic is ``read`` once finished, ``in_progress`` if a later page than the first has been
-    reached, and otherwise ``unread``. ``missing`` and ``unreadable`` are about the file, and
-    such a comic is also one of the three.
+    reached or it is being read again, and otherwise ``unread``. ``missing`` and ``unreadable``
+    are about the file, and such a comic is also one of the three.
     """
 
     UNREAD = "unread"
@@ -58,6 +58,7 @@ class Progress:
     finished: bool
     last_read_at: datetime
     status_changed_at: datetime | None
+    status: Status
 
 
 @dataclass(frozen=True)
@@ -73,13 +74,42 @@ class ProgressRecord:
     # When it last went between unread, in progress and read, which ``last_read_at``, moved by
     # every report, does not say. None if it never has.
     status_changed_at: datetime | None = None
+    # Finished before, and being read once more, which even its first page then counts as.
+    again: bool = False
 
 
-def status_of(finished: bool, last_page: int) -> Status:
-    """How far a comic has been read."""
-    if finished:
+@dataclass(frozen=True)
+class Read:
+    """One time a comic was finished, as it is kept in its history."""
+
+    read_at: datetime
+    # The reading that reached the end, so that it is counted only once. None for a mark.
+    reading: str | None
+
+
+@dataclass(frozen=True)
+class Taken:
+    """What a report leaves to be stored: the progress, and a read to add to the history."""
+
+    record: ProgressRecord
+    read: Read | None
+
+
+def status_of(record: ProgressRecord | None) -> Status:
+    """How far a comic has been read. Nothing stored is unread."""
+    if record is None:
+        return Status.UNREAD
+    if record.finished:
         return Status.READ
-    return Status.IN_PROGRESS if last_page > 0 else Status.UNREAD
+    if record.last_page > 0 or record.again:
+        return Status.IN_PROGRESS
+    return Status.UNREAD
+
+
+def reading_key(reading: str | None, reader: str | None, *, mark: bool) -> str | None:
+    """What a reading is told apart by. A web app from before readings were named sends only
+    its reader's name, which then has to do."""
+    return reading if reading is not None or mark else reader
 
 
 # A retry waits as long as its tab stays open, which through sleep can be days. A browser with a
@@ -91,7 +121,9 @@ def shown_progress(record: ProgressRecord, page_count: int | None) -> Progress:
     # The file may have been replaced by a shorter one. The stored page is kept, in case it
     # comes back.
     page = record.last_page if not page_count else min(record.last_page, page_count - 1)
-    return Progress(page, record.finished, record.last_read_at, record.status_changed_at)
+    return Progress(
+        page, record.finished, record.last_read_at, record.status_changed_at, status_of(record)
+    )
 
 
 def next_progress(
@@ -102,33 +134,47 @@ def next_progress(
     finished: bool | None,
     reader: str | None,
     sequence: int | None,
+    reading: str | None,
+    past: bool,
+    mark: bool,
+    counted: bool,
     age: timedelta | None,
     after: int,
     now: datetime,
-) -> ProgressRecord | None:
+) -> Taken | None:
     """What a report of the page a comic is at, counted from 0, leaves stored.
 
-    None if it arrived late: from the same ``reader`` with a ``sequence`` no higher than the last
-    one's. None too if it was overtaken: its place was reached ``age`` ago, and since then a
-    report has been stored that is not under this reader's name, or is but for a count no higher
-    than ``after``, that of its last report answered when the place was reached. A time after
-    ``now``, from a clock since set back, says nothing of what is newer.
+    A report says that the comic is finished (``finished``, or else the last page) or that a page
+    has been turned to. ``reading`` names one stretch of reading, from opening the reader to
+    closing it, and ``counted`` says that the history has a read of it already. A ``mark`` is a
+    person saying read or unread, not a page turned.
+
+    - Each reading that reaches the end adds one read, and a mark as read adds one unless the
+      comic is read already.
+    - Turning a page of a finished comic in a new reading puts it in progress again. In the
+      reading that finished it, or one that isn't named, it stays read.
+
+    A report is late if the same ``reader`` has been heard with a ``sequence`` no lower. It, and
+    a ``past`` one, of a place the reader has since left, moves nothing: the most it does is add
+    the read it tells of. None if there is nothing to store.
+
+    Nothing is stored either for a report that was overtaken: its place was reached ``age`` ago,
+    and since then a report has been stored that is not under this reader's name, or is but for a
+    count no higher than ``after``, that of its last report answered when the place was reached.
+    A time after ``now``, from a clock since set back, says nothing of what is newer.
 
     A record is dated when its place was reached, so that a retry which arrives late does not pass
     for newer than a place reached after it: ``age`` ago, ``LONGEST_AGO`` at most, and a record's
     date never goes back.
-
-    Reaching the last page finishes the comic, and it stays finished; ``finished`` overrides both.
     """
-    if (
+    late = (
         stored is not None
         and reader is not None
         and reader == stored.reader
         and sequence is not None
         and stored.sequence is not None
         and sequence <= stored.sequence
-    ):
-        return None
+    )
     if (
         stored is not None
         and age is not None
@@ -146,23 +192,54 @@ def next_progress(
     if page_count:
         page = min(page, page_count - 1)
         last = page == page_count - 1
-    # A person saying read or unread, not a page turned.
-    marked = finished is not None
-    if finished is None:
-        finished = (stored is not None and stored.finished) or last
+    ends = finished is True or (finished is None and last)
+    key = reading_key(reading, reader, mark=mark)
+    read = Read(now, None if counted else key)
+
+    if stored is not None and (late or past):
+        if mark or not ends or counted or key is None:
+            return None
+        # It was finished, and since then the person has gone on.
+        again = stored.again or status_of(stored) is Status.IN_PROGRESS
+        return _timed(stored, replace(stored, again=again), now, read)
+
+    added = None
+    again = False
+    if finished is False:
+        finished = False
+    elif ends:
+        if stored is not None and not stored.finished and counted and not mark:
+            # This reading was counted, and something newer has happened since.
+            return None
+        if stored is None or not stored.finished:
+            added = read if mark or not counted else None
+        elif reading is not None and not mark and not counted:
+            # Another reading, gone straight to the end of a comic that is read.
+            added = read
+        finished = True
+    elif stored is not None and stored.finished and (reading is None or counted):
+        finished = True
+    else:
+        finished = False
+        again = stored is not None and (stored.again or stored.finished)
     # A report that says nothing of its order leaves the last one's to be compared with.
-    if reader is None and marked:
+    if reader is None and mark:
         sequence = None  # said elsewhere, so the record is no reader's now
     elif reader is None or sequence is None:
         reader, sequence = (None, None) if stored is None else (stored.reader, stored.sequence)
     reached = now if age is None else now - min(age, LONGEST_AGO)
     if stored is not None and reached < stored.last_read_at <= now:
         reached = stored.last_read_at
-    # A comic with nothing stored is unread.
-    before, changed_at = Status.UNREAD, None
-    if stored is not None:
-        before = status_of(stored.finished, stored.last_page)
-        changed_at = stored.status_changed_at
-    if status_of(finished, page) is not before:
-        changed_at = reached
-    return ProgressRecord(page, finished, reached, reader, sequence, changed_at)
+    new = ProgressRecord(page, finished, reached, reader, sequence, None, again)
+    return _timed(stored, new, reached, added)
+
+
+def _timed(
+    stored: ProgressRecord | None, new: ProgressRecord, now: datetime, read: Read | None
+) -> Taken:
+    """With the time its status changed, which being finished once more also is."""
+    changed = None if stored is None else stored.status_changed_at
+    finished_again = read is not None and stored is not None and stored.finished and new.finished
+    if status_of(new) is not status_of(stored) or finished_again:
+        changed = now
+    return Taken(replace(new, status_changed_at=changed), read)

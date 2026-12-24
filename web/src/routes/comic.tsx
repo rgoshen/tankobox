@@ -9,7 +9,7 @@ import { Dialog } from '../components/Dialog'
 import { Heading, Loading, NothingHere } from '../components/Page'
 import { names } from '../names'
 import { comicQuery, librariesQuery, type Library, type Schemas } from '../queries'
-import { resumeAt } from '../reader/resume'
+import { resumeAt, statusOf } from '../reader/resume'
 import { saverFor, useUnsaved } from '../reader/useProgress'
 import { errorText, strings } from '../strings'
 
@@ -211,6 +211,7 @@ function Actions({ comic, title }: { comic: Comic; title: string }) {
     ? {
         page: waiting.page,
         finished: !!comic.progress?.finished || waiting.finished,
+        status: statusOf(waiting.page, !!comic.progress?.finished || waiting.finished),
         last_read_at: comic.progress?.last_read_at ?? '',
         status_changed_at: comic.progress?.status_changed_at ?? null,
       }

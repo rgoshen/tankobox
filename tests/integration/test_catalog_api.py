@@ -357,6 +357,7 @@ def test_an_item_has_what_a_grid_cell_needs_from_a_fixed_number_of_queries(api: 
             "finished": False,
             "last_read_at": item["progress"]["last_read_at"],
             "status_changed_at": item["progress"]["status_changed_at"],
+            "status": "in_progress",
         },
         "added_at": item["added_at"],
     }
@@ -454,12 +455,77 @@ def test_a_displaced_comic_never_shows_its_placeholder_path(api: Catalog) -> Non
     assert api.get(f"/api/comics/{api.comics()[0]['id']}")["relative_path"] == "Old Name.cbz"
 
 
+def detail(api: Catalog, name: str) -> dict[str, Any]:
+    return api.get(f"/api/comics/{api.id(name)}")
+
+
+def test_reading_again_puts_a_comic_in_progress_and_the_end_counts_it_again(api: Catalog) -> None:
+    api.add("a.cbz", pages=5)
+    api.scan()
+    turn = partial(api.progress, "a.cbz", reader="tab")
+
+    first = turn(4, sequence=1, reading="one", v=detail(api, "a.cbz")["fingerprint"])
+    assert (first["status"], first["finished"]) == ("read", True)
+    print_ = detail(api, "a.cbz")["fingerprint"]
+    back = turn(2, sequence=2, reading="one", v=print_)
+    assert (back["status"], back["finished"]) == ("read", True)
+    again = turn(1, sequence=3, reading="two", v=print_)
+    assert (again["status"], again["finished"]) == ("in_progress", False)
+    assert again["status_changed_at"] > first["status_changed_at"]
+    top = turn(0, sequence=4, reading="two", v=print_)
+    assert top["status"] == "in_progress"
+    assert api.names(status="in_progress") == ["a.cbz"]
+    assert api.names(status="read") == api.names(status="unread") == []
+    assert len(detail(api, "a.cbz")["reads"]) == 1
+
+    for sequence in (5, 6):
+        end = turn(4, sequence=sequence, reading="two", v=print_)
+    assert end["status"] == "read"
+    reads = detail(api, "a.cbz")["reads"]
+    assert len(reads) == 2 and reads == sorted(reads, reverse=True)
+    for time in reads:
+        assert datetime.fromisoformat(time).utcoffset() == timedelta(0)
+
+
+def test_marks_count_a_read_once_and_keep_the_history(api: Catalog) -> None:
+    api.add("a.cbz")
+    api.scan()
+
+    api.progress("a.cbz", 2, finished=True)
+    api.progress("a.cbz", 2, finished=True)
+    assert len(detail(api, "a.cbz")["reads"]) == 1
+
+    unread = api.progress("a.cbz", 0, finished=False)
+
+    assert unread["status"] == "unread"
+    assert len(detail(api, "a.cbz")["reads"]) == 1
+    api.progress("a.cbz", 2, finished=True)
+    assert len(detail(api, "a.cbz")["reads"]) == 2
+
+
+def test_an_end_the_reader_has_since_left_is_kept_in_the_history(api: Catalog) -> None:
+    api.add("a.cbz", pages=5)
+    api.scan()
+    print_ = detail(api, "a.cbz")["fingerprint"]
+    turn = partial(api.progress, "a.cbz", reader="tab", v=print_)
+    turn(2, sequence=2, reading="two")
+
+    owed = turn(4, sequence=3, reading="one", finished=True, past=True)
+    # The same one, overtaken on the way.
+    late = turn(4, sequence=1, reading="one")
+
+    assert owed["page"] == late["page"] == 2
+    assert late["status"] == "in_progress"
+    assert len(detail(api, "a.cbz")["reads"]) == 1
+
+
 def test_progress_is_clamped_and_finishes_on_last_page(api: Catalog) -> None:
     api.add("a.cbz", pages=5)
     api.scan()
 
     first = api.progress("a.cbz", 2)
     assert first | {"last_read_at": 0, "status_changed_at": 0} == {
+        "status": "in_progress",
         "page": 2,
         "finished": False,
         "last_read_at": 0,
@@ -590,6 +656,37 @@ def test_a_page_of_the_file_that_is_there_is_stored(api: Catalog) -> None:
     assert (response.status_code, response.json()["finished"]) == (200, True)
 
 
+def test_an_old_place_does_not_replace_a_newer_reading_elsewhere(api: Catalog) -> None:
+    api.add("a.cbz", pages=9)
+    api.scan()
+    api.progress("a.cbz", 1, reader="here", sequence=1, reading="r1")
+    # Read elsewhere to the same page as the place that waits here, and past the end of nothing.
+    theirs = api.progress("a.cbz", 3, reader="there", sequence=1, reading="r2")
+
+    late = api.progress("a.cbz", 3, reader="here", sequence=3, reading="r1", age=60_000, heard=1)
+
+    assert late == theirs
+    with api.sessions() as session:
+        assert session.get_one(ReadingProgress, api.id("a.cbz")).reader == "there"
+
+
+def test_a_place_made_after_the_reading_elsewhere_is_stored(api: Catalog) -> None:
+    api.add("a.cbz", pages=9)
+    api.scan()
+    api.progress("a.cbz", 5, reader="there", sequence=1)
+
+    mine = api.progress("a.cbz", 2, reader="here", sequence=1, age=0, heard=0)
+
+    assert mine["page"] == 2
+
+
+@pytest.mark.parametrize("body", [{"age": -1}, {"age": 10**13}, {"heard": -1}])
+def test_a_report_of_an_impossible_age_is_refused(api: Catalog, body: dict[str, Any]) -> None:
+    response = api.client.put("/api/comics/1/progress", json={"page": 1, **body})
+
+    assert response.status_code == 422
+
+
 def test_a_fingerprint_for_an_unknown_comic_is_still_not_found(api: Catalog) -> None:
     response = api.client.put("/api/comics/9/progress", json={"page": 1, "v": "v1:gone"})
 
@@ -689,14 +786,3 @@ def test_signing_in_is_needed(api: Catalog, method: str, url: str) -> None:
     api.client.cookies.clear()
 
     assert api.client.request(method, url, json={"page": 1}).status_code == 401
-
-
-def test_an_old_place_does_not_undo_a_newer_one(api: Catalog) -> None:
-    api.add("a.cbz", pages=9)
-    api.scan()
-    api.progress("a.cbz", 5, reader="other", sequence=1)
-
-    old = api.progress("a.cbz", 2, reader="tab", sequence=1, age=60_000)
-
-    assert old["page"] == 5
-    assert api.progress("a.cbz", 3, reader="tab", sequence=2, age=0)["page"] == 3

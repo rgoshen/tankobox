@@ -3,16 +3,17 @@
 What the API answers with it is tested in ``test_catalog_api.py``.
 """
 
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 
 import pytest
-from sqlalchemy import Engine
+from sqlalchemy import Engine, func, select
+from sqlalchemy.exc import IntegrityError
 
 from tankobox.application.ports.catalog import ReadingState, Removal, SeriesGroup, StoredField
-from tankobox.domain.browsing import Filters, Order, ProgressRecord, Sort
+from tankobox.domain.browsing import Filters, Order, ProgressRecord, Read, Sort, Taken
 from tankobox.domain.comic import ComicFormat, FileStatus, LibraryType, Source
 from tankobox.infrastructure.db import session_factory, upgrade, write_transaction
-from tankobox.infrastructure.tables import Comic, ComicField, Library
+from tankobox.infrastructure.tables import Comic, ComicField, ComicRead, Library
 from tankobox.infrastructure.unit_of_work import SqliteUnitOfWork
 
 NOW = datetime(2026, 1, 1, tzinfo=UTC)
@@ -82,36 +83,74 @@ def test_one_comic_is_found_with_its_fields_in_order_of_name(uow: SqliteUnitOfWo
     ]
 
 
-def test_the_rule_is_given_what_is_stored_and_decides_what_is_kept(uow: SqliteUnitOfWork) -> None:
-    asked: list[tuple[ProgressRecord | None, int | None]] = []
+def never(stored: ProgressRecord | None, pages: int | None, counted: bool) -> Taken | None:
+    raise AssertionError("there is no comic to ask about")
 
-    def keep(record: ProgressRecord | None) -> None:
-        def rule(stored: ProgressRecord | None, pages: int | None) -> ProgressRecord | None:
-            asked.append((stored, pages))
-            return record
+
+def apply(
+    uow: SqliteUnitOfWork, taken: Taken | None, key: str | None = None
+) -> ReadingState | None:
+    with uow.write() as repos:
+        return repos.catalog.change_progress(1, key, lambda *_: taken)
+
+
+def test_the_rule_is_given_what_is_stored_and_decides_what_is_kept(uow: SqliteUnitOfWork) -> None:
+    asked: list[tuple[ProgressRecord | None, int | None, bool]] = []
+    newer = ProgressRecord(8, True, NOW, None, None, NOW, True)
+
+    def keep(taken: Taken | None) -> ReadingState | None:
+        def rule(stored: ProgressRecord | None, pages: int | None, counted: bool) -> Taken | None:
+            asked.append((stored, pages, counted))
+            return taken
 
         with uow.write() as repos:
-            states.append(repos.catalog.change_progress(1, rule))
+            return repos.catalog.change_progress(1, "r", rule)
 
-    states: list[ReadingState | None] = []
-    newer = ProgressRecord(8, True, NOW, None, None)
-    keep(RECORD)
-    keep(None)
-    keep(newer)
+    states = [keep(Taken(RECORD, None)), keep(None), keep(Taken(newer, Read(NOW, "r"))), keep(None)]
 
-    assert asked == [(None, 9), (RECORD, 9), (RECORD, 9)]
-    assert states == [ReadingState(RECORD, 9), ReadingState(RECORD, 9), ReadingState(newer, 9)]
+    assert asked == [(None, 9, False), (RECORD, 9, False), (RECORD, 9, False), (newer, 9, True)]
+    assert states == [ReadingState(r, 9) for r in (RECORD, RECORD, newer, newer)]
     with uow.read() as repos:
         comic = repos.catalog.find(1)
-    assert comic is not None and comic.progress == newer
+    assert comic is not None and (comic.progress, comic.reads) == (newer, [NOW])
+
+
+def test_reads_are_listed_newest_first_and_go_with_their_comic(
+    uow: SqliteUnitOfWork, engine: Engine
+) -> None:
+    earlier = NOW - timedelta(days=3)
+    apply(uow, Taken(RECORD, Read(earlier, "a")))
+    apply(uow, Taken(RECORD, Read(NOW, None)))
+    apply(uow, Taken(RECORD, Read(NOW, None)))
+
+    with uow.write() as repos:
+        comic = repos.catalog.find(1)
+        assert comic is not None and comic.reads == [NOW, NOW, earlier]
+        repos.scans.remove(1)
+    with session_factory(engine)() as session:
+        assert session.scalar(select(func.count()).select_from(ComicRead)) == 0
+
+
+def test_the_progress_and_the_read_are_stored_together_or_not_at_all(
+    uow: SqliteUnitOfWork,
+) -> None:
+    apply(uow, Taken(RECORD, Read(NOW, "r")))
+
+    # A second read of the same reading, which the database refuses.
+    with pytest.raises(IntegrityError):
+        apply(uow, Taken(ProgressRecord(8, True, NOW, None, None), Read(NOW, "r")))
+
+    with uow.read() as repos:
+        comic = repos.catalog.find(1)
+    assert comic is not None and (comic.progress, comic.reads) == (RECORD, [NOW])
 
 
 def test_nothing_is_stored_if_the_rule_raises(uow: SqliteUnitOfWork) -> None:
-    def fail(stored: ProgressRecord | None, pages: int | None) -> ProgressRecord | None:
+    def fail(stored: ProgressRecord | None, pages: int | None, counted: bool) -> Taken | None:
         raise RuntimeError("the rule failed")
 
     with pytest.raises(RuntimeError), uow.write() as repos:
-        repos.catalog.change_progress(1, fail)
+        repos.catalog.change_progress(1, None, fail)
 
     with uow.read() as repos:
         comic = repos.catalog.find(1)
@@ -119,11 +158,8 @@ def test_nothing_is_stored_if_the_rule_raises(uow: SqliteUnitOfWork) -> None:
 
 
 def test_there_is_no_progress_for_an_unknown_comic(uow: SqliteUnitOfWork) -> None:
-    def never(stored: ProgressRecord | None, pages: int | None) -> ProgressRecord | None:
-        raise AssertionError("there is no comic to ask about")
-
     with uow.write() as repos:
-        assert repos.catalog.change_progress(3, never) is None
+        assert repos.catalog.change_progress(3, None, never) is None
 
 
 def test_only_a_missing_comic_is_removed(uow: SqliteUnitOfWork) -> None:

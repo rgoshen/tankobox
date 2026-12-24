@@ -36,6 +36,7 @@ class Progress(FromAttributes):
     last_read_at: datetime
     # When it last went between unread, in progress and read. Null if it never has.
     status_changed_at: datetime | None
+    status: Status
 
 
 class ComicItem(FromAttributes):
@@ -96,6 +97,8 @@ class ComicDetail(FromAttributes):
     reading_direction: ReadingDirection
     progress: Progress | None
     fields: dict[str, Value]
+    # When it was finished, each time, newest first.
+    reads: list[datetime]
 
 
 class NewProgress(BaseModel):
@@ -108,6 +111,11 @@ class NewProgress(BaseModel):
     sequence: int | None = Field(None, ge=0, le=2**53)
     # The fingerprint of the file the page is in. Given, and not the comic's, nothing is stored.
     v: str | None = Field(None, max_length=100)
+    # A name for one stretch of reading, from opening the reader to closing it, so that reading
+    # a finished comic again can be told from looking back in it.
+    reading: str | None = Field(None, max_length=64)
+    # A place the reader has since left, sent only for the history.
+    past: bool = False
     # How long ago, in milliseconds, the place was reached. Given, a report stored since then by
     # anyone else is newer, and this one changes nothing.
     age: int | None = Field(None, ge=0, le=10**12)
@@ -179,6 +187,8 @@ def set_progress(comic_id: ComicId, body: NewProgress, catalog: Catalog) -> Prog
         body.reader,
         body.sequence,
         body.v,
+        body.reading,
+        body.past,
         None if body.age is None else timedelta(milliseconds=body.age),
         body.heard,
     )

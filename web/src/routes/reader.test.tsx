@@ -5,12 +5,13 @@ import { act, fireEvent, screen, waitFor } from '@testing-library/react'
 import { expect, onTestFinished, test, vi } from 'vitest'
 
 import { expectNoViolations } from '../test/axe'
-import { setGridWidth } from '../test/layout'
 import { onScreen, showing, stage, swipe, tap, where, withPages } from '../test/reader'
+import { setGridWidth } from '../test/layout'
 import { picture } from '../test/pages'
 import { renderApp } from '../test/render'
 import { json, type Server } from '../test/server'
 import { SMALL } from './reader'
+import { statusOf } from '../reader/resume'
 
 async function open(options: Parameters<typeof withPages>[0] = {}, at = '/comics/1/read') {
   const tankobox = withPages(options)
@@ -389,72 +390,9 @@ test('zoomed in by a pinch, a tap goes by the side of what is seen', async () =>
 })
 
 function progress(page: number, finished = false) {
-  return { page, finished, status_changed_at: null, last_read_at: '2026-05-01T00:00:00Z' }
+  const status = statusOf(page, finished)
+  return { page, finished, status, status_changed_at: null, last_read_at: '2026-05-01T00:00:00Z' }
 }
-
-test('page sizes that fail are said, can be asked for again, and pair nothing until then', async () => {
-  const tankobox = withPages()
-  const sizes = Array.from({ length: 24 }, (_, index) => ({ index, width: 800, height: 1200 }))
-  let up = false
-  tankobox.server.on('GET', '/api/comics/1/pages', () =>
-    up ? json(sizes) : json({ detail: 'Busy.', code: 'file_unavailable' }, 503),
-  )
-  const { user } = renderApp('/comics/1/read')
-  await waitFor(() => expect(onScreen()).toEqual(['Page 1']))
-
-  await waitFor(() => expect(button('Two pages')).toHaveAttribute('aria-disabled', 'true'))
-  // Nothing is said over the page to someone who reads one at a time, until they ask for two.
-  expect(screen.queryByText(/didn’t load/)).not.toBeInTheDocument()
-  await user.click(button('Two pages'))
-  expect(screen.getByText(/sizes of the pages didn’t load/)).toBeInTheDocument()
-  expect(button('Two pages')).toHaveAttribute('aria-pressed', 'false')
-  await expectNoViolations()
-
-  up = true
-  await user.click(button('Try again'))
-
-  await waitFor(() => expect(screen.queryByText(/didn’t load/)).not.toBeInTheDocument())
-  expect(button('Two pages')).not.toHaveAttribute('aria-disabled', 'true')
-  expect(stage()).toHaveFocus()
-  await user.click(button('Two pages'))
-  await press(user, 'Next')
-  await showing('Pages 2 and 3 of 24')
-})
-
-test('someone who reads two pages at a time is told at once that they can’t be paired', async () => {
-  localStorage.setItem('tankobox.reader.comics', JSON.stringify({ mode: 'double' }))
-  const tankobox = withPages()
-  tankobox.server.on('GET', '/api/comics/1/pages', () =>
-    json({ detail: 'Busy.', code: 'file_unavailable' }, 503),
-  )
-
-  renderApp('/comics/1/read')
-
-  expect(await screen.findByText(/sizes of the pages didn’t load/)).toBeInTheDocument()
-})
-
-test('the bottom bar leaves the top one its own height, whatever that is', async () => {
-  let height = 157
-  Object.defineProperty(HTMLElement.prototype, 'offsetHeight', {
-    configurable: true,
-    get(this: HTMLElement) {
-      return this.matches('.reader-bar.top') ? height : 0
-    },
-  })
-  onTestFinished(() => void Reflect.deleteProperty(HTMLElement.prototype, 'offsetHeight'))
-  await open()
-  const bottom = () => document.querySelector<HTMLElement>('.reader-bar.bottom')!
-  expect(bottom().style.getPropertyValue('--top-bar')).toBe('157px')
-
-  height = 61
-  // As larger text, or a turned phone, would tell it.
-  setGridWidth(800)
-
-  await waitFor(() => expect(bottom().style.getPropertyValue('--top-bar')).toBe('61px'))
-  expect(readFileSync(join(__dirname, '../styles.css'), 'utf8')).toContain(
-    'max-height: calc(100% - var(--top-bar, 4rem));',
-  )
-})
 
 const PROGRESS = '/api/comics/1/progress'
 
@@ -1239,6 +1177,47 @@ test('the window is called small by the same rule as the styles', () => {
   expect(readFileSync(join(import.meta.dirname, '../styles.css'), 'utf8')).toContain(`@media ${SMALL}`)
 })
 
+test('page sizes that fail are said, can be asked for again, and pair nothing until then', async () => {
+  const tankobox = withPages()
+  const sizes = Array.from({ length: 24 }, (_, index) => ({ index, width: 800, height: 1200 }))
+  let up = false
+  tankobox.server.on('GET', '/api/comics/1/pages', () =>
+    up ? json(sizes) : json({ detail: 'Busy.', code: 'file_unavailable' }, 503),
+  )
+  const { user } = renderApp('/comics/1/read')
+  await waitFor(() => expect(onScreen()).toEqual(['Page 1']))
+
+  await waitFor(() => expect(button('Two pages')).toHaveAttribute('aria-disabled', 'true'))
+  // Nothing is said over the page to someone who reads one at a time, until they ask for two.
+  expect(screen.queryByText(/didn’t load/)).not.toBeInTheDocument()
+  await user.click(button('Two pages'))
+  expect(screen.getByText(/sizes of the pages didn’t load/)).toBeInTheDocument()
+  expect(button('Two pages')).toHaveAttribute('aria-pressed', 'false')
+  await expectNoViolations()
+
+  up = true
+  await user.click(button('Try again'))
+
+  await waitFor(() => expect(screen.queryByText(/didn’t load/)).not.toBeInTheDocument())
+  expect(button('Two pages')).not.toHaveAttribute('aria-disabled', 'true')
+  expect(stage()).toHaveFocus()
+  await user.click(button('Two pages'))
+  await press(user, 'Next')
+  await showing('Pages 2 and 3 of 24')
+})
+
+test('someone who reads two pages at a time is told at once that they can’t be paired', async () => {
+  localStorage.setItem('tankobox.reader.comics', JSON.stringify({ mode: 'double' }))
+  const tankobox = withPages()
+  tankobox.server.on('GET', '/api/comics/1/pages', () =>
+    json({ detail: 'Busy.', code: 'file_unavailable' }, 503),
+  )
+
+  renderApp('/comics/1/read')
+
+  expect(await screen.findByText(/sizes of the pages didn’t load/)).toBeInTheDocument()
+})
+
 /** Gives the stage the size of the window, and what is in it a place to be scrolled to. */
 function laidOut() {
   const element = stage()
@@ -1286,48 +1265,6 @@ function laidOut() {
   onTestFinished(() => rects.mockRestore())
   return { move, middle, element }
 }
-
-test('zooming out and in again, and stepping the zoom, keep the region being read', async () => {
-  const { user } = await open()
-  const { move, middle, element } = laidOut()
-  const step = async (name: string) => {
-    await user.click(button(name))
-    // As a browser does, once it has clamped what no longer fits.
-    fireEvent.scroll(element)
-  }
-  for (let n = 0; n < 10; n++) await step('Zoom in')
-  expect(screen.getByTestId('zoom')).toHaveTextContent('400%')
-  move(500, 1200)
-  const [x, y] = middle()
-
-  await step('Zoom out')
-  expect(middle()[0]).toBeCloseTo(x!, 2)
-  expect(middle()[1]).toBeCloseTo(y!, 2)
-
-  await step('Zoom in')
-  await step('Fit page')
-  expect([element.scrollLeft, element.scrollTop]).toEqual([0, 0])
-  await step('Zoom in')
-  while (screen.getByTestId('zoom').textContent !== '400%') await step('Zoom in')
-
-  expect(middle()[0]).toBeCloseTo(x!, 2)
-  expect(middle()[1]).toBeCloseTo(y!, 2)
-})
-
-test.each([
-  ['comics', 'left'],
-  ['manga', 'right'],
-] as const)('a page not moved about stays at its start when zoomed (%s)', async (type, side) => {
-  const { user } = await open({ type })
-  const { element } = laidOut()
-
-  for (let n = 0; n < 6; n++) await user.click(button('Zoom in'))
-
-  const most = element.scrollWidth - 1024
-  expect(most).toBeGreaterThan(0)
-  expect(element.scrollLeft).toBe(side === 'left' ? 0 : most)
-  expect(element.scrollTop).toBe(0)
-})
 
 test.each([
   // Where the third page starts, in two pages at 400%: it is 2048 wide, as alone.
@@ -1379,6 +1316,71 @@ test('Two pages at the start of a zoomed manga pair keeps the page on the right'
 
   await showing('Page 2 of 24')
   await waitFor(() => expect(element.scrollLeft).toBe(0.75 * 2048 - 512))
+})
+
+test('zooming out and in again, and stepping the zoom, keep the region being read', async () => {
+  const { user } = await open()
+  const { move, middle, element } = laidOut()
+  const step = async (name: string) => {
+    await user.click(button(name))
+    // As a browser does, once it has clamped what no longer fits.
+    fireEvent.scroll(element)
+  }
+  for (let n = 0; n < 10; n++) await step('Zoom in')
+  expect(screen.getByTestId('zoom')).toHaveTextContent('400%')
+  move(500, 1200)
+  const [x, y] = middle()
+
+  await step('Zoom out')
+  expect(middle()[0]).toBeCloseTo(x!, 2)
+  expect(middle()[1]).toBeCloseTo(y!, 2)
+
+  await step('Zoom in')
+  await step('Fit page')
+  expect([element.scrollLeft, element.scrollTop]).toEqual([0, 0])
+  await step('Zoom in')
+  while (screen.getByTestId('zoom').textContent !== '400%') await step('Zoom in')
+
+  expect(middle()[0]).toBeCloseTo(x!, 2)
+  expect(middle()[1]).toBeCloseTo(y!, 2)
+})
+
+test.each([
+  ['comics', 'left'],
+  ['manga', 'right'],
+] as const)('a page not moved about stays at its start when zoomed (%s)', async (type, side) => {
+  const { user } = await open({ type })
+  const { element } = laidOut()
+
+  for (let n = 0; n < 6; n++) await user.click(button('Zoom in'))
+
+  const most = element.scrollWidth - 1024
+  expect(most).toBeGreaterThan(0)
+  expect(element.scrollLeft).toBe(side === 'left' ? 0 : most)
+  expect(element.scrollTop).toBe(0)
+})
+
+test('the bottom bar leaves the top one its own height, whatever that is', async () => {
+  let height = 157
+  Object.defineProperty(HTMLElement.prototype, 'offsetHeight', {
+    configurable: true,
+    get(this: HTMLElement) {
+      return this.matches('.reader-bar.top') ? height : 0
+    },
+  })
+  onTestFinished(() => void Reflect.deleteProperty(HTMLElement.prototype, 'offsetHeight'))
+  await open()
+  const bottom = () => document.querySelector<HTMLElement>('.reader-bar.bottom')!
+  expect(bottom().style.getPropertyValue('--top-bar')).toBe('157px')
+
+  height = 61
+  // As larger text, or a turned phone, would tell it.
+  setGridWidth(800)
+
+  await waitFor(() => expect(bottom().style.getPropertyValue('--top-bar')).toBe('61px'))
+  expect(readFileSync(join(__dirname, '../styles.css'), 'utf8')).toContain(
+    'max-height: calc(100% - var(--top-bar, 4rem));',
+  )
 })
 
 test('a smaller zoom that has no room for the place does not forget it', async () => {

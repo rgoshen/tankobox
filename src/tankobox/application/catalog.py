@@ -9,6 +9,7 @@ from collections.abc import Mapping
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 from functools import partial
+from typing import Any
 
 from tankobox.application.ports.catalog import (
     CatalogRepositories,
@@ -23,8 +24,11 @@ from tankobox.domain.browsing import (
     Filters,
     Order,
     Progress,
+    ProgressRecord,
     Sort,
+    Taken,
     next_progress,
+    reading_key,
     shown_progress,
     sort_order,
 )
@@ -41,6 +45,15 @@ from tankobox.domain.search import (
 
 # The fields a list shows, or needs to say which way a comic is read.
 _LISTED_FIELDS = ("Title", "Series", "Volume", "Number", "Manga")
+
+
+def _progress_rule(
+    stored: ProgressRecord | None,
+    page_count: int | None,
+    counted: bool,
+    **report: Any,
+) -> Taken | None:
+    return next_progress(stored, page_count, counted=counted, **report)
 
 
 class Documents:
@@ -134,6 +147,7 @@ class Detail:
     reading_direction: ReadingDirection
     progress: Progress | None
     fields: dict[str, Field]
+    reads: list[datetime]
 
 
 def _item(comic: ListedComic) -> Item:
@@ -214,6 +228,7 @@ class CatalogService:
             reading_direction(None if manga is None else manga.value, comic.library_type),
             None if comic.progress is None else shown_progress(comic.progress, comic.page_count),
             fields,
+            comic.reads,
         )
 
     def set_progress(
@@ -224,14 +239,18 @@ class CatalogService:
         reader: str | None = None,
         sequence: int | None = None,
         fingerprint: str | None = None,
+        reading: str | None = None,
+        past: bool = False,
         age: timedelta | None = None,
         after: int = 0,
     ) -> Progress:
         """Records the page a comic is at, counted from 0; see ``next_progress``.
 
         With ``fingerprint``, that of the file the page is in, nothing is stored if the comic
-        has another file now.
+        has another file now. A report that says whether the comic is finished and names no
+        file is a mark, made by a person who has not turned a page.
         """
+        mark = finished is not None and fingerprint is None
         with self._uow.write() as repos:
             # In the transaction that stores, so that no scan can change the file between.
             if fingerprint is not None:
@@ -239,19 +258,23 @@ class CatalogService:
                 if comic is not None and comic.fingerprint != fingerprint:
                     raise ComicFileChangedError
             rule = partial(
-                next_progress,
+                _progress_rule,
                 page=page,
                 finished=finished,
                 reader=reader,
                 sequence=sequence,
+                reading=reading,
+                past=past,
+                mark=mark,
                 age=age,
                 after=after,
                 now=datetime.now(UTC),
             )
-            state = repos.catalog.change_progress(comic_id, rule)
+            key = reading_key(reading, reader, mark=mark)
+            state = repos.catalog.change_progress(comic_id, key, rule)
             if state is None:
                 raise NoSuchComicError
-        # Only a late or overtaken report is turned down, so there is always a record.
+        # Only a report that came too late stores nothing, so there is always a record.
         assert state.record is not None
         return shown_progress(state.record, state.page_count)
 

@@ -448,6 +448,8 @@ export interface components {
             fields: {
                 [key: string]: components["schemas"]["Value"];
             };
+            /** Reads */
+            reads: string[];
         };
         /**
          * ComicFormat
@@ -633,6 +635,13 @@ export interface components {
             sequence?: number | null;
             /** V */
             v?: string | null;
+            /** Reading */
+            reading?: string | null;
+            /**
+             * Past
+             * @default false
+             */
+            past: boolean;
             /** Age */
             age?: number | null;
             /**
@@ -668,6 +677,7 @@ export interface components {
             last_read_at: string;
             /** Status Changed At */
             status_changed_at: string | null;
+            status: components["schemas"]["Status"];
         };
         /** ScanStarted */
         ScanStarted: {
@@ -718,8 +728,8 @@ export interface components {
          * @description What comics can be listed by: how far they have been read, or what became of the file.
          *
          *     A comic is ``read`` once finished, ``in_progress`` if a later page than the first has been
-         *     reached, and otherwise ``unread``. ``missing`` and ``unreadable`` are about the file, and
-         *     such a comic is also one of the three.
+         *     reached or it is being read again, and otherwise ``unread``. ``missing`` and ``unreadable``
+         *     are about the file, and such a comic is also one of the three.
          * @enum {string}
          */
         Status: "unread" | "in_progress" | "read" | "missing" | "unreadable";

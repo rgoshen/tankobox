@@ -1,5 +1,19 @@
 # Summary
 
+## [2026-12-23 20:31] Commit Summary
+
+**Change Type:** Feature
+**Scope:** progress
+
+**Summary:**
+Each time a comic is finished is kept with its date (migration 0010, which gives each finished comic one read). A new reading that turns a page of a finished comic puts it in progress; reaching the end counts it again. Progress has a status, and a comic has its reads.
+
+**Rationale:**
+A reading is named by the client and counted once, so saves that are repeated or arrive out of order change nothing. Within the reading that finished it, a comic stays read, so looking back is not reading again. Progress and history are written in one transaction, and anything late or already left moves nothing.
+
+**References:**
+- TODO.md: Reading again, and the read count
+
 ## [2026-12-25 01:41] Commit Summary
 
 **Change Type:** Fix

@@ -19,7 +19,13 @@ from tankobox.domain.browsing import Filters, Order, ProgressRecord, Sort, Statu
 from tankobox.domain.comic import FileStatus, Source
 from tankobox.domain.search import fold
 from tankobox.infrastructure.search_index import search_conditions, stored_fields
-from tankobox.infrastructure.tables import Comic, ComicField, Library, ReadingProgress
+from tankobox.infrastructure.tables import (
+    Comic,
+    ComicField,
+    ComicRead,
+    Library,
+    ReadingProgress,
+)
 
 
 def _record(row: ReadingProgress) -> ProgressRecord:
@@ -30,6 +36,7 @@ def _record(row: ReadingProgress) -> ProgressRecord:
         row.reader,
         row.sequence,
         row.status_changed_at,
+        row.again,
     )
 
 
@@ -38,7 +45,8 @@ def _finished() -> ColumnElement[bool]:
 
 
 def _status_condition(status: Status) -> ColumnElement[bool]:
-    started = func.coalesce(ReadingProgress.last_page, 0) > 0
+    again = func.coalesce(ReadingProgress.again, False).is_(True)
+    started = (func.coalesce(ReadingProgress.last_page, 0) > 0) | again
     match status:
         case Status.READ:
             return _finished()
@@ -242,6 +250,11 @@ class SqliteCatalog:
         rows = self._session.scalars(
             select(ComicField).where(ComicField.comic_id == comic_id).order_by(ComicField.name)
         )
+        reads = self._session.scalars(
+            select(ComicRead.read_at)
+            .where(ComicRead.comic_id == comic_id)
+            .order_by(ComicRead.read_at.desc(), ComicRead.id.desc())
+        )
         return ComicRecord(
             comic.id,
             comic.library_id,
@@ -257,17 +270,29 @@ class SqliteCatalog:
             library_type,
             None if progress is None else _record(progress),
             [StoredField(row.name, row.value, Source(row.source), row.locked) for row in rows],
+            list(reads),
         )
 
-    def change_progress(self, comic_id: int, rule: ProgressRule) -> ReadingState | None:
+    def change_progress(
+        self, comic_id: int, reading: str | None, rule: ProgressRule
+    ) -> ReadingState | None:
         comic = self._session.get(Comic, comic_id)
         if comic is None:
             return None
         row = self._session.get(ReadingProgress, comic_id)
         stored = None if row is None else _record(row)
-        new = rule(stored, comic.page_count)
-        if new is None:
+        counted = reading is not None and (
+            self._session.scalar(
+                select(ComicRead.id).where(
+                    ComicRead.comic_id == comic_id, ComicRead.reading == reading
+                )
+            )
+            is not None
+        )
+        taken = rule(stored, comic.page_count, counted)
+        if taken is None:
             return ReadingState(stored, comic.page_count)
+        new = taken.record
         if row is None:
             row = ReadingProgress(comic_id=comic_id)
             self._session.add(row)
@@ -275,6 +300,11 @@ class SqliteCatalog:
         row.last_read_at = new.last_read_at
         row.status_changed_at = new.status_changed_at
         row.reader, row.sequence = new.reader, new.sequence
+        row.again = new.again
+        if (read := taken.read) is not None:
+            self._session.add(
+                ComicRead(comic_id=comic_id, read_at=read.read_at, reading=read.reading)
+            )
         self._session.flush()
         return ReadingState(new, comic.page_count)
 

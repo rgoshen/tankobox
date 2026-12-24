@@ -22,7 +22,7 @@ from tankobox.domain.comic import ComicFormat, FileStatus, LibraryStatus, Librar
 from tankobox.domain.merge import FieldValue
 from tankobox.domain.scan_plan import KnownComic
 from tankobox.infrastructure.db import session_factory, upgrade, write_transaction
-from tankobox.infrastructure.tables import Comic, ComicField, Library, ReadingProgress
+from tankobox.infrastructure.tables import Comic, ComicField, ComicRead, Library, ReadingProgress
 from tankobox.infrastructure.unit_of_work import SqliteUnitOfWork
 
 FILE = FileContent(
@@ -182,16 +182,18 @@ def test_a_removed_comic_leaves_its_path_free(uow: SqliteUnitOfWork, engine: Eng
 def test_which_comics_have_progress_or_values_from_the_sources_asked_of(
     uow: SqliteUnitOfWork, engine: Engine
 ) -> None:
-    read, edited, named, bare = add(uow, "r.cbz", "e.cbz", "n.cbz", "b.cbz")
+    read, edited, named, bare, finished = add(uow, "r.cbz", "e.cbz", "n.cbz", "b.cbz", "f.cbz")
     with session_factory(engine).begin() as session:
+        session.add(ComicRead(comic_id=finished, read_at=datetime.now(UTC)))
         session.add(ReadingProgress(comic_id=read, last_read_at=datetime.now(UTC)))
         for comic_id, source in [(edited, Source.USER), (named, Source.FILENAME)]:
             session.add(ComicField(comic_id=comic_id, name="Title", value="T", source=source))
 
     with uow.read() as repos:
-        kept = repos.scans.with_progress_or_values_from([read, edited, named, bare], [Source.USER])
+        ids = [read, edited, named, bare, finished]
+        kept = repos.scans.with_progress_or_values_from(ids, [Source.USER])
 
-    assert kept == {read, edited}
+    assert kept == {read, edited, finished}
 
 
 def test_disk_names_and_missing_comics_are_recorded(uow: SqliteUnitOfWork, engine: Engine) -> None:
