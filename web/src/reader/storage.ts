@@ -49,6 +49,8 @@ export interface OpenPage {
   seen: string | null
   /** The name of the reading, while the reader is open on this entry. */
   reading?: string
+  /** That reading has seen the last page. */
+  ended?: boolean
 }
 
 /** The page each entry of the history was on, so that a reload stays there while nothing newer

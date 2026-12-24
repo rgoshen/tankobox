@@ -51,6 +51,23 @@ scrollY moves at once, the scroll event with the next frame; Linux's WebKit relo
 **References:**
 - TODO.md: Two browser tests that fail on Linux
 
+## [2026-12-23 22:09] Commit Summary
+
+**Change Type:** Fix
+**Scope:** reader
+
+**Summary:**
+Turning on from page 1, after the end has been seen, starts a new reading, also after a reload.
+
+**Rationale:**
+Found in review. Only a step from the first page counts, so that looking back, or jumping to the last page, adds nothing.
+
+**Bug Fix Context (if applicable):**
+A reading was one opening of the reader, so a reader left open never counted another read.
+
+**References:**
+- TODO.md: The review of the reading rules
+
 ## [2026-12-23 21:57] Commit Summary
 
 **Change Type:** Docs

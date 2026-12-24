@@ -221,6 +221,20 @@ The two failing tests, unchanged in what they assert, on Linux and macOS.
 **Risks & Tradeoffs:**
 Fonts differ between machines; a fit on one proves nothing about another.
 
+## [2026-12-23] Fix: the review of the reading rules
+
+**Objective:**
+Reading a finished comic again counts without closing the reader, and no newer place or status is lost on the way.
+
+**Approach:**
+Turning on from page 1 after the end starts a new reading; a counted reading that ends again is finished if the report is known to be newer; an owed end's answer sets the stamp only where it made the record; name the rule's arguments; correct the architecture notes.
+
+**Tests:**
+Reader tests for what does and does not start a new reading, rule tests for the repeat, and the reviewer's random tests again.
+
+**Risks & Tradeoffs:**
+The server can't tell a late repeat from another tab from a real end, so it leaves those.
+
 ## [2026-12-23] Fix: the review of the list
 
 **Objective:**
