@@ -1,5 +1,22 @@
 # Summary
 
+## [2026-12-24 12:10] Commit Summary
+
+**Change Type:** Fix
+**Scope:** web
+
+**Summary:**
+A very long volume and number is cut, with an ellipsis, once the name before it is down to about four ems (or its own length, if short). A cut name in a right-to-left script loses its end.
+
+**Rationale:**
+The number is capped at the box's width less that least, in the style sheet, so it gives way only then, and an ordinary number is never cut where both fit. The name's own length in `ch` stands in for its width.
+
+**Bug Fix Context (if applicable):**
+The numbers could not shrink at all, so long ones pushed the name out and were then cut off with no ellipsis.
+
+**References:**
+- TODO.md: Title and Series columns, and sort indicators
+
 ## [2026-12-24 12:07] Commit Summary
 
 **Change Type:** Fix

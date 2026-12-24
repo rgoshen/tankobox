@@ -146,6 +146,8 @@ test('a volume and number stay apart from the name, so that only the name is cut
     row(title).querySelectorAll('[role="gridcell"]')[n]!
   expect(parts(cell(/#8/, 0))).toEqual(['Saga', 'Vol. 2 #8'])
   expect(parts(cell(/Siege/, 1))).toEqual(['Saga', 'Vol. 2 #7'])
+  // Either way the script runs: a name in Arabic is cut at its end, not its start.
+  expect(cell(/Siege/, 1).querySelector('.name-cut')).toHaveAttribute('dir', 'auto')
   // Under the title, on two lines.
   setGridWidth(358)
   expect(parts(row(/Siege/))).toEqual(['Saga', 'Vol. 2 #7'])

@@ -62,6 +62,15 @@ elif wanted == "titled":
     for issue in range(3, 5):
         comic(f"Invented Comic {issue + 1:03}.cbz", pages=4, first=issue * 4)
     titled("Invented Comic 006.cbz", 20, Series=long, Volume="2", Number="7")
+elif wanted == "numbers":
+    # Volumes and numbers too long to fit, beside a long name and a very short one.
+    fern = "The Extraordinary Voyages of Captain Fern"
+    day = "Free Comic Book Day"
+    titled("Invented Comic 001.cbz", 0, Series=fern, Volume="2019", Number=day)
+    titled("Invented Comic 002.cbz", 4, Title="Lost", Series=fern, Volume="2019", Number=day)
+    titled("Invented Comic 003.cbz", 8, Title="Found", Series=fern, Volume="2019", Number="1234")
+    titled("Invented Comic 004.cbz", 12, Series="Io", Volume="2019", Number=day)
+    titled("Invented Comic 005.cbz", 16, Series="رحلات القبطان العجيبة في البحار البعيدة جدا", Number="7")
 elif wanted == "manga":
     comic("Invented Manga v01.cbz", pages=6)
 elif wanted == "move":
