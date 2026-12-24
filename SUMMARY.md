@@ -1,5 +1,22 @@
 # Summary
 
+## [2026-12-24 12:07] Commit Summary
+
+**Change Type:** Fix
+**Scope:** api
+
+**Summary:**
+After several sorts, what ties is by series (none last), volume, number and title, leaving out what is sorted by already, then id. Several sorts need an order each. The port says `matching` needs at least one sort.
+
+**Rationale:**
+Found in review. A missing order among several would have listed comics the wrong way round without a word. One sort, and every older request, is as before. A test reads the statement's ORDER BY, as SQLite happens to give ties by id and so paging alone would not show a missing tiebreak.
+
+**Bug Fix Context (if applicable):**
+Without the series in the tail, two date sorts mixed the series of all the comics never read.
+
+**References:**
+- TODO.md: Title and Series columns, and sort indicators
+
 ## [2026-12-24 12:00] Commit Summary
 
 **Change Type:** Fix

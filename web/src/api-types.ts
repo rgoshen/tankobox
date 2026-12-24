@@ -170,8 +170,9 @@ export interface paths {
         /**
          * List Comics
          * @description ``sort`` may be given several times, the main sort first, each only once; with none, it is
-         *     by series. The n-th ``order`` goes with the n-th ``sort``: without one it is ``asc`` for
-         *     series and title, ``desc`` for the times: added, last_read and status_changed.
+         *     by series. The n-th ``order`` goes with the n-th ``sort``. With one sort it may be left out,
+         *     and is then ``asc`` for series and title, ``desc`` for the times: added, last_read and
+         *     status_changed. With several, give as many orders as sorts.
          *
          *     A sort that another follows ties the comics of one series, or of one day by a clock
          *     ``utc_offset`` minutes ahead of UTC.
