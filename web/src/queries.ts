@@ -8,13 +8,13 @@ export type Schemas = components['schemas']
 
 export const meQuery = queryOptions({
   queryKey: ['me'],
-  queryFn: () => api<Schemas['User']>('/api/me', { expect401: true }),
+  queryFn: ({ signal }) => api<Schemas['User']>('/api/me', { expect401: true, signal }),
   staleTime: Infinity,
 })
 
 export const setupQuery = queryOptions({
   queryKey: ['setup'],
-  queryFn: () => api<Schemas['SetupStatus']>('/api/setup'),
+  queryFn: ({ signal }) => api<Schemas['SetupStatus']>('/api/setup', { signal }),
   staleTime: 0,
 })
 

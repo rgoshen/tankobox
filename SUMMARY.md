@@ -1,5 +1,22 @@
 # Summary
 
+## [2026-12-23 20:06] Commit Summary
+
+**Change Type:** Fix
+**Scope:** web app, setup and login
+
+**Summary:**
+The signed-in and setup queries hand TanStack Query's abort signal to the request.
+
+**Rationale:**
+As the folder and comic queries already do.
+
+**Bug Fix Context (if applicable):**
+Giving up a check ended the wait but left its request open.
+
+**References:**
+- TODO.md: Fix, Folder picker and leftover tabs, after review
+
 ## [2026-12-23 19:59] Commit Summary
 
 **Change Type:** Fix
