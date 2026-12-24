@@ -40,6 +40,10 @@ if wanted == "first-run":
 elif wanted == "flat":
     for issue in range(12):
         comic(f"Invented Comic {issue + 1:03}.cbz", pages=1, first=issue)
+elif wanted == "shelf":
+    # Comics of several pages, so that one can be part of the way read.
+    for issue in range(6):
+        comic(f"Invented Comic {issue + 1:03}.cbz", pages=4, first=issue * 4)
 elif wanted == "manga":
     comic("Invented Manga v01.cbz", pages=6)
 elif wanted == "move":

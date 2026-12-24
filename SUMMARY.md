@@ -3,6 +3,20 @@
 ## [2026-12-23 21:12] Commit Summary
 
 **Change Type:** Feature
+**Scope:** e2e
+
+**Summary:**
+All three icons, at a wide and a phone width, in a set of four-page comics.
+
+**Rationale:**
+Only a browser that draws shows where the icon sits.
+
+**References:**
+- TODO.md: Status on the covers
+
+## [2026-12-23 21:12] Commit Summary
+
+**Change Type:** Feature
 **Scope:** web
 
 **Summary:**
