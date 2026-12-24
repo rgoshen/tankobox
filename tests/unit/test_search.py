@@ -107,6 +107,43 @@ def test_sort_keys() -> None:
     assert sort_keys({}, "/3/a/Name 2.cbz") == (None, float("inf"), float("inf"), "name 0000000002")
 
 
+def title_key(path: str = "z.cbz", **fields: str) -> str:
+    return sort_keys(fields, path)[3]
+
+
+def test_a_comic_sorts_by_title_where_it_is_shown_by_its_series() -> None:
+    # As shown: by its own title, or else its series and place, or else its file's name.
+    in_order = [
+        title_key(Title="Amber"),
+        title_key("z396.cbz", Series="Amber", Volume="-1"),
+        title_key("z9.cbz", Series="Amber", Volume="1", Number="1"),
+        title_key("z8.cbz", Series="Amber", Volume="1", Number="1.25"),
+        title_key("z7.cbz", Series="Amber", Volume="1", Number="1.5"),
+        title_key("z6.cbz", Series="Amber", Volume="1", Number="2"),
+        title_key("z5.cbz", Series="Amber", Volume="1", Number="10"),
+        title_key("z4.cbz", Series="Amber", Volume="1"),
+        title_key("z3.cbz", Series="Amber", Volume="2", Number="1"),
+        title_key("z2.cbz", Series="Amber", Number="1"),
+        title_key("a1.cbz", Series="Amber"),
+        title_key("a2.cbz", Series="Amber"),
+        title_key(Title="Amber Foundry"),
+        title_key("Basalt.cbz"),
+        title_key("z1.cbz", Series="Cobalt 2"),
+        title_key("z0.cbz", Series="Cobalt 10"),
+        title_key(Title="Dune"),
+    ]
+
+    assert in_order == sorted(in_order)
+    assert len(set(in_order)) == len(in_order)
+
+
+def test_a_title_key_takes_no_notice_of_what_is_not_shown() -> None:
+    # A title of its own is all that is shown, and a number without a series is not.
+    assert title_key(Title="Dune", Series="Amber", Number="3") == title_key(Title="Dune")
+    assert title_key("Name.cbz", Number="3") == title_key("Name.cbz")
+    assert title_key(Series="ÄMBER", Number="0") == title_key(Series="amber", Number="-0")
+
+
 @pytest.mark.parametrize(
     ("manga", "library", "direction"),
     [

@@ -1,5 +1,22 @@
 # Summary
 
+## [2026-12-24 12:53] Commit Summary
+
+**Change Type:** Fix
+**Scope:** title sort
+
+**Summary:**
+A sort by title follows the title that is shown: a comic's own, or else its series with volume and number, or else its file's name. Migration 0011 works the stored keys out again for every comic, missing ones too (0.12 s for 20,000 on the development machine).
+
+**Rationale:**
+The key is one string: the series, then volume and number in a form that sorts as numbers do, then the file's name to part those alike. The file's name keeps the series order of comics with no number as it was.
+
+**Bug Fix Context (if applicable):**
+A comic without a title of its own is shown by its series and was sorted by its file's name, so a file named late in the alphabet sorted late under a series that begins with A.
+
+**References:**
+- TODO.md: Title and Series columns, and sort indicators
+
 ## [2026-12-25 00:32] Commit Summary
 
 **Change Type:** Fix

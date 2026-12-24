@@ -8,6 +8,7 @@ the one for words.
 """
 
 import re
+import struct
 import unicodedata
 from collections.abc import Mapping
 from dataclasses import dataclass
@@ -112,19 +113,42 @@ def parse_query(query: str) -> Terms:
     return Terms(tuple(words), tuple(unspaced))
 
 
+def _padded(text: str) -> str:
+    """``text`` folded, with digits padded so that "part 9" comes before "part 10"."""
+    return _DIGITS.sub(lambda digits: digits[0].lstrip("0").zfill(10), fold(text))
+
+
+def _ordered(number: float) -> str:
+    """``number`` as text that sorts as the number does, a missing one (infinity) last."""
+    # The bits of a double are already in order, but for the sign: turn over all those of a
+    # negative number, and set the sign of any other. Adding 0.0 makes -0.0 the same as 0.
+    bits = int.from_bytes(struct.pack(">d", number + 0.0))
+    return f"{bits ^ (2**64 - 1) if bits >> 63 else bits | 1 << 63:016x}"
+
+
 def sort_keys(
     fields: Mapping[str, str], relative_path: str
 ) -> tuple[str | None, float, float, str]:
-    """Where a comic sorts: by series, volume, number, and title or else file name."""
-    title = fields.get("Title") or _stem(relative_path)
-    # Digits are padded so that "part 9" comes before "part 10".
-    padded = _DIGITS.sub(lambda digits: digits[0].lstrip("0").zfill(10), fold(title))
-    return (
-        fold(fields.get("Series", "")) or None,
-        number_sort_key(fields.get("Volume")),
-        number_sort_key(fields.get("Number")),
-        padded,
-    )
+    """Where a comic sorts: by series, volume, number, and the title it is shown by.
+
+    That title is its own, or else its series with volume and number, or else its file's name,
+    as ``web/src/names.ts`` shows it. Keep the two in step. The keys are stored, so a change
+    here needs a migration that works them out again.
+    """
+    series = fields.get("Series", "")
+    volume = number_sort_key(fields.get("Volume"))
+    number = number_sort_key(fields.get("Number"))
+    title = fields.get("Title")
+    if title:
+        key = _padded(title)
+    elif series:
+        # The mark sorts before any letter, so a series comes before a longer title that starts
+        # with its name. The file's name parts those with the same volume and number.
+        place = _ordered(volume) + _ordered(number)
+        key = f"{_padded(series)}\x01{place}\x01{_padded(_stem(relative_path))}"
+    else:
+        key = _padded(_stem(relative_path))
+    return fold(series) or None, volume, number, key
 
 
 def reading_direction(manga: str | None, library_type: LibraryType) -> ReadingDirection:
