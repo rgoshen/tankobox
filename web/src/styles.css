@@ -739,6 +739,39 @@ select {
   position: relative;
 }
 
+/* What the list's columns must hold, drawn out of sight to be measured. */
+.ruler {
+  position: absolute;
+  width: 0;
+  height: 0;
+  overflow: hidden;
+  visibility: hidden;
+}
+
+.ruler > div {
+  display: inline-flex;
+}
+
+.ruler span {
+  display: inline-flex;
+  gap: 0.25rem;
+  font-size: 0.875rem;
+  white-space: nowrap;
+}
+
+.ruler span::before {
+  content: attr(data-text);
+}
+
+.ruler .ruler-head {
+  font-weight: 600;
+}
+
+/* A column that sorts has its arrow as well, shown or not, so that sorting moves nothing. */
+.ruler .ruler-sorted::after {
+  content: '▼';
+}
+
 /* Stays at the top of the window while the rows pass under it. */
 .virtual-head {
   position: sticky;
@@ -881,11 +914,35 @@ select {
 
   /* A long label takes two lines, and the two sorts keep theirs. */
   .virtual-head > div {
+    min-width: min-content;
     white-space: normal;
   }
 
+  /* The other headers start at their narrowest and share what is spare, so that the two sorts
+   * give way only when nothing else can, and only then go one under the other. */
+  .virtual-head > div {
+    flex: 1 1 min-content;
+  }
+
   .virtual-head > div:first-child {
-    flex: 1 0 auto;
+    flex: 0 1 auto;
+    flex-wrap: wrap;
+    align-content: center;
+    row-gap: 0;
+  }
+
+  .virtual-head > div:first-child button {
+    height: auto;
+    min-height: 1.375rem;
+  }
+
+  /* The arrow goes on with the last word of its label, not beside the whole of it. */
+  .virtual-head button {
+    display: block;
+  }
+
+  .virtual-head button > [aria-hidden] {
+    margin-left: 0.25rem;
   }
 
   /* The comic, then its status and date: side by side if both fit, or else one under the other,
@@ -903,8 +960,15 @@ select {
     flex: 1 1 auto;
   }
 
+  /* Its label takes a line of its own where the row is too narrow for both. */
   .list .virtual-row > .cell-fact {
     margin-left: auto;
+    white-space: normal;
+    text-align: right;
+  }
+
+  .cell-fact time {
+    white-space: nowrap;
   }
 
   .state {

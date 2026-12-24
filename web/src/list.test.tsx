@@ -1,6 +1,6 @@
 /** A library as a list: a table of comics, with headers that say and change the order. */
 import { act, fireEvent, screen, waitFor, within } from '@testing-library/react'
-import { expect, test, vi } from 'vitest'
+import { expect, onTestFinished, test, vi } from 'vitest'
 
 import { expectNoViolations } from './test/axe'
 import { setGridWidth } from './test/layout'
@@ -319,4 +319,49 @@ test('a slow sort does not take the focus from the search box', async () => {
   await screen.findByRole('link', { name: /Comic 2/ })
   await waitFor(() => expect(header('Date added')).toHaveAttribute('aria-sort', 'descending'))
   expect(search).toHaveFocus()
+})
+
+/** jsdom lays nothing out, so the ruler is told how wide a column's text is. */
+function measuring(wide: Record<string, number>) {
+  Object.defineProperty(HTMLElement.prototype, 'offsetWidth', {
+    configurable: true,
+    get(this: HTMLElement) {
+      return wide[this.dataset.column ?? this.dataset.line ?? ''] ?? 0
+    },
+  })
+  onTestFinished(() => void Reflect.deleteProperty(HTMLElement.prototype, 'offsetWidth'))
+}
+
+test('a column is as wide as its widest text, where that is more than its usual width', async () => {
+  measuring({ added: 200, last_read: 20 })
+  setGridWidth(1200)
+  shelf()
+  await screen.findByRole('link', { name: /Comic 2/ })
+
+  const head = screen.getAllByRole('row')[0]!
+  expect(head.style.gridTemplateColumns).toBe(
+    // 200 px and two to spare, at 16 px to the rem.
+    'minmax(0px, 1fr) 5rem 8rem 8.25rem 8.25rem 12.625rem',
+  )
+})
+
+test('where wide text leaves too little room, a column goes', async () => {
+  measuring({ status_changed: 190, last_read: 190, added: 190 })
+  setGridWidth(900)
+  shelf()
+  await screen.findByRole('link', { name: /Comic 2/ })
+
+  expect(headers()).not.toContain('Pages')
+})
+
+test.each([
+  ['fits', 200, '88px'],
+  ['does not', 320, '108px'],
+])('a narrow row is taller where the label and date %s on a line', async (_, wide, height) => {
+  measuring({ added: wide })
+  setGridWidth(300)
+  shelf('/libraries/1?view=list&sort=added')
+  await screen.findByRole('link', { name: /Comic 2/ })
+
+  expect((row(/Comic 2/) as HTMLElement).style.height).toBe(height)
 })

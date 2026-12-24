@@ -188,10 +188,17 @@ async function troubled(page: Page, server: Parameters<typeof setUp>[1]) {
 
 const SORTS = ['series', 'title', 'status_changed', 'last_read', 'added']
 
+/** The spacing a reader may set for themselves (WCAG 1.4.12), which widens any font. */
+const SPACED = '*, *::before, *::after { letter-spacing: 0.12em !important; word-spacing: 0.16em !important }'
+
 test.describe('where dates are long', () => {
   test.use({ locale: 'pt-BR' })
 
-  test('no problem, status, date or header of the list is cut', async ({ page, server }) => {
+  for (const [name, style] of [
+    ['', ''],
+    [', however wide the text is', SPACED],
+  ] as const) {
+  test(`no problem, status, date or header of the list is cut${name}`, async ({ page, server }) => {
     const library = await troubled(page, server)
     // 320 px is also what 400% zoom leaves of 1280.
     for (const width of [320, 390, 600, 900, 1280]) {
@@ -199,6 +206,17 @@ test.describe('where dates are long', () => {
       for (const sort of SORTS) {
         await page.goto(`${server.url}/libraries/${library}?view=list&sort=${sort}`)
         await expect(page.getByText('Missing: its file is gone')).toBeVisible()
+        // Through the style sheet's own object, which the content security policy allows.
+        if (style) {
+          await page.evaluate((rule) => {
+            const sheet = document.styleSheets[0]!
+            sheet.insertRule(rule, sheet.cssRules.length)
+          }, style)
+          // The list hears of wider text with the next frame, and draws itself again.
+          await page.evaluate(
+            () => new Promise((drawn) => requestAnimationFrame(() => requestAnimationFrame(drawn))),
+          )
+        }
         const at = `${width} px by ${sort}`
         expect.soft(await cut(page, '.state'), `status at ${at}`).toEqual([])
         expect.soft(await cut(page, '.cell-state, .cell-fact'), `cell at ${at}`).toEqual([])
@@ -231,4 +249,5 @@ test.describe('where dates are long', () => {
       }
     }
   })
+  }
 })

@@ -1,5 +1,22 @@
 # Summary
 
+## [2026-12-23 22:51] Commit Summary
+
+**Change Type:** Fix
+**Scope:** web
+
+**Summary:**
+The list measures the widest text of each column in the page's own font and widens a column that needs it. A narrow row is taller where a date and its label can't share a line, and a narrow header's labels wrap with their arrows.
+
+**Rationale:**
+Found in CI. The browser test also runs with the letter and word spacing of WCAG 1.4.12, so that it does not depend on a machine's fonts.
+
+**Bug Fix Context (if applicable):**
+Columns were fixed widths that fitted this Mac's font; DejaVu Sans on the CI runner is wider, and dates and two headers were cut.
+
+**References:**
+- TODO.md: Two browser tests that fail on Linux
+
 ## [2026-12-23 22:29] Commit Summary
 
 **Change Type:** Fix
