@@ -1,5 +1,22 @@
 # Summary
 
+## [2026-12-24 12:00] Commit Summary
+
+**Change Type:** Fix
+**Scope:** web
+
+**Summary:**
+With several sorts, the app sends the order of each, even the usual ones.
+
+**Rationale:**
+The server is to refuse several sorts whose orders don't match them in number, so that a wrong direction can't pass unnoticed. A test now checks the offset from UTC in a zone ahead of it.
+
+**Bug Fix Context (if applicable):**
+None.
+
+**References:**
+- TODO.md: Title and Series columns, and sort indicators
+
 ## [2026-12-25 00:27] Commit Summary
 
 **Change Type:** Fix

@@ -366,8 +366,8 @@ test('presses on other headers add sorts, turn them and take them out', async ()
 
 test.each([
   ['sort=series,title&order=asc,desc', ['series', 'title'], ['asc', 'desc']],
-  // Without their orders, each goes as the server takes it to.
-  ['sort=added,title', ['added', 'title'], []],
+  // Several are asked for with every order, even where each goes as usual.
+  ['sort=added,title', ['added', 'title'], ['desc', 'asc']],
   ['sort=added', ['added'], []],
   // What can't be read is left out, with the order that goes with it.
   ['sort=size,title,title,added&order=asc,desc,asc,asc', ['title', 'added'], ['desc', 'asc']],
@@ -378,6 +378,16 @@ test.each([
 
   expect(asked(server, 'sort')).toEqual(sorts)
   expect(asked(server, 'order')).toEqual(orders)
+})
+
+test('the server is told how far ahead of UTC this clock is', async () => {
+  // Neither UTC nor a whole number of hours from it, and ahead, where the sign shows.
+  vi.stubEnv('TZ', 'Asia/Kolkata')
+  onTestFinished(() => void vi.unstubAllEnvs())
+  const { server } = shelf('/libraries/1?view=list&sort=added,title')
+  await screen.findByRole('link', { name: /Comic 2/ })
+
+  expect(asked(server, 'utc_offset')).toEqual(['330'])
 })
 
 test('covers are in the same order as the list', async () => {
