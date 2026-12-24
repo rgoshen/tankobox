@@ -20,7 +20,16 @@ for (const view of ['covers', 'list'] as const) {
 
     // Not scrolled, with the heading half out of view, and far down.
     for (const at of [0, 100, 600]) {
-      await page.evaluate((to) => window.scrollTo(0, to), at)
+      // The page hears of a scroll only with the next frame, later than `scrollY` moves. No
+      // person can reload in between, but a test can, and Linux's WebKit then has it do so.
+      await page.evaluate(
+        (to) =>
+          new Promise((drawn) => {
+            window.scrollTo(0, to)
+            requestAnimationFrame(() => requestAnimationFrame(drawn))
+          }),
+        at,
+      )
       await expect.poll(() => scrolled(page)).toBe(at)
 
       await page.reload()

@@ -207,6 +207,20 @@ Unit tests for going back with the same and more above the grid; reload and Back
 **Risks & Tradeoffs:**
 A list scrolled part of the way past the heading is still remembered as a distance from the grid.
 
+## [2026-12-23] Fix: two browser tests that fail on Linux
+
+**Objective:**
+The browser tests pass where CI runs them, and nothing of the list is cut with other fonts.
+
+**Approach:**
+Find each cause on Linux before changing anything.
+
+**Tests:**
+The two failing tests, unchanged in what they assert, on Linux and macOS.
+
+**Risks & Tradeoffs:**
+Fonts differ between machines; a fit on one proves nothing about another.
+
 ## [2026-12-25] Fix: Review comments on the pull requests
 
 **Objective:**

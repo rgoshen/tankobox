@@ -1,5 +1,22 @@
 # Summary
 
+## [2026-12-23 22:29] Commit Summary
+
+**Change Type:** Fix
+**Scope:** e2e
+
+**Summary:**
+The scroll place test waits for the frame that delivers a scroll before it reloads.
+
+**Rationale:**
+Found in CI. What it asserts is unchanged, and it still fails without the fix it was written for.
+
+**Bug Fix Context (if applicable):**
+scrollY moves at once, the scroll event with the next frame; Linux's WebKit reloaded in between, so the page had not been told.
+
+**References:**
+- TODO.md: Two browser tests that fail on Linux
+
 ## [2026-12-23 21:48] Commit Summary
 
 **Change Type:** Fix
