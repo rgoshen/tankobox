@@ -3,6 +3,7 @@
 import { useQuery } from '@tanstack/react-query'
 import { type KeyboardEvent, useEffect, useId, useRef, useState } from 'react'
 
+import { CopyBlock } from './CopyBlock'
 import { foldersQuery } from '../queries'
 import { errorText, strings } from '../strings'
 
@@ -92,9 +93,7 @@ export function FolderPicker({ start, onChoose }: Props) {
       <section className="mount-help" ref={mountHelp} tabIndex={-1} aria-labelledby={`${id}-nothing`}>
         <p id={`${id}-nothing`}>{text.nothingMounted}</p>
         <p>{text.notShared}</p>
-        <pre tabIndex={0}>
-          <code>{text.compose}</code>
-        </pre>
+        <CopyBlock text={text.compose} />
         <p>{text.thenRestart}</p>
         <button type="button" onClick={() => void listing.refetch()}>
           {text.lookAgain}

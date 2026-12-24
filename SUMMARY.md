@@ -2,6 +2,20 @@
 
 ## [2026-12-23 20:06] Commit Summary
 
+**Change Type:** Feature
+**Scope:** web app, commands
+
+**Summary:**
+One component for the two terminal commands and the compose lines: the text wraps, and a button copies it. Where there is no clipboard, as over plain HTTP, it copies the older way, and where that fails it selects the text and says which keys to press.
+
+**Rationale:**
+It says "Copied" only when the browser took the text: the older way counts only if it asked for what to copy.
+
+**References:**
+- TODO.md: Feature, Commands you can read and copy
+
+## [2026-12-23 20:06] Commit Summary
+
 **Change Type:** Fix
 **Scope:** web app, setup and login
 

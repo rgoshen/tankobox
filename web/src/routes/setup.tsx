@@ -3,6 +3,7 @@ import { useNavigate } from '@tanstack/react-router'
 import { type FormEvent, useEffect, useRef, useState } from 'react'
 
 import { api, ApiError } from '../api'
+import { CopyBlock } from '../components/CopyBlock'
 import { Field } from '../components/Field'
 import { Doorway, Heading } from '../components/Page'
 import { isSignedIn, meQuery, type Schemas, setupQuery } from '../queries'
@@ -98,9 +99,7 @@ export function Setup() {
     <Doorway>
       <Heading>{text.title}</Heading>
       <p>{text.codeHelp}</p>
-      <pre tabIndex={0}>
-        <code>{text.logCommand}</code>
-      </pre>
+      <CopyBlock text={text.logCommand} />
       <form ref={form} onSubmit={submit} noValidate>
         <p className="hint">{strings.allRequired}</p>
         <Field

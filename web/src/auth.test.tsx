@@ -35,6 +35,7 @@ test('setup asks for the code from the container log and creates the admin', asy
 
   await heading('Create your admin account')
   expect(screen.getByText(/docker logs/)).toBeInTheDocument()
+  expect(screen.getByRole('button', { name: 'Copy' })).toBeInTheDocument()
   await expectNoViolations()
   await fillSetup(user, 'ABCD2345', PASSWORD)
 
@@ -248,6 +249,15 @@ test('an address the app does not have says so', async () => {
   renderApp('/nothing-here')
 
   await heading('Page not found')
+})
+
+test('the command for a forgotten password can be copied', async () => {
+  new Server().signedIn = false
+  renderApp('/login')
+
+  await heading('Sign in')
+  expect(screen.getByText(/container isn’t named tankobox/)).toBeInTheDocument()
+  expect(screen.getByRole('button', { name: 'Copy', hidden: true })).toBeInTheDocument()
 })
 
 test.each([

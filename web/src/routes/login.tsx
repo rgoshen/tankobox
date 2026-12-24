@@ -3,6 +3,7 @@ import { useRouter, useSearch } from '@tanstack/react-router'
 import { type FormEvent, useRef, useState } from 'react'
 
 import { api, ApiError, safeReturnPath } from '../api'
+import { CopyBlock } from '../components/CopyBlock'
 import { Field } from '../components/Field'
 import { Doorway, Heading } from '../components/Page'
 import { isSignedIn, meQuery, type Schemas } from '../queries'
@@ -102,9 +103,8 @@ export function Login() {
       </form>
       <details>
         <summary>{text.forgot}</summary>
-        <pre tabIndex={0}>
-          <code>{text.resetCommand}</code>
-        </pre>
+        <CopyBlock text={text.resetCommand} />
+        <p className="hint">{text.otherName}</p>
       </details>
     </Doorway>
   )

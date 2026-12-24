@@ -35,6 +35,7 @@ test('with nothing mounted, shows the compose lines to add', async () => {
 
   const help = await screen.findByRole('region', { name: /can’t see any comics/ })
   // An empty shared folder looks the same as none, so that is said first.
+  expect(within(help).getByRole('button', { name: 'Copy' })).toBeInTheDocument()
   expect(help.textContent).toMatch(/put your comics in that folder.*If not.*\/libraries\/comics/s)
   await expectNoViolations()
 })
