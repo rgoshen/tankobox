@@ -1,5 +1,22 @@
 # Summary
 
+## [2026-12-23 19:59] Commit Summary
+
+**Change Type:** Fix
+**Scope:** web app, setup and login
+
+**Summary:**
+A return that comes while a check is running is remembered, and checked once more when that one is done. A check that takes ten seconds is given up: its requests are cancelled and its answer is ignored.
+
+**Rationale:**
+Cancelling is needed as well as ignoring: TanStack Query hands a request that is still waiting to whoever asks next.
+
+**Bug Fix Context (if applicable):**
+A return during a check was dropped, so a slow check that began before another tab signed in left this tab behind, and one that never settled blocked every later one.
+
+**References:**
+- TODO.md: Fix, Folder picker and leftover tabs, after review
+
 ## [2026-12-23 19:54] Commit Summary
 
 **Change Type:** Fix

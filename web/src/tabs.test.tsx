@@ -5,6 +5,7 @@ import { afterEach, describe, expect, test, vi } from 'vitest'
 import { renderApp } from './test/render'
 import { heading } from './test/screen'
 import { json, Server } from './test/server'
+import { CHECK_LIMIT_MS } from './useOnReturn'
 
 afterEach(() => vi.restoreAllMocks())
 
@@ -156,4 +157,59 @@ test('creating the account here still asks where the library is', async () => {
   await heading('Where is your library?')
   await settle()
   expect(history.location.pathname).toBe('/add')
+})
+
+/** A request that is answered when the test says, with what the server held when it was sent. */
+function held(server: Server, path: string, answer: () => unknown) {
+  let send = () => {}
+  server.on('GET', path, () => {
+    const then = json(answer())
+    return new Promise((resolve) => {
+      send = () => resolve(then)
+    })
+  })
+  return () =>
+    act(() => {
+      send()
+      return Promise.resolve()
+    })
+}
+
+test('a return during a check is looked into once that check is done', async () => {
+  const { server, history } = await leftOnSetup()
+  const answer = held(server, '/api/setup', () => ({ needed: true }))
+  focus()
+  await settle()
+  // The account is made elsewhere while the first check still waits.
+  server.setupNeeded = false
+  server.signedIn = true
+  server.on('GET', '/api/setup', () => json({ needed: false }))
+  focus()
+  focus()
+
+  await answer()
+
+  await heading('Libraries')
+  expect(history.location.pathname).toBe('/')
+})
+
+test.each([
+  ['/api/setup', leftOnSetup, 'Libraries'],
+  ['/api/me', leftOnLogin, 'Libraries'],
+] as const)('a check of %s that is never answered is given up', async (path, leave, then) => {
+  const { server } = await leave()
+  server.on('GET', path, () => new Promise<Response>(() => {}))
+  vi.useFakeTimers()
+  focus()
+  await act(() => vi.advanceTimersByTimeAsync(CHECK_LIMIT_MS))
+  vi.useRealTimers()
+  server.setupNeeded = false
+  server.signedIn = true
+  server.on('GET', path, () =>
+    json(path === '/api/setup' ? { needed: false } : { username: 'sam' }),
+  )
+
+  focus()
+
+  await heading(then)
 })
