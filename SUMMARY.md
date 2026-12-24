@@ -1,5 +1,19 @@
 # Summary
 
+## [2026-12-23 20:41] Commit Summary
+
+**Change Type:** Feature
+**Scope:** e2e
+
+**Summary:**
+A browser test finishes a comic, reads it again and leaves by reloading at its end.
+
+**Rationale:**
+Shows in real browsers that the end saved as a page goes is counted once.
+
+**References:**
+- TODO.md: Reading again, and the read count
+
 ## [2026-12-23 20:38] Commit Summary
 
 **Change Type:** Feature
