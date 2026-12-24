@@ -1,5 +1,19 @@
 # Summary
 
+## [2026-12-23 21:12] Commit Summary
+
+**Change Type:** Feature
+**Scope:** web
+
+**Summary:**
+An icon in the cover's corner says unread, how far read, or read and how often. The word Read under the cover goes; the page reached stays.
+
+**Rationale:**
+The owner asked for it. The three shapes differ, so nothing rests on colour, and a screen reader hears each status once.
+
+**References:**
+- TODO.md: Status on the covers
+
 ## [2026-12-23 21:01] Commit Summary
 
 **Change Type:** Feature
