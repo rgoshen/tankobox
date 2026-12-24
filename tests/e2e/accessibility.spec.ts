@@ -48,6 +48,12 @@ test('no serious axe violations on setup, library, comic and reader pages', asyn
   await expect(cell.locator('img:not(.unseen)')).toBeVisible()
   await check(page, 'library')
 
+  await page.goto(`${server.url}/libraries/${library}?view=list`)
+  await expect(page.getByRole('columnheader').first()).toBeVisible()
+  await check(page, 'list')
+  await page.goto(`${server.url}/libraries/${library}`)
+  await expect(cell.locator('img:not(.unseen)')).toBeVisible()
+
   await cell.click()
   await expect(page.getByRole('link', { name: 'Read', exact: true })).toBeVisible()
   await expect(page.locator('.comic img:not(.unseen)')).toBeVisible()

@@ -3,6 +3,20 @@
 ## [2026-12-23 20:54] Commit Summary
 
 **Change Type:** Feature
+**Scope:** e2e
+
+**Summary:**
+The header stays in view and no focused row hides under it, a whole row opens its comic, and the list fits a phone. The list is in the accessibility check.
+
+**Rationale:**
+A test DOM has no layout, so only a browser can show these.
+
+**References:**
+- TODO.md: The list as a table
+
+## [2026-12-23 20:54] Commit Summary
+
+**Change Type:** Feature
 **Scope:** web
 
 **Summary:**
