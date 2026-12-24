@@ -2,6 +2,20 @@
 
 ## [2026-12-23 21:12] Commit Summary
 
+**Change Type:** Docs
+**Scope:** docs
+
+**Summary:**
+New pictures of the covers, the list and a comic's page, with invented comics.
+
+**Rationale:**
+The old ones showed the word Read under covers and a list without headers.
+
+**References:**
+- TODO.md: Status on the covers
+
+## [2026-12-23 21:12] Commit Summary
+
 **Change Type:** Feature
 **Scope:** e2e
 
