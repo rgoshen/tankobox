@@ -1,5 +1,22 @@
 # Summary
 
+## [2026-12-23 21:48] Commit Summary
+
+**Change Type:** Fix
+**Scope:** web
+
+**Summary:**
+A reload or Back no longer jumps past the heading and search box.
+
+**Rationale:**
+The very top is remembered as such, as what is above the grid can differ on the way back.
+
+**Bug Fix Context (if applicable):**
+The default place meant just above the grid, and was stored without any scroll, so restoring it scrolled there.
+
+**References:**
+- TODO.md: A list that was never scrolled stays at the top
+
 ## [2026-12-23 21:12] Commit Summary
 
 **Change Type:** Docs

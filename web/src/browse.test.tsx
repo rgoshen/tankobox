@@ -3,7 +3,7 @@ import { expect, test, vi } from 'vitest'
 
 import { expectNoViolations } from './test/axe'
 import { FakeEventSource } from './test/events'
-import { scrollWindow, setGridWidth } from './test/layout'
+import { scrollWindow, setGridWidth, setGridTop } from './test/layout'
 import { renderApp } from './test/render'
 import { heading } from './test/screen'
 import { comic, detail, job, json, library, Server } from './test/server'
@@ -198,6 +198,43 @@ test('going back restores the scroll position', async () => {
   // The tab stop is where it was left, and the heading has the focus.
   expect(await link(/Comic 370 Unread$/)).toHaveAttribute('tabindex', '0')
   expect(screen.getByRole('heading', { level: 1 })).toHaveFocus()
+})
+
+// What is above the grid can differ on the way back, as when the count of comics is known by then.
+test.each([
+  ['the same', 265, 265],
+  ['more', 265, 290],
+])(
+  'a list never scrolled is still at the top on going back, with %s above it',
+  async (_what, before, after) => {
+    setGridTop(before)
+    shelf(many(2000))
+    const { history, user } = renderApp('/libraries/1')
+
+    await user.click(await link(/Comic 1 Unread$/))
+    await waitFor(() => expect(history.location.pathname).toBe('/comics/1'))
+    setGridTop(after)
+    act(() => history.back())
+    await link(/Comic 1 Unread$/)
+
+    expect(window.scrollY).toBe(0)
+  },
+)
+
+test('a list scrolled only a little, with the heading half in view, is found there again', async () => {
+  setGridTop(265)
+  shelf(many(2000))
+  const { history, user } = renderApp('/libraries/1')
+  await link(/Comic 1 Unread$/)
+  await scrollWindow(100)
+
+  await user.click(await link(/Comic 1 Unread$/))
+  await waitFor(() => expect(history.location.pathname).toBe('/comics/1'))
+  await scrollWindow(0)
+  act(() => history.back())
+
+  await grid()
+  await waitFor(() => expect(window.scrollY).toBe(100))
 })
 
 test('a list opened anew starts at the top', async () => {
