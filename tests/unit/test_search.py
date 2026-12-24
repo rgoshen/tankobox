@@ -137,11 +137,29 @@ def test_a_comic_sorts_by_title_where_it_is_shown_by_its_series() -> None:
     assert len(set(in_order)) == len(in_order)
 
 
+def test_numbers_that_are_not_plain_sort_by_their_text_before_the_file_name() -> None:
+    # None of these can be told apart as a number, and the files' names are the other way round.
+    in_order = [
+        title_key("d.cbz", Series="Saga", Number="1A"),
+        title_key("c.cbz", Series="Saga", Number="1B"),
+        title_key("b.cbz", Series="Saga", Number="Annual 2"),
+        title_key("a.cbz", Series="Saga", Number="Annual 10"),
+    ]
+    volumes = [
+        title_key("b.cbz", Series="Saga", Volume="Book 1", Number="1"),
+        title_key("a.cbz", Series="Saga", Volume="Book 2", Number="1"),
+    ]
+
+    # "1A" and "1B" read as 1, and so come before the annuals, which read as nothing.
+    assert in_order == sorted(in_order)
+    assert volumes == sorted(volumes)
+
+
 def test_a_title_key_takes_no_notice_of_what_is_not_shown() -> None:
     # A title of its own is all that is shown, and a number without a series is not.
     assert title_key(Title="Dune", Series="Amber", Number="3") == title_key(Title="Dune")
     assert title_key("Name.cbz", Number="3") == title_key("Name.cbz")
-    assert title_key(Series="ÄMBER", Number="0") == title_key(Series="amber", Number="-0")
+    assert title_key(Series="ÄMBER", Number="00") == title_key(Series="amber", Number="0")
 
 
 @pytest.mark.parametrize(

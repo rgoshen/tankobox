@@ -592,6 +592,9 @@ def test_the_title_keys_are_worked_out_again(engine: Engine) -> None:
         ("z3.cbz", "missing", {"Series": "Ängel 2", "Number": "-1"}),
         ("/4/dir/Name 3.cbz", "missing", {"Number": "3"}),
         ("A folder v1.5", "unreadable", {}),
+        ("b.cbz", "present", {"Series": "Saga", "Number": "Annual 1"}),
+        ("a.cbz", "present", {"Series": "Saga", "Number": "Annual 2"}),
+        ("c.cbz", "present", {"Series": "Saga", "Volume": "Book 1", "Number": "1B"}),
     ]
     with engine.begin() as connection:
         for comic_id, (path, status, fields) in enumerate(comics, 1):

@@ -60,7 +60,8 @@ def _title_key(fields: dict[str, str], path: str) -> str:
     if not (series := fields.get("Series")):
         return stem
     place = _ordered(fields.get("Volume")) + _ordered(fields.get("Number"))
-    return f"{_padded(series)}\x01{place}\x01{stem}"
+    said = f"{_padded(fields.get('Volume', ''))}\x01{_padded(fields.get('Number', ''))}"
+    return f"{_padded(series)}\x01{place}\x01{said}\x01{stem}"
 
 
 def upgrade() -> None:

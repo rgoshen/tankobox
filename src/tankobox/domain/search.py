@@ -143,9 +143,11 @@ def sort_keys(
         key = _padded(title)
     elif series:
         # The mark sorts before any letter, so a series comes before a longer title that starts
-        # with its name. The file's name parts those with the same volume and number.
+        # with its name. The words of a volume and number part those that read the same as
+        # numbers, such as "1A" and "1B", and the file's name those still alike.
         place = _ordered(volume) + _ordered(number)
-        key = f"{_padded(series)}\x01{place}\x01{_padded(_stem(relative_path))}"
+        said = f"{_padded(fields.get('Volume', ''))}\x01{_padded(fields.get('Number', ''))}"
+        key = f"{_padded(series)}\x01{place}\x01{said}\x01{_padded(_stem(relative_path))}"
     else:
         key = _padded(_stem(relative_path))
     return fold(series) or None, volume, number, key

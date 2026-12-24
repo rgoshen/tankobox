@@ -1973,6 +1973,7 @@ def test_a_scan_writes_the_title_keys_that_the_upgrade_does(env: Env) -> None:
     book(env.root / "z1.cbz", 1, comicinfo=info(Title="Titled", Series="Saga", Number="1"))
     book(env.root / "z2.cbz", 2, comicinfo=info(Series="Saga", Volume="1", Number="2"))
     book(env.root / "z3.cbz", 3)
+    book(env.root / "z4.cbz", 4, comicinfo=info(Series="Saga", Volume="Book 1", Number="Annual 2"))
     env.scan()
 
     def keys() -> dict[str, str]:

@@ -1,5 +1,22 @@
 # Summary
 
+## [2026-12-24 13:15] Commit Summary
+
+**Change Type:** Fix
+**Scope:** title sort
+
+**Summary:**
+Volumes and numbers that read the same as numbers, or not at all, are now ordered by their text before the file's name, in the scanner's rule and in migration 0011. A comment reflowed.
+
+**Rationale:**
+0011 has not been run outside tests, so it is changed rather than followed by another.
+
+**Bug Fix Context (if applicable):**
+"Annual 1" and "Annual 2", or "1A" and "1B", tied, so the file's name alone ordered them.
+
+**References:**
+- TODO.md: Title and Series columns, and sort indicators
+
 ## [2026-12-24 12:53] Commit Summary
 
 **Change Type:** Fix
