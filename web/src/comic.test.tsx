@@ -255,7 +255,7 @@ test('the Read button says where it will start', async () => {
     [null, 'Read'],
     [{ page: 0, finished: false }, 'Read'],
     [{ page: 11, finished: false }, 'Continue on page 12'],
-    [{ page: 3, finished: true }, 'Continue on page 4'],
+    [{ page: 3, finished: true }, 'Read again'],
     [{ page: 0, finished: true }, 'Read again'],
     [{ page: 19, finished: true }, 'Read again'],
     [{ page: 19, finished: false }, 'Continue on page 20'],

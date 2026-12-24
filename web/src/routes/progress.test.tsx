@@ -16,7 +16,6 @@ const at = (page: number, finished = false, day = 1) => ({
   status: finished ? ('read' as const) : ('in_progress' as const),
   status_changed_at: null, last_read_at: `2026-05-0${day}T00:00:00Z`,
 })
-type Told = Sent & { age?: number; heard?: number; v?: string }
 
 /** A server whose saves fail until told otherwise. */
 function failing(options: Parameters<typeof withPages>[0] = {}) {
@@ -220,7 +219,7 @@ test('a place whose pictures have not come is checked against the file first', a
 })
 
 test.each([
-  [at(5, true), 'Page 6 of 24'],
+  [at(5, true), 'Page 1 of 24'],
   [at(23, true), 'Page 1 of 24'],
   [at(0, true), 'Page 1 of 24'],
   [at(23, false), 'Page 24 of 24'],
@@ -266,111 +265,6 @@ test('an entry of the history is kept while nothing newer is known', async () =>
 
   await showing('Page 3 of 24')
   expect(saves(server).length).toBeGreaterThan(0)
-})
-
-test('a retry says how old its place is, so that a newer reading elsewhere wins', async () => {
-  const { server, link } = await leftUnsaved()
-  await after(1000)
-  link.up = true
-  const before = saves(server).length
-
-  await after(30_000)
-
-  const retry = saves(server).at(-1) as Told
-  expect(saves(server).length).toBeGreaterThan(before)
-  expect(retry.age).toBeGreaterThanOrEqual(5000)
-  expect(retry.heard).toBe(0)
-})
-
-test('closing just after a failure says how old the place is', async () => {
-  vi.useFakeTimers({ shouldAdvanceTime: true })
-  const { server, link } = failing()
-  const { user } = renderApp('/comics/1/read')
-  await showing('Page 1 of 24')
-  await user.keyboard('{ArrowRight}')
-  await screen.findByText('Your place couldn’t be saved.')
-  await after(3000)
-
-  link.up = true
-  await user.keyboard('{Escape}')
-
-  await waitFor(() => expect((saves(server).at(-1) as Told).age).toBeGreaterThanOrEqual(3000))
-})
-
-test('a place made after an answer says which report that was', async () => {
-  vi.useFakeTimers({ shouldAdvanceTime: true })
-  const { server } = withPages()
-  const { user } = renderApp('/comics/1/read')
-  await showing('Page 1 of 24')
-  await user.keyboard('{ArrowRight}')
-  await after(1000)
-  await user.keyboard('{ArrowRight}')
-  await after(1000)
-
-  const [first, second] = saves(server) as Told[]
-  expect(first!.heard).toBe(0)
-  expect(second!.heard).toBe(first!.sequence)
-})
-
-test('a place made after a mark was answered says it was that report', async () => {
-  const { server, link, user } = await leftUnsaved()
-  await after(1000)
-  link.up = true
-  await user.click(screen.getByRole('button', { name: 'Mark as unread' }))
-  await after(1000)
-  const mark = saves(server).at(-1)!
-
-  await user.click(screen.getByRole('link', { name: 'Read' }))
-  await showing('Page 1 of 24')
-  await user.keyboard('{ArrowRight}')
-  await after(1000)
-
-  expect((saves(server).at(-1) as Told).heard).toBe(mark.sequence)
-})
-
-test('a refused old place leaves what the server has on show', async () => {
-  const { server, state } = await leftUnsaved()
-  // As the server answers a report that was overtaken: with what it has, unchanged. Read
-  // elsewhere to a page that was sent from here, which the page number cannot tell apart.
-  const theirs = at(1, false, 3)
-  server.on('PUT', PROGRESS, () => json(theirs))
-  state.comic = { ...state.comic, progress: theirs }
-
-  await after(120_000)
-
-  await waitFor(() => expect(screen.queryByText(/isn’t saved yet/)).not.toBeInTheDocument())
-  expect(screen.getByTestId('progress')).toHaveTextContent('Page 2 of 24')
-})
-
-test('a clock set back or forward never gives an age the server refuses', async () => {
-  const { server, link } = await leftUnsaved()
-  await after(1000)
-  link.up = true
-  vi.setSystemTime(Date.now() + 5e12)
-
-  await after(30_000)
-
-  expect((saves(server).at(-1) as Told).age).toBe(1e12)
-})
-
-test('each attempt of a save says how old the place is by then', async () => {
-  vi.useFakeTimers({ shouldAdvanceTime: true })
-  const { server } = withPages()
-  let busy = 2
-  server.on('PUT', PROGRESS, () =>
-    busy-- > 0
-      ? json({ detail: 'Busy.', code: 'database_busy' }, 503, { 'Retry-After': '2' })
-      : json(at(1)),
-  )
-  const { user } = renderApp('/comics/1/read')
-  await showing('Page 1 of 24')
-
-  await user.keyboard('{ArrowRight}')
-  await after(10_000)
-
-  const [first, second, third] = (saves(server) as Told[]).map((s) => s.age!)
-  expect(second! - first!).toBeGreaterThanOrEqual(2000)
-  expect(third! - second!).toBeGreaterThanOrEqual(2000)
 })
 
 test('a retry keeps the place in a longer file, without finishing it', async () => {
@@ -533,6 +427,82 @@ test('a page that is closing sends nothing for a doubtful file', async () => {
   expect(saves(server)).toEqual([])
 })
 
+type Told = Sent & { age?: number; heard?: number; v?: string }
+
+test('a retry says how old its place is, so that a newer reading elsewhere wins', async () => {
+  const { server, link } = await leftUnsaved()
+  await after(1000)
+  link.up = true
+  const before = saves(server).length
+
+  await after(30_000)
+
+  const retry = saves(server).at(-1) as Told
+  expect(saves(server).length).toBeGreaterThan(before)
+  expect(retry.age).toBeGreaterThanOrEqual(5000)
+  expect(retry.heard).toBe(0)
+})
+
+test('closing just after a failure says how old the place is', async () => {
+  vi.useFakeTimers({ shouldAdvanceTime: true })
+  const { server, link } = failing()
+  const { user } = renderApp('/comics/1/read')
+  await showing('Page 1 of 24')
+  await user.keyboard('{ArrowRight}')
+  await screen.findByText('Your place couldn’t be saved.')
+  await after(3000)
+
+  link.up = true
+  await user.keyboard('{Escape}')
+
+  await waitFor(() => expect((saves(server).at(-1) as Told).age).toBeGreaterThanOrEqual(3000))
+})
+
+test('a place made after an answer says which report that was', async () => {
+  vi.useFakeTimers({ shouldAdvanceTime: true })
+  const { server } = withPages()
+  const { user } = renderApp('/comics/1/read')
+  await showing('Page 1 of 24')
+  await user.keyboard('{ArrowRight}')
+  await after(1000)
+  await user.keyboard('{ArrowRight}')
+  await after(1000)
+
+  const [first, second] = saves(server) as Told[]
+  expect(first!.heard).toBe(0)
+  expect(second!.heard).toBe(first!.sequence)
+})
+
+test('a place made after a mark was answered says it was that report', async () => {
+  const { server, link, user } = await leftUnsaved()
+  await after(1000)
+  link.up = true
+  await user.click(screen.getByRole('button', { name: 'Mark as unread' }))
+  await after(1000)
+  const mark = saves(server).at(-1)!
+
+  await user.click(screen.getByRole('link', { name: /^Continue/ }))
+  await showing('Page 1 of 24')
+  await user.keyboard('{ArrowRight}')
+  await after(1000)
+
+  expect((saves(server).at(-1) as Told).heard).toBe(mark.sequence)
+})
+
+test('a refused old place leaves what the server has on show', async () => {
+  const { server, state } = await leftUnsaved()
+  // As the server answers a report that was overtaken: with what it has, unchanged. Read
+  // elsewhere to a page that was sent from here, which the page number cannot tell apart.
+  const theirs = at(1, false, 3)
+  server.on('PUT', PROGRESS, () => json(theirs))
+  state.comic = { ...state.comic, progress: theirs }
+
+  await after(120_000)
+
+  await waitFor(() => expect(screen.queryByText(/isn’t saved yet/)).not.toBeInTheDocument())
+  expect(screen.getByTestId('progress')).toHaveTextContent('Page 2 of 24')
+})
+
 test('an old file’s place, still unchecked when a shorter one is ready, is not stored', async () => {
   vi.useFakeTimers({ shouldAdvanceTime: true })
   const { server, state } = withPages()
@@ -553,4 +523,35 @@ test('an old file’s place, still unchecked when a shorter one is ready, is not
 
   // Refused for naming the old file; nothing of it, and no end, for the new one.
   expect(saves(server).filter((s) => (s as Told).v === 'f2')).toEqual([])
+})
+
+test('a clock set back or forward never gives an age the server refuses', async () => {
+  const { server, link } = await leftUnsaved()
+  await after(1000)
+  link.up = true
+  vi.setSystemTime(Date.now() + 5e12)
+
+  await after(30_000)
+
+  expect((saves(server).at(-1) as Told).age).toBe(1e12)
+})
+
+test('each attempt of a save says how old the place is by then', async () => {
+  vi.useFakeTimers({ shouldAdvanceTime: true })
+  const { server } = withPages()
+  let busy = 2
+  server.on('PUT', PROGRESS, () =>
+    busy-- > 0
+      ? json({ detail: 'Busy.', code: 'database_busy' }, 503, { 'Retry-After': '2' })
+      : json(at(1)),
+  )
+  const { user } = renderApp('/comics/1/read')
+  await showing('Page 1 of 24')
+
+  await user.keyboard('{ArrowRight}')
+  await after(10_000)
+
+  const [first, second, third] = (saves(server) as Told[]).map((s) => s.age!)
+  expect(second! - first!).toBeGreaterThanOrEqual(2000)
+  expect(third! - second!).toBeGreaterThanOrEqual(2000)
 })

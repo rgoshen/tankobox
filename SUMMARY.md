@@ -1,5 +1,19 @@
 # Summary
 
+## [2026-12-23 20:38] Commit Summary
+
+**Change Type:** Feature
+**Scope:** web
+
+**Summary:**
+The reader names each reading, so that turning a page of a finished comic puts it in progress. A comic's page lists each time it was finished, newest first, with older ones folded away. An end that was not saved before something newer took its place is sent for the history. A finished comic is read again from its first page.
+
+**Rationale:**
+A reading lasts from opening the reader to closing it and survives a reload. The owed end goes apart from the saver's count, so it cannot make a newer place look late.
+
+**References:**
+- TODO.md: Reading again, and the read count
+
 ## [2026-12-25 02:05] Commit Summary
 
 **Change Type:** Fix

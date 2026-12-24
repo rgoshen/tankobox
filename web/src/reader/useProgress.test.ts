@@ -27,7 +27,7 @@ test('an answer still on its way does not replace what was just saved', async ()
   const asked = client.fetchQuery({ ...comicQuery(before.id), staleTime: 0 }).catch(() => {})
   const saver = saverFor(before, client)
 
-  saver.save(3, false, before.fingerprint!)
+  saver.save(3, false, before.fingerprint!, 'r')
   saver.confirm()
   saver.leave()
   await vi.waitFor(() => expect(client.getQueryData(queryKey)?.progress).toEqual(stored))

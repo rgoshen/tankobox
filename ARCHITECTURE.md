@@ -35,6 +35,12 @@ The price is that the database can lag behind the folders until a later scan, or
 
 A comic is recognised by a **fingerprint** of the sizes and checksums of its pages in reading order, not by its name. A renamed or moved file therefore keeps its progress, and editing `ComicInfo.xml` does not change what comic it is. When two files could be the same moved comic, neither is assumed to be: a wrong match would give one comic another's history, which is worse than a new entry. A file whose pages changed but whose path did not is still the same comic. One that was moved and changed at once is taken for a new one.
 
+## Reading progress and history
+
+One row says where a comic has got to, and a row for each time it was finished is its history. The reader names each reading, one opening of a comic, and a reading is counted once, however often and in whatever order its saves arrive. Within the reading that finished it a comic stays read, so looking back is not reading it again; a new reading that turns a page puts it in progress. A save that arrives after a later one moves nothing. An end that the reader could not save before something newer took its place is sent for the history alone. Progress and history are written in one transaction.
+
+An end held for a file that has been replaced since, or still unsent when the tab is closed, is not recorded.
+
 ## Pages and covers
 
 Covers are made during and after a scan, and pages when the reader asks. Both are cached by fingerprint, never by database id, and nothing is stored before the opened file has been checked against the fingerprint on record. Only an address that names the fingerprint may be cached by the browser for good. The page cache has a size limit. Covers have none, but those no comic record has are removed after each scan and library removal, in the scan lane, so that it can't run while a scan is adding one.
