@@ -95,6 +95,20 @@ Port behaviour, the API, a library at the top (overlap, offline), the picker and
 **Risks & Tradeoffs:**
 A library of the whole folder leaves no room for another: the overlap message says so.
 
+## [2026-12-23] Fix: A leftover setup or login tab
+
+**Objective:**
+With two tabs open before the account exists, the one not used keeps showing the setup form.
+
+**Approach:**
+Test-first. On coming back to the setup or login page, ask the server again and move on if there is nothing left to do there.
+
+**Tests:**
+Both pages: moving on, staying with what was typed, failed requests, no polling; a browser test with two pages in one context.
+
+**Risks & Tradeoffs:**
+A tab that stays in view and is never focused does not change until it is.
+
 ## [2026-12-25] Fix: Review comments on the pull requests
 
 **Objective:**

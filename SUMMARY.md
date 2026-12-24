@@ -1,5 +1,22 @@
 # Summary
 
+## [2026-12-23 19:38] Commit Summary
+
+**Change Type:** Fix
+**Scope:** web app, setup and login
+
+**Summary:**
+A tab left on the setup or login page asks the server again when it is shown or gets the focus, and moves on if another tab has finished setup or signed in. The login page goes where it was to go.
+
+**Rationale:**
+TanStack Query's focus refetching listens only to the tab becoming visible, and stays off for the app, so these two pages listen for both themselves. Nothing is polled, and a failed request changes nothing.
+
+**Bug Fix Context (if applicable):**
+Both pages asked only when they were opened.
+
+**References:**
+- TODO.md: Fix, A leftover setup or login tab
+
 ## [2026-12-23 19:35] Commit Summary
 
 **Change Type:** Fix
