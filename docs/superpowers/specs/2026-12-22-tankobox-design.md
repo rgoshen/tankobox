@@ -113,7 +113,7 @@ If two present files share a fingerprint they are separate comics and count as d
 
 1. The container log prints a one-time setup code. The user enters it in the browser and creates the admin account. This stops someone else on the network claiming a new install. **(call)**
 2. Next the user chooses where a library is: **On this computer** or **Cloud storage**. More libraries and connections can be added later in settings.
-   - **On this computer** opens a folder picker limited to `/libraries`. A library can be any folder below it.
+   - **On this computer** opens a folder picker limited to `/libraries`. A library can be any folder below it, or all of it.
    - **Cloud storage** starts section 7.10, then opens the same folder picker for that service.
 3. For each library they choose comics or manga. Manga defaults to right-to-left reading; `ComicInfo.xml` can override it per comic.
 4. Setup tests reading and writing. A read-only library is allowed, with features that change files disabled and the reason shown.

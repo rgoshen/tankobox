@@ -1,5 +1,22 @@
 # Summary
 
+## [2026-12-23 19:54] Commit Summary
+
+**Change Type:** Fix
+**Scope:** folder picker
+
+**Summary:**
+Only the top folder is asked whether anything is mounted, and an entry there that can't be examined counts as something. At the top the picker says that comics can be in the folder itself, or, beside subfolders, when to choose one of them instead. The README gives the reason, and the design says a library can be the whole folder.
+
+**Rationale:**
+A scan still treats such an entry as before; this is only about whether something is there.
+
+**Bug Fix Context (if applicable):**
+Since 7855218, every listing asked about the top, so one mount whose stat failed (not connected, or stale) answered 422 for every folder.
+
+**References:**
+- TODO.md: Fix, Folder picker and leftover tabs, after review
+
 ## [2026-12-23 19:38] Commit Summary
 
 **Change Type:** Fix

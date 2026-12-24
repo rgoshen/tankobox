@@ -105,7 +105,8 @@ export function FolderPicker({ start, onChoose }: Props) {
 
   // Undefined at the top, which has no name of its own.
   const current = names.at(-1)
-  const none = filter ? text.noMatch : text.empty
+  const none = filter ? text.noMatch : path ? text.empty : text.emptyTop
+  const keptApart = !path && all.length > 0
   return (
     <div className="picker">
       <nav aria-label={text.pathLabel}>
@@ -193,9 +194,16 @@ export function FolderPicker({ start, onChoose }: Props) {
         </>
       )}
 
+      {keptApart && (
+        <p className="hint" id={`${id}-apart`}>
+          {text.keptApart}
+        </p>
+      )}
+
       <button
         type="button"
         className="primary"
+        aria-describedby={keptApart ? `${id}-apart` : undefined}
         disabled={!listing.data}
         onClick={() => onChoose(path, current ?? strings.add.wholeName)}
       >

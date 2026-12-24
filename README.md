@@ -86,6 +86,8 @@ Look for `Setup code:`. Each restart before you have made the account prints a n
 
 The example mounts your folders **read-only** (`:ro`). This version never changes your comics, and `:ro` makes Docker enforce it. If you mount a folder writable, adding a library and pressing **Scan now** each create and remove a temporary `.tankobox-probe-*` file, to test whether it can be written.
 
+**The whole libraries folder** can be one library. Choose a folder instead if you share several: a library of the whole folder can't tell when one of them has gone away, so its comics may show as missing until it is back. Their reading progress is kept.
+
 **On a Mac,** Docker Desktop can share folders under `/Users`, `/Volumes`, `/private`, `/tmp` and `/var/folders` without being asked. For a folder anywhere else, add it in Docker Desktop under Settings, Resources, File sharing.
 
 **On Linux,** the user in `PUID` and `PGID` must be able to read the files and open the folders. `ls -ln /path/to/your/comics` shows who owns them.

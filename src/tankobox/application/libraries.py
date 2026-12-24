@@ -122,8 +122,8 @@ class LibraryService:
             return FolderListing("", [], mounted=False)
         names = self._subfolders(path)
         folders = [Folder(name, f"{path}/{name}" if path else name) for name in names]
-        # A folder listed at the top is something, without asking.
-        mounted = bool(names and not path) or self._holds_anything("")
+        # Anywhere else, or with a folder listed, there is something without asking.
+        mounted = bool(path or names) or self._holds_anything("")
         return FolderListing(path, folders, mounted)
 
     def libraries(self) -> list[LibraryInfo]:
