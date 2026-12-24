@@ -2,6 +2,23 @@
 
 ## [2026-12-23 20:06] Commit Summary
 
+**Change Type:** Fix
+**Scope:** compose example
+
+**Summary:**
+compose.example.yml sets container_name, so that "docker logs tankobox" and "docker exec -it tankobox ..." work from any folder. The container test checks it, and names its own copy apart. The README says what to do if a container has another name.
+
+**Rationale:**
+The commands can be copied straight from the app; compose would otherwise name the container after its folder.
+
+**Bug Fix Context (if applicable):**
+Following the README made a container named after its folder, such as tankobox-tankobox-1, so the commands the app shows failed with no such container.
+
+**References:**
+- TODO.md: Feature, Commands you can read and copy
+
+## [2026-12-23 20:06] Commit Summary
+
 **Change Type:** Feature
 **Scope:** web app, commands
 

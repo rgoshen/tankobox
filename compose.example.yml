@@ -5,6 +5,8 @@ services:
     # Built from this checkout. No image is published yet.
     build: .
     image: tankobox:local
+    # The name the app's own commands use, as in "docker logs tankobox".
+    container_name: tankobox
     restart: unless-stopped
     ports:
       # Only this computer can connect. To serve others, put a reverse proxy with HTTPS in front.
