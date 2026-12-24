@@ -1,4 +1,7 @@
 /** The list view: what only a browser that lays the page out can show. */
+import { renameSync, rmSync } from 'node:fs'
+import path from 'node:path'
+
 import { addLibrary, expect, type Page, setUp, test } from '../../web/e2e/fixtures.ts'
 
 const top = async (page: Page, selector: string) =>
@@ -105,4 +108,127 @@ test('a sort that fails leaves the focus on the way to try again', async ({ page
   await page.keyboard.press('Enter')
   await expect(added).toBeFocused()
   await expect(links).toHaveCount(12)
+})
+
+/** The numbers of the rows that are wholly in view, under the header. */
+const whole = (page: Page) =>
+  page.evaluate(() => {
+    const head = document.querySelector('.virtual-head')!.getBoundingClientRect().bottom
+    return [...document.querySelectorAll('.virtual-body [role="row"]')]
+      .filter((row) => {
+        const box = row.getBoundingClientRect()
+        return box.top >= head - 1 && box.bottom <= window.innerHeight + 1
+      })
+      .map((row) => Number(row.getAttribute('aria-rowindex')))
+  })
+
+test('paging down and up shows every comic whole', async ({ page, server }) => {
+  await server.start('flat')
+  await setUp(page, server)
+  const library = await addLibrary(page, server, 'comics')
+  // A height at which the header takes a whole row's place.
+  await page.setViewportSize({ width: 1100, height: 270 })
+  await page.goto(`${server.url}/libraries/${library}?view=list`)
+  const links = page.getByRole('grid', { name: 'Comics' }).getByRole('link')
+  await expect(links.first()).toBeVisible()
+  await links.first().focus()
+
+  for (const [key, last] of [
+    ['PageDown', 13],
+    ['PageUp', 2],
+  ] as const) {
+    const seen = new Set<number>()
+    // From the first or last comic, at the edge of the list.
+    await page.waitForTimeout(200)
+    for (const row of await whole(page)) seen.add(row)
+    for (let press = 0; press < 12; press++) {
+      await page.keyboard.press(key)
+      await page.waitForTimeout(200)
+      for (const row of await whole(page)) seen.add(row)
+    }
+    await expect(page.locator(`[aria-rowindex="${last}"] a`)).toBeFocused()
+    expect([...seen].sort((a, b) => a - b), key).toEqual(Array.from({ length: 12 }, (_, i) => i + 2))
+  }
+})
+
+/** Every element asked for that has more in it than it shows. */
+const cut = (page: Page, selector: string) =>
+  page.locator(selector).evaluateAll((elements) =>
+    elements
+      .filter((e) => e.scrollWidth > e.clientWidth + 1 || e.scrollHeight > e.clientHeight + 1)
+      .map((e) => e.textContent),
+  )
+
+/** A comic with a long title, one part read, and one whose file is gone, which was part read. */
+async function troubled(page: Page, server: Parameters<typeof setUp>[1]) {
+  await server.start('shelf')
+  const name = (n: number) => path.join(server.library, `Invented Comic 00${n}.cbz`)
+  renameSync(name(2), path.join(server.library, `${'A very long invented name '.repeat(5)}002.cbz`))
+  await setUp(page, server)
+  const library = await addLibrary(page, server, 'comics')
+  const answer = await page.request.get(`${server.url}/api/comics?limit=20`)
+  const { items } = (await answer.json()) as { items: { id: number; file_name: string }[] }
+  const headers = { 'X-Tankobox': '1' }
+  for (const item of items.filter((i) => /002|003|004/.test(i.file_name))) {
+    await page.request.put(`${server.url}/api/comics/${item.id}/progress`, {
+      data: { page: 1 },
+      headers,
+    })
+  }
+  rmSync(name(3), { force: true })
+  await page.request.post(`${server.url}/api/libraries/${library}/scan`, { headers })
+  await expect
+    .poll(async () => {
+      const now = await page.request.get(`${server.url}/api/comics?status=missing`)
+      return ((await now.json()) as { total: number }).total
+    })
+    .toBe(1)
+  return library
+}
+
+const SORTS = ['series', 'title', 'status_changed', 'last_read', 'added']
+
+test.describe('where dates are long', () => {
+  test.use({ locale: 'pt-BR' })
+
+  test('no problem, status, date or header of the list is cut', async ({ page, server }) => {
+    const library = await troubled(page, server)
+    // 320 px is also what 400% zoom leaves of 1280.
+    for (const width of [320, 390, 600, 900, 1280]) {
+      await page.setViewportSize({ width, height: 800 })
+      for (const sort of SORTS) {
+        await page.goto(`${server.url}/libraries/${library}?view=list&sort=${sort}`)
+        await expect(page.getByText('Missing: its file is gone')).toBeVisible()
+        const at = `${width} px by ${sort}`
+        expect.soft(await cut(page, '.state'), `status at ${at}`).toEqual([])
+        expect.soft(await cut(page, '.cell-state, .cell-fact'), `cell at ${at}`).toEqual([])
+        expect.soft(await cut(page, '.virtual-head > div'), `header at ${at}`).toEqual([])
+        const spill = await page.locator('.virtual-body [role="row"]').evaluateAll((rows) =>
+          rows.filter((row) => {
+            const around = row.getBoundingClientRect()
+            // A margin of 4 px at the top and foot, so that no row runs into the next.
+            return [...row.children].some((cell) => {
+              const box = cell.getBoundingClientRect()
+              return box.top < around.top + 4 || box.bottom > around.bottom - 4
+            })
+          }).length,
+        )
+        expect.soft(spill, `full rows at ${at}`).toBe(0)
+        // A header's button, and so the outline drawn inside it, is wholly in its column.
+        const clipped = await page.locator('.virtual-head button').evaluateAll((buttons) =>
+          buttons.filter((button) => {
+            const cell = button.parentElement!
+            const box = button.getBoundingClientRect()
+            const style = getComputedStyle(cell)
+            const around = cell.getBoundingClientRect()
+            return style.overflow !== 'visible' && (box.left < around.left || box.right > around.right)
+          }).map((button) => button.textContent),
+        )
+        expect.soft(clipped, `header buttons at ${at}`).toEqual([])
+        expect
+          .soft(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth))
+          .toBeLessThanOrEqual(0)
+      }
+    }
+  })
 })

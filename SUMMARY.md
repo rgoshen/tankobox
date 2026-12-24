@@ -20,6 +20,20 @@ scrollY moves at once, the scroll event with the next frame; Linux's WebKit relo
 ## [2026-12-23 21:57] Commit Summary
 
 **Change Type:** Fix
+**Scope:** e2e
+
+**Summary:**
+Paging shows every comic whole, and at five widths with long dates no status, date or header is cut.
+
+**Rationale:**
+Only a laid-out page shows these.
+
+**References:**
+- TODO.md: The review of the list
+
+## [2026-12-23 21:57] Commit Summary
+
+**Change Type:** Fix
 **Scope:** web
 
 **Summary:**
