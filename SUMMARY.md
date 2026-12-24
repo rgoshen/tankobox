@@ -19,6 +19,20 @@ scrollY moves at once, the scroll event with the next frame; Linux's WebKit relo
 
 ## [2026-12-23 21:57] Commit Summary
 
+**Change Type:** Docs
+**Scope:** docs
+
+**Summary:**
+A new picture of the list, with invented comics.
+
+**Rationale:**
+The old one showed the two sorts as one heading.
+
+**References:**
+- TODO.md: The review of the list
+
+## [2026-12-23 21:57] Commit Summary
+
 **Change Type:** Fix
 **Scope:** e2e
 
