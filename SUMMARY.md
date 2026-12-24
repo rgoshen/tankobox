@@ -1,5 +1,22 @@
 # Summary
 
+## [2026-12-24 12:23] Commit Summary
+
+**Change Type:** Docs
+**Scope:** docs
+
+**Summary:**
+The list's screenshot taken again, with invented comics: two sorts with their numbers.
+
+**Rationale:**
+The list's columns, indicators and toolbar have changed since the last one.
+
+**Bug Fix Context (if applicable):**
+None.
+
+**References:**
+- TODO.md: Title and Series columns, and sort indicators
+
 ## [2026-12-24 12:10] Commit Summary
 
 **Change Type:** Fix
