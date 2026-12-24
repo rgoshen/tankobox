@@ -1,5 +1,22 @@
 # Summary
 
+## [2026-12-23 20:55] Commit Summary
+
+**Change Type:** Fix
+**Scope:** web
+
+**Summary:**
+On two lines, the sorted date is labelled.
+
+**Rationale:**
+The header alone did not say it beside the date.
+
+**Bug Fix Context (if applicable):**
+The narrow layout showed a bare date; the label is now written before it.
+
+**References:**
+- TODO.md: The list as a table
+
 ## [2026-12-23 20:54] Commit Summary
 
 **Change Type:** Feature

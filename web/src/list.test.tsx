@@ -203,3 +203,14 @@ test('the filter names what is missing or unreadable as comics', async () => {
     'Unreadable comics',
   ])
 })
+
+test('on a phone the date says which it is', async () => {
+  shelf('/libraries/1?view=list&sort=last_read')
+  await screen.findByRole('link', { name: /Comic 2/ })
+  expect(cells(/Comic 2/)).toContain(short(LATER))
+
+  setGridWidth(358)
+
+  expect(cells(/Comic 2/).at(-1)).toBe(`Last read ${short(LATER)}`)
+  expect(cells(/Comic 3/).at(-1)).toBe('Last read –never')
+})

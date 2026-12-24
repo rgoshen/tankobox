@@ -188,7 +188,13 @@ export function ComicList(list: ListProps) {
             last_read: item.lastRead,
             added: item.added,
           }[column]
-          return <When at={at} open={open} />
+          return (
+            <>
+              {/* The header is out of sight of the date on two lines. */}
+              {narrow && `${browse.sorts[column]} `}
+              <When at={at} open={open} />
+            </>
+          )
         }
         return (
           <>
