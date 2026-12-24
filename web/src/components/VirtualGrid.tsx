@@ -60,6 +60,12 @@ export interface Props<T extends { href: string }> {
   onRangeChange: (first: number, last: number, active: number) => void
   /** Names the history entry. Leave it out to remember nothing. */
   memoryKey?: string
+  /** Whether the items shown are still those of before, the ones asked for being on their way. */
+  busy?: boolean
+  /** Told what had the focus in a grid that is being taken away. */
+  onLeave?: (focused: Element) => void
+  /** Asked once the grid is drawn whether its item with the tab stop should take the focus. */
+  arrive?: () => boolean
 }
 
 interface GridProps<T extends { href: string }> extends Props<T> {
@@ -132,6 +138,22 @@ export function VirtualGrid<T extends { href: string }>(props: GridProps<T>) {
     if (key.current) keep(key.current, place.current)
   }, [])
 
+  // As refs, so that new functions don't run the effects again, which would move the page.
+  const leave = useRef(props.onLeave)
+  const arrive = useRef(props.arrive)
+  useLayoutEffect(() => {
+    leave.current = props.onLeave
+    arrive.current = props.arrive
+  })
+  // Before the elements are taken out of the page, while one of them can still have the focus.
+  useLayoutEffect(() => {
+    const element = grid.current!
+    return () => {
+      const focused = document.activeElement
+      if (focused && element.contains(focused)) leave.current?.(focused)
+    }
+  }, [])
+
   useLayoutEffect(() => {
     const element = grid.current!
     const measure = () => {
@@ -176,7 +198,7 @@ export function VirtualGrid<T extends { href: string }>(props: GridProps<T>) {
       // Read back, as the browser may not go as far.
       expected.current = window.scrollY
     }
-    if (refocus.current) {
+    if (refocus.current || arrive.current?.()) {
       refocus.current = false
       focusActive()
     }
@@ -354,6 +376,7 @@ export function VirtualGrid<T extends { href: string }>(props: GridProps<T>) {
       aria-label={label}
       aria-rowcount={table ? rows + 1 : rows}
       aria-colcount={table?.columns ?? columns}
+      aria-busy={props.busy || undefined}
       className={`virtual ${className}`}
       style={{ height: head + rows * rowHeight }}
       onKeyDown={onKeyDown}

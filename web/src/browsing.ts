@@ -170,6 +170,8 @@ export function usePaged<T>(
 
   return {
     total,
+    /** Changes when what `total` and `getItem` say may have. */
+    stamp: `${JSON.stringify(key)} ${wanted.join()} ${results.map((r) => r.dataUpdatedAt).join()}`,
     getItem: (index: number) => items.get(index),
     onRangeChange,
     error: results.find((result) => result.error)?.error,
@@ -179,6 +181,35 @@ export function usePaged<T>(
       for (const result of results) if (result.isError) void result.refetch()
     },
   }
+}
+
+interface Answer<T> {
+  list: string
+  order: string
+  stamp: string
+  total: number
+  getItem: (index: number) => T | undefined
+}
+
+/** What to show of a list whose order can change: while it is on its way in a new order, the
+ * answer in the last one. `list` names what is in the list and `order` the order asked for.
+ * The answer says which order it is in, and whether it is being waited past. */
+export function useLastAnswer<T>(
+  list: string,
+  order: string,
+  paged: Pick<ReturnType<typeof usePaged<T>>, 'total' | 'stamp' | 'getItem' | 'error'>,
+) {
+  const [last, setLast] = useState<Answer<T>>()
+  const { total, stamp, getItem, error } = paged
+  if (total !== undefined) {
+    if (last?.stamp !== stamp) setLast({ list, order, stamp, total, getItem })
+  } else if (last && (last.list !== list || error)) {
+    // Another list, or one that failed, is not to come back to what was here.
+    setLast(undefined)
+  } else if (last) {
+    return { total: last.total, getItem: last.getItem, order: last.order, busy: true }
+  }
+  return { total, getItem, order, busy: false }
 }
 
 const AT_MOST_EVERY_MS = 2000

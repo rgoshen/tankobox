@@ -11,7 +11,14 @@ const TRIANGLES: { order: Order; way: 'up' | 'down'; pair: string; alone: string
   { order: 'desc', way: 'down', pair: '1,9.5 9,9.5 5,14.5', alone: '0.7,5.2 9.3,5.2 5,10.8' },
 ]
 
-export function SortMark({ order, place }: { order?: Order; place?: number }) {
+interface Props {
+  order?: Order
+  place?: number
+  /** Whether there is room for a place number, with one or without. */
+  roomy: boolean
+}
+
+export function SortMark({ order, place, roomy }: Props) {
   return (
     <>
       <svg className="sort-mark" viewBox="0 0 10 16" aria-hidden="true" focusable="false">
@@ -24,10 +31,13 @@ export function SortMark({ order, place }: { order?: Order; place?: number }) {
           />
         ))}
       </svg>
-      {/* Its room is kept when there is no number, so that nothing moves as one comes. */}
-      <span className="sort-place" aria-hidden="true">
-        {place}
-      </span>
+      {/* Its room is kept where there is no number, so that nothing moves as one comes, but
+          not in a narrow header, whose words need it more. */}
+      {roomy && (
+        <span className="sort-place" aria-hidden="true">
+          {place}
+        </span>
+      )}
     </>
   )
 }
