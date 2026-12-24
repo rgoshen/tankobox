@@ -25,6 +25,7 @@ class Sort(StrEnum):
     TITLE = "title"
     ADDED = "added"
     LAST_READ = "last_read"
+    STATUS_CHANGED = "status_changed"
 
 
 class Order(StrEnum):
@@ -36,7 +37,8 @@ def sort_order(sort: Sort, order: Order | None) -> Order:
     """The order asked for, or else newest first for times and ascending for names."""
     if order is not None:
         return order
-    return Order.DESC if sort in (Sort.ADDED, Sort.LAST_READ) else Order.ASC
+    times = (Sort.ADDED, Sort.LAST_READ, Sort.STATUS_CHANGED)
+    return Order.DESC if sort in times else Order.ASC
 
 
 @dataclass(frozen=True)
@@ -55,6 +57,7 @@ class Progress:
     page: int
     finished: bool
     last_read_at: datetime
+    status_changed_at: datetime | None
 
 
 @dataclass(frozen=True)
@@ -67,6 +70,16 @@ class ProgressRecord:
     # Which reader last reported, and its count of reports, so that a late one can be told.
     reader: str | None
     sequence: int | None
+    # When it last went between unread, in progress and read, which ``last_read_at``, moved by
+    # every report, does not say. None if it never has.
+    status_changed_at: datetime | None = None
+
+
+def status_of(finished: bool, last_page: int) -> Status:
+    """How far a comic has been read."""
+    if finished:
+        return Status.READ
+    return Status.IN_PROGRESS if last_page > 0 else Status.UNREAD
 
 
 # A retry waits as long as its tab stays open, which through sleep can be days. A browser with a
@@ -78,7 +91,7 @@ def shown_progress(record: ProgressRecord, page_count: int | None) -> Progress:
     # The file may have been replaced by a shorter one. The stored page is kept, in case it
     # comes back.
     page = record.last_page if not page_count else min(record.last_page, page_count - 1)
-    return Progress(page, record.finished, record.last_read_at)
+    return Progress(page, record.finished, record.last_read_at, record.status_changed_at)
 
 
 def next_progress(
@@ -145,4 +158,11 @@ def next_progress(
     reached = now if age is None else now - min(age, LONGEST_AGO)
     if stored is not None and reached < stored.last_read_at <= now:
         reached = stored.last_read_at
-    return ProgressRecord(page, finished, reached, reader, sequence)
+    # A comic with nothing stored is unread.
+    before, changed_at = Status.UNREAD, None
+    if stored is not None:
+        before = status_of(stored.finished, stored.last_page)
+        changed_at = stored.status_changed_at
+    if status_of(finished, page) is not before:
+        changed_at = now
+    return ProgressRecord(page, finished, reached, reader, sequence, changed_at)

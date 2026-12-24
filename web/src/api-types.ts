@@ -169,7 +169,8 @@ export interface paths {
         };
         /**
          * List Comics
-         * @description ``order`` is ``asc`` for series and title, ``desc`` for added and last_read.
+         * @description ``order`` is ``asc`` for series and title, ``desc`` for the times: added, last_read and
+         *     status_changed.
          */
         get: operations["list_comics"];
         put?: never;
@@ -480,6 +481,11 @@ export interface components {
              */
             reading_direction: "ltr" | "rtl";
             progress: components["schemas"]["Progress"] | null;
+            /**
+             * Added At
+             * Format: date-time
+             */
+            added_at: string;
         };
         /** ComicList */
         ComicList: {
@@ -660,6 +666,8 @@ export interface components {
              * Format: date-time
              */
             last_read_at: string;
+            /** Status Changed At */
+            status_changed_at: string | null;
         };
         /** ScanStarted */
         ScanStarted: {
@@ -704,7 +712,7 @@ export interface components {
          * Sort
          * @enum {string}
          */
-        Sort: "series" | "title" | "added" | "last_read";
+        Sort: "series" | "title" | "added" | "last_read" | "status_changed";
         /**
          * Status
          * @description What comics can be listed by: how far they have been read, or what became of the file.
@@ -2564,6 +2572,6 @@ export const jobStateValues: ReadonlyArray<FlattenedDeepRequired<components>["sc
 export const libraryStatusValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["LibraryStatus"]> = ["online", "offline"];
 export const libraryTypeValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["LibraryType"]> = ["comics", "manga"];
 export const orderValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["Order"]> = ["asc", "desc"];
-export const sortValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["Sort"]> = ["series", "title", "added", "last_read"];
+export const sortValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["Sort"]> = ["series", "title", "added", "last_read", "status_changed"];
 export const statusValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["Status"]> = ["unread", "in_progress", "read", "missing", "unreadable"];
 export const widthValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["Width"]> = [800, 1200, 1600, 2400];

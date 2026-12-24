@@ -34,6 +34,8 @@ class Progress(FromAttributes):
     page: int
     finished: bool
     last_read_at: datetime
+    # When it last went between unread, in progress and read. Null if it never has.
+    status_changed_at: datetime | None
 
 
 class ComicItem(FromAttributes):
@@ -50,6 +52,7 @@ class ComicItem(FromAttributes):
     fingerprint: str | None
     reading_direction: ReadingDirection
     progress: Progress | None
+    added_at: datetime
 
 
 class ComicList(BaseModel):
@@ -137,7 +140,8 @@ def list_comics(
     offset: Offset = 0,
     limit: Limit = 50,
 ) -> ComicList:
-    """``order`` is ``asc`` for series and title, ``desc`` for added and last_read."""
+    """``order`` is ``asc`` for series and title, ``desc`` for the times: added, last_read and
+    status_changed."""
     filters = Filters(library, q, series, status)
     total, items = catalog.comics(filters, sort, order, offset, limit)
     return ComicList(total=total, items=[ComicItem.model_validate(item) for item in items])

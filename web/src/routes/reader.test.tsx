@@ -389,7 +389,7 @@ test('zoomed in by a pinch, a tap goes by the side of what is seen', async () =>
 })
 
 function progress(page: number, finished = false) {
-  return { page, finished, last_read_at: '2026-05-01T00:00:00Z' }
+  return { page, finished, status_changed_at: null, last_read_at: '2026-05-01T00:00:00Z' }
 }
 
 test('page sizes that fail are said, can be asked for again, and pair nothing until then', async () => {

@@ -212,6 +212,7 @@ function Actions({ comic, title }: { comic: Comic; title: string }) {
         page: waiting.page,
         finished: !!comic.progress?.finished || waiting.finished,
         last_read_at: comic.progress?.last_read_at ?? '',
+        status_changed_at: comic.progress?.status_changed_at ?? null,
       }
     : comic.progress
   const finished = !!progress?.finished

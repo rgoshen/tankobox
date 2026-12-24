@@ -137,6 +137,20 @@ The clipboard, the older copy command and neither; the pages that show a command
 **Risks & Tradeoffs:**
 The older copy command is deprecated. A fixed container name means one install on a computer unless the line is changed.
 
+## [2026-12-23] Feature: When a comic's reading status last changed
+
+**Objective:**
+Know, and sort by, when a comic went between unread, in progress and read, which the time it was last read does not say.
+
+**Approach:**
+A nullable time beside the reading progress, set only when the status changes. A migration gives saved progress the time it was last read. The comic list carries it and the date added, and can be sorted by it.
+
+**Tests:**
+Each change of status and each save that changes none; a late save; the sort both ways; the upgrade of a database with progress in it; 20,000 comics.
+
+**Risks & Tradeoffs:**
+For progress saved before this, the time is a best guess.
+
 ## [2026-12-25] Fix: Review comments on the pull requests
 
 **Objective:**

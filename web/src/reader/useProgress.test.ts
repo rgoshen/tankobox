@@ -8,7 +8,7 @@ import { saverFor } from './useProgress'
 test('an answer still on its way does not replace what was just saved', async () => {
   const client = new QueryClient()
   const before = detail({ progress: null })
-  const stored = { page: 3, finished: false, last_read_at: '2026-05-01T00:00:00Z' }
+  const stored = { page: 3, finished: false, status_changed_at: null, last_read_at: '2026-05-01T00:00:00Z' }
   let late!: () => void
   vi.stubGlobal('fetch', (_: string, init: RequestInit) =>
     init.method === 'PUT'

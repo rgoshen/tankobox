@@ -1,5 +1,19 @@
 # Summary
 
+## [2026-12-23 20:19] Commit Summary
+
+**Change Type:** Feature
+**Scope:** catalog, reading progress
+
+**Summary:**
+Saved progress carries when it last went between unread, in progress and read, set only by a report that changes which. Migration 0009 gives progress already saved the time it was last read. A listed comic carries this and the time it was added, and the list sorts by status_changed, newest first unless asked, with the comics that have none last.
+
+**Rationale:**
+Kept beside the progress and written by the same rule in one transaction, rather than derived: last_read_at moves with every page.
+
+**References:**
+- TODO.md: Feature, When a comic's reading status last changed
+
 ## [2026-12-25 00:23] Commit Summary
 
 **Change Type:** Fix

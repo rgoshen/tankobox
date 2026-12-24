@@ -336,7 +336,11 @@ def test_ids_are_never_used_again_after_the_upgrade(engine: Engine) -> None:
 
     upgrade(engine)
 
-    assert snapshot(engine) == before
+    # A later migration adds a time to the progress; what was there is as it was.
+    after = snapshot(engine)
+    progress: list[tuple[object, ...]] = after["reading_progress"]  # type: ignore[assignment]
+    after["reading_progress"] = [row[:6] for row in progress]
+    assert after == before
     with engine.begin() as connection:
         assert connection.exec_driver_sql("PRAGMA foreign_key_check").all() == []
         add_library = (
@@ -387,6 +391,36 @@ def test_a_failure_after_the_tables_are_rebuilt_changes_nothing(
         assert not any("AUTOINCREMENT" in (sql or "") for sql in schema)
 
 
+def test_progress_already_saved_is_given_the_time_it_was_last_read(engine: Engine) -> None:
+    """From a database as the version before this column made it."""
+    # Empty on the way there, as this is not how an upgrade turns foreign keys off.
+    migrate_to(engine, "0008")
+    with engine.begin() as connection:
+        for statement in [
+            "INSERT INTO library (id, name, type, location, root_path, status, writable,"
+            " pending_missing) VALUES (1, 'L', 'comics', 'local', '', 'online', 0, 0)",
+            "INSERT INTO comic (id, library_id, relative_path, disk_path, format, size,"
+            " mtime_ns, page_count, file_status, added_at) VALUES"
+            " (2, 1, 'a.cbz', 'a', 'cbz', 1, 2, 9, 'present', '2026-01-01'),"
+            " (3, 1, 'b.cbz', 'b', 'cbz', 1, 2, 9, 'missing', '2026-01-02')",
+            "INSERT INTO reading_progress VALUES"
+            " (2, 4, 0, '2026-02-03 04:05:06.000007', 'tab', 12),"
+            " (3, 0, 1, '2026-03-04 05:06:07.000000', NULL, NULL)",
+        ]:
+            connection.exec_driver_sql(statement)
+    before = snapshot(engine)
+
+    upgrade(engine)
+
+    after = snapshot(engine)
+    assert after.pop("reading_progress") == [
+        (2, 4, 0, "2026-02-03 04:05:06.000007", "tab", 12, "2026-02-03 04:05:06.000007"),
+        (3, 0, 1, "2026-03-04 05:06:07.000000", None, None, "2026-03-04 05:06:07.000000"),
+    ]
+    del before["reading_progress"]
+    assert after == before
+
+
 def add_migration(monkeypatch: pytest.MonkeyPatch, tmp_path: Path, body: str) -> None:
     """Gives upgrade() a copy of the migrations with one more revision at the end."""
     copy = tmp_path / "migrations"
@@ -395,7 +429,7 @@ def add_migration(monkeypatch: pytest.MonkeyPatch, tmp_path: Path, body: str) ->
         "import sqlalchemy as sa\n"
         "from alembic import op\n"
         'revision = "9999"\n'
-        'down_revision = "0008"\n'
+        'down_revision = "0009"\n'
         "branch_labels = depends_on = None\n"
         f"def upgrade():\n{body}"
     )
@@ -461,7 +495,7 @@ def test_a_failed_upgrade_changes_nothing(
 
     assert "half_done" not in inspect(engine).get_table_names()
     with engine.connect() as c:
-        assert c.exec_driver_sql("SELECT version_num FROM alembic_version").scalar() == "0008"
+        assert c.exec_driver_sql("SELECT version_num FROM alembic_version").scalar() == "0009"
         assert c.exec_driver_sql("SELECT count(*) FROM job_item").scalar() == 0
 
 

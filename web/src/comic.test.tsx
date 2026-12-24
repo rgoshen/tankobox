@@ -16,7 +16,7 @@ function withComic(changes: Partial<ComicDetail> = {}, type: 'comics' | 'manga' 
   server.on('GET', '/api/comics/1', () => json(comic))
   server.on('PUT', '/api/comics/1/progress', (request) => {
     const { page, finished } = request.body as { page: number; finished: boolean }
-    comic = { ...comic, progress: { page, finished, last_read_at: '2026-05-01T00:00:00Z' } }
+    comic = { ...comic, progress: { page, finished, status_changed_at: null, last_read_at: '2026-05-01T00:00:00Z' } }
     return json(comic.progress)
   })
   server.on('DELETE', '/api/comics/1', () => new Response(null, { status: 204 }))
@@ -118,7 +118,7 @@ test('marks as read and as unread', async () => {
 })
 
 test('says where reading got to, and there is no Read button yet', async () => {
-  withComic({ progress: { page: 4, finished: false, last_read_at: '2026-01-01T00:00:00Z' } })
+  withComic({ progress: { page: 4, finished: false, status_changed_at: null, last_read_at: '2026-01-01T00:00:00Z' } })
   renderApp('/comics/1')
 
   expect(await screen.findByTestId('progress')).toHaveTextContent('Page 5 of 20')
@@ -255,7 +255,7 @@ test('the Read button says where it will start', async () => {
     [{ page: 19, finished: true }, 'Read again'],
     [{ page: 19, finished: false }, 'Continue on page 20'],
   ] as const) {
-    withComic({ progress: progress && { ...progress, last_read_at: '2026-05-01T00:00:00Z' } })
+    withComic({ progress: progress && { ...progress, status_changed_at: null, last_read_at: '2026-05-01T00:00:00Z' } })
     const view = renderApp('/comics/1')
     expect(await screen.findByRole('link', { name })).toHaveAttribute('href', '/comics/1/read')
     view.unmount()
@@ -290,6 +290,7 @@ function deferred() {
 const stored = {
   page: 19,
   finished: true,
+  status_changed_at: null,
   last_read_at: '2026-05-01T00:00:00Z',
 }
 
