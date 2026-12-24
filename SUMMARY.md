@@ -1,5 +1,22 @@
 # Summary
 
+## [2026-12-23 20:16] Commit Summary
+
+**Change Type:** Fix
+**Scope:** web app, commands
+
+**Summary:**
+The border is around the command and its button together, and the text stays clear of the button. The folder picker copies only the line that goes under volumes:, says where it goes, and gives "docker compose up -d" to copy instead of saying to restart. The compose example says that a second copy on one computer needs another container name.
+
+**Rationale:**
+Pasting a second volumes: key is refused by compose, and a restart does not apply a new mount.
+
+**Bug Fix Context (if applicable):**
+The copied lines began with volumes:, which a compose file copied from the example already has.
+
+**References:**
+- TODO.md: Feature, Commands you can read and copy
+
 ## [2026-12-23 20:06] Commit Summary
 
 **Change Type:** Fix

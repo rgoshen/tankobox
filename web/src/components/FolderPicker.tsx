@@ -95,6 +95,7 @@ export function FolderPicker({ start, onChoose }: Props) {
         <p>{text.notShared}</p>
         <CopyBlock text={text.compose} />
         <p>{text.thenRestart}</p>
+        <CopyBlock text={text.up} />
         <button type="button" onClick={() => void listing.refetch()}>
           {text.lookAgain}
         </button>

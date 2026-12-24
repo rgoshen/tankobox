@@ -59,37 +59,39 @@ export function CopyBlock({ text }: { text: string }) {
 
   return (
     <div className="command">
-      <pre>
-        <code ref={code}>{text}</code>
-      </pre>
-      <button
-        type="button"
-        aria-label={words.button}
-        title={words.button}
-        onClick={() => void copy()}
-      >
-        <svg
-          data-icon={result === 'copied' ? 'done' : 'copy'}
-          aria-hidden="true"
-          viewBox="0 0 24 24"
-          width="20"
-          height="20"
-          fill="none"
-          stroke="currentColor"
-          strokeWidth="2"
-          strokeLinecap="round"
-          strokeLinejoin="round"
+      <div className="command-box">
+        <pre>
+          <code ref={code}>{text}</code>
+        </pre>
+        <button
+          type="button"
+          aria-label={words.button}
+          title={words.button}
+          onClick={() => void copy()}
         >
-          {result === 'copied' ? (
-            <path d="M4 12.5l5 5L20 6.5" />
-          ) : (
-            <>
-              <rect x="9" y="9" width="11" height="11" rx="2" />
-              <path d="M5 15V6a2 2 0 0 1 2-2h9" />
-            </>
-          )}
-        </svg>
-      </button>
+          <svg
+            data-icon={result === 'copied' ? 'done' : 'copy'}
+            aria-hidden="true"
+            viewBox="0 0 24 24"
+            width="20"
+            height="20"
+            fill="none"
+            stroke="currentColor"
+            strokeWidth="2"
+            strokeLinecap="round"
+            strokeLinejoin="round"
+          >
+            {result === 'copied' ? (
+              <path d="M4 12.5l5 5L20 6.5" />
+            ) : (
+              <>
+                <rect x="9" y="9" width="11" height="11" rx="2" />
+                <path d="M5 15V6a2 2 0 0 1 2-2h9" />
+              </>
+            )}
+          </svg>
+        </button>
+      </div>
       <p role="status" className={result === 'selected' ? 'hint' : 'visually-hidden'}>
         {result === 'copied' ? words.done : result === 'selected' ? words.select : ''}
       </p>

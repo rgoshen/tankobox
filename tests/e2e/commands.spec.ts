@@ -17,8 +17,15 @@ async function allInView(page: Page, command: string): Promise<void> {
   expect(hidden).toEqual([0, 0])
   const page_ = page.locator('html')
   expect(await page_.evaluate((html) => html.scrollWidth - html.clientWidth)).toBe(0)
-  const button = await box.getByRole('button', { name: 'Copy' }).boundingBox()
-  expect(Math.min(button!.width, button!.height)).toBeGreaterThanOrEqual(44)
+  const button = (await box.getByRole('button', { name: 'Copy' }).boundingBox())!
+  expect(Math.min(button.width, button.height)).toBeGreaterThanOrEqual(44)
+  // The button is in the box, and the text never runs under it.
+  const around = (await box.locator('.command-box').boundingBox())!
+  const text = (await box.locator('pre').boundingBox())!
+  expect(text.x + text.width).toBeLessThanOrEqual(button.x)
+  expect(button.x + button.width).toBeLessThanOrEqual(around.x + around.width)
+  expect(button.y).toBeGreaterThanOrEqual(around.y)
+  expect(button.y + button.height).toBeLessThanOrEqual(around.y + around.height)
 }
 
 /** Presses Copy, then pastes into an empty box to see what the clipboard holds. */
@@ -67,7 +74,11 @@ test('the commands can be read at 320 px and copied, with or without a clipboard
   expect(await copyAndPaste(plain, RESET)).toBe(RESET)
   await plain.screenshot({ path: test.info().outputPath('login-320.png'), fullPage: true })
   if (process.env.TANKOBOX_SHOTS) {
+    // Once the tick has gone.
+    await expect(plain.locator('.command [data-icon="copy"]')).toBeVisible()
     const name = `${process.env.TANKOBOX_SHOTS}/command-box-${test.info().project.name}.png`
     await plain.screenshot({ path: name, fullPage: true })
+    await plain.setViewportSize({ width: 1280, height: 800 })
+    await plain.screenshot({ path: name.replace('.png', '-wide.png'), fullPage: true })
   }
 })
