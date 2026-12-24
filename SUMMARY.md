@@ -53,6 +53,20 @@ scrollY moves at once, the scroll event with the next frame; Linux's WebKit relo
 
 ## [2026-12-23 22:09] Commit Summary
 
+**Change Type:** Docs
+**Scope:** architecture
+
+**Summary:**
+An unsent end goes as the tab closes; one sent late is dated when it arrives; an end after marking unread.
+
+**Rationale:**
+The old sentence said any unsent end is lost when the tab closes.
+
+**References:**
+- TODO.md: The review of the reading rules
+
+## [2026-12-23 22:09] Commit Summary
+
 **Change Type:** Refactor
 **Scope:** application
 
