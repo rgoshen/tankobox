@@ -165,6 +165,20 @@ The rule under any order and repetition of saves; the upgrade of a database with
 **Risks & Tradeoffs:**
 A finished place held for a file that has since been replaced is not recorded. Losing or changing progress is the failure to avoid, so anything late moves nothing.
 
+## [2026-12-23] Feature: the list as a table
+
+**Objective:**
+The list view says what each column is, shows the column it is sorted by, and shows when each comic's status last changed.
+
+**Approach:**
+A sticky header row in `VirtualGrid`, with buttons that sort and turn the order round. Columns that don't fit are dropped, never the comic, its status or the sorted one; on a phone a comic takes two lines. The filter says "Missing comics" and "Unreadable comics".
+
+**Tests:**
+Headers, cells, sorting, focus and keys in the unit tests; the sticky header, scrolling, clicking a row and a phone's width in real browsers.
+
+**Risks & Tradeoffs:**
+The row's link covers the row, so a date has its own press handling to keep its tooltip.
+
 ## [2026-12-25] Fix: Review comments on the pull requests
 
 **Objective:**

@@ -407,7 +407,12 @@ test('the grid stays within the page at a phone’s width', async () => {
   expect(within(await grid()).getAllByRole('gridcell').length).toBe(3)
 })
 
-const firstRow = () => screen.getAllByRole('row')[0]!.getAttribute('aria-rowindex')
+// The first row of comics, after any row of headers.
+const firstRow = () =>
+  screen
+    .getAllByRole('row')
+    .find((row) => !row.querySelector('[role="columnheader"]'))!
+    .getAttribute('aria-rowindex')
 
 test.each(['', '?view=list', '?view=series'])(
   'reloading the list %s returns to the same place',

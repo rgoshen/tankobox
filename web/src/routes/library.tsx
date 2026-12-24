@@ -111,6 +111,10 @@ function itemOf(comic: ComicItem, manga: boolean): ListItem {
     detail,
     pages: comic.page_count === null ? undefined : browse.pages(comic.page_count),
     status: problem ?? read,
+    state: problem ?? read ?? browse.statuses.unread,
+    statusChanged: progress?.status_changed_at ?? null,
+    lastRead: progress?.last_read_at || null,
+    added: comic.added_at,
     problem: !!problem,
     // A missing comic's file is gone: a cover is stored already, or never will be.
     retry: comic.file_status !== 'missing',
@@ -124,6 +128,11 @@ const address = (values: Record<string, string | number | undefined>) =>
       value === undefined ? [] : [[name, String(value)]],
     ),
   ).toString()
+
+interface ComicsProps extends ShownProps {
+  /** Sorts by this, or turns the order round if it is the sort already. */
+  onSort: (sort: Sort) => void
+}
 
 interface ShownProps {
   library: Library
@@ -160,6 +169,14 @@ function Browse({ library }: { library: Library }) {
   const order = search.order ?? defaultOrder(sort)
   const orders = TIME_SORTS.includes(sort) ? browse.times : browse.names
   const groups = view === 'series' && series === undefined
+  const onSort = (next: Sort) => {
+    if (next !== sort) {
+      change({ sort: next === 'series' ? undefined : next, order: undefined })
+      return
+    }
+    const turned = order === 'asc' ? 'desc' : 'asc'
+    change({ order: turned === defaultOrder(sort) ? undefined : turned })
+  }
   const shown: ShownProps = {
     library,
     search,
@@ -233,13 +250,14 @@ function Browse({ library }: { library: Library }) {
         )}
       </div>
 
-      {groups ? <SeriesShown {...shown} /> : <ComicsShown {...shown} />}
+      {groups ? <SeriesShown {...shown} /> : <ComicsShown {...shown} onSort={onSort} />}
     </div>
   )
 }
 
-function ComicsShown({ library, search, entry, onClear }: ShownProps) {
+function ComicsShown({ library, search, entry, onClear, onSort }: ComicsProps) {
   const navigate = useNavigate()
+  const pressedRef = useRef<Sort>(undefined)
   const { q, status, series, view, sort = 'series', order } = search
   const query = address({ library: library.id, q, series, status, sort, order })
   const paged = usePaged<ComicItem>(
@@ -248,7 +266,6 @@ function ComicsShown({ library, search, entry, onClear }: ShownProps) {
     (comic) => comic.id,
   )
   const manga = library.type === 'manga'
-  const Comics = view === 'list' ? ComicList : CoverGrid
 
   return (
     <Results
@@ -267,27 +284,37 @@ function ComicsShown({ library, search, entry, onClear }: ShownProps) {
       filtered={!!q || !!status}
       onClear={onClear}
     >
-      {(total) => (
-        <Comics
-          key={`${view} ${query}`}
-          label={browse.label}
-          total={total}
-          memoryKey={entry && `${entry} ${view} ${query}`}
-          getItem={(index) => {
+      {(total) => {
+        const shown = {
+          label: browse.label,
+          total,
+          memoryKey: entry && `${entry} ${view} ${query}`,
+          getItem: (index: number) => {
             const comic = paged.getItem(index)
             return comic && itemOf(comic, manga)
-          }}
-          onOpen={(index) =>
+          },
+          onOpen: (index: number) =>
             void navigate({
               to: '/comics/$comicId',
               params: { comicId: String(paged.getItem(index)!.id) },
               state: { fromLibrary: true },
-            })
-          }
-          failed={paged.failed}
-          onRangeChange={paged.onRangeChange}
-        />
-      )}
+            }),
+          failed: paged.failed,
+          onRangeChange: paged.onRangeChange,
+        }
+        const key = `${view} ${query}`
+        if (view !== 'list') return <CoverGrid key={key} {...shown} />
+        return (
+          <ComicList
+            key={key}
+            {...shown}
+            sort={sort}
+            order={order ?? defaultOrder(sort)}
+            onSort={onSort}
+            pressedRef={pressedRef}
+          />
+        )
+      }}
     </Results>
   )
 }

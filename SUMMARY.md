@@ -1,5 +1,19 @@
 # Summary
 
+## [2026-12-23 20:54] Commit Summary
+
+**Change Type:** Feature
+**Scope:** web
+
+**Summary:**
+The list is a table: title and series, pages, status, when the status changed, when last read and date added. The header stays at the top of the window and sorts the list or turns the order round. Narrow windows drop columns, never the sorted one. The filter names missing and unreadable comics as comics.
+
+**Rationale:**
+The list shows what it is sorted by. A row stays one link, so it opens as before, in a new tab too.
+
+**References:**
+- TODO.md: The list as a table
+
 ## [2026-12-25 01:51] Commit Summary
 
 **Change Type:** Docs
