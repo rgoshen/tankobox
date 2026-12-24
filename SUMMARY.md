@@ -53,6 +53,20 @@ scrollY moves at once, the scroll event with the next frame; Linux's WebKit relo
 
 ## [2026-12-23 22:09] Commit Summary
 
+**Change Type:** Refactor
+**Scope:** application
+
+**Summary:**
+The call that decides progress is type checked again.
+
+**Rationale:**
+Keyword arguments typed as Any hid mistakes from mypy.
+
+**References:**
+- TODO.md: The review of the reading rules
+
+## [2026-12-23 22:09] Commit Summary
+
 **Change Type:** Test
 **Scope:** reader
 
