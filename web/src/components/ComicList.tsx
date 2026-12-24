@@ -2,6 +2,7 @@
  * a row has the comic's two lines, and under them only what says how far it is read, and what it
  * is sorted by. */
 import {
+  Fragment,
   type MouseEvent,
   type ReactNode,
   type RefObject,
@@ -40,9 +41,9 @@ const COLUMNS: Column[] = ['pages', 'status', 'status_changed', 'last_read', 'ad
 const WIDTHS: Record<Column, number> = {
   pages: 5,
   status: 8,
-  status_changed: 7.5,
-  last_read: 7.5,
-  added: 7.5,
+  status_changed: 8.25,
+  last_read: 8.25,
+  added: 8.25,
 }
 const COMIC = 14
 const GAP = 0.75
@@ -68,7 +69,7 @@ function shown(width: number, sort: Sort): Column[] {
 
 function layout(width: number): Layout {
   const size = rem()
-  return { columns: 1, gap: 0, rowHeight: (width < NARROW * size ? 5 : 3.25) * size }
+  return { columns: 1, gap: 0, rowHeight: (width < NARROW * size ? 5.5 : 3.25) * size }
 }
 
 const short = new Intl.DateTimeFormat(undefined, { dateStyle: 'medium' })
@@ -95,21 +96,25 @@ function When({ at, open }: { at: string | null; open: (event: MouseEvent) => vo
 interface SortProps {
   sort: Sort
   list: ListProps
+  /** Set where the column's header can't say which of its buttons sorts the list. */
+  says?: boolean
 }
 
-function SortButton({ sort, list }: SortProps) {
+function SortButton({ sort, list, says }: SortProps) {
   const button = useRef<HTMLButtonElement>(null)
   const { pressedRef } = list
   // Sorting draws the list again, and the button that was pressed with it.
   useEffect(() => {
     if (pressedRef.current !== sort) return
     pressedRef.current = undefined
-    button.current!.focus({ preventScroll: true })
+    // Only if nothing has it: the person may have gone on to type while the list loaded.
+    if (document.activeElement === document.body) button.current!.focus({ preventScroll: true })
   }, [pressedRef, sort])
   return (
     <button
       ref={button}
       type="button"
+      data-sorted={list.sort === sort || undefined}
       onClick={() => {
         pressedRef.current = sort
         list.onSort(sort)
@@ -117,6 +122,9 @@ function SortButton({ sort, list }: SortProps) {
     >
       {browse.sorts[sort]}
       {list.sort === sort && <span aria-hidden="true">{list.order === 'asc' ? '▲' : '▼'}</span>}
+      {says && list.sort === sort && (
+        <span className="visually-hidden">{browse.sortedAs(browse.names[list.order])}</span>
+      )}
     </button>
   )
 }
@@ -139,7 +147,13 @@ function ColumnHeader({
       aria-colindex={index}
       aria-sort={sorted ? (list.order === 'asc' ? 'ascending' : 'descending') : undefined}
     >
-      {children ?? sorts.map((sort) => <SortButton key={sort} sort={sort} list={list} />)}
+      {children ??
+        sorts.map((sort, n) => (
+          <Fragment key={sort}>
+            {n > 0 && <span aria-hidden="true">/</span>}
+            <SortButton sort={sort} list={list} says={sorts.length > 1} />
+          </Fragment>
+        ))}
     </div>
   )
 }

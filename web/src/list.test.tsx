@@ -50,7 +50,7 @@ test('each column has its header, and each comic a cell in it', async () => {
   await screen.findByRole('link', { name: /Comic 2/ })
 
   expect(headers()).toEqual([
-    'TitleSeries▲',
+    'Title/Series▲, sorted A to Z',
     'Pages',
     'Status',
     'Status changed',
@@ -101,7 +101,7 @@ test.each([
 
   setGridWidth(width)
 
-  const names = headers().map((name) => (name.startsWith('TitleSeries') ? 'Comic' : name))
+  const names = headers().map((name) => (name.startsWith('Title/') ? 'Comic' : name))
   expect(names.map((name) => name.replace(/[▲▼]$/, ''))).toEqual(expected)
   expect(await grid()).toHaveAttribute('aria-colcount', String(expected.length))
   expect(cells(/Comic 2/)).toHaveLength(expected.length)
@@ -124,7 +124,7 @@ test.each([
   expect(marked).toHaveLength(1)
   expect(marked[0]).toBe(header(column))
   expect(marked[0]).toHaveAttribute('aria-sort', direction)
-  const pressed = within(marked[0]!).getByRole('button', { name: button })
+  const pressed = within(marked[0]!).getByRole('button', { name: new RegExp(`^${button}`) })
   expect(pressed).toHaveTextContent(direction === 'ascending' ? '▲' : '▼')
 })
 
@@ -265,4 +265,58 @@ test('a sort that fails leaves the focus be where it is elsewhere', async () => 
   expect(box).toHaveFocus()
   await user.keyboard('a')
   expect(box).toHaveValue('a')
+})
+
+test.each([
+  ['', 'Series, sorted A to Z', 'Title'],
+  ['&sort=title&order=desc', 'Title, sorted Z to A', 'Series'],
+])('sorted by %j, the first header tells its two sorts apart', async (sorted, used, other) => {
+  shelf(`/libraries/1?view=list${sorted}`)
+  await screen.findByRole('link', { name: /Comic 2/ })
+
+  const first = screen.getAllByRole('columnheader')[0]!
+  expect(within(first).getByText('/')).toHaveAttribute('aria-hidden', 'true')
+  expect(within(first).getByRole('button', { name: used })).toHaveAttribute('data-sorted')
+  expect(within(first).getByRole('button', { name: other })).not.toHaveAttribute('data-sorted')
+})
+
+test('a page down moves by the rows in view under the header', async () => {
+  const { server, user } = shelf()
+  server.comics = Array.from({ length: 100 }, (_, n) => comic({ id: n + 1 }))
+  // jsdom gives the page no height, so the virtualiser would not scroll at all.
+  vi.spyOn(document.documentElement, 'scrollHeight', 'get').mockReturnValue(100_000)
+  const link = (n: number) => screen.getByRole('link', { name: new RegExp(`^Comic ${n}( |$)`) })
+  await screen.findByRole('link', { name: /^Comic 1( |$)/ })
+  act(() => link(1).focus())
+
+  await user.keyboard('{PageDown}')
+
+  // 768 px of window, less 44 of header, holds 13 whole rows of 52.
+  expect(link(14)).toHaveFocus()
+  await user.keyboard('{PageUp}')
+  expect(link(1)).toHaveFocus()
+})
+
+test('a slow sort does not take the focus from the search box', async () => {
+  const { server, user } = shelf()
+  await screen.findByRole('link', { name: /Comic 2/ })
+  let answer = () => {}
+  server.on(
+    'GET',
+    '/api/comics',
+    () =>
+      new Promise<Response>((resolve) => {
+        answer = () => resolve(json({ total: 3, items: server.comics }))
+      }),
+  )
+
+  await user.click(screen.getByRole('button', { name: 'Date added' }))
+  await waitFor(() => expect(server.asked('/api/comics').at(-1)!.get('sort')).toBe('added'))
+  const search = screen.getByRole('searchbox')
+  act(() => search.focus())
+  act(() => answer())
+
+  await screen.findByRole('link', { name: /Comic 2/ })
+  await waitFor(() => expect(header('Date added')).toHaveAttribute('aria-sort', 'descending'))
+  expect(search).toHaveFocus()
 })

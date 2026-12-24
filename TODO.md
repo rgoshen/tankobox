@@ -221,6 +221,20 @@ The two failing tests, unchanged in what they assert, on Linux and macOS.
 **Risks & Tradeoffs:**
 Fonts differ between machines; a fit on one proves nothing about another.
 
+## [2026-12-23] Fix: the review of the list
+
+**Objective:**
+The list's two sorts read apart, nothing of a problem is cut, and keys and focus behave.
+
+**Approach:**
+"Title / Series" with only the one in use dark and said to sort; a page is the rows free of the header; focus returns to a header only if nothing has it; a narrow row puts the date under the status when both don't fit; wider date columns.
+
+**Tests:**
+Unit tests for the header, paging and focus; browser tests for paging, cutting at several widths with long dates, and the header's outlines.
+
+**Risks & Tradeoffs:**
+Narrow rows are a little taller.
+
 ## [2026-12-25] Fix: Review comments on the pull requests
 
 **Objective:**

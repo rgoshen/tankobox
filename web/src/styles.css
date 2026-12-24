@@ -758,10 +758,18 @@ select {
   gap: 0.25rem;
   min-width: 0;
   overflow: hidden;
+  /* The buttons reach this far out of their column, and must not be cut there. */
+  margin: 0 -0.25rem;
+  padding: 0 0.25rem;
   color: var(--ink-soft);
   font-size: 0.875rem;
   font-weight: 600;
   white-space: nowrap;
+}
+
+/* Two sorts, which must not read as one heading. */
+.virtual-head > div:first-child {
+  gap: 0.625rem;
 }
 
 .virtual-head button {
@@ -776,6 +784,7 @@ select {
   border: 0;
   color: inherit;
   font: inherit;
+  text-align: left;
   cursor: pointer;
 }
 
@@ -783,7 +792,7 @@ select {
   outline-offset: -3px;
 }
 
-.virtual-head [aria-sort] {
+.virtual-head button[data-sorted] {
   color: var(--ink);
 }
 
@@ -870,16 +879,36 @@ select {
     flex-wrap: nowrap;
   }
 
+  /* A long label takes two lines, and the two sorts keep theirs. */
+  .virtual-head > div {
+    white-space: normal;
+  }
+
   .virtual-head > div:first-child {
-    flex: 1;
+    flex: 1 0 auto;
+  }
+
+  /* The comic, then its status and date: side by side if both fit, or else one under the other,
+   * so that nothing of either is cut. */
+  .list .virtual-row {
+    display: flex;
+    flex-wrap: wrap;
   }
 
   .list .virtual-row > .cell-comic {
-    grid-column: 1 / -1;
+    flex: 0 0 100%;
   }
 
   .list .virtual-row > .cell-state {
-    grid-column: 1;
+    flex: 1 1 auto;
+  }
+
+  .list .virtual-row > .cell-fact {
+    margin-left: auto;
+  }
+
+  .state {
+    display: block;
   }
 }
 

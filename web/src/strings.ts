@@ -189,6 +189,8 @@ export const strings = {
     pagesColumn: 'Pages',
     statusColumn: 'Status',
     never: 'never',
+    // Said by the one of the two buttons of the first header that the list is sorted by.
+    sortedAs: (way: string) => `, sorted ${way}`,
     none: 'This library has no comics yet.',
     noneInSeries: 'This library has no comics in this series.',
     noneWithoutSeries: 'This library has no comics without a series.',
