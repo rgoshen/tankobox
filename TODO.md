@@ -81,6 +81,20 @@ pip-audit passes without the exception.
 **Risks & Tradeoffs:**
 Tankobox does not use `ImageMath`; if it ever does before the fix, the exception is no longer safe.
 
+## [2026-12-23] Fix: The libraries folder itself as a library
+
+**Objective:**
+With comics directly in the folder mounted at `/libraries`, "Add library" says it can't see any folders and offers nothing to choose.
+
+**Approach:**
+Test-first. The folder listing asks through `LibraryFolders` whether the libraries folder holds anything visible, not whether it has subfolders. The picker lets the top folder be chosen, and the instructions appear only when there is nothing there.
+
+**Tests:**
+Port behaviour, the API, a library at the top (overlap, offline), the picker and the add form, and a browser test with comics directly in the mounted folder.
+
+**Risks & Tradeoffs:**
+A library of the whole folder leaves no room for another: the overlap message says so.
+
 ## [2026-12-25] Fix: Review comments on the pull requests
 
 **Objective:**

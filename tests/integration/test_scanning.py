@@ -1022,6 +1022,32 @@ def test_a_linked_root_turned_elsewhere_during_a_read_changes_no_comic(
     assert env.comics()["a.cbz"].fingerprint == before
 
 
+@pytest.mark.parametrize("gone", ["emptied", "away"])
+def test_the_whole_libraries_folder_as_a_library_goes_offline_and_marks_nothing(
+    env: Env, gone: str
+) -> None:
+    whole = env.settings.libraries_dir
+    with env.sessions.begin() as session:
+        library = session.get(Library, env.library_id)
+        assert library is not None
+        library.root_path = ""
+    env.root.rmdir()
+    book(whole / "Invented 001.cbz", 1)
+    env.scan()
+    assert statuses(env) == {"Invented 001.cbz": FileStatus.PRESENT}
+
+    if gone == "emptied":
+        drop_share(whole)
+        # What a Mac leaves in a folder it has shown is not a sign that the comics are there.
+        (whole / ".DS_Store").write_bytes(b"x")
+    else:
+        whole.rename(whole.with_name("away"))
+    env.scan()
+
+    assert env.library().status is LibraryStatus.OFFLINE
+    assert statuses(env) == {"Invented 001.cbz": FileStatus.PRESENT}
+
+
 @pytest.mark.parametrize("gone", ["emptied", "removed"])
 def test_an_unreachable_library_is_offline_and_recovers(env: Env, gone: str) -> None:
     book(env.root / "a.cbz", 1)

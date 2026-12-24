@@ -1,5 +1,22 @@
 # Summary
 
+## [2026-12-23 19:32] Commit Summary
+
+**Change Type:** Fix
+**Scope:** library folders
+
+**Summary:**
+The folder listing says something is mounted when the libraries folder holds anything a scan would look at, not only when it has subfolders. `LibraryFolders` gained `holds_anything`.
+
+**Rationale:**
+Comics put straight into the folder mounted at `/libraries` counted as nothing. Hidden names, system folders and links don't count, as a scan looks at none of them.
+
+**Bug Fix Context (if applicable):**
+`mounted` was worked out from the list of subfolders.
+
+**References:**
+- TODO.md: Fix, The libraries folder itself as a library
+
 ## [2026-12-23 10:00] Commit Summary
 
 **Change Type:** Fix

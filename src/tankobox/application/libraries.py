@@ -63,7 +63,7 @@ class Folder:
 class FolderListing:
     path: str
     folders: list[Folder]
-    # Whether the libraries folder holds any folder at all.
+    # Whether the libraries folder is there and holds anything a scan would look at.
     mounted: bool
 
 
@@ -108,13 +108,23 @@ class LibraryService:
         except FolderUnreadable as error:
             raise UnusableFolder(error.reason) from None
 
+    def _holds_anything(self, path: str) -> bool:
+        try:
+            return self._folders.holds_anything(path)
+        except OutsideLibraries:
+            raise UnusableFolder(_OUTSIDE) from None
+        except FolderUnreadable as error:
+            raise UnusableFolder(error.reason) from None
+
     def folders(self, path: str) -> FolderListing:
         path, _ = self._resolve(path)
         if not path and not self._folders.is_mounted():
             return FolderListing("", [], mounted=False)
         names = self._subfolders(path)
         folders = [Folder(name, f"{path}/{name}" if path else name) for name in names]
-        return FolderListing(path, folders, mounted=bool(self._subfolders("") if path else names))
+        # A folder listed at the top is something, without asking.
+        mounted = bool(names and not path) or self._holds_anything("")
+        return FolderListing(path, folders, mounted)
 
     def libraries(self) -> list[LibraryInfo]:
         with self._uow.read() as repos:
