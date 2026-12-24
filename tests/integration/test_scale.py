@@ -144,7 +144,7 @@ def timed(client: TestClient, url: str) -> float:
 
 
 def _url(path: str, **params: Any) -> str:
-    return f"{path}?{urlencode(params)}" if params else path
+    return f"{path}?{urlencode(params, doseq=True)}" if params else path
 
 
 DEEP = COMICS - 200
@@ -156,6 +156,16 @@ REQUESTS = [
         for sort in ("series", "title", "added", "last_read", "status_changed")
         for order in ("asc", "desc")
     ),
+    *(
+        _url("/api/comics", sort=sorts.split(","), order=order.split(","), offset=DEEP, limit=200)
+        for sorts, order in [
+            ("series,title", "asc,desc"),
+            ("series,added,title", "desc,asc,asc"),
+            ("added,series", "asc,asc"),
+            ("status_changed,last_read,title", "desc,asc,desc"),
+        ]
+    ),
+    _url("/api/comics", sort=["last_read", "series"], utc_offset=330, limit=200),
     *(
         _url("/api/comics", status=status, limit=200)
         for status in ("unread", "in_progress", "read", "missing", "unreadable")

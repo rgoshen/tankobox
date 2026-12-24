@@ -169,8 +169,12 @@ export interface paths {
         };
         /**
          * List Comics
-         * @description ``order`` is ``asc`` for series and title, ``desc`` for the times: added, last_read and
-         *     status_changed.
+         * @description ``sort`` may be given several times, the main sort first, each only once; with none, it is
+         *     by series. The n-th ``order`` goes with the n-th ``sort``: without one it is ``asc`` for
+         *     series and title, ``desc`` for the times: added, last_read and status_changed.
+         *
+         *     A sort that another follows ties the comics of one series, or of one day by a clock
+         *     ``utc_offset`` minutes ahead of UTC.
          */
         get: operations["list_comics"];
         put?: never;
@@ -1600,8 +1604,9 @@ export interface operations {
                 q?: string | null;
                 series?: string | null;
                 status?: components["schemas"]["Status"] | null;
-                sort?: components["schemas"]["Sort"];
-                order?: components["schemas"]["Order"] | null;
+                sort?: components["schemas"]["Sort"][] | null;
+                order?: components["schemas"]["Order"][] | null;
+                utc_offset?: number;
                 offset?: number;
                 limit?: number;
             };

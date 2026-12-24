@@ -10,7 +10,15 @@ from sqlalchemy import Engine, func, select
 from sqlalchemy.exc import IntegrityError
 
 from tankobox.application.ports.catalog import ReadingState, Removal, SeriesGroup, StoredField
-from tankobox.domain.browsing import Filters, Order, ProgressRecord, Read, Sort, Taken
+from tankobox.domain.browsing import (
+    Filters,
+    Order,
+    ProgressRecord,
+    Read,
+    Sort,
+    SortBy,
+    Taken,
+)
 from tankobox.domain.comic import ComicFormat, FileStatus, LibraryType, Source
 from tankobox.infrastructure.db import session_factory, upgrade, write_transaction
 from tankobox.infrastructure.tables import Comic, ComicField, ComicRead, Library
@@ -18,6 +26,7 @@ from tankobox.infrastructure.unit_of_work import SqliteUnitOfWork
 
 NOW = datetime(2026, 1, 1, tzinfo=UTC)
 RECORD = ProgressRecord(2, False, NOW, "tab", 1, NOW)
+BY_SERIES = [SortBy(Sort.SERIES, Order.ASC)]
 
 
 @pytest.fixture
@@ -56,7 +65,7 @@ def uow(engine: Engine) -> SqliteUnitOfWork:
 def test_matching_comics_are_counted_and_listed_with_what_is_kept(uow: SqliteUnitOfWork) -> None:
     with uow.read() as repos:
         assert repos.catalog.count(Filters()) == 2
-        (comic,) = repos.catalog.matching(Filters(), Sort.SERIES, Order.ASC, 0, 1, ("Series",))
+        (comic,) = repos.catalog.matching(Filters(), BY_SERIES, 0, 1, ("Series",))
 
     assert (comic.id, comic.library_type, comic.progress) == (1, LibraryType.MANGA, None)
     assert comic.fields == {"Series": "Saga"}
@@ -136,7 +145,7 @@ def test_listed_comics_carry_how_often_they_were_read(uow: SqliteUnitOfWork) -> 
         apply(uow, Taken(RECORD, Read(NOW, reading)))
 
     with uow.read() as repos:
-        listed = repos.catalog.matching(Filters(), Sort.SERIES, Order.ASC, 0, 5, ())
+        listed = repos.catalog.matching(Filters(), BY_SERIES, 0, 5, ())
 
     assert [(comic.id, comic.read_count) for comic in listed] == [(1, 2), (2, 0)]
 
