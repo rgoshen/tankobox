@@ -221,6 +221,22 @@ The two failing tests, unchanged in what they assert, on Linux and macOS.
 **Risks & Tradeoffs:**
 Fonts differ between machines; a fit on one proves nothing about another.
 
+## [2026-12-24] Feature: Title and Series columns, and sort indicators
+
+**Objective:**
+The list shows the title and the series as columns of their own, and every header that sorts says so with an indicator. Then, in two later changes, several sorts at once.
+
+**Approach:**
+- A, web only: two columns, drawn triangles (two outlined, or the one solid of the way it is sorted), and a measured status column. Done.
+- B, server: the comics route takes several sorts in order.
+- C, web: a press goes ascending, descending, unsorted, and several columns are sorted at once.
+
+**Tests:**
+`web/src/list.test.tsx` for which columns show at which width and what they say; `tests/e2e/list.spec.ts` for nothing cut or overlapping, and the indicator as a browser paints it.
+
+**Risks & Tradeoffs:**
+A phone's rows are one height, so they allow for the longest status beside the sorted date even where no row has it.
+
 ## [2026-12-23] Fix: the review of the reading rules
 
 **Objective:**

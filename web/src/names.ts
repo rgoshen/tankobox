@@ -22,10 +22,19 @@ function place({ series, volume, number }: Named, manga: boolean): string {
     .join(' ')
 }
 
+interface Names {
+  title: string
+  detail?: string
+  series?: string
+}
+
 /** Its own title, or else its place in its series, or else its file's name. The second line
- * is that place, under a title. */
-export function names(comic: Named, manga: boolean): { title: string; detail?: string } {
+ * is that place, under a title. The series is what a column beside the title says: the place,
+ * or only the series' name where the title says the place already. */
+export function names(comic: Named, manga: boolean): Names {
   const within = place(comic, manga)
-  if (comic.title) return { title: comic.title, detail: within || undefined }
-  return { title: within || comic.file_name }
+  if (comic.title) {
+    return { title: comic.title, detail: within || undefined, series: within || undefined }
+  }
+  return { title: within || comic.file_name, series: comic.series || undefined }
 }
