@@ -1,5 +1,22 @@
 # Summary
 
+## [2026-12-24 11:48] Commit Summary
+
+**Change Type:** Fix
+**Scope:** web
+
+**Summary:**
+In the list, a long series name is cut and the volume and number after it are not. The title and the line under it can be read in full under the pointer, the series cell offers the link's menu, and the solid sort triangle is larger and in the middle of its box.
+
+**Rationale:**
+Found in review of the Title and Series columns. The series cell lost the span that lay over the link; the link carries the hover text instead, so that both the menu and the text are had.
+
+**Bug Fix Context (if applicable):**
+One ellipsis at the end of the whole name took the number first, so comics of a long series looked alike. The link's cover of the row lay over the spans that had the hover text.
+
+**References:**
+- TODO.md: Title and Series columns, and sort indicators
+
 ## [2026-12-24 11:23] Commit Summary
 
 **Change Type:** Feature

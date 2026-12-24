@@ -9,12 +9,11 @@ export interface Named {
   file_name: string
 }
 
-/** The series with its volume and number, as far as they are known. */
-function place({ series, volume, number }: Named, manga: boolean): string {
+/** The volume and number within a series, as far as they are known. */
+function numbers({ series, volume, number }: Named, manga: boolean): string {
   if (!series) return ''
   const words = strings.names
   return [
-    series,
     volume && words.volume(volume),
     number && (manga ? words.chapter(number) : words.issue(number)),
   ]
@@ -26,15 +25,19 @@ interface Names {
   title: string
   detail?: string
   series?: string
+  /** The volume and number that end the place in the series, wherever it is said above. */
+  numbering?: string
 }
 
 /** Its own title, or else its place in its series, or else its file's name. The second line
  * is that place, under a title. The series is what a column beside the title says: the place,
  * or only the series' name where the title says the place already. */
 export function names(comic: Named, manga: boolean): Names {
-  const within = place(comic, manga)
+  const numbering = numbers(comic, manga) || undefined
+  const within = [comic.series, numbering].filter(Boolean).join(' ')
   if (comic.title) {
-    return { title: comic.title, detail: within || undefined, series: within || undefined }
+    const place = within || undefined
+    return { title: comic.title, detail: place, series: place, numbering }
   }
-  return { title: within || comic.file_name, series: comic.series || undefined }
+  return { title: within || comic.file_name, series: comic.series || undefined, numbering }
 }

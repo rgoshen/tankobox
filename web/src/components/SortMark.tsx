@@ -3,9 +3,11 @@
  * room. The header says it in words to a screen reader. */
 import type { Order } from '../browsing'
 
-const TRIANGLES: { order: Order; way: 'up' | 'down'; points: string }[] = [
-  { order: 'asc', way: 'up', points: '5,1.5 9,6.5 1,6.5' },
-  { order: 'desc', way: 'down', points: '1,9.5 9,9.5 5,14.5' },
+// Outlined, the two are a pair, one over the other. Alone and solid, a triangle is larger and
+// in the middle: a small one in the lower half would look like an underscore.
+const TRIANGLES: { order: Order; way: 'up' | 'down'; pair: string; alone: string }[] = [
+  { order: 'asc', way: 'up', pair: '5,1.5 9,6.5 1,6.5', alone: '5,5.2 9.3,10.8 0.7,10.8' },
+  { order: 'desc', way: 'down', pair: '1,9.5 9,9.5 5,14.5', alone: '0.7,5.2 9.3,5.2 5,10.8' },
 ]
 
 export function SortMark({ order }: { order?: Order }) {
@@ -16,7 +18,7 @@ export function SortMark({ order }: { order?: Order }) {
           key={triangle.way}
           data-way={triangle.way}
           className={order ? 'solid' : 'outline'}
-          points={triangle.points}
+          points={order ? triangle.alone : triangle.pair}
         />
       ))}
     </svg>
