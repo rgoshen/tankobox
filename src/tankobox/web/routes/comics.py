@@ -54,6 +54,7 @@ class ComicItem(FromAttributes):
     reading_direction: ReadingDirection
     progress: Progress | None
     added_at: datetime
+    read_count: int
 
 
 class ComicList(BaseModel):

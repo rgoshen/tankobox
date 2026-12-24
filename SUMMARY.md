@@ -1,5 +1,19 @@
 # Summary
 
+## [2026-12-23 21:01] Commit Summary
+
+**Change Type:** Feature
+**Scope:** browse
+
+**Summary:**
+A listed comic carries its read count.
+
+**Rationale:**
+Covers show it. One grouped query for the whole page of comics, so the number of queries stays fixed.
+
+**References:**
+- TODO.md: The list as a table
+
 ## [2026-12-25 12:05] Commit Summary
 
 **Change Type:** Fix

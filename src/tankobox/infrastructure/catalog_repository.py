@@ -152,7 +152,15 @@ class SqliteCatalog:
             .limit(limit)
         )
         rows = self._session.execute(query).all()
-        fields = stored_fields(self._session, [row.id for row in rows], field_names)
+        ids = [row.id for row in rows]
+        fields = stored_fields(self._session, ids, field_names)
+        # One query for the page, not one for each comic.
+        counted = (
+            select(ComicRead.comic_id, func.count())
+            .where(ComicRead.comic_id.in_(ids))
+            .group_by(ComicRead.comic_id)
+        )
+        reads = {comic_id: count for comic_id, count in self._session.execute(counted)}
         return [
             ListedComic(
                 row.id,
@@ -164,6 +172,7 @@ class SqliteCatalog:
                 row.type,
                 None if row.ReadingProgress is None else _record(row.ReadingProgress),
                 row.added_at,
+                reads.get(row.id, 0),
                 fields[row.id],
             )
             for row in rows

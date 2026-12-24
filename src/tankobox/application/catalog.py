@@ -122,6 +122,7 @@ class Item:
     reading_direction: ReadingDirection
     progress: Progress | None
     added_at: datetime
+    read_count: int
 
 
 @dataclass(frozen=True)
@@ -165,6 +166,7 @@ def _item(comic: ListedComic) -> Item:
         reading_direction(comic.fields.get("Manga"), comic.library_type),
         None if comic.progress is None else shown_progress(comic.progress, comic.page_count),
         comic.added_at,
+        comic.read_count,
     )
 
 

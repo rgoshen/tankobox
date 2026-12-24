@@ -131,6 +131,16 @@ def test_reads_are_listed_newest_first_and_go_with_their_comic(
         assert session.scalar(select(func.count()).select_from(ComicRead)) == 0
 
 
+def test_listed_comics_carry_how_often_they_were_read(uow: SqliteUnitOfWork) -> None:
+    for reading in ("a", "b"):
+        apply(uow, Taken(RECORD, Read(NOW, reading)))
+
+    with uow.read() as repos:
+        listed = repos.catalog.matching(Filters(), Sort.SERIES, Order.ASC, 0, 5, ())
+
+    assert [(comic.id, comic.read_count) for comic in listed] == [(1, 2), (2, 0)]
+
+
 def test_the_progress_and_the_read_are_stored_together_or_not_at_all(
     uow: SqliteUnitOfWork,
 ) -> None:
