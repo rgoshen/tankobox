@@ -87,7 +87,10 @@ test('on a phone the list fits, with the status and date under each comic', asyn
   expect(date!.x).toBeGreaterThanOrEqual(status!.x + status!.width - 1)
 })
 
-test('a sort that fails leaves the focus on the way to try again', async ({ page, server }) => {
+test('a sort that fails leaves the focus on the way to try again, and a way to sort', async ({
+  page,
+  server,
+}) => {
   await server.start('flat')
   await setUp(page, server)
   const library = await addLibrary(page, server, 'comics')
@@ -104,6 +107,7 @@ test('a sort that fails leaves the focus on the way to try again', async ({ page
   await added.focus()
   await page.keyboard.press('Enter')
   await expect(again).toBeFocused()
+  await expect(page.locator('.controls select')).toHaveCount(4)
   // Failing still, it has the focus again.
   await page.keyboard.press('Enter')
   await expect(again).toBeFocused()
@@ -112,6 +116,7 @@ test('a sort that fails leaves the focus on the way to try again', async ({ page
   await page.keyboard.press('Enter')
   await expect(added).toBeFocused()
   await expect(links).toHaveCount(12)
+  await expect(page.locator('.controls select')).toHaveCount(2)
 })
 
 /** The numbers of the rows that are wholly in view, under the header. */
@@ -463,4 +468,88 @@ test('the solid triangle is large, and in the middle of its box', async ({ page,
       expect(Math.abs(triangle[at] + triangle[size] / 2 - (box[at] + box[size] / 2))).toBeLessThan(1)
     }
   }
+})
+
+/** The box under this caption. Its label holds its choices too, which a search by label reads. */
+const box = (page: Page, caption: string) =>
+  page.locator(`label:has(> span:text-is("${caption}")) select`)
+const boxes = (page: Page) =>
+  Promise.all(['Sort by', 'Order'].map((caption) => box(page, caption).count()))
+
+test('the sort boxes are there only while a column to sort by has no header', async ({
+  page,
+  server,
+}) => {
+  await server.start('titled')
+  await setUp(page, server)
+  const library = await addLibrary(page, server, 'comics')
+  // Counts the most boxes there have been at once, from before the page draws any.
+  await page.addInitScript(() => {
+    new MutationObserver(() => {
+      const now = document.querySelectorAll('.controls select').length
+      const most = Number(sessionStorage.getItem('most-boxes') ?? 0)
+      if (now > most) sessionStorage.setItem('most-boxes', String(now))
+    }).observe(document, { childList: true, subtree: true })
+  })
+  await page.setViewportSize({ width: 1280, height: 720 })
+  await page.goto(`${server.url}/libraries/${library}?view=list`)
+  const links = page.getByRole('grid').getByRole('link')
+  await expect(links).toHaveCount(6)
+
+  // With room for every header, they are never drawn, not even while the page loads.
+  expect(await boxes(page)).toEqual([0, 0])
+  expect(await page.evaluate(() => sessionStorage.getItem('most-boxes'))).toBe('2')
+
+  /** Whether they are there at this width, having checked that it goes with the headers. */
+  const at = async (width: number) => {
+    await page.setViewportSize({ width, height: 720 })
+    // The page hears of its new width with the next frame.
+    await page.evaluate(
+      () => new Promise((drawn) => requestAnimationFrame(() => requestAnimationFrame(drawn))),
+    )
+    let there = false
+    // The toolbar and the list each hear of it, so wait for them to agree.
+    await expect
+      .poll(
+        async () => {
+          const [sort, order] = await boxes(page)
+          const headers = await page.getByRole('columnheader').allTextContents()
+          const every = ['Title', 'Series', 'Status changed', 'Last read', 'Date added'].every(
+            (name) => headers.some((header) => header.startsWith(name)),
+          )
+          there = sort === 1
+          return order === sort && (sort === 0) === every
+        },
+        { message: `${width} px`, timeout: 5000 },
+      )
+      .toBe(true)
+    return there
+  }
+  // The narrowest window without them.
+  let without = 1280
+  while (!(await at(without - 1))) without--
+  expect(without).toBeGreaterThan(560)
+
+  const tops = () =>
+    page.evaluate(() => [
+      document.querySelector('.virtual')!.getBoundingClientRect().top,
+      document.documentElement.scrollWidth - innerWidth,
+    ])
+  await at(without)
+  const wide = await tops()
+  await at(without - 1)
+  // Nothing under the toolbar moves as they come and go.
+  expect(await tops()).toEqual(wide)
+
+  // One that had the focus hands it on as it goes.
+  await box(page, 'Sort by').focus()
+  await at(without)
+  await expect(box(page, 'View')).toBeFocused()
+  // Gone from the keyboard's way too: from the view box straight to the filter.
+  await page.keyboard.press('Tab')
+  await expect(box(page, 'Show')).toBeFocused()
+
+  // Covers have no headers, and so always the boxes.
+  await box(page, 'View').selectOption('covers')
+  expect(await boxes(page)).toEqual([1, 1])
 })

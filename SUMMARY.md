@@ -1,5 +1,22 @@
 # Summary
 
+## [2026-12-24 11:59] Commit Summary
+
+**Change Type:** Feature
+**Scope:** web
+
+**Summary:**
+In the list, "Sort by" and "Order" are there only while a column that sorts has no header for lack of room. Covers always have them. A box that goes with the focus on it hands it to the View box.
+
+**Rationale:**
+Asked for by the owner. The width that counts is the one where the first such column goes, which depends on the text's size and font, so the page measures it rather than using a fixed breakpoint. The column model and its ruler moved to `components/listColumns.tsx`, so that the toolbar and the list go by one set of measures, known before the first paint.
+
+**Bug Fix Context (if applicable):**
+None.
+
+**References:**
+- TODO.md: Title and Series columns, and sort indicators
+
 ## [2026-12-24 11:53] Commit Summary
 
 **Change Type:** Feature
