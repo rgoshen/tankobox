@@ -1,5 +1,22 @@
 # Summary
 
+## [2026-12-25 00:12] Commit Summary
+
+**Change Type:** Fix
+**Scope:** in-memory unit of work
+
+**Summary:**
+Renewing a session to a time without a time zone is refused, as SQLite refuses it.
+
+**Rationale:**
+Tests without a database must not accept what the real one rejects.
+
+**Bug Fix Context (if applicable):**
+Only add() checked the time zone, so renew() stored a naive time.
+
+**References:**
+- TODO.md: Review comments on the pull requests
+
 ## [2026-12-22 21:53] Commit Summary
 
 **Change Type:** Refactor

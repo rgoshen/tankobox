@@ -91,6 +91,8 @@ class _LoginSessions:
         sessions[session.token_hash] = session
 
     def renew(self, token_hash: str, expires_at: datetime, now: datetime) -> bool:
+        if expires_at.utcoffset() is None:
+            raise ValueError("a time zone is required")
         session = self.find(token_hash)
         if session is None or session.expires_at <= now:
             return False

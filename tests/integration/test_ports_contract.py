@@ -254,3 +254,15 @@ def test_a_time_without_a_zone_is_refused(uow: UnitOfWork[LoginRepositories]) ->
 
     with uow.read() as repos:
         assert repos.login_sessions.find("a") is None
+
+
+def test_a_session_is_not_renewed_to_a_time_without_a_zone(
+    uow: UnitOfWork[LoginRepositories],
+) -> None:
+    add_session(uow, "a", LATER)
+
+    with pytest.raises(REFUSED), uow.write() as repos:
+        repos.login_sessions.renew("a", LATER.replace(tzinfo=None), NOW)
+
+    with uow.read() as repos:
+        assert repos.login_sessions.find("a") == SessionRecord("a", LATER)
