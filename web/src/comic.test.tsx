@@ -296,3 +296,17 @@ test.each([
 
   expect(queryClient.getQueryData(['comic', 1])).toMatchObject({ progress: stored })
 })
+
+test('libraries that can’t be read are said, and no type is guessed', async () => {
+  const server = withComic({ fields }, 'manga')
+  server.on('GET', '/api/libraries', () => json({ detail: 'Broken.' }, 500))
+  const { user } = renderApp('/comics/1')
+
+  expect(await screen.findByRole('alert')).toHaveTextContent('Something went wrong')
+  expect(fact('Issue')).toBeUndefined()
+  await expectNoViolations()
+  server.on('GET', '/api/libraries', () => json([library({ type: 'manga' })]))
+  await user.click(screen.getByRole('button', { name: 'Try again' }))
+
+  await waitFor(() => expect(fact('Chapter')).toBe('5'))
+})

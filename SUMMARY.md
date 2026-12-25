@@ -1,5 +1,22 @@
 # Summary
 
+## [2026-12-25 00:18] Commit Summary
+
+**Change Type:** Fix
+**Scope:** comic page
+
+**Summary:**
+If the libraries can't be read, the comic page says so and offers to try again.
+
+**Rationale:**
+Guessing comics names a manga chapter an issue.
+
+**Bug Fix Context (if applicable):**
+Only the comic's own error was shown.
+
+**References:**
+- TODO.md: Review comments on the pull requests
+
 ## [2026-12-25 00:17] Commit Summary
 
 **Change Type:** Fix

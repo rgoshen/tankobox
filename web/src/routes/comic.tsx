@@ -37,6 +37,19 @@ function Loaded({ id }: { id: number }) {
     )
   }
   if (!comic.data || libraries.isPending) return <Loading />
+  // Without its library the page can't know a chapter from an issue, so it says so.
+  if (libraries.error && !libraries.data) {
+    return (
+      <>
+        <p className="error" role="alert">
+          {errorText(libraries.error)}
+        </p>
+        <button type="button" onClick={() => void libraries.refetch()}>
+          {strings.tryAgain}
+        </button>
+      </>
+    )
+  }
   const library = libraries.data?.find((l) => l.id === comic.data.library_id)
   return <Page comic={comic.data} manga={library?.type === 'manga'} />
 }
