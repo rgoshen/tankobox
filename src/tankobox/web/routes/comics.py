@@ -164,15 +164,18 @@ def list_comics(
     limit: Limit = 50,
 ) -> ComicList:
     """``sort`` may be given several times, the main sort first, each only once; with none, it is
-    by series. The n-th ``order`` goes with the n-th ``sort``: without one it is ``asc`` for
-    series and title, ``desc`` for the times: added, last_read and status_changed.
+    by series. The n-th ``order`` goes with the n-th ``sort``. With one sort it may be left out,
+    and is then ``asc`` for series and title, ``desc`` for the times: added, last_read and
+    status_changed. With several, give as many orders as sorts.
 
     A sort that another follows ties the comics of one series, or of one day by a clock
     ``utc_offset`` minutes ahead of UTC.
     """
     sorts, orders = sort or [], order or []
-    if len(orders) > max(1, len(sorts)):
-        problem = {"loc": ("query", "order"), "msg": "there are more orders than sorts"}
+    # With several, a missing order would put a list the wrong way round without a word.
+    wrong = len(orders) != len(sorts) if len(sorts) > 1 else len(orders) > 1
+    if wrong:
+        problem = {"loc": ("query", "order"), "msg": "give one order for each sort"}
         raise RequestValidationError([problem])
     filters = Filters(library, q, series, status)
     total, items = catalog.comics(filters, sorts, orders, offset, limit, utc_offset)

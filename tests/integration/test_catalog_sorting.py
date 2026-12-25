@@ -1,12 +1,14 @@
 """The order comics are listed in, by one sort or several, against a plain Python sort."""
 
 import random
+import re
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass
 from datetime import UTC, date, datetime, timedelta
 from typing import Any
 
-from sqlalchemy import Engine
+import pytest
+from sqlalchemy import Engine, event
 
 from tankobox.domain.browsing import Filters, Order, Sort, SortBy
 from tankobox.domain.comic import ComicFormat, LibraryType
@@ -73,6 +75,8 @@ def _keys(sorts: Sequence[SortBy], utc_offset: int) -> list[Key]:
             keys += [(lambda c: c.title, False, False), (lambda c: c.id, False, False)]
         return keys
     if sorts[-1].sort is not Sort.SERIES:
+        if Sort.SERIES not in used:
+            keys.append((lambda c: c.series, False, True))
         keys += [(lambda c: c.volume, False, False), (lambda c: c.number, False, False)]
         if Sort.TITLE not in used:
             keys.append((lambda c: c.title, False, False))
@@ -170,3 +174,22 @@ def test_any_sorts_give_the_order_a_plain_sort_does(engine: Engine) -> None:
             assert [c.id for c in listed] == _expected(comics, sorts, utc_offset)[offset:], (
                 f"trial {trial}: {sorts} at {utc_offset}"
             )
+
+
+@pytest.mark.parametrize(
+    "sorts",
+    [[sort] for sort in Sort]
+    + [[Sort.SERIES, Sort.TITLE], [Sort.ADDED, Sort.SERIES], [Sort.LAST_READ, Sort.ADDED]],
+)
+@pytest.mark.parametrize("order", list(Order))
+def test_every_order_ends_with_the_id(engine: Engine, sorts: list[Sort], order: Order) -> None:
+    # SQLite happens to give ties by id, so paging alone would not show that this is missing.
+    uow = _store(engine, [])
+    asked: list[str] = []
+    event.listen(engine, "before_cursor_execute", lambda *call: asked.append(call[2]))
+
+    with uow.read() as repos:
+        repos.catalog.matching(Filters(), [SortBy(sort, order) for sort in sorts], 0, 1, ())
+
+    ordered = next(sql for sql in asked if "ORDER BY" in sql).split("ORDER BY")[1]
+    assert re.search(r"comic\.id (ASC|DESC)\s+LIMIT", ordered), ordered

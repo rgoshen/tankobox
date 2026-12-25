@@ -135,9 +135,12 @@ def _ordering(sorts: Sequence[SortBy], utc_offset: int) -> list[ColumnElement[An
     columns += _compared(last)
     if last.sort is not Sort.SERIES:
         if earlier:
-            # What still ties is in the library's usual order.
+            # What still ties is in the library's usual order, by what is not sorted by yet.
+            used = {by.sort for by in sorts}
+            if Sort.SERIES not in used:
+                columns += [Comic.series_sort.is_(None), Comic.series_sort.asc()]
             columns += [Comic.volume_sort.asc(), Comic.number_sort.asc()]
-            if all(by.sort is not Sort.TITLE for by in sorts):
+            if Sort.TITLE not in used:
                 columns.append(Comic.title_sort.asc())
             columns.append(Comic.id.asc())
         elif last.sort is Sort.TITLE:

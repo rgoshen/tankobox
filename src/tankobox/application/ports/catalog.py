@@ -101,8 +101,8 @@ class CatalogRepository(Protocol):
         field_names: Collection[str],
         utc_offset: int = 0,
     ) -> list[ListedComic]:
-        """The matching comics from ``offset``, ordered by the sorts, the main one first. Equal
-        ones are always in the same order.
+        """The matching comics from ``offset``, ordered by the sorts, the main one first: there
+        must be at least one. Equal ones are always in the same order.
 
         A sort that another follows ties comics of one series, or of one day by a clock
         ``utc_offset`` minutes ahead of UTC.

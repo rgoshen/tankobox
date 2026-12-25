@@ -165,7 +165,13 @@ REQUESTS = [
             ("status_changed,last_read,title", "desc,asc,desc"),
         ]
     ),
-    _url("/api/comics", sort=["last_read", "series"], utc_offset=330, limit=200),
+    _url(
+        "/api/comics",
+        sort=["last_read", "series"],
+        order=["desc", "asc"],
+        utc_offset=330,
+        limit=200,
+    ),
     *(
         _url("/api/comics", status=status, limit=200)
         for status in ("unread", "in_progress", "read", "missing", "unreadable")

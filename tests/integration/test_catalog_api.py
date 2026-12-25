@@ -236,16 +236,35 @@ def test_a_later_sort_orders_what_ties_by_series(api: Catalog) -> None:
     api.scan()
 
     # The series alone ties, so the volumes don't count before the title does.
-    assert api.names(sort=["series", "title"]) == ["d.cbz", "c.cbz", "b.cbz", "a.cbz"]
+    both = ["asc", "asc"]
+    assert api.names(sort=["series", "title"], order=both) == ["d.cbz", "c.cbz", "b.cbz", "a.cbz"]
     assert api.names(sort=["series", "title"], order=["asc", "desc"]) == [
         "b.cbz", "c.cbz", "d.cbz", "a.cbz",
     ]  # fmt: skip
     # The last sort compares all that it does alone.
-    assert api.names(sort=["title", "series"]) == ["d.cbz", "a.cbz", "c.cbz", "b.cbz"]
-    # A direction left out is the sort's usual one.
-    assert api.names(sort=["series", "title"], order=["desc"]) == [
-        "a.cbz", "d.cbz", "c.cbz", "b.cbz",
+    assert api.names(sort=["title", "series"], order=both) == [
+        "d.cbz", "a.cbz", "c.cbz", "b.cbz",
     ]  # fmt: skip
+
+
+def test_what_ties_after_several_sorts_is_by_series_volume_number_and_title(api: Catalog) -> None:
+    for name, fields in [
+        ("a", {"Series": "Beta", "Volume": "1"}),
+        ("b", {"Series": "Alpha", "Volume": "2"}),
+        ("c", {}),
+        ("d", {"Series": "Alpha", "Volume": "1", "Number": "2"}),
+        ("e", {"Series": "Alpha", "Volume": "1", "Number": "1"}),
+    ]:
+        api.add(f"{name}.cbz", "manga", **fields)
+    api.scan()
+    with write_transaction(api.sessions) as session:
+        session.execute(text("UPDATE comic SET series_sort = NULL WHERE relative_path = 'c.cbz'"))
+
+    # None has been read, so both sorts tie them all. Comics with no series come last.
+    for order in (["asc", "asc"], ["desc", "desc"]):
+        assert api.names(sort=["last_read", "status_changed"], order=order) == [
+            "e.cbz", "d.cbz", "b.cbz", "a.cbz", "c.cbz",
+        ]  # fmt: skip
 
 
 @pytest.mark.parametrize(
@@ -296,7 +315,10 @@ def test_pages_through_ties_of_several_sorts_neither_repeat_nor_miss(
         api.add(f"{name}.cbz", Series="Same", Title="Same")
     api.scan()
 
-    pages = [api.get("/api/comics", sort=sorts, offset=at, limit=2) for at in (0, 2, 4, 6)]
+    order = ["asc"] * len(sorts)
+    pages = [
+        api.get("/api/comics", sort=sorts, order=order, offset=at, limit=2) for at in (0, 2, 4, 6)
+    ]
 
     ids = [item["id"] for page in pages for item in page["items"]]
     assert len(ids) == len(set(ids)) == 7
@@ -310,6 +332,9 @@ def test_pages_through_ties_of_several_sorts_neither_repeat_nor_miss(
         {"sort": ["title", "added", "title"]},
         {"sort": "title", "order": ["asc", "desc"]},
         {"order": ["asc", "desc"]},
+        {"sort": ["title", "added"]},
+        {"sort": ["title", "added"], "order": "asc"},
+        {"sort": ["title", "added", "series"], "order": ["asc", "desc"]},
         {"sort": ["title", "added"], "order": ["asc", "up"]},
         {"utc_offset": 841},
         {"utc_offset": -841},

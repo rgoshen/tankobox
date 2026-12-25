@@ -189,16 +189,20 @@ function SortBoxes({
   )
 }
 
-/** What is asked of the server. Each sort and its order is a value of its own, and with more
- * than one, how far ahead of UTC this clock is, by which days are told apart. */
+/** What is asked of the server. Each sort and its order is a value of its own. With more than
+ * one, every order is said, and how many minutes ahead of UTC this clock is, by which days are
+ * told apart. */
 function comicsQuery(shown: Record<string, string | number | undefined>, sorts: SortBy[]) {
   // With none, the library's own order, which is by series.
   const asked = sorts.length ? sorts : [{ sort: 'series' as const, order: 'asc' as const }]
   const query = new URLSearchParams(address(shown))
   for (const { sort } of asked) query.append('sort', sort)
-  if (asked.some((by) => by.order !== defaultOrder(by.sort))) {
+  if (asked.length > 1 || asked[0]!.order !== defaultOrder(asked[0]!.sort)) {
     for (const { order } of asked) query.append('order', order)
   }
+  // `getTimezoneOffset` counts the other way. This is the offset of today, so where clocks
+  // change, a comic near midnight from the other half of the year may count as the next day's,
+  // which is accepted.
   if (asked.length > 1) query.set('utc_offset', String(-new Date().getTimezoneOffset()))
   return query.toString()
 }
