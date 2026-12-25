@@ -1,5 +1,57 @@
 # Summary
 
+## [2026-12-25 00:13] Commit Summary
+
+**Change Type:** Fix
+**Scope:** supervisor
+
+**Summary:**
+On Linux a process group that may not be signalled is looked at, and counts as there while anything in it runs.
+
+**Rationale:**
+macOS refuses a group of ended processes only, so it keeps counting as gone there. Where nothing of the group can be seen, it counts as gone, or the replacement would wait for good.
+
+**Bug Fix Context (if applicable):**
+PermissionError was taken as nothing left, so a replacement could start beside a running process.
+
+**References:**
+- TODO.md: Review comments on the pull requests
+
+## [2026-12-23 07:01] Commit Summary
+
+**Change Type:** Fix
+**Scope:** container
+
+**Summary:**
+The supervisor no longer waits for a process that has ended but that nobody has reaped before it starts a replacement.
+
+**Rationale:**
+A process group exists until its last member is reaped, so waiting for the group to empty depended on whatever inherits orphans.
+
+A replacement that has waited 5 seconds for what cannot be killed now says so, once.
+
+**Bug Fix Context (if applicable):**
+Run under a parent that never reaps, as `su` is, a killed `unar` stayed a zombie and the replacement never started. It showed as a test run that hung on Linux. On Linux the members' states are now read from `/proc`; macOS refuses to signal a group of ended processes, which is taken as the answer there.
+
+**References:**
+- TODO.md: Feature, Part B first usable version (plan Task 17)
+
+## [2026-12-23 07:00] Commit Summary
+
+**Change Type:** Feature
+**Scope:** container
+
+**Summary:**
+`tankobox serve` upgrades the database and then runs the web and worker processes, restarting one that ends. SIGTERM and SIGINT stop both and exit 0; what is still running after 20 seconds is killed. After 5 restarts in 60 seconds the other process is stopped and the command exits with 1. `tankobox web` and `tankobox worker` run one process.
+
+**Rationale:**
+The database is upgraded once, before either process starts, as two that create it at once find it locked. Each process leads its own process group, so that the `unar` and `djxl` it leaves behind can be killed, and a replacement starts only when the group is empty. The waits before a restart double, from half a second to 8. Signals are only noted by the handlers and acted on by the loop, so that one arriving during the upgrade or between the two starts leaves nothing behind. A configuration folder that can't be written and library folders that can't be read are said in one line each.
+
+A signal that arrives while Python is still importing the application is collected too: the handlers are installed first, by a module that imports only the standard library.
+
+**References:**
+- TODO.md: Feature, Part B first usable version (plan Task 17)
+
 ## [2026-12-23 06:59] Commit Summary
 
 **Change Type:** Fix
