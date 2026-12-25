@@ -1,5 +1,19 @@
 # Summary
 
+## [2026-12-22 21:44] Commit Summary
+
+**Change Type:** Docs
+**Scope:** spikes
+
+**Summary:**
+Findings of the ComicTagger spike: matching, limits, the built-in key and the cost for each comic.
+
+**Rationale:**
+They let plan 5 choose between adapting ComicTagger and writing our own client. Only counts and scores are recorded.
+
+**References:**
+- TODO.md: Task 2, ComicTagger spike
+
 ## [2026-12-25 00:16] Commit Summary
 
 **Change Type:** Fix
