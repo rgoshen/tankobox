@@ -35,8 +35,14 @@ function shelf(address = '/libraries/1?view=list') {
 
 const grid = () => screen.findByRole('grid', { name: 'Comics' })
 const headers = () => screen.getAllByRole('columnheader').map((h) => h.textContent.trim())
-const header = (name: string) =>
-  screen.getByRole('columnheader', { name: new RegExp(name) })
+const header = (name: string) => screen.getByRole('columnheader', { name })
+/** The triangles of a header's indicator, each by its way and whether it is solid. */
+const mark = (name: string) =>
+  [...header(name).querySelectorAll('svg polygon')].map(
+    (triangle) => `${triangle.getAttribute('data-way')} ${triangle.getAttribute('class')}`,
+  )
+const BOTH = ['up outline', 'down outline']
+const SORTABLE = ['Title', 'Series', 'Status changed', 'Last read', 'Date added']
 const row = (title: RegExp) => screen.getByRole('link', { name: title }).closest('[role="row"]')!
 const cells = (title: RegExp) =>
   within(row(title) as HTMLElement)
@@ -50,27 +56,29 @@ test('each column has its header, and each comic a cell in it', async () => {
   await screen.findByRole('link', { name: /Comic 2/ })
 
   expect(headers()).toEqual([
-    'Title/Series▲, sorted A to Z',
+    'Title',
+    'Series',
     'Pages',
     'Status',
     'Status changed',
     'Last read',
     'Date added',
   ])
-  expect(await grid()).toHaveAttribute('aria-colcount', '6')
+  expect(await grid()).toHaveAttribute('aria-colcount', '7')
   // The header is a row of the grid.
   expect(await grid()).toHaveAttribute('aria-rowcount', '4')
   expect(row(/Comic 1/)).toHaveAttribute('aria-rowindex', '2')
   expect(cells(/Comic 1/)).toEqual([
-    'Comic 1 Saga #1',
+    'Comic 1',
+    'Saga #1',
     '20 pages',
     'Read',
     short(LATER),
     short(LATER),
     short(WHEN),
   ])
-  expect(cells(/Comic 2/)[2]).toBe('Page 5 of 20')
-  expect(cells(/Comic 3/).slice(2)).toEqual(['Unread', '–never', '–never', short(WHEN)])
+  expect(cells(/Comic 2/)[3]).toBe('Page 5 of 20')
+  expect(cells(/Comic 3/).slice(3)).toEqual(['Unread', '–never', '–never', short(WHEN)])
   expect(row(/Comic 1/).querySelector('time')).toHaveAttribute('datetime', LATER)
   expect(row(/Comic 1/).querySelector('time')!.title).toContain('2026')
   expect(screen.getByRole('link', { name: /Comic 2/ })).toHaveAccessibleDescription('Page 5 of 20')
@@ -85,36 +93,95 @@ test('a comic whose file has a problem says so as its status', async () => {
 
   await screen.findByRole('link', { name: /Comic 1/ })
 
-  expect(cells(/Comic 1/)[2]).toBe('Missing: its file is gone')
+  expect(cells(/Comic 1/)[3]).toBe('Missing: its file is gone')
+})
+
+test('the title and the series are told apart, however a comic is named', async () => {
+  const server = new Server()
+  server.libraries = [library({ comic_count: 4 })]
+  server.comics = [
+    comic({ id: 1, title: 'The Siege', series: 'Saga', volume: '2', number: '7' }),
+    comic({ id: 2, title: null, series: 'Saga', volume: '2', number: '8' }),
+    comic({ id: 3, title: 'Alone', series: null }),
+    comic({ id: 4, title: null, series: null, file_name: 'loose.cbz' }),
+  ]
+  renderApp('/libraries/1?view=list')
+  await screen.findByRole('link', { name: /Siege/ })
+
+  expect(cells(/Siege/).slice(0, 2)).toEqual(['The Siege', 'Saga Vol. 2 #7'])
+  expect(cells(/#8/).slice(0, 2)).toEqual(['Saga Vol. 2 #8', 'Saga'])
+  expect(cells(/Alone/).slice(0, 2)).toEqual(['Alone', '–No series'])
+  expect(cells(/loose/).slice(0, 2)).toEqual(['loose.cbz', '–No series'])
+  expect(screen.getByRole('link', { name: 'The Siege' })).toBeVisible()
+  // Each is whole where it may be cut short.
+  expect(screen.getByText('The Siege')).toHaveAttribute('title', 'The Siege')
+  expect(screen.getByText('Saga Vol. 2 #7')).toHaveAttribute('title', 'Saga Vol. 2 #7')
+  await expectNoViolations()
 })
 
 test.each([
-  [800, '', ['Comic', 'Status', 'Status changed', 'Last read', 'Date added']],
-  [700, '', ['Comic', 'Status', 'Status changed', 'Last read']],
-  [600, '', ['Comic', 'Status', 'Status changed']],
-  [700, '&sort=added', ['Comic', 'Status', 'Status changed', 'Date added']],
-  [358, '', ['Comic', 'Status']],
-  [358, '&sort=last_read', ['Comic', 'Status', 'Last read']],
-])('at %i px%s the columns are %j', async (width, sorted, expected) => {
+  [1000, '', 'Title,Series,Pages,Status,Status changed,Last read,Date added'],
+  [950, '', 'Title,Series,Status,Status changed,Last read,Date added'],
+  [800, '', 'Title,Series,Status,Status changed,Last read'],
+  [700, '', 'Title,Series,Status,Status changed'],
+  [600, '', 'Title,Series,Status'],
+  [700, '&sort=added', 'Title,Series,Status,Date added'],
+  // The series goes last, but not if it is the sort.
+  [600, '&sort=added', 'Title,Status,Date added'],
+  [600, '&sort=series', 'Title,Series,Status'],
+  [358, '', 'Title,Series,Status'],
+  [358, '&sort=title', 'Title,Status'],
+  [358, '&sort=last_read', 'Title,Status,Last read'],
+])('at %i px%s the columns are %s', async (width, sorted, expected) => {
   shelf(`/libraries/1?view=list${sorted}`)
   await screen.findByRole('link', { name: /Comic 2/ })
 
   setGridWidth(width)
 
-  const names = headers().map((name) => (name.startsWith('Title/') ? 'Comic' : name))
-  expect(names.map((name) => name.replace(/[▲▼]$/, ''))).toEqual(expected)
-  expect(await grid()).toHaveAttribute('aria-colcount', String(expected.length))
-  expect(cells(/Comic 2/)).toHaveLength(expected.length)
+  expect(headers().join()).toBe(expected)
+  const columns = expected.split(',').length
+  expect(await grid()).toHaveAttribute('aria-colcount', String(columns))
+  expect(cells(/Comic 2/)).toHaveLength(columns)
 })
 
 test.each([
-  ['', 'Series', 'Series', 'ascending'],
-  ['&sort=title', 'Series', 'Title', 'ascending'],
-  ['&sort=title&order=desc', 'Series', 'Title', 'descending'],
-  ['&sort=added', 'Date added', 'Date added', 'descending'],
-  ['&sort=last_read&order=asc', 'Last read', 'Last read', 'ascending'],
-  ['&sort=status_changed', 'Status changed', 'Status changed', 'descending'],
-])('sorted by %j, the header %s says so', async (sorted, column, button, direction) => {
+  [1000, '', ['Comic 1', 'Saga #1']],
+  // No column for it: under the title.
+  [600, '&sort=added', ['Comic 1 Saga #1']],
+  [358, '&sort=title', ['Comic 1 Saga #1']],
+  // On two lines it is under the title still, as the Series column's cell.
+  [358, '&sort=series', ['Comic 1', 'Saga #1']],
+])('at %i px%s the series is said once', async (width, sorted, expected) => {
+  shelf(`/libraries/1?view=list${sorted}`)
+  await screen.findByRole('link', { name: /Comic 2/ })
+
+  setGridWidth(width)
+
+  expect(cells(/Comic 1/).slice(0, expected.length)).toEqual(expected)
+  expect(within(row(/Comic 1/) as HTMLElement).getAllByText('Saga #1')).toHaveLength(1)
+})
+
+test('on two lines a series that the title says is heard, not seen again', async () => {
+  const server = new Server()
+  server.libraries = [library({ comic_count: 1 })]
+  server.comics = [comic({ id: 1, title: null, series: 'Saga', number: '8' })]
+  renderApp('/libraries/1?view=list')
+  await screen.findByRole('link', { name: /Saga #8/ })
+
+  setGridWidth(358)
+
+  const series = within(row(/Saga #8/) as HTMLElement).getByText('Saga')
+  expect(series).toHaveClass('visually-hidden')
+})
+
+test.each([
+  ['', 'Series', 'ascending', 'up solid'],
+  ['&sort=title', 'Title', 'ascending', 'up solid'],
+  ['&sort=title&order=desc', 'Title', 'descending', 'down solid'],
+  ['&sort=added', 'Date added', 'descending', 'down solid'],
+  ['&sort=last_read&order=asc', 'Last read', 'ascending', 'up solid'],
+  ['&sort=status_changed', 'Status changed', 'descending', 'down solid'],
+])('sorted by %j, only the header %s says so', async (sorted, column, direction, triangle) => {
   shelf(`/libraries/1?view=list${sorted}`)
   await screen.findByRole('link', { name: /Comic 2/ })
 
@@ -124,8 +191,15 @@ test.each([
   expect(marked).toHaveLength(1)
   expect(marked[0]).toBe(header(column))
   expect(marked[0]).toHaveAttribute('aria-sort', direction)
-  const pressed = within(marked[0]!).getByRole('button', { name: new RegExp(`^${button}`) })
-  expect(pressed).toHaveTextContent(direction === 'ascending' ? '▲' : '▼')
+  for (const name of SORTABLE) {
+    expect(mark(name), name).toEqual(name === column ? [triangle] : BOTH)
+    const button = within(header(name)).getByRole('button', { name })
+    expect(button.querySelector('svg')).toHaveAttribute('aria-hidden', 'true')
+    expect(button.hasAttribute('data-sorted'), name).toBe(name === column)
+  }
+  for (const name of ['Pages', 'Status']) {
+    expect(header(name).querySelector('button, svg')).toBeNull()
+  }
 })
 
 test('pressing a header sorts by it, then turns it round, keeping the focus', async () => {
@@ -170,14 +244,16 @@ test('the arrows move between comics, and leave the headers be', async () => {
 })
 
 test.each([
-  [{}, false],
-  [{ ctrlKey: true }, true],
-])('a press on a date opens its comic, with %o', async (keys, elsewhere) => {
+  ['date', 'time', {}, false],
+  ['date', 'time', { ctrlKey: true }, true],
+  ['series', '.cell-series [title]', {}, false],
+  ['series', '.cell-series [title]', { ctrlKey: true }, true],
+])('a press on a %s opens its comic (%s, %o)', async (_, part, keys, elsewhere) => {
   const opened = vi.spyOn(window, 'open').mockImplementation(() => null)
   const { history } = shelf()
   await screen.findByRole('link', { name: /Comic 1/ })
 
-  fireEvent.click(row(/Comic 1/).querySelector('time')!, keys)
+  fireEvent.click(row(/Comic 1/).querySelector(part)!, keys)
 
   if (elsewhere) {
     expect(opened).toHaveBeenCalledWith('/comics/1', '_blank', 'noopener')
@@ -267,19 +343,6 @@ test('a sort that fails leaves the focus be where it is elsewhere', async () => 
   expect(box).toHaveValue('a')
 })
 
-test.each([
-  ['', 'Series, sorted A to Z', 'Title'],
-  ['&sort=title&order=desc', 'Title, sorted Z to A', 'Series'],
-])('sorted by %j, the first header tells its two sorts apart', async (sorted, used, other) => {
-  shelf(`/libraries/1?view=list${sorted}`)
-  await screen.findByRole('link', { name: /Comic 2/ })
-
-  const first = screen.getAllByRole('columnheader')[0]!
-  expect(within(first).getByText('/')).toHaveAttribute('aria-hidden', 'true')
-  expect(within(first).getByRole('button', { name: used })).toHaveAttribute('data-sorted')
-  expect(within(first).getByRole('button', { name: other })).not.toHaveAttribute('data-sorted')
-})
-
 test('a page down moves by the rows in view under the header', async () => {
   const { server, user } = shelf()
   server.comics = Array.from({ length: 100 }, (_, n) => comic({ id: n + 1 }))
@@ -341,22 +404,40 @@ test('a column is as wide as its widest text, where that is more than its usual 
   const head = screen.getAllByRole('row')[0]!
   expect(head.style.gridTemplateColumns).toBe(
     // 200 px and two to spare, at 16 px to the rem.
-    'minmax(0px, 1fr) 5rem 8rem 8.25rem 8.25rem 12.625rem',
+    'minmax(0px, 3fr) minmax(0px, 2fr) 5rem 8rem 8.25rem 8.25rem 12.625rem',
   )
 })
 
 test('where wide text leaves too little room, a column goes', async () => {
   measuring({ status_changed: 190, last_read: 190, added: 190 })
-  setGridWidth(900)
+  setGridWidth(1000)
   shelf()
   await screen.findByRole('link', { name: /Comic 2/ })
 
   expect(headers()).not.toContain('Pages')
 })
 
+test('the status column is wide enough for its longest text on two lines', async () => {
+  // Ten pixels a letter of the longest line that is drawn.
+  Object.defineProperty(HTMLElement.prototype, 'offsetWidth', {
+    configurable: true,
+    get(this: HTMLElement) {
+      if (this.dataset.column !== 'status') return 0
+      return 10 * Math.max(...this.dataset.text!.split('\n').map((line) => line.length))
+    },
+  })
+  onTestFinished(() => void Reflect.deleteProperty(HTMLElement.prototype, 'offsetWidth'))
+  setGridWidth(1200)
+  shelf()
+  await screen.findByRole('link', { name: /Comic 2/ })
+
+  // "Unreadable: it" over "can’t be opened": 150 px and two to spare, at 16 px to the rem.
+  expect(screen.getAllByRole('row')[0]!.style.gridTemplateColumns).toContain(' 9.5rem ')
+})
+
 test.each([
   ['fits', 200, '88px'],
-  ['does not', 320, '108px'],
+  ['does not', 320, '116px'],
 ])('a narrow row is taller where the label and date %s on a line', async (_, wide, height) => {
   measuring({ added: wide })
   setGridWidth(300)
@@ -380,4 +461,17 @@ test('a header pressed for a sort that failed has the focus once trying again wo
   await user.click(again)
 
   await waitFor(() => expect(screen.getByRole('button', { name: /Date added/ })).toHaveFocus())
+})
+
+test.each([
+  ['share a line', 60, '88px'],
+  // Title, series, status and date, a line each, with 4 px to spare above and below.
+  ['cannot', 150, '92px'],
+])('a narrow row has room where status and date %s', async (_, status, height) => {
+  measuring({ added: 200, status })
+  setGridWidth(300)
+  shelf('/libraries/1?view=list&sort=added')
+  await screen.findByRole('link', { name: /Comic 2/ })
+
+  expect((row(/Comic 2/) as HTMLElement).style.height).toBe(height)
 })

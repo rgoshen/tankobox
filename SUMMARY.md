@@ -1,5 +1,36 @@
 # Summary
 
+## [2026-12-25 00:34] Commit Summary
+
+**Change Type:** Docs
+**Scope:** list
+
+**Summary:**
+A comment no longer calls a narrow row two lines.
+
+**Rationale:**
+The row is the comic's two lines with the status and date under them.
+
+**References:**
+- TODO.md: Review comments on the pull requests
+
+## [2026-12-24 11:01] Commit Summary
+
+**Change Type:** Feature
+**Scope:** web
+
+**Summary:**
+The list has Title and Series as columns of their own. Each header that sorts shows two outlined triangles, or the one solid triangle of its way, drawn as SVG. The status column is measured, and a phone's row is as tall as its title, series, status and date need.
+
+**Rationale:**
+Asked for by the owner. The series is under the title only where it has no column. The indicator is its own component, so that a place among several sorts can join it.
+
+**Bug Fix Context (if applicable):**
+"Unreadable: it can't be opened" was cut with wider letter spacing, its column being a fixed width. On a phone sorted by a date, a comic with its own title could run into the next row: the height allowed for the date wrapping, not for it stacking under the status.
+
+**References:**
+- TODO.md: Title and Series columns, and sort indicators
+
 ## [2026-12-25 02:06] Commit Summary
 
 **Change Type:** Docs

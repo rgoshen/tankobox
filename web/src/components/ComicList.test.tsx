@@ -11,6 +11,7 @@ const item = (index: number): ListItem => ({
   title: `Comic ${index}`,
   cover: null,
   detail: 'Saga #3',
+  series: 'Saga #3',
   pages: '20 pages',
   status: 'Read',
   state: 'Read',
@@ -41,7 +42,7 @@ function show(total = 20_000) {
   return { user, onOpen }
 }
 
-const link = (index: number) => screen.getByRole('link', { name: `Comic ${index} Saga #3` })
+const link = (index: number) => screen.getByRole('link', { name: `Comic ${index}` })
 
 test('draws only the rows near the view, each with what is known of the comic', async () => {
   show()
@@ -49,8 +50,9 @@ test('draws only the rows near the view, each with what is known of the comic', 
   expect(screen.getAllByRole('link').length).toBeLessThan(100)
   // The header is a row too.
   expect(screen.getByRole('grid')).toHaveAttribute('aria-rowcount', '20001')
-  expect(screen.getByRole('grid')).toHaveAttribute('aria-colcount', '6')
-  expect(link(0)).toHaveAccessibleName('Comic 0 Saga #3')
+  expect(screen.getByRole('grid')).toHaveAttribute('aria-colcount', '7')
+  expect(link(0)).toHaveAccessibleName('Comic 0')
+  expect(screen.getAllByRole('gridcell')[1]).toHaveTextContent('Saga #3')
   expect(link(0)).toHaveAccessibleDescription('Read')
   await expectNoViolations()
 })

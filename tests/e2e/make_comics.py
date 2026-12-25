@@ -26,6 +26,14 @@ def comic(name: str, pages: int, first: int = 0) -> None:
     make_cbz(path, files=files)
 
 
+def titled(name: str, first: int, **fields: str) -> None:
+    """A comic of four pages whose ``ComicInfo.xml`` says these of it."""
+    inside = "".join(f"<{field}>{value}</{field}>" for field, value in fields.items())
+    files = [(page_name(n), page_image(first + n)) for n in range(4)]
+    files.append(("ComicInfo.xml", f"<ComicInfo>{inside}</ComicInfo>".encode()))
+    make_cbz(out / name, files=files)
+
+
 def scanned_page(number: int) -> bytes:
     """A page as large as a scanned one, grainy so that it takes time to decode."""
     image = Image.effect_noise((1600, 2400), 24).convert("RGB")
@@ -43,6 +51,15 @@ elif wanted == "flat":
 elif wanted == "shelf":
     # Comics of several pages, so that one can be part of the way read.
     for issue in range(6):
+        comic(f"Invented Comic {issue + 1:03}.cbz", pages=4, first=issue * 4)
+elif wanted == "titled":
+    # Some with titles of their own, which have the series beside them, and some without.
+    long = "A very long invented name " * 5
+    harbour = "Paper Harbour"
+    titled("Invented Comic 001.cbz", 0, Title="The Lantern Road", Series=harbour, Number="4")
+    titled("Invented Comic 002.cbz", 4, Title=long, Series=long, Number="1234")
+    titled("Invented Comic 003.cbz", 8, Title="Night Ferry", Series=harbour, Number="5")
+    for issue in range(3, 6):
         comic(f"Invented Comic {issue + 1:03}.cbz", pages=4, first=issue * 4)
 elif wanted == "manga":
     comic("Invented Manga v01.cbz", pages=6)

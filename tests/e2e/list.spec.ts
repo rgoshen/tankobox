@@ -1,5 +1,5 @@
 /** The list view: what only a browser that lays the page out can show. */
-import { renameSync, rmSync } from 'node:fs'
+import { rmSync, writeFileSync } from 'node:fs'
 import path from 'node:path'
 
 import { addLibrary, expect, type Page, setUp, test } from '../../web/e2e/fixtures.ts'
@@ -42,7 +42,7 @@ test('the headers stay in view, and no row is left behind them', async ({ page, 
   await expect(added).toBeFocused()
 
   // The whole row opens its comic, not the title alone.
-  // In the middle of the row, which is the status's column.
+  // Wherever in the row the press lands.
   await page.locator('.virtual-body [role="row"]').first().click()
   await expect(page).toHaveURL(/\/comics\/\d+$/)
   await page.goBack()
@@ -151,6 +151,62 @@ test('paging down and up shows every comic whole', async ({ page, server }) => {
   }
 })
 
+/** Where each header and its indicator are. */
+const places = (page: Page) =>
+  page.locator('.virtual-head > div, .sort-mark').evaluateAll((elements) =>
+    elements.map((element) => {
+      const { x, y, width, height } = element.getBoundingClientRect()
+      return [x, y, width, height].map(Math.round)
+    }),
+  )
+
+/** Each header that sorts, as its indicator is painted. */
+const indicators = (page: Page) =>
+  page.locator('.virtual-head button').evaluateAll((buttons) =>
+    buttons.map((button) => ({
+      header: button.textContent,
+      triangles: [...button.querySelectorAll('polygon')].map((triangle) => {
+        const paint = getComputedStyle(triangle)
+        const text = getComputedStyle(button).color
+        return [
+          triangle.dataset.way,
+          paint.stroke === text ? 'edged' : paint.stroke,
+          paint.fill === 'none' ? 'hollow' : paint.fill === text ? 'solid' : paint.fill,
+          triangle.getBoundingClientRect().width >= 7 ? 'seen' : 'small',
+        ].join(' ')
+      }),
+    })),
+  )
+
+test('the indicator shows which way, and nothing moves as it changes', async ({ page, server }) => {
+  await server.start('titled')
+  await setUp(page, server)
+  const library = await addLibrary(page, server, 'comics')
+  await page.setViewportSize({ width: 1280, height: 720 })
+  await page.goto(`${server.url}/libraries/${library}?view=list`)
+  await expect(page.getByRole('grid').getByRole('link')).toHaveCount(6)
+
+  const both = ['up edged hollow seen', 'down edged hollow seen']
+  const sorted = (header: string, way: string) =>
+    ['Title', 'Series', 'Status changed', 'Last read', 'Date added'].map((name) => ({
+      header: name,
+      triangles: name === header ? [`${way} edged solid seen`] : both,
+    }))
+  await expect.poll(() => indicators(page)).toEqual(sorted('Series', 'up'))
+  const before = await places(page)
+  const title = page.getByRole('button', { name: 'Title' })
+  await title.click()
+  await expect.poll(() => indicators(page)).toEqual(sorted('Title', 'up'))
+  await expect.poll(() => places(page)).toEqual(before)
+  await title.click()
+  await expect.poll(() => indicators(page)).toEqual(sorted('Title', 'down'))
+  await expect.poll(() => places(page)).toEqual(before)
+
+  // In the system's own colours it is drawn still, as the text is.
+  await page.emulateMedia({ forcedColors: 'active' })
+  expect(await indicators(page)).toEqual(sorted('Title', 'down'))
+})
+
 /** Every element asked for that has more in it than it shows. */
 const cut = (page: Page, selector: string) =>
   page.locator(selector).evaluateAll((elements) =>
@@ -159,11 +215,11 @@ const cut = (page: Page, selector: string) =>
       .map((e) => e.textContent),
   )
 
-/** A comic with a long title, one part read, and one whose file is gone, which was part read. */
+/** Comics with titles of their own and without, a long title and series, two part read, one
+ * whose file is gone, which was part read, and one whose file can't be opened. */
 async function troubled(page: Page, server: Parameters<typeof setUp>[1]) {
-  await server.start('shelf')
+  await server.start('titled')
   const name = (n: number) => path.join(server.library, `Invented Comic 00${n}.cbz`)
-  renameSync(name(2), path.join(server.library, `${'A very long invented name '.repeat(5)}002.cbz`))
   await setUp(page, server)
   const library = await addLibrary(page, server, 'comics')
   const answer = await page.request.get(`${server.url}/api/comics?limit=20`)
@@ -183,8 +239,33 @@ async function troubled(page: Page, server: Parameters<typeof setUp>[1]) {
       return ((await now.json()) as { total: number }).total
     })
     .toBe(1)
+  writeFileSync(name(5), 'not a comic')
+  // A damaged file may be a copy still arriving, so it takes a second scan to be believed.
+  await expect
+    .poll(
+      async () => {
+        await page.request.post(`${server.url}/api/libraries/${library}/scan`, { headers })
+        const now = await page.request.get(`${server.url}/api/comics?status=unreadable`)
+        return ((await now.json()) as { total: number }).total
+      },
+      { intervals: [2000] },
+    )
+    .toBe(1)
   return library
 }
+
+/** The headers whose words or indicator reach into the next header's. */
+const overlapping = (page: Page) =>
+  page.locator('.virtual-head > div').evaluateAll((headers) => {
+    const boxes = headers.map((header) => {
+      const words = document.createRange()
+      words.selectNodeContents(header.querySelector('button > span') ?? header)
+      return { name: header.textContent, box: words.getBoundingClientRect() }
+    })
+    return boxes
+      .filter(({ box }, n) => n > 0 && box.left < boxes[n - 1]!.box.right)
+      .map(({ name }) => name)
+  })
 
 const SORTS = ['series', 'title', 'status_changed', 'last_read', 'added']
 
@@ -201,11 +282,12 @@ test.describe('where dates are long', () => {
   test(`no problem, status, date or header of the list is cut${name}`, async ({ page, server }) => {
     const library = await troubled(page, server)
     // 320 px is also what 400% zoom leaves of 1280.
-    for (const width of [320, 390, 600, 900, 1280]) {
+    for (const width of [320, 390, 600, 620, 768, 900, 1280]) {
       await page.setViewportSize({ width, height: 800 })
       for (const sort of SORTS) {
         await page.goto(`${server.url}/libraries/${library}?view=list&sort=${sort}`)
         await expect(page.getByText('Missing: its file is gone')).toBeVisible()
+        await expect(page.getByText('Unreadable: it can’t be opened')).toBeVisible()
         // Through the style sheet's own object, which the content security policy allows.
         if (style) {
           await page.evaluate((rule) => {
@@ -221,6 +303,11 @@ test.describe('where dates are long', () => {
         expect.soft(await cut(page, '.state'), `status at ${at}`).toEqual([])
         expect.soft(await cut(page, '.cell-state, .cell-fact'), `cell at ${at}`).toEqual([])
         expect.soft(await cut(page, '.virtual-head > div'), `header at ${at}`).toEqual([])
+        expect.soft(await overlapping(page), `headers at ${at}`).toEqual([])
+        const small = await page.locator('.virtual-head button').evaluateAll((buttons) =>
+          buttons.filter((button) => button.getBoundingClientRect().height < 43.5).length,
+        )
+        expect.soft(small, `headers to touch at ${at}`).toBe(0)
         const spill = await page.locator('.virtual-body [role="row"]').evaluateAll((rows) =>
           rows.filter((row) => {
             const around = row.getBoundingClientRect()

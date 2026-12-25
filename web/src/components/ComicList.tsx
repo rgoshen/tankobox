@@ -4,7 +4,6 @@
 import {
   Fragment,
   type MouseEvent,
-  type ReactNode,
   type RefObject,
   useEffect,
   useId,
@@ -16,11 +15,14 @@ import {
 import type { Order, Sort } from '../browsing'
 import { strings } from '../strings'
 import type { CoverItem } from './CoverGrid'
+import { SortMark } from './SortMark'
 import { type Layout, type Props, type Table, VirtualGrid } from './VirtualGrid'
 
 const browse = strings.browse
 
 export interface ListItem extends CoverItem {
+  /** What the Series column says of it. */
+  series?: string
   pages?: string
   /** What is wrong with it, or else how far it has been read. */
   state: string
@@ -37,29 +39,34 @@ export interface ListProps extends Props<ListItem> {
   pressedRef: RefObject<Sort | undefined>
 }
 
-type Column = 'pages' | 'status' | 'status_changed' | 'last_read' | 'added'
-const COLUMNS: Column[] = ['pages', 'status', 'status_changed', 'last_read', 'added']
-// In rem, what each column has unless its text needs more. The comic's column has what is
-// left, and no less than its own.
-const WIDTHS: Record<Column, number> = {
+type Column = 'series' | 'pages' | 'status' | 'status_changed' | 'last_read' | 'added'
+/** The columns after the title's, in order. */
+const COLUMNS: Column[] = ['series', 'pages', 'status', 'status_changed', 'last_read', 'added']
+type Measured = 'title' | Column
+const MEASURED: Measured[] = ['title', ...COLUMNS]
+// In rem, what each column has unless its text needs more. The title's and the series' share
+// what is left, three parts to two, and these are the least they have.
+const WIDTHS: Record<Measured, number> = {
+  title: 12,
+  series: 8,
   pages: 5,
   status: 8,
   status_changed: 8.25,
   last_read: 8.25,
   added: 8.25,
 }
-const COMIC = 14
 const GAP = 0.75
 // What goes first where there is too little room, unless the list is sorted by it.
-const DROPPED: Column[] = ['pages', 'added', 'last_read', 'status_changed']
+const DROPPED: Column[] = ['pages', 'added', 'last_read', 'status_changed', 'series']
 // Below this, a row is narrow: its cells are stacked under the comic.
 const NARROW = 35
 
 const rem = () => parseFloat(getComputedStyle(document.documentElement).fontSize) || 16
 
-type Widths = Record<Column, number>
+type Widths = Record<Measured, number>
 
-/** In rem: what each column needs, and what a date's label and date need side by side. */
+/** In rem: what each column needs, and what a narrow row's status, and its date with its
+ * label, need on a line. */
 interface Measures {
   columns: Widths
   lines: Partial<Widths>
@@ -72,7 +79,7 @@ function shown(width: number, sort: Sort, widths: Widths): Column[] {
     return COLUMNS.filter((column) => column === 'status' || column === sort)
   }
   let columns = COLUMNS
-  const needed = () => columns.reduce((sum, column) => sum + widths[column] + GAP, COMIC)
+  const needed = () => columns.reduce((sum, column) => sum + widths[column] + GAP, widths.title)
   for (const column of DROPPED) {
     if (needed() <= width) break
     if (column !== sort) columns = columns.filter((kept) => kept !== column)
@@ -86,17 +93,39 @@ const full = new Intl.DateTimeFormat(undefined, { dateStyle: 'full', timeStyle: 
 /** Every month, at a day of two figures: between them, the widest dates there are. */
 const DATES = Array.from({ length: 12 }, (_, month) => short.format(new Date(2028, month, 28, 12)))
 
-// The widest of what each column shows. A status is not here, as it takes a second line.
-const SAMPLES: Record<Column, string[]> = {
+/** The text on two lines, broken at each of its spaces in turn. */
+function halves(text: string): string[] {
+  const words = text.split(' ')
+  if (words.length === 1) return [text]
+  return words
+    .slice(1)
+    .map((_, n) => `${words.slice(0, n + 1).join(' ')}\n${words.slice(n + 1).join(' ')}`)
+}
+
+// The widest of what each column shows. A title and a series are cut short, so they have none.
+const SAMPLES: Record<Measured, string[]> = {
+  title: [],
+  series: [],
   pages: [browse.pages(8888)],
-  status: [],
+  status: [browse.missing, browse.unreadable, browse.onPage(8888, 8888)],
   status_changed: DATES,
   last_read: DATES,
   added: DATES,
 }
 
-const isDate = (column: Column) => column !== 'pages' && column !== 'status'
-const same = (a: Partial<Widths>, b: Partial<Widths>) => COLUMNS.every((c) => a[c] === b[c])
+const HEADS: Record<Measured, string> = {
+  title: browse.sorts.title,
+  series: browse.sorts.series,
+  pages: browse.pagesColumn,
+  status: browse.statusColumn,
+  status_changed: browse.sorts.status_changed,
+  last_read: browse.sorts.last_read,
+  added: browse.sorts.added,
+}
+
+const isSort = (column: Measured) => column !== 'pages' && column !== 'status'
+const isDate = (column: Measured) => isSort(column) && column !== 'title' && column !== 'series'
+const same = (a: Partial<Widths>, b: Partial<Widths>) => MEASURED.every((c) => a[c] === b[c])
 
 /** How wide each column's text is in the fonts this page has, and a way to find that out: the
  * ruler draws it all, out of sight, and is watched for a change of font or text size. The rows
@@ -108,13 +137,22 @@ function useRuler() {
     const measure = () => {
       const size = rem()
       const next = { columns: { ...WIDTHS }, lines: {} as Partial<Widths> }
-      for (const text of ruler.current!.querySelectorAll<HTMLElement>('span')) {
-        const { column, line } = text.dataset
-        const into: Partial<Widths> = column ? next.columns : next.lines
-        const of = (column ?? line) as Column
+      // A status may take two lines, so it needs only the narrowest of its ways to break.
+      const statuses = new Map<string, number>()
+      const widen = (into: Partial<Widths>, of: Measured, px: number) => {
         // Two pixels to spare, as a width is told in whole ones.
-        into[of] = Math.max(into[of] ?? 0, ((text.offsetWidth || 0) + 2) / size)
+        into[of] = Math.max(into[of] ?? 0, (px + 2) / size)
       }
+      for (const text of ruler.current!.querySelectorAll<HTMLElement>('span')) {
+        const { column, line, sample } = text.dataset
+        const px = text.offsetWidth || 0
+        if (sample) {
+          statuses.set(sample, Math.min(statuses.get(sample) ?? Infinity, px))
+        } else {
+          widen(column ? next.columns : next.lines, (column ?? line) as Measured, px)
+        }
+      }
+      for (const px of statuses.values()) widen(next.columns, 'status', px)
       setMeasures((now) =>
         same(now.columns, next.columns) && same(now.lines, next.lines) ? now : next,
       )
@@ -128,22 +166,37 @@ function useRuler() {
     <div ref={ruler} className="ruler" aria-hidden="true">
       {/* Drawn by the style sheet, so that none of it is text of the page. */}
       <div>
-        {COLUMNS.map((column) => (
+        {MEASURED.map((column) => (
           <Fragment key={column}>
             <span
               data-column={column}
-              data-text={isDate(column) ? browse.sorts[column] : LABELS[column]}
-              className={isDate(column) ? 'ruler-head ruler-sorted' : 'ruler-head'}
+              data-text={HEADS[column]}
+              className={isSort(column) ? 'ruler-head ruler-sorts' : 'ruler-head'}
             />
-            {SAMPLES[column].map((sample) => (
-              <Fragment key={sample}>
-                <span data-column={column} data-text={sample} />
-                {/* As a narrow row has it. */}
-                {isDate(column) && (
-                  <span data-line={column} data-text={`${browse.sorts[column]} ${sample}`} />
-                )}
-              </Fragment>
-            ))}
+            {SAMPLES[column].map((sample) =>
+              column === 'status' ? (
+                <Fragment key={sample}>
+                  {halves(sample).map((two) => (
+                    <span
+                      key={two}
+                      data-column={column}
+                      data-sample={sample}
+                      data-text={two}
+                      className="ruler-head ruler-lines"
+                    />
+                  ))}
+                  <span data-line={column} data-text={sample} className="ruler-head" />
+                </Fragment>
+              ) : (
+                <Fragment key={sample}>
+                  <span data-column={column} data-text={sample} />
+                  {/* As a narrow row has it. */}
+                  {isDate(column) && (
+                    <span data-line={column} data-text={`${HEADS[column]} ${sample}`} />
+                  )}
+                </Fragment>
+              ),
+            )}
           </Fragment>
         ))}
       </div>
@@ -152,15 +205,18 @@ function useRuler() {
   return [measures, element] as const
 }
 
+/** An empty cell: a dash, and words for it where the dash is not seen. */
+function Nothing({ says }: { says: string }) {
+  return (
+    <>
+      <span aria-hidden="true">–</span>
+      <span className="visually-hidden">{says}</span>
+    </>
+  )
+}
+
 function When({ at, open }: { at: string | null; open: (event: MouseEvent) => void }) {
-  if (!at) {
-    return (
-      <>
-        <span aria-hidden="true">–</span>
-        <span className="visually-hidden">{browse.never}</span>
-      </>
-    )
-  }
+  if (!at) return <Nothing says={browse.never} />
   const date = new Date(at)
   return (
     // Over the row's link, so that it can say the whole date; a press still opens the comic.
@@ -173,11 +229,9 @@ function When({ at, open }: { at: string | null; open: (event: MouseEvent) => vo
 interface SortProps {
   sort: Sort
   list: ListProps
-  /** Set where the column's header can't say which of its buttons sorts the list. */
-  says?: boolean
 }
 
-function SortButton({ sort, list, says }: SortProps) {
+function SortButton({ sort, list }: SortProps) {
   const button = useRef<HTMLButtonElement>(null)
   const { pressedRef } = list
   // Sorting draws the list again, and the button that was pressed with it.
@@ -189,6 +243,9 @@ function SortButton({ sort, list, says }: SortProps) {
     const at = document.activeElement!
     if (at === document.body || at.matches('main h1')) button.current!.focus({ preventScroll: true })
   }, [pressedRef, sort])
+  const words = browse.sorts[sort].split(' ')
+  const last = words.pop()
+  const before = words.map((word) => `${word} `).join('')
   return (
     <button
       ref={button}
@@ -199,57 +256,62 @@ function SortButton({ sort, list, says }: SortProps) {
         list.onSort(sort)
       }}
     >
-      {browse.sorts[sort]}
-      {list.sort === sort && <span aria-hidden="true">{list.order === 'asc' ? '▲' : '▼'}</span>}
-      {says && list.sort === sort && (
-        <span className="visually-hidden">{browse.sortedAs(browse.names[list.order])}</span>
-      )}
+      <span>
+        {before}
+        {/* The indicator goes to a second line with the last word, never alone. */}
+        <span className="sort-end">
+          {last}
+          <SortMark order={list.sort === sort ? list.order : undefined} />
+        </span>
+      </span>
     </button>
   )
 }
 
 function ColumnHeader({
   index,
-  sorts,
+  column,
   list,
-  children,
 }: {
   index: number
-  sorts: Sort[]
+  column: Measured
   list: ListProps
-  children?: ReactNode
 }) {
-  const sorted = sorts.includes(list.sort)
+  const sort = column === 'pages' || column === 'status' ? undefined : column
+  const way = list.order === 'asc' ? 'ascending' : 'descending'
   return (
-    <div
-      role="columnheader"
-      aria-colindex={index}
-      aria-sort={sorted ? (list.order === 'asc' ? 'ascending' : 'descending') : undefined}
-    >
-      {children ??
-        sorts.map((sort, n) => (
-          <Fragment key={sort}>
-            {n > 0 && <span aria-hidden="true">/</span>}
-            <SortButton sort={sort} list={list} says={sorts.length > 1} />
-          </Fragment>
-        ))}
+    <div role="columnheader" aria-colindex={index} aria-sort={list.sort === sort ? way : undefined}>
+      {sort ? <SortButton sort={sort} list={list} /> : HEADS[column]}
     </div>
   )
 }
 
-const LABELS = { pages: browse.pagesColumn, status: browse.statusColumn }
+const CLASSES: Partial<Record<Column, string>> = { series: 'cell-series', status: 'cell-state' }
 
 export function ComicList(list: ListProps) {
   const [measures, ruler] = useRuler()
+  /** In rem: the title, the series under it, and then the status and the sorted date, side by
+   * side or one under the other, each on two lines where it must be. */
+  const narrowRow = (width: number) => {
+    const room = width - 0.5 // the row's padding
+    const status = measures.lines.status ?? 0
+    const date = measures.lines[list.sort as Column] ?? 0
+    const lines = (text: number) => (text > room ? 2 : 1)
+    const under = !date
+      ? lines(status)
+      : status + GAP + date <= room
+        ? 1
+        : lines(status) + lines(date)
+    // 4 px above and below, the two lines of the comic, and 21 px a line under them.
+    const needed = 0.5 + 1.35 + 1.25 + under * 1.3125
+    return Math.max(5.5, Math.ceil(needed * 4) / 4)
+  }
   const widths = measures.columns
   const ids = useId()
-  // A narrow row has two lines, and three where the sorted date's label can't share one with it.
   const layout = (width: number): Layout => {
     const size = rem()
     const narrow = width < NARROW * size
-    // Less the row's padding.
-    const wraps = (measures.lines[list.sort as Column] ?? 0) * size > width - 0.5 * size
-    return { columns: 1, gap: 0, rowHeight: (narrow ? (wraps ? 6.75 : 5.5) : 3.25) * size }
+    return { columns: 1, gap: 0, rowHeight: (narrow ? narrowRow(width / size) : 3.25) * size }
   }
   const table = (width: number): Table<ListItem> => {
     const size = rem()
@@ -260,24 +322,42 @@ export function ComicList(list: ListProps) {
       headHeight: 2.75 * size,
       template: narrow
         ? 'minmax(0, 1fr) auto'
-        : ['minmax(0, 1fr)', ...columns.map((column) => `${widths[column]}rem`)].join(' '),
+        : [
+            'minmax(0, 3fr)',
+            ...columns.map((column) =>
+              column === 'series' ? 'minmax(0, 2fr)' : `${widths[column]}rem`,
+            ),
+          ].join(' '),
       header: (
         <>
-          <ColumnHeader index={1} sorts={['title', 'series']} list={list} />
-          {columns.map((column, n) =>
-            column === 'pages' || column === 'status' ? (
-              <ColumnHeader key={column} index={n + 2} sorts={[]} list={list}>
-                {LABELS[column]}
-              </ColumnHeader>
-            ) : (
-              <ColumnHeader key={column} index={n + 2} sorts={[column]} list={list} />
-            ),
-          )}
+          {(['title', ...columns] as const).map((column, n) => (
+            <ColumnHeader key={column} index={n + 1} column={column} list={list} />
+          ))}
         </>
       ),
       cells: (item, index, link, open) => {
         const state = `${ids}${index}`
+        const over = { onClick: open, onAuxClick: open }
+        const series = () => {
+          if (!item) return null
+          // A narrow row has it under the title, and no room to repeat what the title says.
+          if (narrow) {
+            return (
+              item.detail ?? (
+                <span className="visually-hidden">{item.series ?? browse.noSeries}</span>
+              )
+            )
+          }
+          if (!item.series) return <Nothing says={browse.noSeries} />
+          return (
+            // Over the row's link, so that it can say the whole name, as a date does.
+            <span className="whole" title={item.series} {...over}>
+              {item.series}
+            </span>
+          )
+        }
         const cell = (column: Column) => {
+          if (column === 'series') return series()
           if (!item) return null
           if (column === 'pages') return item.pages
           if (column === 'status') {
@@ -307,8 +387,14 @@ export function ComicList(list: ListProps) {
                 <>
                   <span className="line-title" title={item?.title}>
                     {item?.title}
-                  </span>{' '}
-                  <span className="line-detail">{item?.detail}</span>
+                  </span>
+                  {/* Under the title where the series has no column. */}
+                  {!columns.includes('series') && (
+                    <>
+                      {' '}
+                      <span className="line-detail">{item?.detail}</span>
+                    </>
+                  )}
                 </>,
                 item && state,
               )}
@@ -318,7 +404,7 @@ export function ComicList(list: ListProps) {
                 key={column}
                 role="gridcell"
                 aria-colindex={n + 2}
-                className={column === 'status' ? 'cell-state' : 'cell-fact'}
+                className={CLASSES[column] ?? 'cell-fact'}
               >
                 {cell(column)}
               </div>
