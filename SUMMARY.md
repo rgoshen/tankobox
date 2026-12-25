@@ -1,0 +1,187 @@
+# Summary
+
+## [2026-12-25 09:00] Commit Summary
+
+**Change Type:** Docs
+**Scope:** TODO, review comments
+
+**Summary:**
+TODO.md gets one entry for the answers to the review comments on the pull requests.
+
+**Rationale:**
+Each fix goes into the pull request it answers, so no pull request of their own holds the plan.
+
+**References:**
+- TODO.md: Review comments on the pull requests
+
+## [2026-12-25 00:12] Commit Summary
+
+**Change Type:** Docs
+**Scope:** plan, RAR
+
+**Summary:**
+Review Focus 2 names the one cut RAR that opens as a shorter comic.
+
+**Rationale:**
+RAR 2.x writes no end marker, so no rule can tell such a cut from a whole archive.
+
+**References:**
+- TODO.md: Review comments on the pull requests
+
+## [2026-12-25 00:12] Commit Summary
+
+**Change Type:** Docs
+**Scope:** spec and spike findings
+
+**Summary:**
+The spec's pass statement and the cloud spike's sign-in answer say only what was run, and name what is left.
+
+**Rationale:**
+Solid and RAR5 speed, the iCloud two-factor step and a Google sign-in were never exercised.
+
+**References:**
+- TODO.md: Review comments on the pull requests
+
+## [2026-12-22 14:54] Commit Summary
+
+**Change Type:** Docs
+**Scope:** docs/superpowers, TODO.md, CLAUDE.md
+
+**Summary:**
+Apply the plan changes approved at the Part A checkpoint: detect half-copied CBRs, add `read_pages`, make covers during scans, match moves before asking about missing comics, allow comics with no fingerprint yet, set the grid decisions, use comics only in Task 2, and list what later plans must handle.
+
+**Rationale:**
+The spikes measured things the plan had assumed. Settling them before Part B avoids rework in Tasks 5, 7, 11 and 12.
+
+**References:**
+- TODO.md: Part A spikes, Part B first usable version
+- docs/spikes/
+
+## [2026-12-22 14:48] Commit Summary
+
+**Change Type:** Docs
+**Scope:** docs/spikes
+
+**Summary:**
+Tidy the Part A findings: state when format detection costs a request, require a zero header offset before accepting a ZIP, add a no-entries check to the cut-CBR rule, put "read all pages" on every format, note what Task 2 must allow for, and update TODO status.
+
+**Rationale:**
+Review found an inaccurate condition and two checks that would have let wrong files through.
+
+**References:**
+- TODO.md: Part A spikes, Tasks 1-4
+
+## [2026-12-22 14:44] Commit Summary
+
+**Change Type:** Docs
+**Scope:** docs/spikes
+
+**Summary:**
+Correct the cloud reading findings: the first scan is about 3 to 4 hours, not 3, depending on whether format detection costs one more request; `Storage.source(disk_path)` can stay; listing times are tied to `--checkers 4`; add what moves cost and the limits of the format count and the samples.
+
+**Rationale:**
+Review found an omitted request in the estimate, an unsupported interface change and unstated conditions.
+
+**References:**
+- TODO.md: Part A spikes, Task 4
+
+## [2026-12-22 14:40] Commit Summary
+
+**Change Type:** Docs
+**Scope:** docs/spikes
+
+**Summary:**
+Record the cloud reading spike: iCloud Drive honours range requests through rclone, a first scan of the library is estimated at about 3 hours and 7-11 GiB, the sign-in survived a restart, and Google sign-in needs Tankobox to handle the redirect or a pasted address.
+
+**Rationale:**
+Plan 2 depends on whether cloud reading works without downloading whole files. The findings also list changes for the storage interface, the scan schedule and encryption of sign-in details.
+
+**References:**
+- TODO.md: Part A spikes, Task 4
+
+## [2026-12-22 14:06] Commit Summary
+
+**Change Type:** Docs
+**Scope:** docs/spikes
+
+**Summary:**
+Correct the KCC and CBR findings: replace the end-marker rule with a tested one, state that most partial CBR copies open without error, restate the RAR test file options, specify the stream unpack checks, and fix units and ratios.
+
+**Rationale:**
+Review showed the blanket rule would reject valid old comics and that several statements were untested, incomplete or mislabelled.
+
+**References:**
+- TODO.md: Part A spikes, Task 3
+
+## [2026-12-22 13:58] Commit Summary
+
+**Change Type:** Docs
+**Scope:** docs/spikes
+
+**Summary:**
+Record the KCC and CBR spike: `unar` is usable for reading; KCC works in the image after adding PySide6-Essentials, but cannot open CBR with only `unar` and `7zip`.
+
+**Rationale:**
+Task 7 needs the RAR tool confirmed and Task 12 the unpacking cost. The findings also list what the plan should change: truncated CBR detection, RAR test files and a way to unpack once.
+
+**References:**
+- TODO.md: Part A spikes, Task 3
+
+## [2026-12-22 13:44] Commit Summary
+
+**Change Type:** Docs
+**Scope:** docs/spikes
+
+**Summary:**
+Correct the cover-grid findings: real cell widths and enlargement, the limits of the sharpness comparison, the open thumbnail choice, and several wording errors.
+
+**Rationale:**
+Review found claims that the code and raw results did not support.
+
+**References:**
+- TODO.md: Part A spikes, Task 1
+
+## [2026-12-22 13:44] Commit Summary
+
+**Change Type:** Fix
+**Scope:** .gitignore
+
+**Summary:**
+Restore the carriage return in the `Icon` and `.HFS+ Private Directory Data` ignore patterns.
+
+**Rationale:**
+An earlier text-mode edit turned the carriage returns into line feeds, which split both patterns.
+
+**Bug Fix Context:**
+The file was rewritten with newline translation. It was repaired with a byte-level edit.
+
+**References:**
+- TODO.md: Part A spikes, Task 1
+
+## [2026-12-22 13:41] Commit Summary
+
+**Change Type:** Docs
+**Scope:** docs/spikes
+
+**Summary:**
+Record the cover-grid spike: pass, row overscan 4, 300x450 WebP thumbnails, and what Tasks 12 and 15 need.
+
+**Rationale:**
+Later tasks take their grid and thumbnail settings from these measurements.
+
+**References:**
+- TODO.md: Part A spikes, Task 1
+
+## [2026-12-22 12:23] Commit Summary
+
+**Change Type:** Docs
+**Scope:** Repository
+
+**Summary:**
+Add project guidance and tracking files, record the latest design and plan edits, and extend .gitignore.
+
+**Rationale:**
+The work needs its rules and tracking files on `develop` before any spike starts. The `lib/` and `lib64/` ignore rules are now anchored to the root so that `web/src/lib/` is not hidden.
+
+**References:**
+- TODO.md: Part A spikes

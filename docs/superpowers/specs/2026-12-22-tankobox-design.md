@@ -101,7 +101,7 @@ The container runs as a non-root user set by `PUID` and `PGID`. **(call)**
 - **Match proposal:** a plugin's suggested matches and field values for one comic, waiting for review, plus the user's choice.
 - **Smart list**, **Job**, **File change journal**, **Plugin** (settings and enabled state), **External ID** (for example a Comic Vine issue ID and link), **Admin account**, **Session**.
 
-**Content fingerprint (call):** a hash over the size and CRC32 of each image in page order, read from the archive's index. It survives renames, metadata writes and repacking, so a moved comic keeps its history. PDFs and image folders use a hash of file contents. For cloud files that would need a full download, the fingerprint is calculated when the comic is first downloaded; until then a move is recognized by the service's checksum, where there is one.
+**Content fingerprint (call):** a hash over the size and CRC32 of each image in page order, read from the archive's index. It survives renames, metadata writes and repacking, so a moved comic keeps its history. PDFs and image folders use a hash of file contents. For cloud files that would need a full download, the fingerprint is calculated when the comic is first downloaded; until then a move is recognized by the service's checksum, where there is one. iCloud has none, so a CBR or PDF moved there before it was ever downloaded is treated as a new comic.
 
 If two present files share a fingerprint they are separate comics and count as duplicates. A new file is treated as a move only when exactly one comic with that fingerprint is missing.
 
@@ -121,7 +121,7 @@ If nothing is mounted, the local option shows the exact compose lines to add; cl
 ### 7.2 Scanning
 
 - Formats: CBZ/ZIP, CBR/RAR, CB7/7Z, PDF and folders of images.
-- Scans run on demand and on a schedule, hourly by default. File-change events are not relied on because shared folders may not deliver them. **(call)**
+- Scans run on demand and on a schedule, hourly by default for local libraries. Cloud libraries need a longer interval, set in plan 2, because listing alone took about 4 minutes in the spike. File-change events are not relied on because shared folders may not deliver them. **(call)**
 - Unchanged files (same size and modified time) are skipped.
 - Metadata comes from `ComicInfo.xml`, then the filename for empty fields. A scan never overwrites user edits or applied plugin results, and a field missing from the file never clears a stored value.
 - **Image folders (call):** a folder counts as a comic when it directly holds at least three images, no comic files and no subfolders with images. So a `cover.jpg` beside CBZ files is ignored, and a folder of chapter folders becomes one comic per chapter. In version 1 they can be read and tagged, but not moved, trashed or repacked.
@@ -315,6 +315,13 @@ The metadata interface is generic so another source, such as Metron, can be adde
 3. KCC and CBR reading in one image, on both processor types.
 4. rclone reading Rick's iCloud comics from inside a container, without downloading whole files.
 
+Spikes 1, 3 and 4 passed on 2026-12-22 for what they exercised; the findings are in `docs/spikes/`. Not exercised by them:
+
+- Spike 3: every real CBR was non-solid RAR4. Solid and RAR5 archives were read from test archives but not timed, and no comic of either kind from a real collection was tried.
+- Spike 4: no real Google account was tried, and iCloud's two-factor step was read in rclone's source, not run. Plan 2 has to show both sign-ins work in the browser.
+
+Spike 2 is waiting for a Comic Vine key and will use comics only, so manga matching stays unproven.
+
 **Then, each usable on its own:**
 
 1. Container, setup, libraries, scanning, browsing and reader.
@@ -326,7 +333,7 @@ The metadata interface is generic so another source, such as Metron, can be adde
 
 ## 15. Open points and risks
 
-- **Licence:** version 1 is planned for Rick's own use first. **(call)** Tankobox's own licence is undecided. It must be settled before the image is published, because KCC depends on PyMuPDF, whose licence terms need checking, and CBR tools can have their own terms. Private use isn't held up by this.
+- **Licence:** version 1 is planned for Rick's own use first. **(call)** The source is on GitHub, but Tankobox's own licence is undecided, so others have no stated right to reuse it. It must be settled before the image is published, because KCC depends on PyMuPDF, whose licence terms need checking, and CBR tools can have their own terms. Private use isn't held up by this.
 - **iCloud** access is unofficial and Apple can break it at any time. rclone rates it among its less mature connections. If spike 4 fails, a synced local folder is the fallback for iCloud.
 - **Comic Vine** can refuse access at any time. All other features must work without it.
 - **Large first-time tagging will be slow.** Full credits need one request per issue, so 20,000 issues would take at least 100 hours. The UI must show an estimate.

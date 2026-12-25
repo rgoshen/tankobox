@@ -1,0 +1,89 @@
+# CLAUDE.md
+
+This file provides guidance to Claude Code (claude.ai/code) when working with code in this repository.
+
+## Status
+
+Tankobox is a self-hosted web app, shipped as one Docker image, for organizing, tagging, converting and reading comics and manga. **The repository currently holds only planning documents and spike findings.** Part A was approved on 2026-12-22; Part B is under way on `feature/libraries-and-reader`. The commands and code layout below come from the plan and don't exist until the task that creates them is done. Update this file as they land.
+
+- **Design spec** (what and why; approved): `docs/superpowers/specs/2026-12-22-tankobox-design.md`. Items marked **(call)** were the document author's choices, not Rick's.
+- **Current plan** (how, task by task): `docs/superpowers/plans/2026-12-22-libraries-and-reader.md`. It covers the spikes and the first usable version. Cloud storage, metadata editing and file changes, plugins, Comic Vine and smart lists each get a later plan, so don't build them early.
+
+Each plan task lists its files, interfaces, decisions and first failing tests. Read the whole task, plus the plan's Global Constraints and Review Focus, before starting it.
+
+## Repository
+
+- GitHub: `rgoshen/tankobox`, currently **public** with no licence. Never commit keys, sign-in details, comic files, or titles and paths from Rick's own library. Spike findings report counts and sizes only.
+- GitFlow: `main` is protected by convention, `develop` is the integration branch, and work happens on `feature/`, `bugfix/` or `spike/` branches.
+- Conventional Commits, with no co-author or AI-generation lines. Prepend an entry to `SUMMARY.md` before every commit.
+- Commit locally. Push or open a pull request only when Rick says so.
+
+## Order of work
+
+- Part A (Tasks 1-4) is throwaway spikes on `spike/<name>` branches that are never merged. Only the findings in `docs/spikes/` are committed, to `develop`.
+- **Stop after Part A and show Rick the findings.** They settle details in later tasks, such as thumbnail size and whether `unar` is usable.
+- Part B (Tasks 5-18) is done on `feature/libraries-and-reader`, branched from `develop`.
+- Task 2 needs Rick's own Comic Vine key in `COMICVINE_API_KEY`. In Task 4, only Rick types the Apple sign-in into rclone; those details never go in chat, files or logs.
+
+## Commands (planned)
+
+```bash
+# Python (from Task 5)
+uv run pytest                                               # all tests
+uv run pytest tests/unit/test_filename.py -v                # one file
+uv run pytest tests/unit/test_filename.py::test_parse_filename -v   # one test
+uv run pytest --cov=tankobox --cov-fail-under=80            # as CI runs it
+uv run ruff check && uv run ruff format --check
+uv run mypy --strict src
+
+# Web app (from Task 14)
+pnpm --dir web test --run
+pnpm --dir web lint
+pnpm --dir web build
+
+# Container and end-to-end (from Tasks 17 and 18)
+bash tests/e2e/test_container.sh
+pnpm --dir web e2e                                          # Playwright, against the real container
+```
+
+RAR tests need `unar` installed. They skip locally without it but must run in CI.
+
+## Architecture
+
+One Python codebase (`src/tankobox/`) runs as two processes, started by `tankobox serve`:
+
+- **web:** FastAPI, serving the API and the built React app from `web/dist`.
+- **worker:** scans, thumbnails and other jobs, with one thread per lane (interactive, scan, long) so slow work never blocks what the user is looking at.
+
+They communicate only through one SQLite database (WAL mode) in `/config`, which also holds the job queue. There is no Redis or other service.
+
+Layers are `domain` → `application` → `infrastructure`, with `web/` and `worker/` at the edges. `domain/` may import only the standard library and itself; `tests/unit/test_layers.py` enforces this.
+
+Two interfaces keep the rest of the code independent of where and how comics are stored:
+
+- **`Storage`** (`infrastructure/storage.py`): `storage_for(library)` is the only way other code reaches library files. Local folders come first; rclone-backed cloud storage is added in plan 2 and must pass the same contract tests.
+- **`open_comic`** (`infrastructure/archives/`): one `ComicReader` for every format. Callers handle only `UnreadableComic`. Format is detected from file contents, not the extension. ZIP, 7Z and PDF readers must use only the seekable stream, so cloud files don't need a full download.
+
+## Rules that are easy to break
+
+**Files and scanning**
+
+- Losing or silently changing a user's comics is the worst possible failure. The first version never writes to a library folder, apart from a temporary `.tankobox-probe-*` file that tests write access. Later file changes all go through the single journaled service in spec section 8.
+- An unreachable or unexpectedly empty library is **offline**, not deleted. Scans mark comics missing as their very last step, and ask for confirmation when more than 20% (and at least 10) vanish at once.
+- A comic's identity across moves is its **fingerprint**: a hash of page sizes and CRCs in reading order. It must not change with filename or `ComicInfo.xml`. A new file counts as a move only if exactly one missing comic matches it.
+- Paths are stored twice: `relative_path` (NFC, for comparing) and `disk_path` (the exact name, for opening). macOS can return the same Japanese filename in either form.
+
+**Metadata**
+
+- Sources rank user edit > applied plugin result > file > filename. A lower source never replaces a higher one, and a field missing from a file never clears a stored value.
+- In manga libraries, volume and chapter are separate fields (`Volume` and `Number`). In comics libraries, `Number` is the issue.
+
+**Security and licensing**
+
+- Archives are untrusted input. Enforce limits on bytes actually read, not declared sizes, and never extract using an archive's own paths.
+- Every `/api` route requires login except setup, login and health. State-changing requests need the `X-Tankobox: 1` header.
+- Don't copy code from ComicRackCE, which was decompiled from a closed-source app. Don't use ComicTagger's built-in Comic Vine key.
+
+**Web app**
+
+- UI text lives in `web/src/strings.ts`. API types are generated from FastAPI's schema with `openapi-typescript`, and CI fails if they are out of date.
