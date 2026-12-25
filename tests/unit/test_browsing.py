@@ -1,10 +1,11 @@
 """How comics are listed, and the rules of reading progress."""
 
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 
 import pytest
 
 from tankobox.domain.browsing import (
+    LONGEST_AGO,
     Order,
     Progress,
     ProgressRecord,
@@ -62,6 +63,8 @@ def report(
     page_count: int | None = 10,
     reader: str | None = None,
     sequence: int | None = None,
+    age: timedelta | None = None,
+    after: int = 0,
 ) -> ProgressRecord | None:
     return next_progress(
         stored,
@@ -70,6 +73,8 @@ def report(
         finished=finished,
         reader=reader,
         sequence=sequence,
+        age=age,
+        after=after,
         now=NOW,
     )
 
@@ -123,3 +128,39 @@ def test_an_unknown_page_count_neither_moves_the_page_nor_finishes(
 @pytest.mark.parametrize(("page_count", "page"), [(10, 7), (3, 2), (None, 7), (0, 7)])
 def test_a_stored_page_past_the_end_is_shown_on_the_last(page_count: int | None, page: int) -> None:
     assert shown_progress(record(page=7), page_count) == Progress(page, False, BEFORE)
+
+
+HOUR = timedelta(hours=1)
+# Older than BEFORE, so that whatever is stored was stored since.
+OLD = NOW - BEFORE + HOUR
+
+
+def test_a_place_reached_before_the_stored_one_changes_nothing() -> None:
+    for reader in ("other", None):
+        assert report(record(), 3, reader=reader, sequence=9, age=OLD) is None
+    assert report(record(), 3, reader="tab", sequence=9, age=OLD, after=4) is not None
+    assert report(record(), 3, reader="tab", sequence=9, age=OLD, after=5) is None
+
+
+def test_a_clock_set_back_since_says_nothing_of_what_is_newer() -> None:
+    ahead = ProgressRecord(2, False, NOW + HOUR, "tab", 5)
+
+    taken = report(ahead, 3, reader="other", sequence=0, age=HOUR)
+
+    assert taken is not None and taken.last_read_at == NOW - HOUR
+
+
+def test_a_record_is_dated_when_its_place_was_reached() -> None:
+    taken = report(None, 3, age=HOUR)
+    assert taken is not None and taken.last_read_at == NOW - HOUR
+    long = report(None, 3, age=timedelta(days=400))
+    assert long is not None and long.last_read_at == NOW - LONGEST_AGO
+    just = ProgressRecord(2, False, NOW - HOUR, "tab", 5)
+    newer = report(just, 3, reader="tab", sequence=9, age=2 * HOUR, after=4)
+    assert newer is not None and newer.last_read_at == NOW - HOUR
+
+
+def test_a_mark_that_names_no_reader_takes_the_name_away() -> None:
+    taken = report(record(), 0, False)
+
+    assert taken is not None and (taken.reader, taken.sequence) == (None, None)

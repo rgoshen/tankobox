@@ -3,6 +3,7 @@ import { Link, Outlet, useNavigate } from '@tanstack/react-router'
 
 import { api } from '../api'
 import { useEvents } from '../events'
+import { dropSavers } from '../reader/useProgress'
 import { errorText, strings } from '../strings'
 
 export function Shell() {
@@ -12,6 +13,7 @@ export function Shell() {
   const signOut = useMutation({
     mutationFn: () => api('/api/logout', { method: 'POST' }),
     onSuccess: async () => {
+      dropSavers()
       queryClient.removeQueries({ queryKey: ['me'] })
       await navigate({ to: '/login' })
       queryClient.removeQueries()

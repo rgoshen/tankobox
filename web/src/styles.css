@@ -236,6 +236,13 @@ a.button {
   text-decoration: none;
 }
 
+a.button.primary {
+  background: var(--action);
+  border-color: var(--action);
+  color: var(--on-action);
+  font-weight: 600;
+}
+
 .actions {
   display: flex;
   flex-wrap: wrap;
@@ -843,6 +850,10 @@ select {
   flex-wrap: wrap;
   justify-content: center;
   gap: 0.25rem;
+}
+
+.reader-bar .unsaved {
+  color: var(--danger);
 }
 
 .reader-bar button {

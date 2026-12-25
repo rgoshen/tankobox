@@ -14,6 +14,8 @@ import { ApiError, request } from '../api'
 import { names } from '../names'
 import { comicQuery, librariesQuery, type Library, type Schemas } from '../queries'
 import { Spread } from '../reader/Spread'
+import { resumeAt } from '../reader/resume'
+import { openPages } from '../reader/storage'
 import {
   buildSpreads,
   type Direction,
@@ -25,6 +27,7 @@ import {
 } from '../reader/spreads'
 import { useGestures } from '../reader/useGestures'
 import { pickWidth, sameFile, usePreload, type Wanted } from '../reader/usePreload'
+import { useProgress } from '../reader/useProgress'
 import { type Action, useReaderKeys } from '../reader/useReaderKeys'
 import { errorText, strings } from '../strings'
 
@@ -170,7 +173,25 @@ function Book({ comic, library }: { comic: Comic; library: Library | undefined }
   const [mode, setMode] = useState<Mode>('single')
   const [direction, setDirection] = useState<Direction>(comic.reading_direction)
   // The page the person is at. The spread on screen is the one that holds it.
-  const [anchor, setAnchor] = useState(() => Math.min(comic.progress?.page ?? 0, count - 1))
+  const router = useRouter()
+  const [entry] = useState(() => router.history.location.state.__TSR_key ?? '')
+  const { saver, failed } = useProgress(comic)
+  const [anchor, setAnchor] = useState(() => {
+    const { progress } = comic
+    saver.see(progress?.last_read_at ?? null)
+    // A place still waiting to be saved; or where this entry of the history was, unless the
+    // server has heard something newer since; or else where the server says.
+    const waiting = saver.pending?.fingerprint === comic.fingerprint ? saver.pending : undefined
+    const kept = openPages.get(entry)
+    const here =
+      kept &&
+      (kept.seen === (progress?.last_read_at ?? null) || kept.saved === progress?.page)
+    const page = waiting?.page ?? (here ? kept.page : resumeAt(progress, count))
+    return Math.max(0, Math.min(page, count - 1))
+  })
+  // How many turns the person has made: opening a comic saves nothing.
+  const [turns, setTurns] = useState(0)
+  const [atEnd, setAtEnd] = useState(false)
   // Without their sizes, pages can't be paired: show the one, rather than wait.
   const spreads = buildSpreads(
     pages ?? Array.from({ length: count }, () => TALL),
@@ -221,15 +242,49 @@ function Book({ comic, library }: { comic: Comic; library: Library | undefined }
 
   useEffect(() => stage.current!.focus({ preventScroll: true }), [])
 
+  // What is saved is the first page of the spread in reading order, or the comic's last page
+  // once that is on screen.
+  const leftAt = Math.min(...spread)
+  const last = spread.includes(count - 1)
+  const saved = last ? count - 1 : leftAt
+  useEffect(() => {
+    if (turns) openPages.set(entry, { page: leftAt, saved, seen: saver.heard })
+  }, [turns, leftAt, saved, entry, saver])
+  // A turn is recorded at once and confirmed by its pictures. One made in a file that has
+  // been replaced must not be saved in the new one.
+  const stale = wanted(spread).some(({ url }) => {
+    const page = loader.get(url)
+    return page?.state === 'failed' && page.error.code === 'file_changed'
+  })
+  const done = useRef('')
+  const fingerprint = comic.fingerprint!
+  useEffect(() => {
+    const what = `${turns} ${saved} ${last || atEnd}`
+    if (!turns || done.current === what) return
+    done.current = what
+    saver.save(saved, last || atEnd, fingerprint)
+  }, [turns, saved, last, atEnd, fingerprint, saver])
+  useEffect(() => {
+    if (stale) saver.drop()
+    else if (ready) saver.confirm()
+  }, [stale, ready, turns, saved, saver])
+
   const go = (to: number) => {
     const next = spreads[to]
     if (!next || to === at) return
     setAnchor(Math.min(...next))
+    setAtEnd(false)
+    setTurns((n) => n + 1)
     // What failed while fetched ahead is tried again now that it matters.
     loader.retryFailed()
   }
+  const turn = (by: number) => {
+    if (at + by < spreads.length) return go(at + by)
+    // Going on past the last page says it has been read, even where it was opened there.
+    setAtEnd(true)
+    setTurns((n) => n + 1)
+  }
   const rtl = direction === 'rtl'
-  const turn = (by: number) => go(at + by)
   const towards = (side: 'left' | 'right') => turn((side === 'right') !== rtl ? 1 : -1)
 
   const close = useClose(comic.id)
@@ -253,13 +308,13 @@ function Book({ comic, library }: { comic: Comic; library: Library | undefined }
   })
 
   const reading = [...spread].sort((a, b) => a - b)
-  const turns = [
+  const buttons = [
     { ...text.first, to: 0, extra: true },
     { ...text.previous, to: at - 1, extra: false },
     { ...text.next, to: at + 1, extra: false },
     { ...text.last, to: spreads.length - 1, extra: true },
   ]
-  if (rtl) turns.reverse()
+  if (rtl) buttons.reverse()
   // On a small window all but the place, Previous, Next and View are put away.
   const [open, setOpen] = useState(false)
 
@@ -315,16 +370,23 @@ function Book({ comic, library }: { comic: Comic; library: Library | undefined }
           {reading.length > 1
             ? text.whereTwo(reading[0]! + 1, reading[1]! + 1, count)
             : text.where(reading[0]! + 1, count)}
+          {atEnd && `. ${text.end}`}
         </p>
+        {failed && (
+          <p className="unsaved" role="status">
+            {text.unsaved}
+          </p>
+        )}
         <div className="turns" role="group" aria-label={text.turns}>
-          {turns.map(({ short, full, to, extra }) => (
+          {buttons.map(({ short, full, to, extra }) => (
             <button
               key={full}
               type="button"
               className={extra ? 'extra' : undefined}
               aria-label={full}
-              aria-disabled={to === at || !spreads[to]}
-              onClick={() => go(to)}
+              // Next stays usable at the end, where it finishes the comic.
+              aria-disabled={to === at || to < 0 || (to >= spreads.length && atEnd)}
+              onClick={() => (to >= spreads.length ? turn(1) : go(to))}
             >
               {short}
             </button>

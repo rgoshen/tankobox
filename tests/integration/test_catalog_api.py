@@ -625,3 +625,14 @@ def test_signing_in_is_needed(api: Catalog, method: str, url: str) -> None:
     api.client.cookies.clear()
 
     assert api.client.request(method, url, json={"page": 1}).status_code == 401
+
+
+def test_an_old_place_does_not_undo_a_newer_one(api: Catalog) -> None:
+    api.add("a.cbz", pages=9)
+    api.scan()
+    api.progress("a.cbz", 5, reader="other", sequence=1)
+
+    old = api.progress("a.cbz", 2, reader="tab", sequence=1, age=60_000)
+
+    assert old["page"] == 5
+    assert api.progress("a.cbz", 3, reader="tab", sequence=2, age=0)["page"] == 3

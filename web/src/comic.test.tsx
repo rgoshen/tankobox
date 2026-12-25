@@ -245,6 +245,39 @@ test('the way out of a page that is not there, and a folder, are big enough to t
   expect(styles.match(/\n\.folders li\s*{([^}]*)}/)?.[1]).toMatch(/min-height:\s*2\.75rem;/)
 })
 
+test('the Read button says where it will start', async () => {
+  for (const [progress, name] of [
+    [null, 'Read'],
+    [{ page: 0, finished: false }, 'Read'],
+    [{ page: 11, finished: false }, 'Continue on page 12'],
+    [{ page: 3, finished: true }, 'Continue on page 4'],
+    [{ page: 0, finished: true }, 'Read again'],
+    [{ page: 19, finished: true }, 'Read again'],
+    [{ page: 19, finished: false }, 'Continue on page 20'],
+  ] as const) {
+    withComic({ progress: progress && { ...progress, last_read_at: '2026-05-01T00:00:00Z' } })
+    const view = renderApp('/comics/1')
+    expect(await screen.findByRole('link', { name })).toHaveAttribute('href', '/comics/1/read')
+    view.unmount()
+  }
+})
+
+test('there is no Read button where there is nothing to read', async () => {
+  for (const changes of [
+    { file_status: 'missing' as const },
+    { file_status: 'unreadable' as const },
+    { fingerprint: null },
+    { page_count: null },
+    { page_count: 0 },
+  ]) {
+    withComic(changes)
+    const view = renderApp('/comics/1')
+    await screen.findByRole('button', { name: 'Mark as read' })
+    expect(screen.queryByRole('link', { name: /^(Read|Continue)/ })).not.toBeInTheDocument()
+    view.unmount()
+  }
+})
+
 /** A request the test answers when it likes. */
 function deferred() {
   let resolve: (response: Response) => void

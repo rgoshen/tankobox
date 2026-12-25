@@ -1,5 +1,36 @@
 # Summary
 
+## [2026-12-25 01:36] Commit Summary
+
+**Change Type:** Fix
+**Scope:** reading progress
+
+**Summary:**
+A save says how old its place is and which answer it had seen; the server leaves a record stored since then by anyone else, and dates what it stores by when the place was reached. The browser no longer judges this by comparing page numbers.
+
+**Rationale:**
+Only the server sees every writer. A browser's clock is trusted for at most 30 days.
+
+**Bug Fix Context (if applicable):**
+A retry could undo a newer reading made elsewhere, or be dropped though it was the newest.
+
+**References:**
+- TODO.md: Review comments on the pull requests
+
+## [2026-12-23 04:50] Commit Summary
+
+**Change Type:** Feature
+**Scope:** reader
+
+**Summary:**
+Reading progress is saved half a second after a turn, and at once when the reader is closed or the page hidden, always with keepalive. A save that fails is tried again, after longer and longer waits and after the reader is closed, and the comic page says so meanwhile. The last page is saved once it is on screen. The comic page has a button that reads Read, Continue on page N or Read again. A reload stays on the page it was on unless something newer has been saved.
+
+**Rationale:**
+One saver per comic keeps only the newest place, with a name and a rising count, which a mark as read or unread takes over so that the server ignores a save still on its way. A retry asks first whether the comic has been read elsewhere or its file replaced. A place is saved only once its pictures have come from the file they were asked of. A finished comic read again part way offers Continue. Opening a comic saves nothing; signing out drops what is waiting.
+
+**References:**
+- TODO.md: Feature, Part B first usable version (plan Task 16)
+
 ## [2026-12-23 04:37] Commit Summary
 
 **Change Type:** Feature

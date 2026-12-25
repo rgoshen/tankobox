@@ -191,6 +191,11 @@ export const strings = {
     read: 'Read',
     onPage: (page: number, count: number | null) =>
       count ? `Page ${page} of ${count}` : `Page ${page}`,
+    startReading: 'Read',
+    continueReading: (page: number) => `Continue on page ${page}`,
+    readAgain: 'Read again',
+    unsaved: (page: number) =>
+      `Your place, page ${page}, isn’t saved yet. Tankobox is still trying.`,
     markRead: 'Mark as read',
     markUnread: 'Mark as unread',
     remove: 'Remove from Tankobox',
@@ -264,6 +269,8 @@ export const strings = {
     broken: (page: number) => `Page ${page} can’t be shown`,
     failed: (page: number) => `Page ${page} didn’t load.`,
     cannot: 'This comic can’t be opened for reading.',
+    end: 'End of comic.',
+    unsaved: 'Your place couldn’t be saved.',
     unsized: 'The sizes of the pages didn’t load, so they can’t be shown in pairs.',
     turns: 'Turn pages',
     options: 'How pages are shown',

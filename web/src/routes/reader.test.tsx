@@ -9,7 +9,7 @@ import { setGridWidth } from '../test/layout'
 import { onScreen, showing, stage, swipe, tap, where, withPages } from '../test/reader'
 import { picture } from '../test/pages'
 import { renderApp } from '../test/render'
-import { json } from '../test/server'
+import { json, type Server } from '../test/server'
 
 async function open(options: Parameters<typeof withPages>[0] = {}, at = '/comics/1/read') {
   const tankobox = withPages(options)
@@ -440,4 +440,210 @@ test('the bottom bar leaves the top one its own height, whatever that is', async
   expect(readFileSync(join(__dirname, '../styles.css'), 'utf8')).toContain(
     'max-height: calc(100% - var(--top-bar, 4rem));',
   )
+})
+
+const PROGRESS = '/api/comics/1/progress'
+
+interface Sent {
+  page: number
+  finished?: boolean
+  reader: string
+  sequence: number
+}
+
+const saves = (server: Server) => server.sent('PUT', PROGRESS).map((r) => r.body as Sent)
+const pause = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms))
+
+test('position is saved within 1 s and when leaving', async () => {
+  const { user, server } = await open()
+
+  await user.keyboard('{ArrowRight}')
+
+  await waitFor(() => expect(saves(server)).toHaveLength(1), { timeout: 1000 })
+  expect(saves(server)[0]).toMatchObject({ page: 1, sequence: 1 })
+  expect(saves(server)[0]!.finished).toBeUndefined()
+  expect(saves(server)[0]!.reader).toMatch(/^\w{8,64}$/)
+  expect(server.sent('PUT', PROGRESS)[0]!.keepalive).toBe(true)
+
+  await user.keyboard('{ArrowRight}{Escape}')
+
+  expect(saves(server)).toHaveLength(2)
+  expect(saves(server)[1]).toMatchObject({ page: 2, sequence: 2, reader: saves(server)[0]!.reader })
+})
+
+test.each(['pagehide', 'visibilitychange'])('position is saved at once on %s', async (event) => {
+  const { user, server } = await open()
+  await user.keyboard('{ArrowRight}')
+  if (event === 'visibilitychange') {
+    Object.defineProperty(document, 'hidden', { configurable: true, value: true })
+    fireEvent(document, new Event(event))
+  } else fireEvent(window, new Event(event))
+
+  expect(saves(server)).toMatchObject([{ page: 1 }])
+  expect(server.sent('PUT', PROGRESS)[0]!.keepalive).toBe(true)
+})
+
+test('quick turns are saved once, as the last of them', async () => {
+  const { user, server } = await open()
+
+  await user.keyboard('{ArrowRight}{ArrowRight}{ArrowRight}{ArrowRight}')
+  await pause(700)
+
+  expect(saves(server)).toMatchObject([{ page: 4 }])
+})
+
+test('opening alone saves nothing, however it is left', async () => {
+  for (const progress_ of [null, progress(23, true), progress(6)]) {
+    const view = await open({ comic: { progress: progress_ } })
+    fireEvent(window, new Event('pagehide'))
+    await view.user.keyboard('{Escape}')
+    await pause(600)
+    expect(saves(view.server)).toEqual([])
+    view.unmount()
+  }
+})
+
+test('reopens where you stopped', async () => {
+  await open({ comic: { progress: progress(6) } })
+  expect(where()).toBe('Page 7 of 24')
+})
+
+test('a finished comic is read again from the first page, and stays finished', async () => {
+  const { user, server, state } = await open({ comic: { progress: progress(23, true) } })
+  expect(where()).toBe('Page 1 of 24')
+
+  await user.keyboard('{ArrowRight}{Escape}')
+
+  await waitFor(() => expect(state.comic.progress).toMatchObject({ page: 1, finished: true }))
+  expect(saves(server)).toHaveLength(1)
+})
+
+test('a reload stays on the page it was on, though the server has not heard yet', async () => {
+  const first = await open({ comic: { progress: progress(23, true) } })
+  await first.user.keyboard('{ArrowRight}{ArrowRight}')
+  await showing('Page 3 of 24')
+  first.unmount()
+
+  withPages({ comic: { progress: progress(23, true) } })
+  renderApp(first.history)
+
+  await showing('Page 3 of 24')
+})
+
+test('reaching the last spread finishes the comic, though its first page is not the last', async () => {
+  const { user, server } = await open({ comic: { page_count: 23 } })
+  await user.click(button('Two pages'))
+  await user.keyboard('{ArrowRight}')
+  await showing('Pages 2 and 3 of 23')
+
+  await user.keyboard('{End}{Escape}')
+
+  // Pages 22 and 23 are the last spread, and it is the last page that is kept.
+  await waitFor(() => expect(saves(server)).toMatchObject([{ page: 22, finished: true }]))
+})
+
+test('finished is still said if the person turns back before it was sent', async () => {
+  const { user, server } = await open()
+
+  await user.keyboard('{End}{ArrowLeft}{Escape}')
+
+  expect(saves(server)).toMatchObject([{ page: 22, finished: true }])
+})
+
+test('going on past the last page finishes a comic opened at its end', async () => {
+  const { user, server } = await open({ comic: { page_count: 1 } })
+
+  await user.keyboard('{ArrowRight}{Escape}')
+
+  expect(saves(server)).toMatchObject([{ page: 0, finished: true }])
+})
+
+test('the end of the comic is said', async () => {
+  const { user } = await open({ comic: { progress: progress(23) } })
+
+  await user.keyboard(' ')
+
+  await showing('Page 24 of 24. End of comic.')
+})
+
+test('a place that cannot be saved is said quietly, and reading goes on', async () => {
+  const tankobox = withPages()
+  let failing = true
+  tankobox.server.on('PUT', PROGRESS, () =>
+    failing ? json({ detail: 'Broken.' }, 500) : json(progress(2)),
+  )
+  const { user } = renderApp('/comics/1/read')
+  await waitFor(() => expect(onScreen()).toEqual(['Page 1']))
+
+  await user.keyboard('{ArrowRight}')
+
+  expect(await screen.findByText('Your place couldn’t be saved.')).toBeInTheDocument()
+  expect(screen.queryByRole('alert')).not.toBeInTheDocument()
+  failing = false
+  await user.keyboard('{ArrowRight}')
+  await showing('Page 3 of 24')
+  await waitFor(() =>
+    expect(screen.queryByText('Your place couldn’t be saved.')).not.toBeInTheDocument(),
+  )
+})
+
+test('a busy database is tried again, with only the newest place', async () => {
+  const tankobox = withPages()
+  let busy = true
+  tankobox.server.on('PUT', PROGRESS, () =>
+    busy
+      ? json({ detail: 'Busy.', code: 'database_busy' }, 503, { 'Retry-After': '1' })
+      : json(progress(2)),
+  )
+  const { user } = renderApp('/comics/1/read')
+  await waitFor(() => expect(onScreen()).toEqual(['Page 1']))
+
+  await user.keyboard('{ArrowRight}')
+  await waitFor(() => expect(saves(tankobox.server)).toHaveLength(1))
+  await user.keyboard('{ArrowRight}')
+  await waitFor(() => expect(saves(tankobox.server)).toHaveLength(2))
+  busy = false
+  await pause(1500)
+
+  expect(saves(tankobox.server).map((s) => s.page)).toEqual([1, 2, 2])
+})
+
+test('after reading, the comic page and the library show how far', async () => {
+  const tankobox = withPages()
+  const { user, queryClient, history } = renderApp('/comics/1')
+  queryClient.setQueryData(['browse', 1, 'comics'], { total: 0, items: [] })
+  await user.click(await screen.findByRole('link', { name: 'Read' }))
+  await waitFor(() => expect(onScreen()).toEqual(['Page 1']))
+
+  await user.keyboard('{ArrowRight}')
+  await showing('Page 2 of 24')
+  await user.keyboard('{Escape}')
+
+  expect(await screen.findByRole('link', { name: 'Continue on page 2' })).toBeInTheDocument()
+  expect(screen.getByTestId('progress')).toHaveTextContent('Page 2 of 24')
+  expect(history.location.pathname).toBe('/comics/1')
+  expect(history.location.state.__TSR_index).toBe(0)
+  await waitFor(() =>
+    expect(queryClient.getQueryState(['browse', 1, 'comics'])?.isInvalidated).toBe(true),
+  )
+  expect(saves(tankobox.server)).toHaveLength(1)
+})
+
+test('storage that is blocked or holds something else breaks nothing', async () => {
+  sessionStorage.setItem('tankobox.reading', '[["", "seven"], 3]')
+  localStorage.setItem('tankobox.reader.comics', '{')
+  const view = await open()
+  await view.user.keyboard('{ArrowRight}')
+  await showing('Page 2 of 24')
+  view.unmount()
+
+  const refuse = () => {
+    throw new DOMException('denied', 'SecurityError')
+  }
+  vi.spyOn(Storage.prototype, 'getItem').mockImplementation(refuse)
+  vi.spyOn(Storage.prototype, 'setItem').mockImplementation(refuse)
+  const blocked = await open()
+  await blocked.user.keyboard('{ArrowRight}')
+  await showing('Page 2 of 24')
+  vi.restoreAllMocks()
 })

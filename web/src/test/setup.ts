@@ -2,6 +2,8 @@ import '@testing-library/jest-dom/vitest'
 import { cleanup } from '@testing-library/react'
 import { afterEach, beforeEach, vi } from 'vitest'
 
+import { dropSavers } from '../reader/useProgress'
+
 import { FakeEventSource } from './events'
 import { installLayout } from './layout'
 
@@ -29,6 +31,7 @@ beforeEach(() => {
 
 afterEach(() => {
   cleanup()
+  dropSavers()
   vi.unstubAllGlobals()
   vi.useRealTimers()
   Object.defineProperty(document, 'hidden', { configurable: true, value: false })

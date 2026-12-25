@@ -1,7 +1,7 @@
 """How comics can be listed, and the rules of reading progress."""
 
 from dataclasses import dataclass
-from datetime import datetime
+from datetime import datetime, timedelta
 from enum import StrEnum
 
 
@@ -69,6 +69,11 @@ class ProgressRecord:
     sequence: int | None
 
 
+# A retry waits as long as its tab stays open, which through sleep can be days. A browser with a
+# changed clock misdates a place by no more than this.
+LONGEST_AGO = timedelta(days=30)
+
+
 def shown_progress(record: ProgressRecord, page_count: int | None) -> Progress:
     # The file may have been replaced by a shorter one. The stored page is kept, in case it
     # comes back.
@@ -84,13 +89,23 @@ def next_progress(
     finished: bool | None,
     reader: str | None,
     sequence: int | None,
+    age: timedelta | None,
+    after: int,
     now: datetime,
 ) -> ProgressRecord | None:
     """What a report of the page a comic is at, counted from 0, leaves stored.
 
     None if it arrived late: from the same ``reader`` with a ``sequence`` no higher than the last
-    one's. Reaching the last page finishes the comic, and it stays finished; ``finished``
-    overrides both.
+    one's. None too if it was overtaken: its place was reached ``age`` ago, and since then a
+    report has been stored that is not under this reader's name, or is but for a count no higher
+    than ``after``, that of its last report answered when the place was reached. A time after
+    ``now``, from a clock since set back, says nothing of what is newer.
+
+    A record is dated when its place was reached, so that a retry which arrives late does not pass
+    for newer than a place reached after it: ``age`` ago, ``LONGEST_AGO`` at most, and a record's
+    date never goes back.
+
+    Reaching the last page finishes the comic, and it stays finished; ``finished`` overrides both.
     """
     if (
         stored is not None
@@ -101,14 +116,33 @@ def next_progress(
         and sequence <= stored.sequence
     ):
         return None
+    if (
+        stored is not None
+        and age is not None
+        and now - age < stored.last_read_at <= now
+        and not (
+            reader is not None
+            and reader == stored.reader
+            and stored.sequence is not None
+            and stored.sequence > after
+        )
+    ):
+        return None
     last = False
     # A count that is not known must not move the page.
     if page_count:
         page = min(page, page_count - 1)
         last = page == page_count - 1
+    # A person saying read or unread, not a page turned.
+    marked = finished is not None
     if finished is None:
         finished = (stored is not None and stored.finished) or last
     # A report that says nothing of its order leaves the last one's to be compared with.
-    if reader is None or sequence is None:
+    if reader is None and marked:
+        sequence = None  # said elsewhere, so the record is no reader's now
+    elif reader is None or sequence is None:
         reader, sequence = (None, None) if stored is None else (stored.reader, stored.sequence)
-    return ProgressRecord(page, finished, now, reader, sequence)
+    reached = now if age is None else now - min(age, LONGEST_AGO)
+    if stored is not None and reached < stored.last_read_at <= now:
+        reached = stored.last_read_at
+    return ProgressRecord(page, finished, reached, reader, sequence)

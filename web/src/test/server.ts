@@ -90,6 +90,8 @@ export interface Request {
   url: string
   headers: Headers
   body: unknown
+  /** Whether it goes on if the page is closed. */
+  keepalive: boolean
 }
 
 type Handler = (request: Request) => Response | Promise<Response>
@@ -138,6 +140,7 @@ export class Server {
       url,
       headers: new Headers(init.headers),
       body: typeof init.body === 'string' ? (JSON.parse(init.body) as unknown) : undefined,
+      keepalive: !!init.keepalive,
     }
     this.requests.push(request)
     const [path = '', query] = url.split('?')

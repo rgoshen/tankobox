@@ -7,7 +7,7 @@ comic's index rows with it.
 
 from collections.abc import Mapping
 from dataclasses import dataclass
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from functools import partial
 
 from tankobox.application.ports.catalog import (
@@ -217,6 +217,8 @@ class CatalogService:
         finished: bool | None = None,
         reader: str | None = None,
         sequence: int | None = None,
+        age: timedelta | None = None,
+        after: int = 0,
     ) -> Progress:
         """Records the page a comic is at, counted from 0; see ``next_progress``."""
         with self._uow.write() as repos:
@@ -226,12 +228,14 @@ class CatalogService:
                 finished=finished,
                 reader=reader,
                 sequence=sequence,
+                age=age,
+                after=after,
                 now=datetime.now(UTC),
             )
             state = repos.catalog.change_progress(comic_id, rule)
             if state is None:
                 raise NoSuchComicError
-        # Only a late report is turned down, so there is always a record.
+        # Only a late or overtaken report is turned down, so there is always a record.
         assert state.record is not None
         return shown_progress(state.record, state.page_count)
 

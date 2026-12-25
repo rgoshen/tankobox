@@ -1,7 +1,7 @@
 """Browsing and searching comics, reading progress, and removing missing ones."""
 
 from dataclasses import asdict
-from datetime import datetime
+from datetime import datetime, timedelta
 from typing import Annotated
 
 from fastapi import APIRouter, Depends, Query, Request
@@ -103,6 +103,11 @@ class NewProgress(BaseModel):
     # a report overtaken by a later one is ignored.
     reader: str | None = Field(None, max_length=64)
     sequence: int | None = Field(None, ge=0, le=2**53)
+    # How long ago, in milliseconds, the place was reached. Given, a report stored since then by
+    # anyone else is newer, and this one changes nothing.
+    age: int | None = Field(None, ge=0, le=10**12)
+    # The ``sequence`` of this reader's last report that had been answered when it was.
+    heard: int = Field(0, ge=0, le=2**53)
 
 
 def catalog_error(request: Request, error: Exception) -> JSONResponse:
@@ -159,8 +164,17 @@ def get_comic(comic_id: ComicId, catalog: Catalog) -> ComicDetail:
     responses=coded_errors(401, 403, 404, 413, 422),
 )
 def set_progress(comic_id: ComicId, body: NewProgress, catalog: Catalog) -> Progress:
-    """Answers with what is now stored, which a report that came late leaves unchanged."""
-    stored = catalog.set_progress(comic_id, body.page, body.finished, body.reader, body.sequence)
+    """Answers with what is now stored, which a report that came late or was overtaken leaves
+    unchanged."""
+    stored = catalog.set_progress(
+        comic_id,
+        body.page,
+        body.finished,
+        body.reader,
+        body.sequence,
+        None if body.age is None else timedelta(milliseconds=body.age),
+        body.heard,
+    )
     return Progress.model_validate(stored)
 
 

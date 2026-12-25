@@ -228,7 +228,8 @@ export interface paths {
         get?: never;
         /**
          * Set Progress
-         * @description Answers with what is now stored, which a report that came late leaves unchanged.
+         * @description Answers with what is now stored, which a report that came late or was overtaken leaves
+         *     unchanged.
          */
         put: operations["set_progress"];
         post?: never;
@@ -624,6 +625,13 @@ export interface components {
             reader?: string | null;
             /** Sequence */
             sequence?: number | null;
+            /** Age */
+            age?: number | null;
+            /**
+             * Heard
+             * @default 0
+             */
+            heard: number;
         };
         /**
          * Order
