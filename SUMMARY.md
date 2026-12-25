@@ -2,6 +2,20 @@
 
 ## [2026-12-25 00:13] Commit Summary
 
+**Change Type:** Docs
+**Scope:** plan, job queue
+
+**Summary:**
+The plan shows worker_is_alive as a method of JobQueue.
+
+**Rationale:**
+It moved there with the job ports.
+
+**References:**
+- TODO.md: Review comments on the pull requests
+
+## [2026-12-25 00:13] Commit Summary
+
 **Change Type:** Refactor
 **Scope:** job queue
 
