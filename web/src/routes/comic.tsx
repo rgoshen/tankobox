@@ -254,8 +254,10 @@ function Actions({ comic, title }: { comic: Comic; title: string }) {
                 <button
                   type="button"
                   className="danger"
-                  disabled={remove.isPending}
-                  onClick={() => remove.mutate()}
+                  aria-disabled={remove.isPending}
+                  onClick={() => {
+                    if (!remove.isPending) remove.mutate()
+                  }}
                 >
                   {text.removeConfirm}
                 </button>

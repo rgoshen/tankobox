@@ -6,6 +6,23 @@
 **Scope:** comic page
 
 **Summary:**
+The button is marked aria-disabled and ignores a second press.
+
+**Rationale:**
+As the other buttons that wait.
+
+**Bug Fix Context (if applicable):**
+A disabled button loses the focus in a browser.
+
+**References:**
+- TODO.md: Review comments on the pull requests
+
+## [2026-12-25 00:19] Commit Summary
+
+**Change Type:** Fix
+**Scope:** comic page
+
+**Summary:**
 The button takes the focus whenever the libraries' error is shown.
 
 **Rationale:**
