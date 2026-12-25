@@ -29,7 +29,8 @@ from tankobox.domain.comic import (
     Source,
 )
 
-# FTS5 virtual table, created by a migration. It and its shadow tables have no model.
+# FTS5 virtual tables, created by migrations. They and their shadow tables have no model, and
+# both names start with this.
 SEARCH_TABLE = "comic_search"
 
 
@@ -104,6 +105,8 @@ class Base(DeclarativeBase):
 
 class Library(Base):
     __tablename__ = "library"
+    # An id is never given out twice: scans, jobs and browsers hold on to them.
+    __table_args__ = {"sqlite_autoincrement": True}  # noqa: RUF012
 
     id: Mapped[int] = mapped_column(primary_key=True)
     name: Mapped[str]
@@ -127,7 +130,10 @@ class Library(Base):
 
 class Comic(Base):
     __tablename__ = "comic"
-    __table_args__ = (UniqueConstraint("library_id", "relative_path"),)
+    __table_args__ = (
+        UniqueConstraint("library_id", "relative_path"),
+        {"sqlite_autoincrement": True},
+    )
 
     id: Mapped[int] = mapped_column(primary_key=True)
     library_id: Mapped[int] = mapped_column(ForeignKey("library.id", ondelete="CASCADE"))
@@ -146,6 +152,7 @@ class Comic(Base):
     series_sort: Mapped[str | None]
     volume_sort: Mapped[float | None]
     number_sort: Mapped[float | None]
+    title_sort: Mapped[str] = mapped_column(default="", server_default="")
     # The library type the values from the file's name were worked out for.
     filename_type: Mapped[LibraryType | None]
 
@@ -171,6 +178,9 @@ class ReadingProgress(Base):
     last_page: Mapped[int] = mapped_column(default=0)
     finished: Mapped[bool] = mapped_column(default=False)
     last_read_at: Mapped[datetime]
+    # Which reader last reported, and its count of reports, so that a late one can be told.
+    reader: Mapped[str | None]
+    sequence: Mapped[int | None] = mapped_column(BigInteger)
 
 
 class Job(Base):

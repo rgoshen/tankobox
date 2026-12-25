@@ -71,6 +71,16 @@ class ErrorResponse(BaseModel):
     detail: str
 
 
+class CodedErrorResponse(ErrorResponse):
+    # Stable, for the web app to translate.
+    code: str
+
+
+def coded_errors(*statuses: int) -> dict[int | str, dict[str, Any]]:
+    """Like ``errors``, for answers that also carry a ``code``."""
+    return {status: {"model": CodedErrorResponse} for status in statuses}
+
+
 def errors(*statuses: int) -> dict[int | str, dict[str, Any]]:
     """Describes a route's error answers in the OpenAPI schema."""
     return {status: {"model": ErrorResponse} for status in statuses}

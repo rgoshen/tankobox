@@ -2,6 +2,174 @@
 
 ## [2026-12-25 09:00] Commit Summary
 
+**Change Type:** Refactor
+**Scope:** web images
+
+**Summary:**
+The image routes describe their errors with coded_errors, as the other routes do.
+
+**Rationale:**
+ImageErrorResponse was a second name for the same two fields.
+
+**References:**
+- TODO.md: Review comments on the pull requests
+
+## [2026-12-22 20:38] Commit Summary
+
+**Change Type:** Fix
+**Scope:** events
+
+**Summary:**
+A dropped stream's connection is aborted. Tests now cover the watched jobs, old unfinished jobs, finished jobs leaving the list, and readings made before a stream.
+
+**Rationale:**
+Returning from a stalled response left the socket open: uvicorn logged an error and SIGTERM waited for it. ASGI cannot abort a connection, so the server subclass does.
+
+**References:**
+- TODO.md: Part B first usable version, plan Task 13
+
+## [2026-12-22 20:35] Commit Summary
+
+**Change Type:** Fix
+**Scope:** catalog
+
+**Summary:**
+Progress past the last page is shown on the last page, and kept as stored. A report without reader and sequence keeps the stored pair. A comic and its library are read in one query.
+
+**Rationale:**
+A shorter replacement file showed page 7 of 3; a plain save let an older report back in; a library removed between two reads gave a 500.
+
+**References:**
+- TODO.md: Part B first usable version, plan Task 13
+
+## [2026-12-22 20:35] Commit Summary
+
+**Change Type:** Fix
+**Scope:** web
+
+**Summary:**
+A request that finds the database locked gets 503 with the code database_busy and Retry-After, on every route.
+
+**Rationale:**
+It was a 500, which gives a client no reason to try again.
+
+**References:**
+- TODO.md: Part B first usable version, plan Task 13
+
+## [2026-12-22 20:33] Commit Summary
+
+**Change Type:** Fix
+**Scope:** scanner
+
+**Summary:**
+Index rows are compared and written in bulk, only where the searched text changed, and what moved comics are searched by is folded before the write lock is taken. 20,000 moved comics hold it 1.3 s by folder rename and 1.8 s by file rename.
+
+**Rationale:**
+Indexing comic by comic held the lock 6.7 to 7.0 s, past the 5 s busy timeout, so saving progress failed. The moves stay in one transaction.
+
+**References:**
+- TODO.md: Part B first usable version, plan Task 13
+
+## [2026-12-22 20:23] Commit Summary
+
+**Change Type:** Fix
+**Scope:** database
+
+**Summary:**
+Migration 0008 rebuilds the comic and library tables with AUTOINCREMENT, starting above every id still written down, and makes the search trigger again.
+
+**Rationale:**
+SQLite gave the highest removed id to the next row. A comic removed while a scan ran could get a new file's record written over by the returning one.
+
+**References:**
+- TODO.md: Part B first usable version, plan Task 13
+
+## [2026-12-22 20:20] Commit Summary
+
+**Change Type:** Fix
+**Scope:** catalog
+
+**Summary:**
+Migration 0007 carries its own copy of the folding, column list and sort keys.
+
+**Rationale:**
+It imported live code, so adding a search column made the upgrade from 0006 fail.
+
+**References:**
+- TODO.md: Part B first usable version, plan Task 13
+
+## [2026-12-22 20:01] Commit Summary
+
+**Change Type:** Feature
+**Scope:** jobs
+
+**Summary:**
+Routes to list, cancel and retry jobs, a server-sent event stream of jobs and libraries, and speed tests at 20,000 comics.
+
+**Rationale:**
+One poller reads for all streams and each stream is sent the difference from the latest reading, so a slow reader holds nothing up. The server ends streams on the stop signal, because uvicorn would otherwise wait for them.
+
+**References:**
+- TODO.md: Part B first usable version, plan Task 13
+
+## [2026-12-22 20:01] Commit Summary
+
+**Change Type:** Feature
+**Scope:** web
+
+**Summary:**
+Routes to list, search and group comics, show one, save reading progress and remove the record of a missing comic.
+
+**Rationale:**
+A list item carries all a grid cell needs. A progress report may name its reader and count, so that one arriving late is ignored. Removal checks the status in the deleting transaction and never touches a file.
+
+**References:**
+- TODO.md: Part B first usable version, plan Task 13
+
+## [2026-12-22 20:01] Commit Summary
+
+**Change Type:** Feature
+**Scope:** catalog
+
+**Summary:**
+A migration adds the trigram index, title sorting and progress ordering columns, a trigger that removes a comic's index rows, and indexes existing comics. The scanner reindexes in the transaction that changes a comic. The catalog service lists, searches and groups comics and records progress.
+
+**Rationale:**
+SQLite reuses row ids, so a trigger (which also fires on the library cascade) is safer than each caller deleting index rows. A never-read record removed by hand during a scan no longer fails it.
+
+**References:**
+- TODO.md: Part B first usable version, plan Task 13
+
+## [2026-12-22 20:01] Commit Summary
+
+**Change Type:** Feature
+**Scope:** search
+
+**Summary:**
+Rules for what of a comic is searched and sorted, how a query is read, and which way a comic is read.
+
+**Rationale:**
+Both sides of a search are folded the same way, so case, accents and width never matter. Japanese, Chinese and Korean runs go to a separate substring index. ComicInfo's plain `Yes` is read as right to left.
+
+**References:**
+- TODO.md: Part B first usable version, plan Task 13
+
+## [2026-12-22 19:43] Commit Summary
+
+**Change Type:** Fix
+**Scope:** images
+
+**Summary:**
+A djxl version that could not be asked for is asked for again, not noted as "unknown" for the life of the process. Two comments are put right.
+
+**Rationale:**
+Found by the Task 12 review.
+
+**References:**
+- TODO.md: Part B first usable version, plan Task 12
+
+## [2026-12-25 09:00] Commit Summary
+
 **Change Type:** Fix
 **Scope:** images
 

@@ -324,6 +324,15 @@ def test_the_api_description_is_available_to_code(settings: Settings) -> None:
         "get_cover",
         "list_pages",
         "get_page",
+        "list_comics",
+        "list_series",
+        "get_comic",
+        "set_progress",
+        "remove_comic",
+        "list_jobs",
+        "cancel_job",
+        "retry_job",
+        "get_events",
     }
     assert "ErrorResponse" in schema["components"]["schemas"]
     assert "HTTPValidationError" not in schema["components"]["schemas"]

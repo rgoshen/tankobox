@@ -16,7 +16,7 @@ from pathlib import Path
 from typing import Any
 
 import pytest
-from sqlalchemy import Engine, event, select
+from sqlalchemy import Engine, event, select, text
 
 from factories import (
     comic_files,
@@ -25,7 +25,7 @@ from factories import (
     make_rar5,
     page_image,
 )
-from tankobox.application import image_drawing, scanning
+from tankobox.application import catalog, image_drawing, scanning
 from tankobox.application.image_drawing import cover_path
 from tankobox.application.jobs import Job, JobContext, JobQueue, JobState, JobStopped, Lane
 from tankobox.application.libraries import LibraryService, NothingToConfirm
@@ -1612,6 +1612,156 @@ def test_a_crash_in_the_last_step_changes_nothing_there(
         env.scan()
 
     assert env.state() == before
+
+
+def test_a_never_read_record_removed_during_the_scan_does_not_fail_it(
+    env: Env, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    (env.root / "b.cbz").write_bytes(b"not a comic")
+    make_cbz(env.root / "a.cbz")
+    env.scan()
+    (env.root / "b.cbz").unlink()
+    env.scan()
+    moved, never_read = env.comics()["a.cbz"], env.comics()["b.cbz"]
+    (env.root / "a.cbz").rename(env.root / "b.cbz")
+    real = scanning._Scan._check_before_finishing
+
+    def remove_by_hand(scan: Any, **kwargs: Any) -> None:
+        real(scan, **kwargs)
+        catalog.CatalogService(env.sessions).remove_missing(never_read.id)
+
+    monkeypatch.setattr(scanning._Scan, "_check_before_finishing", remove_by_hand)
+
+    assert env.scan().state is JobState.DONE
+    assert {path: comic.id for path, comic in env.comics().items()} == {"b.cbz": moved.id}
+
+
+def credit(name: str) -> str:
+    return f"<ComicInfo><Writer>{name}</Writer></ComicInfo>"
+
+
+@pytest.mark.parametrize("returns_as", ["b.cbz", "z.cbz"], ids=["its old path", "a new path"])
+def test_a_comic_removed_during_the_scan_that_finds_its_file_is_new_again(
+    env: Env, monkeypatch: pytest.MonkeyPatch, returns_as: str
+) -> None:
+    monkeypatch.setattr(scanning, "READERS", 1)
+    book(env.root / "a.cbz", 1, comicinfo=credit("A"))
+    env.scan()
+    book(env.root / "b.cbz", 2, comicinfo=credit("B"))
+    env.scan()
+    old = env.comics()["b.cbz"]
+    (env.root / "b.cbz").rename(env.settings.config_dir / "away")
+    env.scan()
+    assert env.comics()["b.cbz"].file_status is FileStatus.MISSING
+    (env.settings.config_dir / "away").rename(env.root / returns_as)
+    book(env.root / "a2.cbz", 3, comicinfo=credit("C"))
+    real = scanning._Scan._load
+
+    def load_then_remove(scan: Any) -> Any:
+        known = real(scan)
+        catalog.CatalogService(env.sessions).remove_missing(old.id)
+        return known
+
+    monkeypatch.setattr(scanning._Scan, "_load", load_then_remove)
+
+    assert env.scan().state is JobState.DONE
+
+    comics = env.comics()
+    assert sorted(comics) == sorted(["a.cbz", "a2.cbz", returns_as])
+    writers = {path: env.fields(path)["Writer"][0] for path in comics}
+    assert writers == {"a.cbz": "A", "a2.cbz": "C", returns_as: "B"}
+    assert old.id not in {comic.id for comic in comics.values()}
+
+
+def statements_holding_the_lock(env: Env, scan: Callable[[], object]) -> list[str]:
+    """What the longest write transaction of ``scan`` asked of the database."""
+    transactions: list[list[str]] = []
+    current: list[str] | None = None
+
+    def note(connection: Any, cursor: Any, statement: str, *args: Any) -> None:
+        nonlocal current
+        if statement == "BEGIN IMMEDIATE":
+            current = []
+            transactions.append(current)
+        elif current is not None:
+            current.append(statement)
+
+    def ended(connection: Any) -> None:
+        nonlocal current
+        current = None
+
+    listeners = [("before_cursor_execute", note), ("commit", ended), ("rollback", ended)]
+    for name, listener in listeners:
+        event.listen(env.engine, name, listener)
+    try:
+        scan()
+    finally:
+        for name, listener in listeners:
+            event.remove(env.engine, name, listener)
+    return max(transactions, key=len)
+
+
+@pytest.mark.parametrize("renamed", ["the folder", "every file"])
+def test_the_lock_is_not_held_longer_for_each_comic_moved(env: Env, renamed: str) -> None:
+    def statements(count: int) -> list[str]:
+        folder = env.root / f"{count}"
+        for number in range(count):
+            book(folder / f"Saga {number:03}.cbz", count + number, pages=1)
+        env.scan()
+        if renamed == "the folder":
+            folder.rename(env.root / f"moved {count}")
+        else:
+            for number in range(count):
+                (folder / f"Saga {number:03}.cbz").rename(folder / f"Paper Girls {number:03}.cbz")
+        return statements_holding_the_lock(env, env.scan)
+
+    few, many = statements(3), statements(60)
+
+    assert len(many) <= len(few) + 2
+    indexed = [s for s in many if "comic_search" in s and not s.startswith("SELECT")]
+    # A folder's name is not searched, so its comics' index rows stay as they are.
+    assert len(indexed) == (0 if renamed == "the folder" else 4)
+    with env.sessions() as session:
+        query = "SELECT count(*) FROM comic_search WHERE comic_search MATCH :q"
+        word = "saga" if renamed == "the folder" else "paper"
+        assert session.scalar(text(query), {"q": word}) == 63
+
+
+def test_what_moved_comics_are_searched_by_is_folded_before_the_lock(
+    env: Env, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    for number in range(3):
+        book(env.root / f"Saga {number:03}.cbz", number, pages=1)
+    env.scan()
+    for number in range(3):
+        (env.root / f"Saga {number:03}.cbz").rename(env.root / f"Paper Girls {number:03}.cbz")
+    locked = False
+    under_lock: list[str] = []
+    real = catalog.search_document
+
+    def note(connection: Any, cursor: Any, statement: str, *args: Any) -> None:
+        nonlocal locked
+        locked = locked or statement == "BEGIN IMMEDIATE"
+
+    def ended(connection: Any) -> None:
+        nonlocal locked
+        locked = False
+
+    def folding(fields: Any, path: str) -> Any:
+        if locked:
+            under_lock.append(path)
+        return real(fields, path)
+
+    event.listen(env.engine, "before_cursor_execute", note)
+    event.listen(env.engine, "commit", ended)
+    monkeypatch.setattr(catalog, "search_document", folding)
+
+    env.scan()
+
+    event.remove(env.engine, "before_cursor_execute", note)
+    event.remove(env.engine, "commit", ended)
+    assert sorted(env.comics()) == [f"Paper Girls {number:03}.cbz" for number in range(3)]
+    assert under_lock == []
 
 
 def test_a_removed_library_is_not_written_to(env: Env, monkeypatch: pytest.MonkeyPatch) -> None:

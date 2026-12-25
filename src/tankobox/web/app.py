@@ -5,17 +5,22 @@ around the whole application rather than route by route, so a route or mounted a
 added later is protected without saying so.
 """
 
+import asyncio
 import logging
+import sys
 import threading
 import time
 from collections.abc import AsyncIterator, Iterable
-from contextlib import asynccontextmanager
+from contextlib import asynccontextmanager, suppress
+from functools import partial
 from importlib.metadata import version
+from types import FrameType
 
 import uvicorn
 from fastapi import FastAPI, HTTPException, Request
 from fastapi.exceptions import RequestValidationError
 from fastapi.routing import APIRoute
+from sqlalchemy.exc import OperationalError
 from starlette._utils import get_route_path
 from starlette.concurrency import run_in_threadpool
 from starlette.datastructures import Headers, MutableHeaders
@@ -24,12 +29,13 @@ from starlette.responses import JSONResponse, Response
 from starlette.types import ASGIApp, Message, Receive, Scope, Send
 
 from tankobox.application.auth import AuthService, RateLimiter
+from tankobox.application.catalog import CatalogError, CatalogService
 from tankobox.application.image_errors import ImageError
 from tankobox.application.images import ImageService
 from tankobox.application.jobs import JobQueue
 from tankobox.application.libraries import LibraryError, LibraryService
 from tankobox.config import Settings
-from tankobox.infrastructure.db import make_engine, session_factory
+from tankobox.infrastructure.db import is_locked, make_engine, session_factory
 from tankobox.logs import configure_logging
 from tankobox.web.deps import (
     BODY_LIMIT_ATTRIBUTE,
@@ -38,7 +44,8 @@ from tankobox.web.deps import (
     Proxies,
     set_session_cookie,
 )
-from tankobox.web.routes import auth, health, images, libraries, setup
+from tankobox.web.events import EventHub
+from tankobox.web.routes import auth, comics, health, images, jobs, libraries, setup
 
 log = logging.getLogger(__name__)
 
@@ -79,6 +86,14 @@ def _api_path(scope: Scope) -> str | None:
 
 def _refusal(status: int, detail: str) -> JSONResponse:
     return JSONResponse({"detail": detail}, status)
+
+
+def _busy() -> JSONResponse:
+    return JSONResponse(
+        {"detail": "The server is busy. Try again.", "code": "database_busy"},
+        503,
+        {"Retry-After": "1"},
+    )
 
 
 class _Throttle:
@@ -233,7 +248,12 @@ class _Shell:
 
         try:
             await self._app(scope, _limited(scope, receive), send_with_headers)
-        except Exception:
+        except Exception as error:
+            # Here, so that it covers every route and the guard's own queries alike.
+            if not started and isinstance(error, OperationalError) and is_locked(error):
+                log.warning("the database was locked, so a request was turned away")
+                await _busy()(scope, receive, send_with_headers)
+                return
             log.exception("a request failed")
             if started:
                 raise
@@ -262,9 +282,13 @@ async def _lifespan(app: FastAPI) -> AsyncIterator[None]:
     if code := service.issue_setup_code():
         # The one secret that is logged: it is how the owner proves the server is theirs.
         log.info("No admin account yet. Setup code: %s", code)
+    events: EventHub = app.state.events
+    polling = asyncio.create_task(events.run())
     try:
         yield
     finally:
+        events.stop()
+        await polling
         images_service: ImageService = app.state.images
         await run_in_threadpool(images_service.close)
         app.state.engine.dispose()
@@ -285,10 +309,15 @@ def create_app(settings: Settings) -> FastAPI:
     app.state.engine = make_engine(settings.database_path)
     app.state.sessions = session_factory(app.state.engine)
     app.state.auth = AuthService(app.state.sessions)
+    app.state.queue = JobQueue(app.state.sessions)
     app.state.libraries = LibraryService(
-        app.state.sessions, JobQueue(app.state.sessions), settings.libraries_dir
+        app.state.sessions, app.state.queue, settings.libraries_dir
     )
-    app.state.images = ImageService(app.state.sessions, settings, JobQueue(app.state.sessions))
+    app.state.catalog = CatalogService(app.state.sessions)
+    app.state.events = EventHub(
+        partial(jobs.read_events, app.state.sessions, app.state.libraries, app.state.auth)
+    )
+    app.state.images = ImageService(app.state.sessions, settings, app.state.queue)
     app.state.limiter = RateLimiter()
     app.state.hashing = HashingSlots()
     app.state.origin_log = _Throttle()
@@ -297,10 +326,11 @@ def create_app(settings: Settings) -> FastAPI:
     app.add_exception_handler(RequestValidationError, _invalid_request)
     app.add_exception_handler(LibraryError, libraries.library_error)
     app.add_exception_handler(ImageError, images.image_error)
+    app.add_exception_handler(CatalogError, comics.catalog_error)
     # The last one added is the outermost.
     app.add_middleware(_Guard)
     app.add_middleware(_Shell)
-    for module in (setup, auth, libraries, images, health):
+    for module in (setup, auth, libraries, comics, images, jobs, health):
         app.include_router(module.router)
     return app
 
@@ -308,12 +338,36 @@ def create_app(settings: Settings) -> FastAPI:
 SHUTDOWN_SECONDS = 3
 
 
+class _Server(uvicorn.Server):
+    """Ends the event streams as soon as it is told to stop.
+
+    Uvicorn waits for open requests to finish before it shuts the application down, and these
+    would otherwise never do so.
+    """
+
+    def __init__(self, config: uvicorn.Config, events: EventHub) -> None:
+        super().__init__(config)
+        self._events = events
+        events.abort = self._abort
+
+    def _abort(self, client: object) -> None:
+        for connection in list(self.server_state.connections):
+            if client is not None and getattr(connection, "client", None) == client:
+                # Drops what is waiting to be sent, unlike close().
+                connection.transport.abort()
+
+    def handle_exit(self, sig: int, frame: FrameType | None) -> None:
+        self._events.stop()
+        super().handle_exit(sig, frame)
+
+
 def run(settings: Settings | None = None, host: str = "0.0.0.0") -> None:
     """The web process: serves until SIGTERM or Ctrl+C."""
     settings = settings or Settings()
     configure_logging()
-    uvicorn.run(
-        create_app(settings),
+    app = create_app(settings)
+    config = uvicorn.Config(
+        app,
         host=host,
         port=settings.port,
         log_config=None,
@@ -324,3 +378,8 @@ def run(settings: Settings | None = None, host: str = "0.0.0.0") -> None:
         # programs they wait on. Docker kills a container ten seconds after asking it to stop.
         timeout_graceful_shutdown=SHUTDOWN_SECONDS,
     )
+    server = _Server(config, app.state.events)
+    with suppress(KeyboardInterrupt):
+        server.run()
+    if not server.started:
+        sys.exit(3)

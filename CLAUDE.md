@@ -4,7 +4,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## Status
 
-Tankobox is a self-hosted web app, shipped as one Docker image, for organizing, tagging, converting and reading comics and manga. Part A was approved on 2026-12-22; Part B is under way on `feature/libraries-and-reader`. Tasks 5 to 12 are done: the project setup, settings, core enums, database schema, CI, the domain rules for filenames, page order and metadata ranking, the archive and `ComicInfo.xml` readers, the job queue and worker, the web app's setup, login, health, library and folder picker routes, the library scanner with its covers and scheduled scans, and the cover and page routes with their page cache exist. The `tankobox` command only has `reset-password` so far, so nothing starts the server or the worker yet. The rest of the commands and code layout below come from the plan and don't exist until the task that creates them is done. Update this file as they land.
+Tankobox is a self-hosted web app, shipped as one Docker image, for organizing, tagging, converting and reading comics and manga. Part A was approved on 2026-12-22; Part B is under way on `feature/libraries-and-reader`. Tasks 5 to 13 are done: the project setup, settings, core enums, database schema, CI, the domain rules for filenames, page order and metadata ranking, the archive and `ComicInfo.xml` readers, the job queue and worker, the web app's setup, login, health, library and folder picker routes, the library scanner with its covers and scheduled scans, the cover and page routes with their page cache, and browsing, search, reading progress, the job routes and live updates exist. The `tankobox` command only has `reset-password` so far, so nothing starts the server or the worker yet. The rest of the commands and code layout below come from the plan and don't exist until the task that creates them is done. Update this file as they land.
 
 - **Design spec** (what and why; approved): `docs/superpowers/specs/2026-12-22-tankobox-design.md`. Items marked **(call)** were the document author's choices, not Rick's.
 - **Current plan** (how, task by task): `docs/superpowers/plans/2026-12-22-libraries-and-reader.md`. It covers the spikes and the first usable version. Cloud storage, metadata editing and file changes, plugins, Comic Vine and smart lists each get a later plan, so don't build them early.
@@ -56,7 +56,9 @@ pnpm --dir web e2e                                          # Playwright, agains
 
 RAR tests need `unar` installed, and JPEG XL tests need `djxl` and `jxlinfo` (libjxl). Both skip locally without them but must run in CI. `tests/factories.py` makes small comics of every format, including stored RARs; the compressed, solid and Blake2 RARs in `tests/data/` were made once with `rar`, and the `.jxl` files there with `cjxl`.
 
-Database changes go in a new migration under `migrations/versions/`, and `infrastructure/tables.py` must match it (`test_models_match_migrations` checks). The schema is only ever changed through `upgrade()`, which runs all pending migrations in one transaction. The `comic_search` FTS5 table has no model.
+Database changes go in a new migration under `migrations/versions/`, and `infrastructure/tables.py` must match it (`test_models_match_migrations` checks). The schema is only ever changed through `upgrade()`, which runs all pending migrations in one transaction. The `comic_search` and `comic_search_trigram` FTS5 tables have no model.
+
+The scanner calls `catalog.reindex` in the transaction that changes a comic's fields or path, and anything else that changes them must too. A trigger removes a comic's index rows with it. Comic and library ids are never used again (`AUTOINCREMENT`). A migration that rebuilds either table must keep that, and one that rebuilds `comic` must create the trigger again. `domain/search.py` folds both what is indexed and what is asked for; changing it needs a migration that reindexes.
 
 ## Architecture
 
@@ -100,8 +102,10 @@ Two interfaces keep the rest of the code independent of where and how comics are
 
 - Archives are untrusted input. Enforce limits on bytes actually read, not declared sizes, and never extract using an archive's own paths. Covers have their own, much lower pixel limit (`application/image_drawing.py`), and large ones are decoded one at a time.
 - Every `/api` route requires login except those in `PUBLIC` (`web/app.py`): setup, login and health. Middleware enforces it, so new routes are protected by default; take the `Admin` dependency from `web/deps.py` for the username. State-changing requests need the `X-Tankobox: 1` header.
+- A locked database is answered with 503, code `database_busy` and `Retry-After`, on any route; clients retry it. A write that can hold the lock for long, such as a scan's moves, must stay well under the 5 s busy timeout.
 - Request bodies are capped at 64 KiB. A route that needs more uses `@allow_body(size)` under its route decorator, not FastAPI's `max_body_size`, which answers outside our headers and logs a traceback.
 - Only `web/deps.py` reads `X-Forwarded-*`, and only from `trusted_proxies`. Uvicorn runs with `proxy_headers=False`.
+- `GET /api/events` is fed by one poller for all streams (`web/events.py`). Uvicorn waits for open requests before shutting the app down, so the server subclass in `web/app.py` ends the streams when the signal arrives.
 - Both processes set up logging with `configure_logging()` (`logs.py`): one JSON object per line. The setup code is the only secret ever logged.
 - Don't copy code from ComicRackCE, which was decompiled from a closed-source app. Don't use ComicTagger's built-in Comic Vine key.
 

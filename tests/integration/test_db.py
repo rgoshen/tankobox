@@ -1,18 +1,24 @@
 import shutil
+import time
 from datetime import UTC, datetime, timedelta, timezone
 from pathlib import Path
 
 import pytest
+from alembic import command
 from alembic.autogenerate import compare_metadata
+from alembic.config import Config
 from alembic.runtime.migration import MigrationContext
 from sqlalchemy import Engine, func, inspect, select, text
 from sqlalchemy.exc import IntegrityError, OperationalError, StatementError
 from sqlalchemy.orm import Session
 
+from tankobox.application import catalog
+from tankobox.domain import search
 from tankobox.domain.comic import (
     ComicFormat,
     FileStatus,
     LibraryStatus,
+    LibraryType,
     Source,
 )
 from tankobox.infrastructure import db
@@ -63,6 +69,7 @@ def test_upgrade_creates_every_table(engine: Engine) -> None:
         "session",
         "setting",
         "comic_search",
+        "comic_search_trigram",
     } <= set(inspect(engine).get_table_names())
 
 
@@ -177,6 +184,208 @@ def test_search_ignores_case_and_accents(session: Session) -> None:
     assert list(found) == [1]
 
 
+def test_removing_comics_removes_what_is_indexed_of_them(
+    session: Session, library: Library
+) -> None:
+    other = Library(name="Other", type=LibraryType.COMICS, root_path="other")
+    session.add(other)
+    session.flush()
+    comics = [comic_row(library, "a.cbz"), comic_row(library, "b.cbz"), comic_row(other, "c.cbz")]
+    session.add_all(comics)
+    session.flush()
+    for comic in comics:
+        catalog.reindex(session, comic.id)
+    session.commit()
+
+    def indexed(table: str) -> list[int]:
+        return list(session.scalars(text(f"SELECT rowid FROM {table} ORDER BY rowid")))
+
+    session.execute(text("DELETE FROM comic WHERE id = :id"), {"id": comics[0].id})
+    for table in ("comic_search", "comic_search_trigram"):
+        assert indexed(table) == [comics[1].id, comics[2].id]
+    # Removed by the foreign key, not by any statement of ours.
+    session.execute(text("DELETE FROM library WHERE id = :id"), {"id": library.id})
+    for table in ("comic_search", "comic_search_trigram"):
+        assert indexed(table) == [comics[2].id]
+
+
+def migrate_to(engine: Engine, revision: str) -> None:
+    config = Config()
+    config.set_main_option("script_location", str(db.migrations_dir()))
+    with engine.begin() as connection:
+        config.attributes["connection"] = connection
+        command.upgrade(config, revision)
+
+
+def test_comics_already_scanned_are_indexed_quickly(engine: Engine) -> None:
+    migrate_to(engine, "0006")
+    with engine.begin() as connection:
+        connection.exec_driver_sql(
+            "INSERT INTO library (id, name, type, location, root_path, status, writable,"
+            " pending_missing, unread_files) VALUES (1, 'L', 'comics', 'local', '', 'online', 0,"
+            " 0, '{}')"
+        )
+        connection.exec_driver_sql(
+            "WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM n WHERE i < 20000)"
+            " INSERT INTO comic (id, library_id, relative_path, disk_path, format, size,"
+            " mtime_ns, file_status, added_at, series_sort)"
+            " SELECT i, 1, 'file ' || i || '.cbz', 'x', 'cbz', 1, 1, 'present',"
+            " '2026-01-01 00:00:00', 'old' FROM n"
+        )
+        connection.exec_driver_sql(
+            "INSERT INTO comic_field SELECT id, 'Series', 'Sérié 進撃の巨人', 2, 0 FROM comic"
+        )
+
+    started = time.monotonic()
+    upgrade(engine)
+
+    assert time.monotonic() - started < 20
+    with engine.connect() as connection:
+
+        def scalar(query: str) -> object:
+            return connection.exec_driver_sql(query).scalar()
+
+        match = "SELECT count(*) FROM comic_search WHERE comic_search MATCH 'serie'"
+        assert scalar(match) == 20000
+        match = "SELECT count(*) FROM comic_search_trigram WHERE text LIKE '%巨人%'"
+        assert scalar(match) == 20000
+        assert scalar("SELECT series_sort FROM comic WHERE id = 7") == "serie 進撃の巨人"
+        assert scalar("SELECT title_sort FROM comic WHERE id = 7") == "file 0000000007"
+
+
+def test_the_search_migration_does_not_change_with_the_code(
+    engine: Engine, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    migrate_to(engine, "0006")
+    with engine.begin() as connection:
+        connection.exec_driver_sql(
+            "INSERT INTO library (id, name, type, location, root_path, status, writable,"
+            " pending_missing) VALUES (1, 'L', 'comics', 'local', '', 'online', 0, 0)"
+        )
+        connection.exec_driver_sql(
+            "INSERT INTO comic (id, library_id, relative_path, disk_path, format, size,"
+            " mtime_ns, file_status, added_at)"
+            " VALUES (1, 1, 'Saga 001.cbz', 'x', 'cbz', 1, 1, 'present', '2026-01-01 00:00:00')"
+        )
+    # What a later version of the search could look like.
+    monkeypatch.setattr(search, "SEARCH_COLUMNS", (*search.SEARCH_COLUMNS, "story_arc"))
+    monkeypatch.setattr(search, "_COLUMNS", {**search._COLUMNS, "story_arc": ("StoryArc",)})
+    monkeypatch.setattr(search, "fold", lambda text: "changed")
+
+    migrate_to(engine, "0007")
+
+    with engine.connect() as connection:
+        query = "SELECT count(*) FROM comic_search WHERE comic_search MATCH 'saga'"
+        assert connection.exec_driver_sql(query).scalar() == 1
+
+
+def fill_at_0007(engine: Engine) -> None:
+    """Rows in every table that has to do with a comic or library id, with gaps in the ids."""
+    migrate_to(engine, "0007")
+    with engine.begin() as connection:
+        for statement in [
+            "INSERT INTO library (id, name, type, location, root_path, status, writable,"
+            " pending_missing, waiting_ids, approved_ids) VALUES"
+            " (1, 'L', 'comics', 'local', 'l', 'online', 1, 1, '[41]', '[]'),"
+            " (3, 'M', 'manga', 'local', 'm', 'offline', 0, 0, '[]', '[57]')",
+            "INSERT INTO comic (id, library_id, relative_path, disk_path, format, size,"
+            " mtime_ns, page_count, fingerprint, file_status, added_at, series_sort) VALUES"
+            " (2, 1, 'a.cbz', 'a', 'cbz', 1, 2, 3, 'ff', 'present', '2026-01-01', 's'),"
+            " (9, 3, 'b.cbz', 'b', 'cbz', 1, 2, NULL, NULL, 'missing', '2026-01-02', NULL)",
+            "INSERT INTO comic_field VALUES (2, 'Series', 'S', 2, 0), (9, 'Title', 'T', 4, 1)",
+            "INSERT INTO reading_progress VALUES (2, 1, 0, '2026-01-03', 'r', 5)",
+            "INSERT INTO comic_search (rowid, series) VALUES (2, 's'), (9, 't')",
+            "INSERT INTO comic_search_trigram (rowid, text) VALUES (2, 'sss'), (9, 'ttt')",
+            "INSERT INTO job (id, kind, payload, lane, state, attempts, done, total, message,"
+            " created_at) VALUES"
+            " (1, 'cover', '{\"comic_id\": 30}', 'interactive', 'done', 0, 0, 0, '', '2026-01-01'),"
+            " (2, 'scan', '{\"library_id\": 8}', 'scan', 'done', 0, 0, 0, '', '2026-01-01')",
+        ]:
+            connection.exec_driver_sql(statement)
+
+
+def snapshot(engine: Engine) -> dict[str, object]:
+    with engine.connect() as connection:
+        tables = ["library", "comic", "comic_field", "reading_progress", "job"]
+        rows: dict[str, object] = {
+            table: connection.exec_driver_sql(f"SELECT * FROM {table} ORDER BY 1, 2").all()
+            for table in tables
+        }
+        for table in ["comic_search", "comic_search_trigram"]:
+            query = f"SELECT rowid, * FROM {table} ORDER BY rowid"
+            rows[table] = connection.exec_driver_sql(query).all()
+        for table in ["library", "comic"]:
+            inspector = inspect(connection)
+            rows[f"{table} shape"] = (
+                [
+                    (c["name"], str(c["type"]), c["nullable"], c["default"])
+                    for c in inspector.get_columns(table)
+                ],
+                inspector.get_indexes(table),
+                inspector.get_unique_constraints(table),
+                inspector.get_foreign_keys(table),
+                inspector.get_pk_constraint(table)["constrained_columns"],
+            )
+    return rows
+
+
+def test_ids_are_never_used_again_after_the_upgrade(engine: Engine) -> None:
+    fill_at_0007(engine)
+    before = snapshot(engine)
+
+    upgrade(engine)
+
+    assert snapshot(engine) == before
+    with engine.begin() as connection:
+        assert connection.exec_driver_sql("PRAGMA foreign_key_check").all() == []
+        add_library = (
+            "INSERT INTO library (name, type, location, root_path, status, writable,"
+            " pending_missing) VALUES ('N', 'comics', 'local', 'n', 'online', 0, 0) RETURNING id"
+        )
+        add_comic = (
+            "INSERT INTO comic (library_id, relative_path, disk_path, format, size, mtime_ns,"
+            " file_status, added_at) VALUES (1, 'n.cbz', 'n', 'cbz', 1, 1, 'present',"
+            " '2026-01-01') RETURNING id"
+        )
+        # Above every id ever seen, in a row, a job or a list of comics waiting.
+        assert connection.exec_driver_sql(add_library).scalar() == 9
+        first = connection.exec_driver_sql(add_comic).scalar_one()
+        assert first == 58
+        # The trigger and the cascades still work.
+        connection.exec_driver_sql("DELETE FROM comic WHERE id = 2")
+        connection.exec_driver_sql("DELETE FROM library WHERE id = 3")
+        for table in ("comic_field", "reading_progress"):
+            assert connection.exec_driver_sql(f"SELECT count(*) FROM {table}").scalar() == 0
+        for table in ("comic_search", "comic_search_trigram"):
+            assert connection.exec_driver_sql(f"SELECT count(*) FROM {table}").scalar() == 0
+        connection.exec_driver_sql(f"DELETE FROM comic WHERE id = {first}")
+        add_comic = add_comic.replace("'n.cbz'", "'o.cbz'")
+        assert connection.exec_driver_sql(add_comic).scalar() == first + 1
+
+
+def test_an_empty_database_gets_ids_from_one(engine: Engine) -> None:
+    upgrade(engine)
+    with engine.connect() as connection:
+        query = "SELECT count(*) FROM sqlite_sequence WHERE seq != 0"
+        assert connection.exec_driver_sql(query).scalar() == 0
+
+
+def test_a_failure_after_the_tables_are_rebuilt_changes_nothing(
+    engine: Engine, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    fill_at_0007(engine)
+    before = snapshot(engine)
+    add_migration(monkeypatch, tmp_path, '    op.execute("SELECT * FROM no_such_table")\n')
+
+    with pytest.raises(OperationalError):
+        upgrade(engine)
+
+    assert snapshot(engine) == before
+    with engine.connect() as connection:
+        schema = connection.exec_driver_sql("SELECT sql FROM sqlite_master").scalars().all()
+        assert not any("AUTOINCREMENT" in (sql or "") for sql in schema)
+
+
 def add_migration(monkeypatch: pytest.MonkeyPatch, tmp_path: Path, body: str) -> None:
     """Gives upgrade() a copy of the migrations with one more revision at the end."""
     copy = tmp_path / "migrations"
@@ -185,7 +394,7 @@ def add_migration(monkeypatch: pytest.MonkeyPatch, tmp_path: Path, body: str) ->
         "import sqlalchemy as sa\n"
         "from alembic import op\n"
         'revision = "9999"\n'
-        'down_revision = "0006"\n'
+        'down_revision = "0008"\n'
         "branch_labels = depends_on = None\n"
         f"def upgrade():\n{body}"
     )
@@ -251,7 +460,7 @@ def test_a_failed_upgrade_changes_nothing(
 
     assert "half_done" not in inspect(engine).get_table_names()
     with engine.connect() as c:
-        assert c.exec_driver_sql("SELECT version_num FROM alembic_version").scalar() == "0006"
+        assert c.exec_driver_sql("SELECT version_num FROM alembic_version").scalar() == "0008"
         assert c.exec_driver_sql("SELECT count(*) FROM job_item").scalar() == 0
 
 

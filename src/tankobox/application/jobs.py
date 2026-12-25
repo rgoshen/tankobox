@@ -6,17 +6,17 @@ The web process adds and reads jobs. The worker process claims and runs them.
 import logging
 import threading
 import time
-from collections.abc import Callable, Sequence
+from collections.abc import Callable, Collection, Sequence
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 from enum import StrEnum
 from typing import Any
 
-from sqlalchemy import ColumnElement, and_, delete, or_, select, update
+from sqlalchemy import ColumnElement, and_, delete, func, or_, select, update
 from sqlalchemy.exc import OperationalError
 from sqlalchemy.orm import Session, sessionmaker
 
-from tankobox.infrastructure.db import write_transaction
+from tankobox.infrastructure.db import is_locked, write_transaction
 from tankobox.infrastructure.tables import Job as JobRow
 from tankobox.infrastructure.tables import JobItem, Setting
 
@@ -46,6 +46,8 @@ class Lane(StrEnum):
 
 
 _NOT_STARTED = (JobState.QUEUED, JobState.WAITING)
+UNFINISHED = (*_NOT_STARTED, JobState.RUNNING)
+_RETRYABLE = (JobState.FAILED, JobState.DONE_WITH_ERRORS)
 
 
 @dataclass(frozen=True)
@@ -62,6 +64,70 @@ class Job:
     done: int
     total: int
     message: str
+
+
+@dataclass(frozen=True)
+class JobSummary:
+    """A job as it may be shown: its payload, which can name server things, is left out."""
+
+    id: int
+    kind: str
+    state: JobState
+    done: int
+    total: int
+    message: str
+    library_id: int | None
+    created_at: datetime
+    failure_count: int
+
+
+def job_summaries(
+    session: Session, newest: int, also: Collection[int] | None = None
+) -> list[JobSummary]:
+    """The ``newest`` jobs, newest first. With ``also``, those and every unfinished one too."""
+    latest = select(JobRow.id).order_by(JobRow.id.desc()).limit(newest)
+    wanted: ColumnElement[bool] = JobRow.id.in_(latest)
+    if also is not None:
+        wanted = or_(wanted, JobRow.id.in_(also), JobRow.state.in_(UNFINISHED))
+    rows = session.scalars(select(JobRow).where(wanted).order_by(JobRow.id.desc())).all()
+    counts = dict(
+        session.execute(
+            select(JobItem.job_id, func.count())
+            .where(JobItem.job_id.in_([row.id for row in rows]))
+            .group_by(JobItem.job_id)
+        ).all()
+    )
+    return [
+        JobSummary(
+            row.id,
+            row.kind,
+            JobState(row.state),
+            row.done,
+            row.total,
+            row.message,
+            row.payload.get("library_id"),
+            row.created_at,
+            counts.get(row.id, 0),
+        )
+        for row in rows
+    ]
+
+
+def job_failures(
+    session: Session, job_ids: Collection[int], limit: int
+) -> dict[int, list[tuple[str, str]]]:
+    """Up to ``limit`` of the items each job could not do, each with its reason."""
+    place = func.row_number().over(partition_by=JobItem.job_id, order_by=JobItem.id)
+    ranked = (
+        select(JobItem.job_id, JobItem.item, JobItem.reason, place.label("place"))
+        .where(JobItem.job_id.in_(job_ids))
+        .subquery()
+    )
+    query = select(ranked).where(ranked.c.place <= limit).order_by(ranked.c.job_id, ranked.c.place)
+    failures: dict[int, list[tuple[str, str]]] = {}
+    for row in session.execute(query):
+        failures.setdefault(row.job_id, []).append((row.item, row.reason))
+    return failures
 
 
 class JobStopped(BaseException):
@@ -266,25 +332,35 @@ class JobQueue:
             message="",
         )
 
-    def cancel(self, job_id: int) -> None:
-        """Cancels an unfinished job. A running handler stops at its next check."""
-        self._set(
-            JobRow.id == job_id,
-            JobRow.state.in_((*_NOT_STARTED, JobState.RUNNING)),
-            state=JobState.CANCELLED,
-        )
+    def cancel(self, job_id: int) -> bool:
+        """Cancels an unfinished job. A running handler stops at its next check.
 
-    def retry_failed(self, job_id: int) -> None:
-        """Queues a job that finished with failures to run again from the start."""
+        False if there is no unfinished job with that id.
+        """
+        with write_transaction(self._sessions) as session:
+            cancelled = session.scalar(
+                update(JobRow)
+                .where(JobRow.id == job_id, JobRow.state.in_(UNFINISHED))
+                .values(state=JobState.CANCELLED)
+                .returning(JobRow.id)
+            )
+        return cancelled is not None
+
+    def retry_failed(self, job_id: int) -> bool:
+        """Queues a job that finished with failures to run again from the start.
+
+        False if there is no such job.
+        """
         with write_transaction(self._sessions) as session:
             row = session.get(JobRow, job_id)
-            if row is None or row.state not in (JobState.FAILED, JobState.DONE_WITH_ERRORS):
-                return
+            if row is None or row.state not in _RETRYABLE:
+                return False
             session.execute(delete(JobItem).where(JobItem.job_id == job_id))
             row.state = JobState.QUEUED
             row.worker_id = None
             row.attempts = row.done = row.total = 0
             row.message = ""
+            return True
 
     def recover_stale(self, older_than: timedelta, own: Sequence[Job] = ()) -> int:
         """Takes back running jobs whose worker has stopped reporting, and counts them.
@@ -346,15 +422,11 @@ def retry_while_locked(write: Callable[[], object], stopping: threading.Event, w
             write()
             return True
         except OperationalError as error:
-            if not _is_locked(error):
+            if not is_locked(error):
                 raise
             log.warning("the database is locked; trying again")
         if stopping.wait(wait):
             return False
-
-
-def _is_locked(error: OperationalError) -> bool:
-    return "locked" in str(error.orig)
 
 
 class JobContext:
@@ -392,7 +464,7 @@ class JobContext:
         try:
             self.flush()
         except OperationalError as error:
-            if not _is_locked(error):
+            if not is_locked(error):
                 raise
             return  # A later call, or the end of the job, writes it.
         self._written_at = now
@@ -410,7 +482,7 @@ class JobContext:
         try:
             self.flush()
         except Exception as error:
-            if isinstance(error, OperationalError) and _is_locked(error):
+            if isinstance(error, OperationalError) and is_locked(error):
                 raise
             log.exception("job %s: its last progress could not be saved", self._job.id)
             self._unwritten = None

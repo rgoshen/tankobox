@@ -492,6 +492,10 @@ def add_comic(engine: Engine, library_id: int, path: str, status: FileStatus) ->
         session.execute(
             text("INSERT INTO comic_search (rowid, series) VALUES (:id, 'Saga')"), {"id": comic.id}
         )
+        session.execute(
+            text("INSERT INTO comic_search_trigram (rowid, text) VALUES (:id, 'saga')"),
+            {"id": comic.id},
+        )
         return comic.id
 
 
@@ -560,6 +564,7 @@ def test_deleting_a_library_keeps_its_files(
         assert session.scalars(select(Library.id)).all() == [kept]
         assert session.scalar(select(func.count()).select_from(Comic)) == 1
         assert session.scalar(text("SELECT count(*) FROM comic_search")) == 1
+        assert session.scalar(text("SELECT count(*) FROM comic_search_trigram")) == 1
 
 
 def test_deleting_a_library_stops_its_jobs(
@@ -598,18 +603,19 @@ def test_deleting_a_library_stops_its_jobs(
     assert remaining.payload == {"library_id": other}
 
 
-def test_a_reused_id_gets_a_scan_of_its_own(
+def test_a_library_added_after_a_removal_gets_an_id_and_scan_of_its_own(
     admin_client: TestClient, libraries: Path, queue: JobQueue
 ) -> None:
     library_id = added(admin_client, libraries, "a")
     old = scan_job(queue)
     admin_client.delete(f"/api/libraries/{library_id}")
 
-    assert added(admin_client, libraries, "b") == library_id
+    new_id = added(admin_client, libraries, "b")
 
+    assert new_id > library_id
     new = scan_job(queue)
     assert new.id != old.id
-    assert new.payload == {"library_id": library_id}
+    assert new.payload == {"library_id": new_id}
 
 
 def test_confirming_missing_comics_queues_a_scan(
