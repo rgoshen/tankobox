@@ -37,7 +37,7 @@ test('with nothing mounted, shows the compose lines to add', async () => {
   // An empty shared folder looks the same as none, so that is said first.
   // Only the line to add: the example file has its `volumes:` already, and a second is refused.
   expect([...help.querySelectorAll('.command code')].map((c) => c.textContent)).toEqual([
-    '- /path/to/your/comics:/libraries/comics',
+    '- /path/to/your/comics:/libraries/comics:ro',
     'docker compose up -d',
   ])
   expect(within(help).getAllByRole('button', { name: 'Copy' })).toHaveLength(2)

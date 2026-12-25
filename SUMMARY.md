@@ -1,5 +1,22 @@
 # Summary
 
+## [2026-12-25 00:20] Commit Summary
+
+**Change Type:** Fix
+**Scope:** folder picker
+
+**Summary:**
+The compose line offered in the folder picker ends in :ro.
+
+**Rationale:**
+As compose.example.yml and the README have it.
+
+**Bug Fix Context (if applicable):**
+A pasted line mounted the comics writable.
+
+**References:**
+- TODO.md: Review comments on the pull requests
+
 ## [2026-12-23 20:16] Commit Summary
 
 **Change Type:** Fix

@@ -121,7 +121,7 @@ export const strings = {
       'Tankobox can’t see any comics yet. If you have already shared a folder with it, put your comics in that folder.',
     notShared:
       'If not, add a line like this under volumes: for the Tankobox service in your compose file, with the folder your comics are in before the colon:',
-    compose: '- /path/to/your/comics:/libraries/comics',
+    compose: '- /path/to/your/comics:/libraries/comics:ro',
     thenRestart: 'Then, in the folder with your compose file, run:',
     up: 'docker compose up -d',
     lookAgain: 'Look again',
