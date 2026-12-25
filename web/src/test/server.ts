@@ -181,6 +181,7 @@ export class Server {
       )
     }
     if (key === 'GET /api/comics') return json(this.listed(new URLSearchParams(query)))
+    if (key === 'GET /api/series') return json(this.series(new URLSearchParams(query)))
     if (key === 'GET /api/folders') {
       const at = new URLSearchParams(query).get('path') ?? ''
       const names = this.folders[at]
@@ -194,6 +195,24 @@ export class Server {
     return json({ detail: 'Not Found' }, 404)
   }
 
+  private series(query: URLSearchParams) {
+    query.set('limit', String(this.comics.length))
+    const offset = Number(query.get('offset') ?? 0)
+    query.delete('offset')
+    const groups = new Map<string | null, Comic[]>()
+    for (const c of this.listed(query).items) {
+      groups.set(c.series, [...(groups.get(c.series) ?? []), c])
+    }
+    const items = [...groups].map(([series, comics]) => ({
+      series,
+      count: comics.length,
+      unread: comics.filter((c) => !c.progress?.finished).length,
+      cover_comic_id: comics[0]!.id,
+      cover_fingerprint: comics[0]!.fingerprint,
+    }))
+    return { total: items.length, items: items.slice(offset, offset + 200) }
+  }
+
   /** Enough of the server's filtering to tell whether the app asked for the right thing. */
   private listed(query: URLSearchParams) {
     const q = query.get('q')?.toLowerCase()
@@ -202,7 +221,8 @@ export class Server {
       (c) =>
         (!query.has('library') || c.library_id === Number(query.get('library'))) &&
         (!q || `${c.title} ${c.series} ${c.file_name}`.toLowerCase().includes(q)) &&
-        (!status || statuses(c).includes(status)),
+        (!status || statuses(c).includes(status)) &&
+        (!query.has('series') || (c.series ?? '') === query.get('series')),
     )
     const offset = Number(query.get('offset') ?? 0)
     const limit = Number(query.get('limit') ?? 50)

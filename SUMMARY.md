@@ -1,5 +1,64 @@
 # Summary
 
+## [2026-12-25 00:17] Commit Summary
+
+**Change Type:** Fix
+**Scope:** library page
+
+**Summary:**
+A series with no comics says so, or that there are none without a series, in the covers and the list.
+
+**Rationale:**
+The series is not treated as a filter, so clearing a search stays within it.
+
+**Bug Fix Context (if applicable):**
+Any empty answer with no search or status filter said the library had no comics.
+
+**References:**
+- TODO.md: Review comments on the pull requests
+
+## [2026-12-23 03:19] Commit Summary
+
+**Change Type:** Docs
+**Scope:** web, project
+
+**Summary:**
+Screenshots of the browsing screens and the comic page, and CLAUDE.md brought up to date with them.
+
+**Rationale:**
+All titles and covers in the screenshots are invented and drawn by a script; nothing comes from a real library.
+
+**References:**
+- TODO.md: Feature, Part B first usable version (plan Task 15)
+
+## [2026-12-23 03:12] Commit Summary
+
+**Change Type:** Feature
+**Scope:** web
+
+**Summary:**
+A list view and a series view for a library. The list has a comic a line, two on a narrow screen. The series view has a cell for each series with its cover, count and unread count, comics with none grouped, and choosing one shows its comics with a way back. Both can try a failed page again.
+
+**Rationale:**
+Both use the same virtual grid, so keyboard use, restoring the place and focus work alike. The series list has no order or status filter on the server, so those controls are hidden there.
+
+**References:**
+- TODO.md: Feature, Part B first usable version (plan Task 15)
+
+## [2026-12-23 03:12] Commit Summary
+
+**Change Type:** Feature
+**Scope:** web
+
+**Summary:**
+A scan of the library that is open refreshes what is on screen, at most about once in 2 seconds, without moving the scroll position or the focus.
+
+**Rationale:**
+Only the pages in view are being watched by TanStack Query, so a refresh never fetches thousands of comics. It waits while a request is on its way, whose answer may be from before the news. The scans and libraries the app already keeps current drive it, so it works when polling too.
+
+**References:**
+- TODO.md: Feature, Part B first usable version (plan Task 15)
+
 ## [2026-12-25 00:20] Commit Summary
 
 **Change Type:** Docs

@@ -1,6 +1,13 @@
 import { useQuery } from '@tanstack/react-query'
-import { Link, useLocation, useNavigate, useParams, useSearch } from '@tanstack/react-router'
-import { useCallback, useRef, useState } from 'react'
+import {
+  Link,
+  useLocation,
+  useNavigate,
+  useParams,
+  useRouter,
+  useSearch,
+} from '@tanstack/react-router'
+import { useCallback, useRef } from 'react'
 
 import {
   type BrowseSearch,
@@ -9,14 +16,18 @@ import {
   type Order,
   type Sort,
   SORTS,
+  type SeriesGroup,
   type Status,
   STATUSES,
   usePaged,
+  useScanRefresh,
+  type View,
 } from '../browsing'
+import { ComicList, type ListItem } from '../components/ComicList'
 import { CoverGrid, type CoverItem } from '../components/CoverGrid'
 import { LibraryCard } from '../components/LibraryCard'
-import { LoadError } from '../components/LoadError'
 import { Heading, Loading, NothingHere } from '../components/Page'
+import { Results } from '../components/Results'
 import { SearchBox } from '../components/SearchBox'
 import { names } from '../names'
 import { scansQuery, librariesQuery, type Library } from '../queries'
@@ -75,7 +86,10 @@ export function LibraryPage() {
   )
 }
 
-function itemOf(comic: ComicItem, manga: boolean): CoverItem {
+const cover = (id: number | null, fingerprint: string | null) =>
+  id === null || fingerprint === null ? null : `/api/comics/${id}/cover?v=${fingerprint}`
+
+function itemOf(comic: ComicItem, manga: boolean): ListItem {
   const { title, detail } = names(comic, manga)
   const problem =
     comic.file_status === 'missing'
@@ -93,11 +107,12 @@ function itemOf(comic: ComicItem, manga: boolean): CoverItem {
     href: `/comics/${comic.id}`,
     title,
     detail,
+    pages: comic.page_count === null ? undefined : browse.pages(comic.page_count),
     status: problem ?? read,
     problem: !!problem,
     // A missing comic's file is gone: a cover is stored already, or never will be.
     retry: comic.file_status !== 'missing',
-    cover: comic.fingerprint && `/api/comics/${comic.id}/cover?v=${comic.fingerprint}`,
+    cover: cover(comic.id, comic.fingerprint),
   }
 }
 
@@ -108,14 +123,23 @@ const address = (values: Record<string, string | number | undefined>) =>
     ),
   ).toString()
 
+interface ShownProps {
+  library: Library
+  search: BrowseSearch
+  /** Names the history entry, for the grid to remember its place by. */
+  entry: string | undefined
+  onClear: () => void
+}
+
 function Browse({ library }: { library: Library }) {
   const search: BrowseSearch = useSearch({ strict: false })
   const navigate = useNavigate()
   const searchBox = useRef<HTMLInputElement>(null)
-  // Names the history entry, for the grid to remember its place by. None once it is left.
+  // None once the page is left.
   const entry = useLocation({
     select: (at) => (at.pathname.startsWith('/libraries/') ? at.state.__TSR_key : undefined),
   })
+  useScanRefresh(library.id)
 
   // Changing how the list is shown leaves no step to go back through.
   const change = useCallback(
@@ -130,107 +154,191 @@ function Browse({ library }: { library: Library }) {
   )
   const onSearch = useCallback((q: string) => change({ q: q || undefined }), [change])
 
-  const { q, status, sort = 'series' } = search
+  const { q, status, series, view = 'covers', sort = 'series' } = search
   const order = search.order ?? defaultOrder(sort)
-  const query = address({ library: library.id, q, status, sort, order: search.order })
-  const paged = usePaged<ComicItem>(
-    ['browse', library.id, 'comics', query],
-    `/api/comics?${query}`,
-    (comic) => comic.id,
-  )
-  const { total } = paged
-
-  // Said once the results of a new search are in, and not when a scan adds to them.
-  const asked = address({ q, status })
-  const [said, setSaid] = useState({ asked, text: '' })
-  if (total !== undefined && said.asked !== asked) {
-    setSaid({ asked, text: strings.library.comics(total) })
-  }
-
-  const manga = library.type === 'manga'
   const orders = sort === 'added' || sort === 'last_read' ? browse.times : browse.names
+  const groups = view === 'series' && series === undefined
+  const shown: ShownProps = {
+    library,
+    search,
+    entry,
+    onClear: () => {
+      change({ q: undefined, status: undefined })
+      // The button goes with the message.
+      searchBox.current?.focus()
+    },
+  }
 
   return (
     <div className="browse">
-      <Heading>{library.name}</Heading>
+      {series !== undefined && (
+        <p>
+          <Link
+            className="tap"
+            to="/libraries/$libraryId"
+            params={{ libraryId: String(library.id) }}
+            search={{ q, view: 'series' }}
+          >
+            {browse.allSeries}
+          </Link>
+        </p>
+      )}
+      <Heading>{series === undefined ? library.name : series || browse.noSeries}</Heading>
       {library.status === 'offline' && <p className="obi padded">{strings.library.offline}</p>}
 
       <div className="controls">
         <SearchBox ref={searchBox} value={q ?? ''} onSearch={onSearch} />
         <Choice
-          label={browse.sort}
-          value={sort}
-          choices={SORTS.map((value) => [value, browse.sorts[value]])}
+          label={browse.view}
+          value={view}
+          choices={(['covers', 'list', 'series'] as const).map((v) => [v, browse.views[v]])}
           onChange={(value) =>
-            change({ sort: value === 'series' ? undefined : (value as Sort), order: undefined })
+            change({
+              view: value === 'covers' ? undefined : (value as Exclude<View, 'covers'>),
+              series: value === 'series' ? undefined : series,
+            })
           }
         />
-        <Choice
-          label={browse.order}
-          value={order}
-          choices={(['asc', 'desc'] as const).map((value) => [value, orders[value]])}
-          onChange={(value) =>
-            change({ order: value === defaultOrder(sort) ? undefined : (value as Order) })
-          }
-        />
-        <Choice
-          label={browse.status}
-          value={status ?? ''}
-          choices={[
-            ['', browse.all],
-            ...STATUSES.map((value): [string, string] => [value, browse.statuses[value]]),
-          ]}
-          onChange={(value) => change({ status: (value || undefined) as Status | undefined })}
-        />
+        {/* The list of series has no order or filter of its own. */}
+        {!groups && (
+          <>
+            <Choice
+              label={browse.sort}
+              value={sort}
+              choices={SORTS.map((value) => [value, browse.sorts[value]])}
+              onChange={(value) =>
+                change({ sort: value === 'series' ? undefined : (value as Sort), order: undefined })
+              }
+            />
+            <Choice
+              label={browse.order}
+              value={order}
+              choices={(['asc', 'desc'] as const).map((value) => [value, orders[value]])}
+              onChange={(value) =>
+                change({ order: value === defaultOrder(sort) ? undefined : (value as Order) })
+              }
+            />
+            <Choice
+              label={browse.status}
+              value={status ?? ''}
+              choices={[
+                ['', browse.all],
+                ...STATUSES.map((value): [string, string] => [value, browse.statuses[value]]),
+              ]}
+              onChange={(value) => change({ status: (value || undefined) as Status | undefined })}
+            />
+          </>
+        )}
       </div>
 
-      <p role="status" className="visually-hidden" data-testid="results">
-        {said.asked === asked ? said.text : ''}
-      </p>
-      {total === undefined && !paged.error && <Loading />}
-      {total === 0 && !q && !status && <p>{browse.none}</p>}
-      {total === 0 && (q || status) && (
-        <>
-          <p>{browse.noMatch}</p>
-          <button
-            type="button"
-            onClick={() => {
-              change({ q: undefined, status: undefined })
-              // The button goes with the message.
-              searchBox.current?.focus()
-            }}
-          >
-            {browse.clear}
-          </button>
-        </>
-      )}
-      {!!total && (
-        <>
-          <p className="hint">{strings.library.comics(total)}</p>
-          <CoverGrid
-            key={query}
-            label={browse.label}
-            total={total}
-            memoryKey={entry && `${entry} ${query}`}
-            getItem={(index) => {
-              const comic = paged.getItem(index)
-              return comic && itemOf(comic, manga)
-            }}
-            onOpen={(index) =>
-              void navigate({
-                to: '/comics/$comicId',
-                params: { comicId: String(paged.getItem(index)!.id) },
-                state: { fromLibrary: true },
-              })
-            }
-            failed={paged.failed}
-            onRangeChange={paged.onRangeChange}
-          />
-        </>
-      )}
-      {/* Last, so that it can stay at the foot of the window. */}
-      {paged.error && <LoadError error={paged.error} onRetry={paged.retry} />}
+      {groups ? <SeriesShown {...shown} /> : <ComicsShown {...shown} />}
     </div>
+  )
+}
+
+function ComicsShown({ library, search, entry, onClear }: ShownProps) {
+  const navigate = useNavigate()
+  const { q, status, series, view, sort = 'series', order } = search
+  const query = address({ library: library.id, q, series, status, sort, order })
+  const paged = usePaged<ComicItem>(
+    ['browse', library.id, 'comics', query],
+    `/api/comics?${query}`,
+    (comic) => comic.id,
+  )
+  const manga = library.type === 'manga'
+  const Comics = view === 'list' ? ComicList : CoverGrid
+
+  return (
+    <Results
+      asked={address({ q, status, series })}
+      total={paged.total}
+      error={paged.error}
+      onRetry={paged.retry}
+      count={strings.library.comics}
+      none={
+        series === undefined
+          ? undefined
+          : series
+            ? browse.noneInSeries
+            : browse.noneWithoutSeries
+      }
+      filtered={!!q || !!status}
+      onClear={onClear}
+    >
+      {(total) => (
+        <Comics
+          key={`${view} ${query}`}
+          label={browse.label}
+          total={total}
+          memoryKey={entry && `${entry} ${view} ${query}`}
+          getItem={(index) => {
+            const comic = paged.getItem(index)
+            return comic && itemOf(comic, manga)
+          }}
+          onOpen={(index) =>
+            void navigate({
+              to: '/comics/$comicId',
+              params: { comicId: String(paged.getItem(index)!.id) },
+              state: { fromLibrary: true },
+            })
+          }
+          failed={paged.failed}
+          onRangeChange={paged.onRangeChange}
+        />
+      )}
+    </Results>
+  )
+}
+
+function SeriesShown({ library, search, entry, onClear }: ShownProps) {
+  const navigate = useNavigate()
+  const router = useRouter()
+  const { q } = search
+  const query = address({ library: library.id, q })
+  const paged = usePaged<SeriesGroup>(
+    ['browse', library.id, 'series', query],
+    `/api/series?${query}`,
+    (group) => group.series,
+  )
+  const to = (series: string | null) => ({
+    to: '/libraries/$libraryId' as const,
+    params: { libraryId: String(library.id) },
+    search: { ...search, series: series ?? '' },
+  })
+  const itemOfGroup = (group: SeriesGroup): CoverItem => ({
+    href: router.buildLocation(to(group.series)).href,
+    title: group.series ?? browse.noSeries,
+    detail: strings.library.comics(group.count),
+    status: group.unread ? browse.unread(group.unread) : undefined,
+    cover: cover(group.cover_comic_id, group.cover_fingerprint),
+  })
+
+  return (
+    <Results
+      asked={address({ q })}
+      total={paged.total}
+      error={paged.error}
+      onRetry={paged.retry}
+      count={browse.seriesCount}
+      filtered={!!q}
+      onClear={onClear}
+    >
+      {(total) => (
+        <CoverGrid
+          key={query}
+          label={browse.seriesLabel}
+          total={total}
+          memoryKey={entry && `${entry} series ${query}`}
+          getItem={(index) => {
+            const group = paged.getItem(index)
+            return group && itemOfGroup(group)
+          }}
+          onOpen={(index) => void navigate(to(paged.getItem(index)!.series))}
+          failed={paged.failed}
+          onRangeChange={paged.onRangeChange}
+        />
+      )}
+    </Results>
   )
 }
 

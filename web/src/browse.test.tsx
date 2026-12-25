@@ -2,10 +2,11 @@ import { act, fireEvent, screen, waitFor, within } from '@testing-library/react'
 import { expect, test, vi } from 'vitest'
 
 import { expectNoViolations } from './test/axe'
+import { FakeEventSource } from './test/events'
 import { scrollWindow, setGridWidth } from './test/layout'
 import { renderApp } from './test/render'
 import { heading } from './test/screen'
-import { comic, detail, json, library, Server } from './test/server'
+import { comic, detail, job, json, library, Server } from './test/server'
 
 const many = (count: number) => Array.from({ length: count }, (_, n) => comic({ id: n + 1 }))
 
@@ -251,6 +252,25 @@ test('manga is named by volume and chapter', async () => {
   expect(await link('漫画 Vol. 3 Ch. 12')).toBeInTheDocument()
 })
 
+test.each(['', '&view=list'])(
+  'a series with no comics is not said to be an empty library (%s)',
+  async (view) => {
+    shelf([comic({ id: 1, series: 'Saga' })]).comics = []
+    renderApp(`/libraries/1?series=Gone${view}`)
+
+    await screen.findByText('This library has no comics in this series.')
+    expect(screen.queryByText('This library has no comics yet.')).toBeNull()
+    expect(screen.getByRole('link', { name: 'All series' })).toBeInTheDocument()
+  },
+)
+
+test('comics of no series, where there are none, are not called a series', async () => {
+  shelf([comic({ id: 1, series: 'Saga' })]).comics = []
+  renderApp('/libraries/1?series=')
+
+  await screen.findByText('This library has no comics without a series.')
+})
+
 test('empty library and no search results have different messages', async () => {
   const server = shelf([])
   const { user } = renderApp('/libraries/1')
@@ -291,6 +311,59 @@ test('a failure to list the comics is said', async () => {
   renderApp('/libraries/1')
 
   expect(await screen.findByRole('alert')).toHaveTextContent('Something went wrong')
+})
+
+test('a scan refreshes what is on screen, at most every 2 s, and moves nothing', async () => {
+  const server = shelf(many(2000))
+  renderApp('/libraries/1')
+  await link(/Comic 1$/)
+  await waitFor(() => expect(FakeEventSource.open).toHaveLength(1))
+  const source = FakeEventSource.open[0]!
+  act(() => source.onopen?.())
+  await act(() => new Promise((resolve) => setTimeout(resolve, 50)))
+  await scrollWindow(20_000)
+  const focused = await link(/Comic 370$/)
+  act(() => focused.focus())
+  await act(() => new Promise((resolve) => setTimeout(resolve, 50)))
+  vi.useFakeTimers()
+  const before = server.asked('/api/comics').length
+  const progress = async (done: number, ms: number) => {
+    await act(async () => {
+      source.send('job', job({ done, total: 100 }))
+      await vi.advanceTimersByTimeAsync(ms)
+    })
+    return server.asked('/api/comics').length - before
+  }
+  // Only the pages in view, the first and the one with the focused comic: not all ten.
+  server.comics[369] = comic({ id: 370, title: 'Renamed' })
+
+  expect(await progress(1, 100)).toBeLessThanOrEqual(3)
+  const once = server.asked('/api/comics').length - before
+  expect(once).toBeGreaterThan(0)
+  expect(await progress(2, 500)).toBe(once)
+  expect(await progress(3, 500)).toBe(once)
+  expect(await progress(4, 1500)).toBe(once * 2)
+  // Once for what came in between, and not for each.
+  expect(await progress(4, 5000)).toBe(once * 2)
+
+  expect(focused).toHaveFocus()
+  expect(focused).toHaveTextContent('Renamed')
+  expect(window.scrollY).toBe(20_000)
+})
+
+test('another library’s scan refreshes nothing', async () => {
+  const server = shelf()
+  renderApp('/libraries/1')
+  await link(/Comic 1$/)
+  await waitFor(() => expect(FakeEventSource.open).toHaveLength(1))
+  const source = FakeEventSource.open[0]!
+
+  await act(async () => {
+    source.send('job', job({ library_id: 2, done: 5, total: 10 }))
+    await new Promise((resolve) => setTimeout(resolve, 50))
+  })
+
+  expect(server.asked('/api/comics')).toHaveLength(1)
 })
 
 test('the grid stays within the page at a phone’s width', async () => {
@@ -437,4 +510,105 @@ test('a first page that could not be fetched can be tried again', async () => {
   await user.click(again)
 
   await link(/Comic 2/)
+})
+
+const read = { page: 19, finished: true, last_read_at: '2026-01-01T00:00:00Z' }
+const inSeries = () => [
+  comic({ id: 1, series: 'Saga', number: '1', title: null, progress: read }),
+  comic({ id: 2, series: 'Saga', number: '2', title: null }),
+  comic({ id: 3, series: '1984', number: '1', title: null }),
+  comic({ id: 4, series: null, title: 'Loose' }),
+]
+
+test('the series view has one cell for each series, with its counts', async () => {
+  const server = shelf(inSeries())
+  renderApp('/libraries/1?view=series')
+
+  const saga = await link(/Saga/)
+  expect(saga).toHaveAccessibleName('Saga 2 comics 1 unread')
+  expect(await link(/No series/)).toHaveAccessibleName('No series 1 comic 1 unread')
+  expect(screen.getByRole('grid', { name: 'Series' })).toBeInTheDocument()
+  expect(screen.getByText('3 series')).toBeInTheDocument()
+  expect(server.asked('/api/series')[0]!.get('library')).toBe('1')
+  // The series list has no order or filter of its own.
+  expect(screen.queryByLabelText('Sort by')).not.toBeInTheDocument()
+  expect(screen.queryByLabelText('Show')).not.toBeInTheDocument()
+  await expectNoViolations()
+})
+
+test('choosing a series shows its comics, with a way back', async () => {
+  const server = shelf(inSeries())
+  const { user, history } = renderApp('/libraries/1?view=series')
+
+  await user.click(await link(/Saga/))
+
+  await heading('Saga')
+  await link('Saga #2')
+  expect(screen.queryByRole('link', { name: 'Loose' })).not.toBeInTheDocument()
+  expect(server.asked('/api/comics').at(-1)!.get('series')).toBe('Saga')
+  expect(history.location.search).toContain('series=Saga')
+  await expectNoViolations()
+  await user.click(screen.getByRole('link', { name: 'All series' }))
+  await heading('Shelf')
+  await link(/No series/)
+
+  // And the browser's own way back.
+  await user.click(await link(/Saga/))
+  await heading('Saga')
+  act(() => history.back())
+  await heading('Shelf')
+})
+
+test.each([
+  ['1984', /1984/, '1984'],
+  ['', /No series/, 'No series'],
+])('the series %j can be chosen and opened by its address', async (series, name, title) => {
+  const server = shelf(inSeries())
+  const first = renderApp('/libraries/1?view=series')
+  await first.user.click(await link(name))
+  await heading(title)
+  expect(server.asked('/api/comics').at(-1)!.get('series')).toBe(series)
+  const address = first.history.location.href
+  first.unmount()
+
+  renderApp(address)
+
+  await heading(title)
+  expect(server.asked('/api/comics').at(-1)!.get('series')).toBe(series)
+})
+
+test('the view is chosen from the page and kept in the URL', async () => {
+  shelf(inSeries())
+  const { user, history } = renderApp('/libraries/1')
+  await link('Loose')
+  const view = screen.getByLabelText('View')
+
+  await user.selectOptions(view, 'List')
+
+  await screen.findByRole('grid', { name: 'Comics' })
+  expect(history.location.search).toContain('view=list')
+  expect(document.querySelector('img')).not.toBeInTheDocument()
+  await user.selectOptions(view, 'Series')
+  await screen.findByRole('grid', { name: 'Series' })
+  await user.selectOptions(view, 'Covers')
+  await link('Loose')
+  expect(history.location.search).not.toContain('view')
+})
+
+test.each([
+  ['list', '/api/comics'],
+  ['series', '/api/series'],
+])('the %s view can be tried again too', async (view, path) => {
+  const server = shelf(inSeries())
+  server.on('GET', path, () => json({ detail: 'Broken.' }, 500))
+  renderApp(`/libraries/1?view=${view}`)
+
+  expect(await screen.findByRole('button', { name: 'Try again' })).toBeInTheDocument()
+})
+
+test('“All series” is big enough to touch', async () => {
+  shelf(inSeries())
+  renderApp('/libraries/1?view=series&series=Saga')
+
+  expect(await screen.findByRole('link', { name: 'All series' })).toHaveClass('tap')
 })
