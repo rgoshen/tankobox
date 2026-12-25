@@ -1,5 +1,61 @@
 # Summary
 
+## [2026-12-22 15:13] Commit Summary
+
+**Change Type:** Fix
+**Scope:** domain
+
+**Summary:**
+Ignore a folder volume that belongs to a total or range naming a whole set, let a file's own bracketed volume beat the folder's, and read "c001c002" as chapter 1.
+
+**Rationale:**
+A folder such as "v01-10" or "全34巻" describes the set, so using it gave every file inside the same wrong volume. An unknown volume is better than a wrong one. A marker after the dash counts only when the number before it has one, so a numbered title beside a single volume is not taken for a range.
+
+**References:**
+- TODO.md: Part B first usable version, plan Task 6
+
+## [2026-12-22 15:11] Commit Summary
+
+**Change Type:** Fix
+**Scope:** domain
+
+**Summary:**
+Fix a crash sorting negative fractions, stabilise page order for dotted, bracketed and zero-padded names, and read more volume and issue forms: folder volumes, manga bracket and unspaced numbers, negative and suffixed issues. Ranges and "c2c" notes are no longer misread.
+
+**Rationale:**
+Page order feeds Task 7's fingerprints, so it has to be settled before anything is stored. A manga number written straight after Japanese text counts as a chapter, like other bare numbers; a bracketed one counts as a volume only when the name has no other number.
+
+**References:**
+- TODO.md: Part B first usable version, plan Task 6
+
+## [2026-12-22 15:07] Commit Summary
+
+**Change Type:** Feature
+**Scope:** domain
+
+**Summary:**
+Parse metadata from comic paths, order pages naturally and rank metadata by source.
+
+**Rationale:**
+Names are read with flat patterns that run in linear time, because they are untrusted. Full-width forms are narrowed one character for one, so series names keep their original spelling. Locked fields never change, and only a file value that disagrees with a user or plugin value is a conflict.
+
+**References:**
+- TODO.md: Part B first usable version, plan Task 6
+
+## [2026-12-22 15:07] Commit Summary
+
+**Change Type:** Feature
+**Scope:** dev dependencies
+
+**Summary:**
+Add Hypothesis, pinned in uv.lock, for property tests.
+
+**Rationale:**
+Filenames are untrusted and open-ended, so examples alone don't cover them. Hypothesis is MPL-2.0 and used only in tests.
+
+**References:**
+- TODO.md: Part B first usable version, plan Task 6
+
 ## [2026-12-22 15:01] Commit Summary
 
 **Change Type:** Docs
