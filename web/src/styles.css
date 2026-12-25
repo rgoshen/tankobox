@@ -426,3 +426,9 @@ legend {
   color: var(--ink-soft);
   cursor: default;
 }
+
+/* The page behind a dialog stays put. On the root, as overscroll-behavior on the dialog and its
+   backdrop holds the page in Chromium only. */
+:root:has(dialog:modal) {
+  overflow: hidden;
+}

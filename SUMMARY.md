@@ -3,6 +3,23 @@
 ## [2026-12-25 00:15] Commit Summary
 
 **Change Type:** Fix
+**Scope:** dialogs
+
+**Summary:**
+The page does not scroll while a modal dialog is open.
+
+**Rationale:**
+Set on the root: overscroll-behavior on the dialog and backdrop holds the page in Chromium only.
+
+**Bug Fix Context (if applicable):**
+Wheeling over a dialog scrolled the page behind it.
+
+**References:**
+- TODO.md: Review comments on the pull requests
+
+## [2026-12-25 00:15] Commit Summary
+
+**Change Type:** Fix
 **Scope:** folder picker
 
 **Summary:**
