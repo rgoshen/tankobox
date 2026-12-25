@@ -21,7 +21,14 @@ export function Shell() {
         <Link to="/" className="wordmark">
           {strings.appName}
         </Link>
-        <button type="button" onClick={() => signOut.mutate()} disabled={signOut.isPending}>
+        <button
+          type="button"
+          onClick={() => {
+            if (!signOut.isPending) signOut.mutate()
+          }}
+          // Not disabled, which would drop the focus. The same goes for every button that waits.
+          aria-disabled={signOut.isPending}
+        >
           {strings.signOut}
         </button>
       </header>

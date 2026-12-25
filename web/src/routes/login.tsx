@@ -31,10 +31,13 @@ export function Login() {
       queryClient.setQueryData(meQuery.queryKey, user)
       router.history.push(safeReturnPath(from))
     },
+    // Ready to be typed again.
+    onError: () => passwordField.current?.focus(),
   })
 
   const submit = (event: FormEvent) => {
     event.preventDefault()
+    if (signIn.isPending) return
     setSubmitted(true)
     signIn.reset()
     if (!username.trim()) usernameField.current?.focus()
@@ -78,7 +81,7 @@ export function Login() {
             {wrong ? text.wrong : errorText(signIn.error)}
           </p>
         )}
-        <button type="submit" className="primary" disabled={signIn.isPending}>
+        <button type="submit" className="primary" aria-disabled={signIn.isPending}>
           {signIn.isPending ? text.submitting : text.submit}
         </button>
       </form>

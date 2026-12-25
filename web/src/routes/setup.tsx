@@ -61,6 +61,7 @@ export function Setup() {
 
   const submit = (event: FormEvent) => {
     event.preventDefault()
+    if (create.isPending) return
     const found = check(values)
     setErrors(found)
     create.reset()
@@ -111,7 +112,7 @@ export function Setup() {
             {errorText(create.error)}
           </p>
         )}
-        <button type="submit" className="primary" disabled={create.isPending}>
+        <button type="submit" className="primary" aria-disabled={create.isPending}>
           {create.isPending ? text.submitting : text.submit}
         </button>
       </form>

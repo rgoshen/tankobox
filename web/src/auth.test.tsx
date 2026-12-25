@@ -200,6 +200,8 @@ test('a wrong password says so and stays on login', async () => {
   await signIn(user)
 
   expect(await screen.findByRole('alert')).toHaveTextContent('Wrong username or password.')
+  // Ready to be typed again.
+  expect(screen.getByLabelText('Password')).toHaveFocus()
   expect(history.location.pathname).toBe('/login')
 })
 

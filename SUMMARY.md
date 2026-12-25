@@ -3,6 +3,23 @@
 ## [2026-12-25 00:13] Commit Summary
 
 **Change Type:** Fix
+**Scope:** setup, login, sign out
+
+**Summary:**
+Buttons that wait for an answer are marked aria-disabled and ignore a second press. A failed sign-in puts focus in the password field.
+
+**Rationale:**
+A disabled button loses the focus in a browser.
+
+**Bug Fix Context (if applicable):**
+A failed request left the focus on the page.
+
+**References:**
+- TODO.md: Review comments on the pull requests
+
+## [2026-12-25 00:13] Commit Summary
+
+**Change Type:** Fix
 **Scope:** setup, login
 
 **Summary:**
