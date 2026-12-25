@@ -490,58 +490,6 @@ test('on a phone the date says which it is', async () => {
   expect(cells(/Comic 3/).at(-1)).toBe('Last read –never')
 })
 
-/** A list whose requests fail for as long as `broken` says. */
-async function breaking() {
-  const shown = shelf()
-  await screen.findByRole('link', { name: /Comic 2/ })
-  const broken = { now: true }
-  // Answered a little later, as over a network: the list is seen loading in between.
-  shown.server.on('GET', '/api/comics', async () => {
-    await new Promise((resolve) => setTimeout(resolve, 20))
-    return broken.now
-      ? json({ detail: 'Broken.' }, 500)
-      : json({ total: 3, items: shown.server.comics })
-  })
-  return { ...shown, broken }
-}
-
-const tryAgain = () => screen.findByRole('button', { name: 'Try again' })
-
-test('a sort that fails hands the focus to Try again, and back to its header once it works', async () => {
-  const { server, user, broken } = await breaking()
-  await user.click(screen.getByRole('button', { name: 'Date added' }))
-  const again = await tryAgain()
-  await waitFor(() => expect(again).toHaveFocus())
-
-  // Failing again, it has the focus again, from the heading it was left on.
-  const asked = server.asked('/api/comics').length
-  await user.keyboard('{Enter}')
-  await waitFor(() => expect(server.asked('/api/comics').length).toBeGreaterThan(asked))
-  await waitFor(async () => expect(await tryAgain()).toHaveFocus())
-
-  broken.now = false
-  await user.keyboard('{Enter}')
-
-  await waitFor(() =>
-    expect(screen.getByRole('button', { name: /Date added/ })).toHaveFocus(),
-  )
-})
-
-test('a sort that fails leaves the focus be where it is elsewhere', async () => {
-  const { user } = await breaking()
-  const box = screen.getByRole('searchbox')
-  act(() => {
-    fireEvent.click(screen.getByRole('button', { name: 'Date added' }))
-    box.focus()
-  })
-
-  await tryAgain()
-
-  expect(box).toHaveFocus()
-  await user.keyboard('a')
-  expect(box).toHaveValue('a')
-})
-
 test('a page down moves by the rows in view under the header', async () => {
   const { server, user } = shelf()
   server.comics = Array.from({ length: 100 }, (_, n) => comic({ id: n + 1 }))
@@ -742,27 +690,290 @@ test('a resize leaves the focus be where it is elsewhere', async () => {
   expect(search).toHaveFocus()
 })
 
+/** From now on the server keeps its answers, until each is given. */
+function holding(server: Server) {
+  const held: { query: URLSearchParams; answer: (...titles: string[]) => void; fail: () => void }[] =
+    []
+  server.on('GET', '/api/comics', (request) => {
+    const query = new URLSearchParams(request.url.split('?')[1])
+    return new Promise<Response>((resolve) => {
+      held.push({
+        query,
+        answer: (...titles) => {
+          const items = titles.map((title) =>
+            server.comics.find((one) => one.title === title),
+          ) as Server['comics']
+          act(() => resolve(json({ total: items.length, items })))
+        },
+        fail: () => act(() => resolve(json({ detail: 'No.' }, 500))),
+      })
+    })
+  })
+  return held
+}
+
+const titles = () =>
+  screen
+    .getAllByRole('row')
+    .slice(1)
+    .map((row) => within(row).getByRole('link').textContent.trim())
+
+test('while a new sort loads, the last rows and the headers stay, marked busy', async () => {
+  const { server, user } = shelf()
+  await screen.findByRole('link', { name: /Comic 2/ })
+  const held = holding(server)
+  const before = titles()
+
+  await user.click(sortButton('Date added'))
+
+  expect(header('Date added')).toHaveAttribute('aria-sort', 'ascending')
+  expect(titles()).toEqual(before)
+  expect(await grid()).toHaveAttribute('aria-busy', 'true')
+  expect(sortButton('Date added')).toHaveFocus()
+  expect(screen.queryByText('Loading…')).toBeNull()
+  await waitFor(() => expect(held).toHaveLength(1))
+  held[0]!.answer('Comic 3', 'Comic 2', 'Comic 1')
+
+  await waitFor(() => expect(titles()[0]).toContain('Comic 3'))
+  expect(await grid()).not.toHaveAttribute('aria-busy')
+  expect(sortButton('Date added')).toHaveFocus()
+  // A sort is not a new search, so no count is read out.
+  expect(screen.getByTestId('results')).toBeEmptyDOMElement()
+})
+
+test('a second press while the sort loads goes on to the next, and a late answer to the first changes nothing', async () => {
+  const { server, user, history } = shelf()
+  await screen.findByRole('link', { name: /Comic 2/ })
+  const held = holding(server)
+
+  await user.click(sortButton('Date added'))
+  await user.keyboard('{Enter}')
+
+  expect(header('Date added')).toHaveAttribute('aria-sort', 'descending')
+  expect(search(history).get('sort')).toBe('added')
+  await waitFor(() => expect(held).toHaveLength(2))
+  held[1]!.answer('Comic 2', 'Comic 3', 'Comic 1')
+  held[0]!.answer('Comic 3', 'Comic 2', 'Comic 1')
+
+  await waitFor(() => expect(titles()[0]).toContain('Comic 2'))
+  expect(header('Date added')).toHaveAttribute('aria-sort', 'descending')
+  expect(sortButton('Date added')).toHaveFocus()
+})
+
+test('a new search or filter does not keep the rows of the last one', async () => {
+  const { server, user } = shelf()
+  await screen.findByRole('link', { name: /Comic 2/ })
+  holding(server)
+
+  await user.selectOptions(screen.getByLabelText('Show'), 'Unread')
+
+  expect(screen.queryByRole('grid')).toBeNull()
+  expect(screen.getByText('Loading…')).toBeInTheDocument()
+})
+
+test('a sort that fails shows the error, without the rows of the last one', async () => {
+  const { server, user } = shelf()
+  await screen.findByRole('link', { name: /Comic 2/ })
+  const held = holding(server)
+
+  await user.click(sortButton('Date added'))
+  await waitFor(() => expect(held).toHaveLength(1))
+  held[0]!.fail()
+
+  const again = await screen.findByRole('button', { name: 'Try again' })
+  expect(screen.queryByRole('grid')).toBeNull()
+
+  // The same sort is asked for again, and its list has the headers back.
+  await user.click(again)
+  await waitFor(() => expect(held).toHaveLength(2))
+  expect(held[1]!.query.get('sort')).toBe('added')
+  held[1]!.answer('Comic 3', 'Comic 2', 'Comic 1')
+  await grid()
+  expect(header('Date added')).toHaveAttribute('aria-sort', 'ascending')
+})
+
+test('a sort that fails hands the focus to Try again, and back to its header once it works', async () => {
+  const { server, user } = shelf()
+  await screen.findByRole('link', { name: /Comic 2/ })
+  const held = holding(server)
+  await user.click(sortButton('Date added'))
+  await waitFor(() => expect(held).toHaveLength(1))
+  held[0]!.fail()
+  const again = await screen.findByRole('button', { name: 'Try again' })
+  await waitFor(() => expect(again).toHaveFocus())
+
+  // Failing again, it has the focus again, from the heading it was left on.
+  await user.keyboard('{Enter}')
+  await waitFor(() => expect(held).toHaveLength(2))
+  held[1]!.fail()
+  const still = await screen.findByRole('button', { name: 'Try again' })
+  await waitFor(() => expect(still).toHaveFocus())
+
+  await user.keyboard('{Enter}')
+  await waitFor(() => expect(held).toHaveLength(3))
+  held[2]!.answer('Comic 3', 'Comic 2', 'Comic 1')
+
+  await waitFor(() => expect(sortButton('Date added')).toHaveFocus())
+})
+
+test('a sort that fails leaves the focus be where it is elsewhere', async () => {
+  const { server, user } = shelf()
+  await screen.findByRole('link', { name: /Comic 2/ })
+  const held = holding(server)
+  await user.click(sortButton('Date added'))
+  await waitFor(() => expect(held).toHaveLength(1))
+  const box = screen.getByRole('searchbox')
+  act(() => box.focus())
+
+  held[0]!.fail()
+
+  await screen.findByRole('button', { name: 'Try again' })
+  expect(box).toHaveFocus()
+})
+
+test('a row left by a sort that failed does not take the focus from a later search', async () => {
+  const { server, user } = shelf()
+  await screen.findByRole('link', { name: /Comic 2/ })
+  const held = holding(server)
+  await user.click(sortButton('Date added'))
+  await waitFor(() => expect(held).toHaveLength(1))
+  act(() => screen.getByRole('link', { name: /Comic 1/ }).focus())
+  held[0]!.fail()
+  await screen.findByRole('button', { name: 'Try again' })
+
+  const box = screen.getByRole('searchbox')
+  await user.type(box, 'comic{Enter}')
+  await waitFor(() => expect(held).toHaveLength(2))
+  held[1]!.answer('Comic 1', 'Comic 2', 'Comic 3')
+
+  await grid()
+  expect(box).toHaveFocus()
+})
+
 test('a sort that keeps failing can be changed by the boxes, which go once a list is back', async () => {
   const { server, user } = shelf()
   await screen.findByRole('link', { name: /Comic 2/ })
-  let broken = true
-  // Answered a little later, as over a network: the next list is seen on its way.
-  server.on('GET', '/api/comics', async () => {
-    await new Promise((resolve) => setTimeout(resolve, 20))
-    return broken
-      ? json({ detail: 'Broken.' }, 500)
-      : json({ total: 3, items: server.comics })
-  })
+  const held = holding(server)
   expect(screen.queryByLabelText('Sort by')).toBeNull()
-  await user.click(screen.getByRole('button', { name: 'Date added' }))
+  await user.click(sortButton('Date added'))
+  await waitFor(() => expect(held).toHaveLength(1))
+  held[0]!.fail()
 
-  const box = await screen.findByLabelText('Sort by')
-  broken = false
-  await user.selectOptions(box, 'Title')
+  await user.selectOptions(await screen.findByLabelText('Sort by'), 'Title')
+  await waitFor(() => expect(held).toHaveLength(2))
   // Still there while the next is on its way.
   expect(screen.getByLabelText('Sort by')).toHaveFocus()
+  held[1]!.answer('Comic 1', 'Comic 2', 'Comic 3')
 
   await grid()
   await waitFor(() => expect(screen.queryByLabelText('Sort by')).toBeNull())
   expect(screen.getByLabelText('View')).toHaveFocus()
+})
+
+test('the focus on a row while a sort loads is on a row when it has', async () => {
+  const { server, user } = shelf()
+  await screen.findByRole('link', { name: /Comic 2/ })
+  const held = holding(server)
+  await user.click(sortButton('Date added'))
+  await waitFor(() => expect(held).toHaveLength(1))
+  act(() => screen.getByRole('link', { name: /Comic 1/ }).focus())
+
+  held[0]!.answer('Comic 3', 'Comic 2', 'Comic 1')
+
+  await waitFor(() => expect(screen.getByRole('link', { name: /Comic 3/ })).toHaveFocus())
+})
+
+test('two presses before anything is drawn again both count', async () => {
+  const { history } = shelf()
+  await screen.findByRole('link', { name: /Comic 2/ })
+  const button = sortButton('Date added')
+
+  act(() => {
+    fireEvent.click(button)
+    fireEvent.click(button)
+  })
+
+  await waitFor(() =>
+    expect(header('Date added')).toHaveAttribute('aria-sort', 'descending'),
+  )
+  expect(search(history).get('sort')).toBe('added')
+})
+
+test('presses on two headers before anything is drawn again both count', async () => {
+  const { history } = shelf()
+  await screen.findByRole('link', { name: /Comic 2/ })
+  const added = sortButton('Date added')
+  const title = sortButton('Title')
+
+  act(() => {
+    fireEvent.click(added)
+    fireEvent.click(title)
+  })
+
+  await waitFor(() => expect(search(history).get('sort')).toBe('added,title'))
+})
+
+test.each(['Title', 'Date added'])(
+  'on two lines the focus on the header %s stays with the headers',
+  async (name) => {
+    setGridWidth(1400)
+    shelf()
+    await screen.findByRole('link', { name: /Comic 2/ })
+    act(() => sortButton(name).focus())
+
+    setGridWidth(358)
+
+    expect(sortButton('Title')).toHaveFocus()
+  },
+)
+
+test('a width that changed no row leaves no focus to take later', async () => {
+  setGridWidth(1400)
+  shelf()
+  await screen.findByRole('link', { name: /Comic 2/ })
+  act(() => screen.getByRole('link', { name: /Comic 2/ }).focus())
+  // Wide both times, so no row changes its height.
+  setGridWidth(1200)
+  act(() => sortButton('Title').focus())
+
+  setGridWidth(358)
+
+  expect(sortButton('Title')).toHaveFocus()
+})
+
+test('where a resize takes away the header with the focus, the title header has it', async () => {
+  setGridWidth(1400)
+  shelf()
+  await screen.findByRole('link', { name: /Comic 2/ })
+  act(() => sortButton('Date added').focus())
+
+  setGridWidth(600)
+
+  expect(screen.queryByRole('columnheader', { name: 'Date added' })).toBeNull()
+  expect(sortButton('Title')).toHaveFocus()
+})
+
+test('"All series" keeps the sorts', async () => {
+  const { user, history } = shelf('/libraries/1?view=list&series=Saga&sort=added&order=desc')
+  await screen.findByRole('link', { name: /Comic 1|Saga/ })
+
+  await user.click(screen.getByRole('link', { name: 'All series' }))
+
+  expect(search(history).get('view')).toBe('series')
+  expect(search(history).get('sort')).toBe('added')
+  expect(search(history).get('order')).toBeNull()
+})
+
+test.each([
+  ['', 0],
+  ['&sort=title', 0],
+  ['&sort=title,added', 3],
+])('a narrow header keeps room for a place number only for several sorts (%s)', async (sorted, rooms) => {
+  setGridWidth(358)
+  shelf(`/libraries/1?view=list${sorted}`)
+  await screen.findByRole('link', { name: /Comic 2/ })
+
+  const places = screen.getAllByRole('row')[0]!.querySelectorAll('.sort-place')
+
+  expect(places.length > 0).toBe(rooms > 0)
 })

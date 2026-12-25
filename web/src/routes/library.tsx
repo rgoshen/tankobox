@@ -23,6 +23,7 @@ import {
   type SeriesGroup,
   type Status,
   STATUSES,
+  useLastAnswer,
   usePaged,
   useScanRefresh,
   type View,
@@ -259,8 +260,15 @@ function Browse({ library }: { library: Library }) {
   // that it is gone once they change by another way.
   const [said, setSaid] = useState({ of: '', text: '' })
   const sortedBy = (next: SortBy[]) => change(writeSorts(next))
+  // A second press can come before the first is drawn, and works from what the first asked.
+  const newest = useRef(sorts)
+  const drawn = JSON.stringify(sorts)
+  useLayoutEffect(() => {
+    newest.current = JSON.parse(drawn) as SortBy[]
+  }, [drawn])
   const onSort = (sort: Sort) => {
-    const next = pressed(sorts, sort)
+    const next = pressed(newest.current, sort)
+    newest.current = next
     const words = next.map((by) => `${browse.sorts[by.sort]} ${browse.ways[by.order]}`)
     setSaid({
       of: JSON.stringify(next),
@@ -293,7 +301,7 @@ function Browse({ library }: { library: Library }) {
             className="tap"
             to="/libraries/$libraryId"
             params={{ libraryId: String(library.id) }}
-            search={{ q, view: 'series' }}
+            search={{ q, view: 'series', sort: search.sort, order: search.order }}
           >
             {browse.allSeries}
           </Link>
@@ -370,7 +378,7 @@ function Browse({ library }: { library: Library }) {
 function ComicsShown(props: ComicsProps) {
   const { library, search, entry, onClear, onSort, measures, onFailed } = props
   const navigate = useNavigate()
-  const pressedRef = useRef<Sort>(undefined)
+  const focusRef = useRef<Sort | 'row'>(undefined)
   const { q, status, series, view } = search
   const sorts = readSorts(search)
   const query = comicsQuery({ library: library.id, q, series, status }, sorts)
@@ -380,8 +388,14 @@ function ComicsShown(props: ComicsProps) {
     (comic) => comic.id,
   )
   const manga = library.type === 'manga'
-  const stuck = paged.total === undefined && !!paged.error
-  const back = paged.total !== undefined
+  // Sorting anew leaves the list as it is until the answer is in, headers and all.
+  const last = useLastAnswer(
+    JSON.stringify([library.id, q, series, status, view]),
+    query,
+    paged,
+  )
+  const stuck = last.total === undefined && !!paged.error
+  const back = last.total !== undefined
   // Neither, while the next is on its way: the boxes stay until a list is here.
   useEffect(() => {
     if (stuck || back) onFailed(stuck)
@@ -390,7 +404,7 @@ function ComicsShown(props: ComicsProps) {
   return (
     <Results
       asked={address({ q, status, series })}
-      total={paged.total}
+      total={last.total}
       error={paged.error}
       onRetry={paged.retry}
       count={strings.library.comics}
@@ -408,21 +422,34 @@ function ComicsShown(props: ComicsProps) {
         const shown = {
           label: browse.label,
           total,
-          memoryKey: entry && `${entry} ${view} ${query}`,
+          memoryKey: entry && `${entry} ${view} ${last.order}`,
+          busy: last.busy,
           getItem: (index: number) => {
-            const comic = paged.getItem(index)
+            const comic = last.getItem(index)
             return comic && itemOf(comic, manga)
           },
           onOpen: (index: number) =>
             void navigate({
               to: '/comics/$comicId',
-              params: { comicId: String(paged.getItem(index)!.id) },
+              params: { comicId: String(last.getItem(index)!.id) },
               state: { fromLibrary: true },
             }),
           failed: paged.failed,
           onRangeChange: paged.onRangeChange,
+          // The grid of a new order starts anew, and takes over the focus of the old one.
+          onLeave: (focused: Element) => {
+            const header = focused.getAttribute('data-sort') as Sort | null
+            focusRef.current = focused.matches('a') ? 'row' : (header ?? focusRef.current)
+          },
+          arrive: () => {
+            if (focusRef.current !== 'row') return false
+            focusRef.current = undefined
+            // As a header's button does: not from someone who has since gone elsewhere.
+            const at = document.activeElement!
+            return at === document.body || at.matches('main h1')
+          },
         }
-        const key = `${view} ${query}`
+        const key = `${view} ${last.order}`
         if (view !== 'list') return <CoverGrid key={key} {...shown} />
         return (
           <ComicList
@@ -431,7 +458,7 @@ function ComicsShown(props: ComicsProps) {
             sorts={sorts}
             measures={measures}
             onSort={onSort}
-            pressedRef={pressedRef}
+            focusRef={focusRef}
           />
         )
       }}

@@ -1,7 +1,14 @@
 /** Comics as a table, one a row, with headers that say and change the order. On a narrow screen
  * a row has the comic's two lines, and under them only what says how far it is read, and what it
  * is sorted by. */
-import { type MouseEvent, type RefObject, useEffect, useId, useRef } from 'react'
+import {
+  type MouseEvent,
+  type RefObject,
+  useEffect,
+  useId,
+  useLayoutEffect,
+  useRef,
+} from 'react'
 
 import type { Sort, SortBy } from '../browsing'
 import { strings } from '../strings'
@@ -43,7 +50,7 @@ export interface ListProps extends Props<ListItem> {
   measures: Measures
   onSort: (sort: Sort) => void
   /** The sort whose header was pressed, for its button to take the focus back once drawn. */
-  pressedRef: RefObject<Sort | undefined>
+  focusRef: RefObject<Sort | 'row' | undefined>
 }
 
 /** A name in a series. Where there is too little room the name is cut, and not the volume and
@@ -91,25 +98,37 @@ function When({ at, open }: { at: string | null; open: (event: MouseEvent) => vo
 interface SortProps {
   sort: Sort
   list: ListProps
+  /** Whether room is kept for a place number before there is one, so that nothing moves. */
+  roomy: boolean
 }
 
-function SortButton({ sort, list }: SortProps) {
+function SortButton({ sort, list, roomy }: SortProps) {
   const button = useRef<HTMLButtonElement>(null)
-  const { pressedRef } = list
+  const { focusRef } = list
   // Sorting draws the list again, and the button that was pressed with it.
   useEffect(() => {
-    const wanted = pressedRef.current
-    if (!wanted) return
+    const wanted = focusRef.current
+    // A row's focus is the grid's to give.
+    if (!wanted || wanted === 'row') return
     // A press can take away its own column, and then the title's header stands in.
     const here = button.current!.closest('[role="row"]')!
     const gone = sort === 'title' && !here.querySelector(`[data-sort="${wanted}"]`)
     if (wanted !== sort && !gone) return
-    pressedRef.current = undefined
+    focusRef.current = undefined
     // Only if nothing has it, or the heading, where trying again after a failure leaves it: the
     // person may have gone on to type while the list loaded.
     const at = document.activeElement!
     if (at === document.body || at.matches('main h1')) button.current!.focus({ preventScroll: true })
-  }, [pressedRef, sort])
+  }, [focusRef, sort])
+  // A column that a press or a narrower window drops hands its focus to the title's header.
+  useLayoutEffect(() => {
+    const element = button.current!
+    return () => {
+      if (sort === 'title' || document.activeElement !== element) return
+      const row = element.closest('[role="row"]')!
+      row.querySelector<HTMLElement>('[data-sort="title"]')!.focus({ preventScroll: true })
+    }
+  }, [sort])
   const place = list.sorts.findIndex((by) => by.sort === sort)
   const by = list.sorts[place]
   const words = browse.sorts[sort].split(' ')
@@ -122,7 +141,7 @@ function SortButton({ sort, list }: SortProps) {
       data-sort={sort}
       data-sorted={by ? true : undefined}
       onClick={() => {
-        pressedRef.current = sort
+        focusRef.current = sort
         list.onSort(sort)
       }}
     >
@@ -131,7 +150,11 @@ function SortButton({ sort, list }: SortProps) {
         {/* The indicator goes to a second line with the last word, never alone. */}
         <span className="sort-end">
           {last}
-          <SortMark order={by?.order} place={list.sorts.length > 1 && by ? place + 1 : undefined} />
+          <SortMark
+            order={by?.order}
+            place={list.sorts.length > 1 && by ? place + 1 : undefined}
+            roomy={roomy || list.sorts.length > 1}
+          />
         </span>
       </span>
       {/* The main sort is said by the column's `aria-sort`, which only one column may have. */}
@@ -148,10 +171,12 @@ function ColumnHeader({
   index,
   column,
   list,
+  roomy,
 }: {
   index: number
   column: Measured
   list: ListProps
+  roomy: boolean
 }) {
   const sort = isSort(column) ? column : undefined
   const main = list.sorts[0]
@@ -161,7 +186,7 @@ function ColumnHeader({
       aria-colindex={index}
       aria-sort={main && main.sort === sort ? browse.ways[main.order] : undefined}
     >
-      {sort ? <SortButton sort={sort} list={list} /> : HEADS[column]}
+      {sort ? <SortButton sort={sort} list={list} roomy={roomy} /> : HEADS[column]}
     </div>
   )
 }
@@ -211,7 +236,13 @@ export function ComicList(list: ListProps) {
       header: (
         <>
           {(['title', ...columns] as const).map((column, n) => (
-            <ColumnHeader key={column} index={n + 1} column={column} list={list} />
+            <ColumnHeader
+              key={column}
+              index={n + 1}
+              column={column}
+              list={list}
+              roomy={!narrow}
+            />
           ))}
         </>
       ),

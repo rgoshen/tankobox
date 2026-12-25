@@ -87,38 +87,6 @@ test('on a phone the list fits, with the status and date under each comic', asyn
   expect(date!.x).toBeGreaterThanOrEqual(status!.x + status!.width - 1)
 })
 
-test('a sort that fails leaves the focus on the way to try again, and a way to sort', async ({
-  page,
-  server,
-}) => {
-  await server.start('flat')
-  await setUp(page, server)
-  const library = await addLibrary(page, server, 'comics')
-  await page.setViewportSize({ width: 1280, height: 720 })
-  await page.goto(`${server.url}/libraries/${library}?view=list`)
-  const links = page.getByRole('grid', { name: 'Comics' }).getByRole('link')
-  await expect(links).toHaveCount(12)
-  await page.route('**/api/comics?*', (route) =>
-    route.fulfill({ status: 500, json: { detail: 'No.' } }),
-  )
-
-  const added = page.getByRole('button', { name: 'Date added' })
-  const again = page.getByRole('button', { name: 'Try again' })
-  await added.focus()
-  await page.keyboard.press('Enter')
-  await expect(again).toBeFocused()
-  await expect(page.locator('.controls select')).toHaveCount(4)
-  // Failing still, it has the focus again.
-  await page.keyboard.press('Enter')
-  await expect(again).toBeFocused()
-
-  await page.unroute('**/api/comics?*')
-  await page.keyboard.press('Enter')
-  await expect(added).toBeFocused()
-  await expect(links).toHaveCount(12)
-  await expect(page.locator('.controls select')).toHaveCount(2)
-})
-
 /** The numbers of the rows that are wholly in view, under the header. */
 const whole = (page: Page) =>
   page.evaluate(() => {
@@ -640,4 +608,108 @@ test('a long volume and number leaves the start of the name to be seen', async (
     }),
   )
   expect(short).toEqual([])
+})
+
+test('while a new sort loads the list stays, and two quick presses both count', async ({
+  page,
+  server,
+}) => {
+  await server.start('flat')
+  await setUp(page, server)
+  const library = await addLibrary(page, server, 'comics')
+  await page.setViewportSize({ width: 1100, height: 700 })
+  await page.goto(`${server.url}/libraries/${library}?view=list`)
+  const grid = page.getByRole('grid', { name: 'Comics' })
+  const rows = page.locator('.virtual-body [role="row"]')
+  await expect(rows).toHaveCount(12)
+  const before = await rows.first().textContent()
+  // Every answer from here waits until it is let go.
+  let answer = () => {}
+  const held = new Promise<void>((resolve) => (answer = resolve))
+  await page.route('**/api/comics?*', async (route) => {
+    await held
+    await route.continue()
+  })
+
+  const added = page.getByRole('button', { name: 'Date added' })
+  const header = page.getByRole('columnheader', { name: 'Date added' })
+  await added.focus()
+  await page.keyboard.press('Enter')
+  await page.keyboard.press('Enter')
+
+  await expect(header).toHaveAttribute('aria-sort', 'descending')
+  await expect(grid).toHaveAttribute('aria-busy', 'true')
+  await expect(added).toBeFocused()
+  expect(await rows.first().textContent()).toBe(before)
+
+  answer()
+  await expect(grid).not.toHaveAttribute('aria-busy')
+  await expect(header).toHaveAttribute('aria-sort', 'descending')
+  await expect(added).toBeFocused()
+
+  // Unsorted again, its column goes in a narrower window, and the title's header has the focus.
+  await page.keyboard.press('Enter')
+  await expect(page).not.toHaveURL(/sort=/)
+  await expect(grid).not.toHaveAttribute('aria-busy')
+  await expect(added).toBeFocused()
+  await page.setViewportSize({ width: 600, height: 700 })
+  await expect(header).toHaveCount(0)
+  await expect(page.getByRole('button', { name: 'Title' })).toBeFocused()
+})
+
+test('with text twice the size a phone list is no wider than the window', async ({
+  page,
+  server,
+}) => {
+  await server.start('flat')
+  await setUp(page, server)
+  const library = await addLibrary(page, server, 'comics')
+  await page.setViewportSize({ width: 360, height: 640 })
+
+  // A sort by a date adds a third header, which is too much for one line of these words.
+  for (const sorted of ['', '&sort=title']) {
+    await page.goto(`${server.url}/libraries/${library}?view=list${sorted}`)
+    await expect(page.getByRole('grid').getByRole('link')).not.toHaveCount(0)
+    await page.evaluate(() => (document.documentElement.style.fontSize = '200%'))
+    // A new width has the list measured again.
+    await page.setViewportSize({ width: 361, height: 640 })
+    await page.setViewportSize({ width: 360, height: 640 })
+    await expect
+      .poll(() => page.evaluate(() => document.documentElement.scrollWidth - innerWidth), {
+        message: sorted,
+      })
+      .toBeLessThanOrEqual(0)
+  }
+})
+
+test('a sort that fails leaves the focus on the way to try again, and a way to sort', async ({
+  page,
+  server,
+}) => {
+  await server.start('flat')
+  await setUp(page, server)
+  const library = await addLibrary(page, server, 'comics')
+  await page.setViewportSize({ width: 1280, height: 720 })
+  await page.goto(`${server.url}/libraries/${library}?view=list`)
+  const links = page.getByRole('grid', { name: 'Comics' }).getByRole('link')
+  await expect(links).toHaveCount(12)
+  await page.route('**/api/comics?*', (route) =>
+    route.fulfill({ status: 500, json: { detail: 'No.' } }),
+  )
+
+  const added = page.getByRole('button', { name: 'Date added' })
+  const again = page.getByRole('button', { name: 'Try again' })
+  await added.focus()
+  await page.keyboard.press('Enter')
+  await expect(again).toBeFocused()
+  await expect(page.locator('.controls select')).toHaveCount(4)
+  // Failing still, it has the focus again.
+  await page.keyboard.press('Enter')
+  await expect(again).toBeFocused()
+
+  await page.unroute('**/api/comics?*')
+  await page.keyboard.press('Enter')
+  await expect(added).toBeFocused()
+  await expect(links).toHaveCount(12)
+  await expect(page.locator('.controls select')).toHaveCount(2)
 })

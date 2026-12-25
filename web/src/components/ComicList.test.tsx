@@ -36,7 +36,7 @@ function show(total = 20_000) {
         sorts={[{ sort: 'series', order: 'asc' }]}
         measures={UNMEASURED}
         onSort={() => {}}
-        pressedRef={{ current: undefined }}
+        focusRef={{ current: undefined }}
       />
     </main>,
   )

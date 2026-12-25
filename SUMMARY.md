@@ -1,5 +1,70 @@
 # Summary
 
+## [2026-12-25 00:32] Commit Summary
+
+**Change Type:** Fix
+**Scope:** library page
+
+**Summary:**
+A new order's list takes a row's focus only where nothing else has it.
+
+**Rationale:**
+As the headers do.
+
+**Bug Fix Context (if applicable):**
+The row left by a failed sort was remembered, so a later search's list took the focus from the search box.
+
+**References:**
+- TODO.md: Review comments on the pull requests
+
+## [2026-12-25 00:31] Commit Summary
+
+**Change Type:** Fix
+**Scope:** list sorting
+
+**Summary:**
+Tests two different headers pressed before a redraw, and that Try again asks for the same sort and brings the headers back.
+
+**Rationale:**
+Both already work; nothing covered them.
+
+**References:**
+- TODO.md: Review comments on the pull requests
+
+## [2026-12-25 00:29] Commit Summary
+
+**Change Type:** Fix
+**Scope:** virtual grid
+
+**Summary:**
+Only a comic's link is given the focus again after the rows are made anew; a header keeps its own.
+
+**Rationale:**
+A header is not among the rows that are made again.
+
+**Bug Fix Context (if applicable):**
+Any focus inside the grid was moved to the comic with the tab stop when the width changed the rows' height.
+
+**References:**
+- TODO.md: Review comments on the pull requests
+
+## [2026-12-24 12:50] Commit Summary
+
+**Change Type:** Fix
+**Scope:** web list and sorting
+
+**Summary:**
+While a list is sorted anew, its last rows and headers stay on screen, marked busy. A second press works from what the first asked for. A header that a narrower window drops hands its focus to the title's. "All series" keeps the sorts. A narrow header keeps room for a place number only while there are several sorts.
+
+**Rationale:**
+The new order is a new list to fetch, so the whole list gave way to "Loading…" and a second quick press was lost. `useQueries` gives no previous data to `placeholderData`, so the last answer is kept by the list's own hook, for a change of order only.
+
+**Bug Fix Context (if applicable):**
+The header pressed was taken off the page with the list, and the next press landed on nothing.
+
+**References:**
+- TODO.md: Title and Series columns, and sort indicators
+
 ## [2026-12-25 00:35] Commit Summary
 
 **Change Type:** Fix
