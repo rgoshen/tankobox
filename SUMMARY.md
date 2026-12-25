@@ -1,5 +1,22 @@
 # Summary
 
+## [2026-12-25 00:27] Commit Summary
+
+**Change Type:** Fix
+**Scope:** list sorting
+
+**Summary:**
+Where a list could not be had, the boxes that sort are shown, so another sort can be chosen; they go once a list is back.
+
+**Rationale:**
+The same boxes as where a header has no room.
+
+**Bug Fix Context (if applicable):**
+The headers went with the list and the boxes were hidden, leaving only the same sort to try again.
+
+**References:**
+- TODO.md: Review comments on the pull requests
+
 ## [2026-12-24 11:59] Commit Summary
 
 **Change Type:** Feature

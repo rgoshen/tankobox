@@ -729,3 +729,28 @@ test('a resize leaves the focus be where it is elsewhere', async () => {
 
   expect(search).toHaveFocus()
 })
+
+test('a sort that keeps failing can be changed by the boxes, which go once a list is back', async () => {
+  const { server, user } = shelf()
+  await screen.findByRole('link', { name: /Comic 2/ })
+  let broken = true
+  // Answered a little later, as over a network: the next list is seen on its way.
+  server.on('GET', '/api/comics', async () => {
+    await new Promise((resolve) => setTimeout(resolve, 20))
+    return broken
+      ? json({ detail: 'Broken.' }, 500)
+      : json({ total: 3, items: server.comics })
+  })
+  expect(screen.queryByLabelText('Sort by')).toBeNull()
+  await user.click(screen.getByRole('button', { name: 'Date added' }))
+
+  const box = await screen.findByLabelText('Sort by')
+  broken = false
+  await user.selectOptions(box, 'Title')
+  // Still there while the next is on its way.
+  expect(screen.getByLabelText('Sort by')).toHaveFocus()
+
+  await grid()
+  await waitFor(() => expect(screen.queryByLabelText('Sort by')).toBeNull())
+  expect(screen.getByLabelText('View')).toHaveFocus()
+})

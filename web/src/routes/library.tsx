@@ -7,7 +7,7 @@ import {
   useRouter,
   useSearch,
 } from '@tanstack/react-router'
-import { type ReactNode, type Ref, type RefObject, useCallback, useLayoutEffect, useRef, useState } from 'react'
+import { type ReactNode, type Ref, type RefObject, useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
 
 import {
   type BrowseSearch,
@@ -207,6 +207,8 @@ interface ComicsProps extends ShownProps {
   /** The press on this sort's header. */
   onSort: (sort: Sort) => void
   measures: Measures
+  /** Whether the list asked for could not be had, which leaves no header to sort by. */
+  onFailed: (failed: boolean) => void
 }
 
 interface ShownProps {
@@ -262,9 +264,11 @@ function Browse({ library }: { library: Library }) {
     })
     sortedBy(next)
   }
+  // Set while a list that failed leaves no headers, so that the boxes can ask for another.
+  const [failed, setFailed] = useState(false)
   // In the list the headers sort, and the boxes are needed only where one of them has no room.
   // Not until the width is known, which is before anything is painted.
-  const headed = view === 'list' && allSortsHeaded(width, measures)
+  const headed = view === 'list' && !failed && allSortsHeaded(width, measures)
   const shown: ShownProps = {
     library,
     search,
@@ -353,13 +357,14 @@ function Browse({ library }: { library: Library }) {
       {groups ? (
         <SeriesShown {...shown} />
       ) : (
-        <ComicsShown {...shown} measures={measures} onSort={onSort} />
+        <ComicsShown {...shown} measures={measures} onSort={onSort} onFailed={setFailed} />
       )}
     </div>
   )
 }
 
-function ComicsShown({ library, search, entry, onClear, onSort, measures }: ComicsProps) {
+function ComicsShown(props: ComicsProps) {
+  const { library, search, entry, onClear, onSort, measures, onFailed } = props
   const navigate = useNavigate()
   const pressedRef = useRef<Sort>(undefined)
   const { q, status, series, view } = search
@@ -371,6 +376,12 @@ function ComicsShown({ library, search, entry, onClear, onSort, measures }: Comi
     (comic) => comic.id,
   )
   const manga = library.type === 'manga'
+  const stuck = paged.total === undefined && !!paged.error
+  const back = paged.total !== undefined
+  // Neither, while the next is on its way: the boxes stay until a list is here.
+  useEffect(() => {
+    if (stuck || back) onFailed(stuck)
+  }, [stuck, back, onFailed])
 
   return (
     <Results
