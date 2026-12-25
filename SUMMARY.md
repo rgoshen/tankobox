@@ -1,5 +1,22 @@
 # Summary
 
+## [2026-12-25 00:12] Commit Summary
+
+**Change Type:** Fix
+**Scope:** web
+
+**Summary:**
+Every answer also sends X-Frame-Options: DENY.
+
+**Rationale:**
+For browsers that do not know the content security policy's frame-ancestors.
+
+**Bug Fix Context (if applicable):**
+Framing was refused by frame-ancestors only.
+
+**References:**
+- TODO.md: Review comments on the pull requests
+
 ## [2026-12-22 21:26] Commit Summary
 
 **Change Type:** Fix

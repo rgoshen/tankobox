@@ -47,6 +47,7 @@ def test_a_page_or_deep_link_gets_the_app_without_login(web: TestClient, path: s
     assert response.headers["cache-control"] == "no-cache"
     assert "default-src 'self'" in response.headers["content-security-policy"]
     assert response.headers["x-content-type-options"] == "nosniff"
+    assert response.headers["x-frame-options"] == "DENY"
 
 
 def test_a_hashed_asset_is_kept_for_a_year(web: TestClient) -> None:
