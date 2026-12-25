@@ -34,11 +34,18 @@ function shelf(address = '/libraries/1?view=list') {
 }
 
 const grid = () => screen.findByRole('grid', { name: 'Comics' })
-const headers = () => screen.getAllByRole('columnheader').map((h) => h.textContent.trim())
+/** Each header's words, without what says how it is sorted. */
+const headers = () =>
+  screen.getAllByRole('columnheader').map((header) => {
+    const words = header.cloneNode(true) as Element
+    words.querySelectorAll('.sort-place, .visually-hidden').forEach((mark) => mark.remove())
+    return words.textContent.trim()
+  })
 const header = (name: string) => screen.getByRole('columnheader', { name })
 /** The triangles of a header's indicator, each by its way and whether it is solid. */
 const mark = (name: string) =>
-  [...header(name).querySelectorAll('svg polygon')].map(
+  // A header that is sorted too says so after its name.
+  [...screen.getByRole('columnheader', { name: new RegExp(`^${name}`) }).querySelectorAll('svg polygon')].map(
     (triangle) => `${triangle.getAttribute('data-way')} ${triangle.getAttribute('class')}`,
   )
 const BOTH = ['up outline', 'down outline']
@@ -152,10 +159,19 @@ test.each([
   [700, '', 'Title,Series,Status,Status changed'],
   [600, '', 'Title,Series,Status'],
   [700, '&sort=added', 'Title,Series,Status,Date added'],
+  // A sorted column is kept while an unsorted one can go.
+  [700, '&sort=added,last_read', 'Title,Status,Last read,Date added'],
+  [800, '&sort=added,last_read', 'Title,Series,Status,Last read,Date added'],
+  // Where the sorted don't all fit, the later ones go first.
+  [680, '&sort=added,last_read,status_changed', 'Title,Status,Last read,Date added'],
+  // On a phone, only the main sort's column.
+  [358, '&sort=added,last_read', 'Title,Status,Date added'],
+  [358, '&sort=title,added', 'Title,Status'],
   // The series goes last, but not if it is the sort.
   [600, '&sort=added', 'Title,Status,Date added'],
   [600, '&sort=series', 'Title,Series,Status'],
-  [358, '', 'Title,Series,Status'],
+  [358, '', 'Title,Status'],
+  [358, '&sort=series', 'Title,Series,Status'],
   [358, '&sort=title', 'Title,Status'],
   [358, '&sort=last_read', 'Title,Status,Last read'],
 ])('at %i px%s the columns are %s', async (width, sorted, expected) => {
@@ -191,7 +207,7 @@ test('on two lines a series that the title says is heard, not seen again', async
   const server = new Server()
   server.libraries = [library({ comic_count: 1 })]
   server.comics = [comic({ id: 1, title: null, series: 'Saga', number: '8' })]
-  renderApp('/libraries/1?view=list')
+  renderApp('/libraries/1?view=list&sort=series')
   await screen.findByRole('link', { name: /Saga #8/ })
 
   setGridWidth(358)
@@ -202,7 +218,9 @@ test('on two lines a series that the title says is heard, not seen again', async
 })
 
 test.each([
-  ['', 'Series', 'ascending', 'up solid'],
+  ['&sort=series', 'Series', 'ascending', 'up solid'],
+  // As an older address has a series list turned round.
+  ['&order=desc', 'Series', 'descending', 'down solid'],
   ['&sort=title', 'Title', 'ascending', 'up solid'],
   ['&sort=title&order=desc', 'Title', 'descending', 'down solid'],
   ['&sort=added', 'Date added', 'descending', 'down solid'],
@@ -229,31 +247,175 @@ test.each([
   }
 })
 
-test('pressing a header sorts by it, then turns it round, keeping the focus', async () => {
+const asked = (server: Server, name: string) =>
+  server.asked('/api/comics').at(-1)!.getAll(name)
+const columnHeader = (name: string) =>
+  screen.getByRole('columnheader', { name: new RegExp(`^${name}`) })
+const sortButton = (name: string) => within(columnHeader(name)).getByRole('button')
+const press = async (user: ReturnType<typeof renderApp>['user'], name: string) => {
+  // The list is drawn anew for each sort.
+  const head = await screen.findByRole('columnheader', { name: new RegExp(`^${name}`) })
+  await user.click(within(head).getByRole('button'))
+}
+const sortedHeaders = () =>
+  screen.getAllByRole('columnheader').filter((h) => h.hasAttribute('aria-sort'))
+/** The number beside a header's triangle, which says its place among the sorts. */
+const place = (name: string) => sortButton(name).querySelector('.sort-place')!.textContent
+const said = () => screen.getByTestId('sorting').textContent
+
+test('with nothing sorted, every header shows both ways', async () => {
+  const { server } = shelf()
+  await screen.findByRole('link', { name: /Comic 2/ })
+
+  expect(sortedHeaders()).toEqual([])
+  for (const name of SORTABLE) {
+    expect(mark(name), name).toEqual(BOTH)
+    expect(place(name), name).toBe('')
+  }
+  // The library's usual order, which is by series.
+  expect(asked(server, 'sort')).toEqual(['series'])
+  expect(asked(server, 'order')).toEqual([])
+  expect(said()).toBe('')
+  await expectNoViolations()
+})
+
+test('each press goes up, then down, then off, keeping the focus', async () => {
   const { server, user, history } = shelf()
   await screen.findByRole('link', { name: /Comic 2/ })
 
-  await user.click(screen.getByRole('button', { name: 'Last read' }))
+  await press(user, 'Last read')
 
-  await waitFor(() => expect(server.asked('/api/comics').at(-1)!.get('sort')).toBe('last_read'))
-  expect(server.asked('/api/comics').at(-1)!.get('order')).toBeNull()
+  // Up first, for dates too.
+  await waitFor(() => expect(asked(server, 'order')).toEqual(['asc']))
+  expect(asked(server, 'sort')).toEqual(['last_read'])
   expect(search(history).get('sort')).toBe('last_read')
-  expect(screen.getByLabelText('Sort by')).toHaveDisplayValue('Last read')
-  await waitFor(() => expect(screen.getByRole('button', { name: 'Last read' })).toHaveFocus())
+  await waitFor(() => expect(sortButton('Last read')).toHaveFocus())
+  expect(columnHeader('Last read')).toHaveAttribute('aria-sort', 'ascending')
+  expect(said()).toBe('Sorted by Last read ascending')
 
   await user.keyboard('{Enter}')
 
-  await waitFor(() => expect(search(history).get('order')).toBe('asc'))
-  expect(screen.getByLabelText('Order')).toHaveDisplayValue('Oldest first')
-  await waitFor(() => expect(screen.getByRole('button', { name: 'Last read' })).toHaveFocus())
-  expect(header('Last read')).toHaveAttribute('aria-sort', 'ascending')
+  await waitFor(() =>
+    expect(columnHeader('Last read')).toHaveAttribute('aria-sort', 'descending'),
+  )
+  expect(mark('Last read')).toEqual(['down solid'])
+  await waitFor(() => expect(sortButton('Last read')).toHaveFocus())
+  expect(said()).toBe('Sorted by Last read descending')
 
-  await user.click(screen.getByRole('button', { name: 'Series' }))
+  await user.keyboard('{Enter}')
 
-  await waitFor(() => expect(header('Series')).toHaveAttribute('aria-sort', 'ascending'))
+  await waitFor(() => expect(sortedHeaders()).toEqual([]))
+  expect(mark('Last read')).toEqual(BOTH)
   expect(search(history).has('sort')).toBe(false)
   expect(search(history).has('order')).toBe(false)
+  await waitFor(() => expect(sortButton('Last read')).toHaveFocus())
+  expect(said()).toBe('Not sorted: library order')
+})
+
+test('presses on other headers add sorts, turn them and take them out', async () => {
+  const { server, user, history } = shelf()
+  await screen.findByRole('link', { name: /Comic 2/ })
+  // Sorting leaves no step to go back through.
+  const steps = history.length
+
+  await press(user, 'Series')
+  await waitFor(() => expect(sortedHeaders()).toHaveLength(1))
+  // Alone, a sort needs no number, and no offset from UTC.
+  expect(place('Series')).toBe('')
+  expect(asked(server, 'utc_offset')).toEqual([])
+
+  await press(user, 'Title')
+  await waitFor(() => expect(asked(server, 'sort')).toEqual(['series', 'title']))
+  await press(user, 'Date added')
+  await waitFor(() => expect(asked(server, 'sort')).toEqual(['series', 'title', 'added']))
+  expect(asked(server, 'order')).toEqual(['asc', 'asc', 'asc'])
+  expect(asked(server, 'utc_offset')).toEqual([String(-new Date().getTimezoneOffset())])
+
+  // Turning one round keeps its place.
+  await press(user, 'Title')
+  await waitFor(() => expect(asked(server, 'order')).toEqual(['asc', 'desc', 'asc']))
+  await screen.findByRole('link', { name: /Comic 2/ })
+  expect(['Series', 'Title', 'Date added'].map(place)).toEqual(['1', '2', '3'])
+  expect(sortedHeaders()).toEqual([columnHeader('Series')])
+  expect(sortButton('Title')).toHaveAccessibleName('Title, sorted descending, sort 2')
+  expect(sortButton('Date added')).toHaveAccessibleName('Date added, sorted ascending, sort 3')
+  expect(sortButton('Series')).toHaveAccessibleName('Series')
+  expect(sortButton('Title').querySelector('.sort-place')).toHaveAttribute('aria-hidden', 'true')
+  expect(mark('Title')).toEqual(['down solid'])
+  expect(said()).toBe(
+    'Sorted by Series ascending, then Title descending, then Date added ascending',
+  )
   await expectNoViolations()
+
+  // Taking the middle one out closes the gap.
+  await press(user, 'Title')
+  await waitFor(() => expect(asked(server, 'sort')).toEqual(['series', 'added']))
+  await screen.findByRole('link', { name: /Comic 2/ })
+  expect(['Series', 'Title', 'Date added'].map(place)).toEqual(['1', '', '2'])
+  expect(search(history).get('sort')).toBe('series,added')
+  expect(history.length).toBe(steps)
+
+  // Taking the main one out hands its place on.
+  await press(user, 'Series')
+  await waitFor(() => expect(asked(server, 'order')).toEqual(['desc', 'asc']))
+  await press(user, 'Series')
+  await waitFor(() => expect(asked(server, 'sort')).toEqual(['added']))
+  await screen.findByRole('link', { name: /Comic 2/ })
+  expect(sortedHeaders()).toEqual([columnHeader('Date added')])
+})
+
+test.each([
+  ['sort=series,title&order=asc,desc', ['series', 'title'], ['asc', 'desc']],
+  // Without their orders, each goes as the server takes it to.
+  ['sort=added,title', ['added', 'title'], []],
+  ['sort=added', ['added'], []],
+  // What can't be read is left out, with the order that goes with it.
+  ['sort=size,title,title,added&order=asc,desc,asc,asc', ['title', 'added'], ['desc', 'asc']],
+  ['sort=,&order=up', ['series'], []],
+])('the address %j sorts by %o', async (query, sorts, orders) => {
+  const { server } = shelf(`/libraries/1?view=list&${query}`)
+  await screen.findByRole('link', { name: /Comic 2/ })
+
+  expect(asked(server, 'sort')).toEqual(sorts)
+  expect(asked(server, 'order')).toEqual(orders)
+})
+
+test('covers are in the same order as the list', async () => {
+  const { server } = shelf('/libraries/1?sort=series,title&order=asc,desc')
+  await screen.findByRole('link', { name: /Comic 2/ })
+
+  expect(asked(server, 'sort')).toEqual(['series', 'title'])
+  expect(screen.getByLabelText('Sort by')).toHaveDisplayValue('Series')
+})
+
+test('the boxes show the main sort, and a choice there replaces them all', async () => {
+  const { server, user } = shelf('/libraries/1?sort=series,title&order=desc,asc')
+  await screen.findByRole('link', { name: /Comic 2/ })
+  expect(screen.getByLabelText('Order')).toHaveDisplayValue('Z to A')
+
+  await user.selectOptions(screen.getByLabelText('Order'), 'A to Z')
+  await waitFor(() => expect(asked(server, 'sort')).toEqual(['series']))
+
+  await user.selectOptions(screen.getByLabelText('Sort by'), 'Date added')
+  await waitFor(() => expect(asked(server, 'sort')).toEqual(['added']))
+  expect(screen.getByLabelText('Order')).toHaveDisplayValue('Newest first')
+
+  await user.selectOptions(screen.getByLabelText('Sort by'), 'Library order')
+  await waitFor(() => expect(asked(server, 'sort')).toEqual(['series']))
+  expect(screen.getByLabelText('Sort by')).toHaveDisplayValue('Library order')
+  expect(screen.getByLabelText('Order')).toBeDisabled()
+  await expectNoViolations()
+})
+
+test('where a press takes away its own column, the focus goes to the title’s header', async () => {
+  const { user } = shelf('/libraries/1?view=list&sort=added&order=desc')
+  await screen.findByRole('link', { name: /Comic 2/ })
+  setGridWidth(358)
+
+  await press(user, 'Date added')
+
+  await waitFor(() => expect(headers()).toEqual(['Title', 'Status']))
+  await waitFor(() => expect(sortButton('Title')).toHaveFocus())
 })
 
 test('the arrows move between comics, and leave the headers be', async () => {
@@ -405,7 +567,7 @@ test('a slow sort does not take the focus from the search box', async () => {
   act(() => answer())
 
   await screen.findByRole('link', { name: /Comic 2/ })
-  await waitFor(() => expect(header('Date added')).toHaveAttribute('aria-sort', 'descending'))
+  await waitFor(() => expect(header('Date added')).toHaveAttribute('aria-sort', 'ascending'))
   expect(search).toHaveFocus()
 })
 

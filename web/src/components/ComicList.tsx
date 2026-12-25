@@ -12,7 +12,7 @@ import {
   useState,
 } from 'react'
 
-import type { Order, Sort } from '../browsing'
+import type { Sort, SortBy } from '../browsing'
 import { strings } from '../strings'
 import type { CoverItem } from './CoverGrid'
 import { SortMark } from './SortMark'
@@ -34,8 +34,8 @@ export interface ListItem extends CoverItem {
 }
 
 export interface ListProps extends Props<ListItem> {
-  sort: Sort
-  order: Order
+  /** The sorts the list is in, the main one first. */
+  sorts: SortBy[]
   onSort: (sort: Sort) => void
   /** The sort whose header was pressed, for its button to take the focus back once drawn. */
   pressedRef: RefObject<Sort | undefined>
@@ -76,15 +76,22 @@ interface Measures {
 
 const UNMEASURED: Measures = { columns: WIDTHS, lines: {} }
 
-function shown(width: number, sort: Sort, widths: Widths): Column[] {
+/** The columns after the title's that there is room for. Those the list is sorted by go only
+ * once no other can, the later sorts first, and the main one not at all. */
+function shown(width: number, sorts: SortBy[], widths: Widths): Column[] {
+  const sorted: Measured[] = sorts.map((by) => by.sort)
   if (width < NARROW) {
-    return COLUMNS.filter((column) => column === 'status' || column === sort)
+    return COLUMNS.filter((column) => column === 'status' || column === sorted[0])
   }
   let columns = COLUMNS
   const needed = () => columns.reduce((sum, column) => sum + widths[column] + GAP, widths.title)
-  for (const column of DROPPED) {
+  const goes = [
+    ...DROPPED.filter((column) => !sorted.includes(column)),
+    ...sorted.slice(1).reverse().filter((column) => DROPPED.includes(column as Column)),
+  ]
+  for (const column of goes) {
     if (needed() <= width) break
-    if (column !== sort) columns = columns.filter((kept) => kept !== column)
+    columns = columns.filter((kept) => kept !== column)
   }
   return columns
 }
@@ -251,13 +258,20 @@ function SortButton({ sort, list }: SortProps) {
   const { pressedRef } = list
   // Sorting draws the list again, and the button that was pressed with it.
   useEffect(() => {
-    if (pressedRef.current !== sort) return
+    const wanted = pressedRef.current
+    if (!wanted) return
+    // A press can take away its own column, and then the title's header stands in.
+    const here = button.current!.closest('[role="row"]')!
+    const gone = sort === 'title' && !here.querySelector(`[data-sort="${wanted}"]`)
+    if (wanted !== sort && !gone) return
     pressedRef.current = undefined
     // Only if nothing has it, or the heading, where trying again after a failure leaves it: the
     // person may have gone on to type while the list loaded.
     const at = document.activeElement!
     if (at === document.body || at.matches('main h1')) button.current!.focus({ preventScroll: true })
   }, [pressedRef, sort])
+  const place = list.sorts.findIndex((by) => by.sort === sort)
+  const by = list.sorts[place]
   const words = browse.sorts[sort].split(' ')
   const last = words.pop()
   const before = words.map((word) => `${word} `).join('')
@@ -265,7 +279,8 @@ function SortButton({ sort, list }: SortProps) {
     <button
       ref={button}
       type="button"
-      data-sorted={list.sort === sort || undefined}
+      data-sort={sort}
+      data-sorted={by ? true : undefined}
       onClick={() => {
         pressedRef.current = sort
         list.onSort(sort)
@@ -276,9 +291,15 @@ function SortButton({ sort, list }: SortProps) {
         {/* The indicator goes to a second line with the last word, never alone. */}
         <span className="sort-end">
           {last}
-          <SortMark order={list.sort === sort ? list.order : undefined} />
+          <SortMark order={by?.order} place={list.sorts.length > 1 && by ? place + 1 : undefined} />
         </span>
       </span>
+      {/* The main sort is said by the column's `aria-sort`, which only one column may have. */}
+      {place > 0 && (
+        <span className="visually-hidden">
+          {browse.sortedToo(browse.ways[by!.order], place + 1)}
+        </span>
+      )}
     </button>
   )
 }
@@ -293,9 +314,13 @@ function ColumnHeader({
   list: ListProps
 }) {
   const sort = isSort(column) ? column : undefined
-  const way = list.order === 'asc' ? 'ascending' : 'descending'
+  const main = list.sorts[0]
   return (
-    <div role="columnheader" aria-colindex={index} aria-sort={list.sort === sort ? way : undefined}>
+    <div
+      role="columnheader"
+      aria-colindex={index}
+      aria-sort={main && main.sort === sort ? browse.ways[main.order] : undefined}
+    >
       {sort ? <SortButton sort={sort} list={list} /> : HEADS[column]}
     </div>
   )
@@ -310,7 +335,7 @@ export function ComicList(list: ListProps) {
   const narrowRow = (width: number) => {
     const room = width - 0.5 // the row's padding
     const status = measures.lines.status ?? 0
-    const date = measures.lines[list.sort as Column] ?? 0
+    const date = measures.lines[list.sorts[0]?.sort as Column] ?? 0
     const lines = (text: number) => (text > room ? 2 : 1)
     const under = !date
       ? lines(status)
@@ -331,7 +356,7 @@ export function ComicList(list: ListProps) {
   const table = (width: number): Table<ListItem> => {
     const size = rem()
     const narrow = width < NARROW * size
-    const columns = shown(width / size, list.sort, widths)
+    const columns = shown(width / size, list.sorts, widths)
     return {
       columns: columns.length + 1,
       headHeight: 2.75 * size,

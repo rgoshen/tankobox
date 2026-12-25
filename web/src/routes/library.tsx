@@ -7,14 +7,17 @@ import {
   useRouter,
   useSearch,
 } from '@tanstack/react-router'
-import { useCallback, useRef } from 'react'
+import { useCallback, useRef, useState } from 'react'
 
 import {
   type BrowseSearch,
   type ComicItem,
   defaultOrder,
   type Order,
+  pressed,
+  readSorts,
   type Sort,
+  type SortBy,
   SORTS,
   TIME_SORTS,
   type SeriesGroup,
@@ -23,6 +26,7 @@ import {
   usePaged,
   useScanRefresh,
   type View,
+  writeSorts,
 } from '../browsing'
 import { ComicList, type ListItem } from '../components/ComicList'
 import { CoverGrid, type CoverItem } from '../components/CoverGrid'
@@ -146,8 +150,22 @@ const address = (values: Record<string, string | number | undefined>) =>
     ),
   ).toString()
 
+/** What is asked of the server. Each sort and its order is a value of its own, and with more
+ * than one, how far ahead of UTC this clock is, by which days are told apart. */
+function comicsQuery(shown: Record<string, string | number | undefined>, sorts: SortBy[]) {
+  // With none, the library's own order, which is by series.
+  const asked = sorts.length ? sorts : [{ sort: 'series' as const, order: 'asc' as const }]
+  const query = new URLSearchParams(address(shown))
+  for (const { sort } of asked) query.append('sort', sort)
+  if (asked.some((by) => by.order !== defaultOrder(by.sort))) {
+    for (const { order } of asked) query.append('order', order)
+  }
+  if (asked.length > 1) query.set('utc_offset', String(-new Date().getTimezoneOffset()))
+  return query.toString()
+}
+
 interface ComicsProps extends ShownProps {
-  /** Sorts by this, or turns the order round if it is the sort already. */
+  /** The press on this sort's header. */
   onSort: (sort: Sort) => void
 }
 
@@ -182,17 +200,23 @@ function Browse({ library }: { library: Library }) {
   )
   const onSearch = useCallback((q: string) => change({ q: q || undefined }), [change])
 
-  const { q, status, series, view = 'covers', sort = 'series' } = search
-  const order = search.order ?? defaultOrder(sort)
-  const orders = TIME_SORTS.includes(sort) ? browse.times : browse.names
+  const { q, status, series, view = 'covers' } = search
+  const sorts = readSorts(search)
+  const main = sorts[0]
+  const orders = main && TIME_SORTS.includes(main.sort) ? browse.times : browse.names
   const groups = view === 'series' && series === undefined
-  const onSort = (next: Sort) => {
-    if (next !== sort) {
-      change({ sort: next === 'series' ? undefined : next, order: undefined })
-      return
-    }
-    const turned = order === 'asc' ? 'desc' : 'asc'
-    change({ order: turned === defaultOrder(sort) ? undefined : turned })
+  // What a press on a header did, for a screen reader. Kept with the sorts it was said of, so
+  // that it is gone once they change by another way.
+  const [said, setSaid] = useState({ of: '', text: '' })
+  const sortedBy = (next: SortBy[]) => change(writeSorts(next))
+  const onSort = (sort: Sort) => {
+    const next = pressed(sorts, sort)
+    const words = next.map((by) => `${browse.sorts[by.sort]} ${browse.ways[by.order]}`)
+    setSaid({
+      of: JSON.stringify(next),
+      text: next.length ? browse.sortedBy(words) : browse.unsorted,
+    })
+    sortedBy(next)
   }
   const shown: ShownProps = {
     library,
@@ -238,21 +262,25 @@ function Browse({ library }: { library: Library }) {
         {/* The list of series has no order or filter of its own. */}
         {!groups && (
           <>
+            {/* They show the main sort, and a choice in one leaves only that sort. */}
             <Choice
               label={browse.sort}
-              value={sort}
-              choices={SORTS.map((value) => [value, browse.sorts[value]])}
-              onChange={(value) =>
-                change({ sort: value === 'series' ? undefined : (value as Sort), order: undefined })
-              }
+              value={main?.sort ?? ''}
+              choices={[
+                ['', browse.libraryOrder],
+                ...SORTS.map((value): [string, string] => [value, browse.sorts[value]]),
+              ]}
+              onChange={(value) => {
+                const sort = value as Sort | ''
+                sortedBy(sort ? [{ sort, order: defaultOrder(sort) }] : [])
+              }}
             />
             <Choice
               label={browse.order}
-              value={order}
+              value={main?.order ?? 'asc'}
+              disabled={!main}
               choices={(['asc', 'desc'] as const).map((value) => [value, orders[value]])}
-              onChange={(value) =>
-                change({ order: value === defaultOrder(sort) ? undefined : (value as Order) })
-              }
+              onChange={(value) => sortedBy([{ sort: main!.sort, order: value as Order }])}
             />
             <Choice
               label={browse.status}
@@ -267,6 +295,10 @@ function Browse({ library }: { library: Library }) {
         )}
       </div>
 
+      <p role="status" className="visually-hidden" data-testid="sorting">
+        {said.of === JSON.stringify(sorts) ? said.text : ''}
+      </p>
+
       {groups ? <SeriesShown {...shown} /> : <ComicsShown {...shown} onSort={onSort} />}
     </div>
   )
@@ -275,8 +307,9 @@ function Browse({ library }: { library: Library }) {
 function ComicsShown({ library, search, entry, onClear, onSort }: ComicsProps) {
   const navigate = useNavigate()
   const pressedRef = useRef<Sort>(undefined)
-  const { q, status, series, view, sort = 'series', order } = search
-  const query = address({ library: library.id, q, series, status, sort, order })
+  const { q, status, series, view } = search
+  const sorts = readSorts(search)
+  const query = comicsQuery({ library: library.id, q, series, status }, sorts)
   const paged = usePaged<ComicItem>(
     ['browse', library.id, 'comics', query],
     `/api/comics?${query}`,
@@ -325,8 +358,7 @@ function ComicsShown({ library, search, entry, onClear, onSort }: ComicsProps) {
           <ComicList
             key={key}
             {...shown}
-            sort={sort}
-            order={order ?? defaultOrder(sort)}
+            sorts={sorts}
             onSort={onSort}
             pressedRef={pressedRef}
           />
@@ -392,14 +424,15 @@ interface ChoiceProps {
   label: string
   value: string
   choices: [value: string, label: string][]
+  disabled?: boolean
   onChange: (value: string) => void
 }
 
-function Choice({ label, value, choices, onChange }: ChoiceProps) {
+function Choice({ label, value, choices, disabled, onChange }: ChoiceProps) {
   return (
     <label className="choose">
       <span>{label}</span>
-      <select value={value} onChange={(event) => onChange(event.target.value)}>
+      <select value={value} disabled={disabled} onChange={(event) => onChange(event.target.value)}>
         {choices.map(([choice, words]) => (
           <option key={choice} value={choice}>
             {words}

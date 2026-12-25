@@ -32,8 +32,7 @@ function show(total = 20_000) {
         getItem={item}
         onOpen={onOpen}
         onRangeChange={() => {}}
-        sort="series"
-        order="asc"
+        sorts={[{ sort: 'series', order: 'asc' }]}
         onSort={() => {}}
         pressedRef={{ current: undefined }}
       />

@@ -22,11 +22,52 @@ export const STATUSES: Status[] = ['unread', 'in_progress', 'read', 'missing', '
 export const defaultOrder = (sort: Sort): Order =>
   TIME_SORTS.includes(sort) ? 'desc' : 'asc'
 
+/** One of the sorts a list is in, and which way round. */
+export interface SortBy {
+  sort: Sort
+  order: Order
+}
+
+/** The sorts an address says, the main one first. `sort` and `order` are lists with commas,
+ * the n-th order going with the n-th sort, which goes its usual way without one. An order
+ * alone turns the series sort, as older addresses have it. None is the library's own order. */
+export function readSorts({ sort, order }: Pick<BrowseSearch, 'sort' | 'order'>): SortBy[] {
+  const orders = order?.split(',') ?? []
+  const said = sort?.split(',') ?? (oneOf<Order>(orders[0], ['asc', 'desc']) ? ['series'] : [])
+  const sorts: SortBy[] = []
+  said.forEach((word, place) => {
+    const found = oneOf(word, SORTS)
+    if (!found || sorts.some((by) => by.sort === found)) return
+    const way = oneOf<Order>(orders[place], ['asc', 'desc']) ?? defaultOrder(found)
+    sorts.push({ sort: found, order: way })
+  })
+  return sorts
+}
+
+/** How an address says these sorts: the orders only if one is not as its sort goes anyway. */
+export function writeSorts(sorts: SortBy[]): Pick<BrowseSearch, 'sort' | 'order'> {
+  const usual = sorts.every((by) => by.order === defaultOrder(by.sort))
+  return {
+    sort: sorts.map((by) => by.sort).join() || undefined,
+    order: usual ? undefined : sorts.map((by) => by.order).join(),
+  }
+}
+
+/** The sorts after a press on a header, which goes from unsorted to up, to down and back.
+ * The others stay as they are, and one that is added comes last. */
+export function pressed(sorts: SortBy[], sort: Sort): SortBy[] {
+  const now = sorts.find((by) => by.sort === sort)
+  if (!now) return [...sorts, { sort, order: 'asc' }]
+  if (now.order === 'desc') return sorts.filter((by) => by !== now)
+  return sorts.map((by) => (by === now ? { sort, order: 'desc' } : by))
+}
+
 /** What the address can say. What goes without saying is left out of it. */
 export interface BrowseSearch {
   q?: string
-  sort?: Sort
-  order?: Order
+  /** See `readSorts`. */
+  sort?: string
+  order?: string
   status?: Status
   view?: Exclude<View, 'covers'>
   /** The series whose comics are shown; "" for those with none. */
@@ -43,8 +84,7 @@ const words = (value: unknown) =>
 export function readSearch(search: Record<string, unknown>): BrowseSearch {
   return {
     q: words(search.q)?.slice(0, 200) || undefined,
-    sort: oneOf(search.sort, SORTS),
-    order: oneOf<Order>(search.order, ['asc', 'desc']),
+    ...writeSorts(readSorts({ sort: words(search.sort), order: words(search.order) })),
     status: oneOf(search.status, STATUSES),
     view: oneOf(search.view, ['list', 'series'] as const),
     series: words(search.series)?.slice(0, 1000),

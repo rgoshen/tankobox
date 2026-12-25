@@ -175,6 +175,12 @@ export const strings = {
       status_changed: 'Status changed',
     },
     order: 'Order',
+    libraryOrder: 'Library order',
+    ways: { asc: 'ascending', desc: 'descending' } as const,
+    // Said of a header that is sorted, but is not the main sort, after its name.
+    sortedToo: (way: string, place: number) => `, sorted ${way}, sort ${place}`,
+    sortedBy: (sorts: string[]) => `Sorted by ${sorts.join(', then ')}`,
+    unsorted: 'Not sorted: library order',
     names: { asc: 'A to Z', desc: 'Z to A' },
     times: { asc: 'Oldest first', desc: 'Newest first' },
     status: 'Show',

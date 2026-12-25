@@ -773,13 +773,14 @@ select {
 }
 
 /* A column that sorts has room for its indicator, the same one in every state. */
-.sort-mark,
-.ruler .ruler-sorts::after {
+.sort-mark {
   width: 0.75em;
 }
 
+/* The indicator and its number, with the gap before them. */
 .ruler .ruler-sorts::after {
   content: '';
+  width: 1.4em;
 }
 
 .sort-mark {
@@ -797,6 +798,14 @@ select {
 
 .sort-mark .solid {
   fill: currentcolor;
+}
+
+.sort-place {
+  display: inline-block;
+  width: 0.65em;
+  font-size: 0.75rem;
+  font-variant-numeric: tabular-nums;
+  vertical-align: baseline;
 }
 
 .sort-end {
