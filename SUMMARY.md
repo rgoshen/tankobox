@@ -2,6 +2,20 @@
 
 ## [2026-12-25 01:51] Commit Summary
 
+**Change Type:** Docs
+**Scope:** architecture
+
+**Summary:**
+Says that an old place gives way to a newer reading, and how what is stored is dated.
+
+**Rationale:**
+The rule is the server's and is not evident from one request.
+
+**References:**
+- TODO.md: Review comments on the pull requests
+
+## [2026-12-25 01:51] Commit Summary
+
 **Change Type:** Fix
 **Scope:** web reader
 

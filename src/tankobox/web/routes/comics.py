@@ -116,8 +116,8 @@ class NewProgress(BaseModel):
     reading: str | None = Field(None, max_length=64)
     # A place the reader has since left, sent only for the history.
     past: bool = False
-    # How long ago, in milliseconds, the place was reached. Given, a report stored since then by
-    # anyone else is newer, and this one changes nothing.
+    # How long ago, in milliseconds, the place was reached. Given, a reading stored since then by
+    # anyone else is newer, and this one moves nothing.
     age: int | None = Field(None, ge=0, le=10**12)
     # The ``sequence`` of this reader's last report that had been answered when it was.
     heard: int = Field(0, ge=0, le=2**53)
