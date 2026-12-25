@@ -89,10 +89,22 @@ def forbidden_in_application(code: str, package: str = "tankobox.application") -
     return found
 
 
+def is_module(name: str) -> bool:
+    path = SOURCE.joinpath(*name.split("."))
+    return path.is_dir() or path.with_suffix(".py").is_file()
+
+
 def excused(module: str, names: list[str]) -> list[str]:
-    """``names`` without what ``module`` may import until phase 7."""
+    """``names`` without what ``module`` may import until phase 7.
+
+    Only the packages named are excused, with their members, and no module below them.
+    """
     allowed = UNTIL_PHASE_7.get(module, frozenset())
-    return [name for name in names if not any(within(name, other) for other in allowed)]
+    return [
+        name
+        for name in names
+        if name not in allowed and (name.rpartition(".")[0] not in allowed or is_module(name))
+    ]
 
 
 def application_modules() -> dict[str, list[str]]:
@@ -208,6 +220,17 @@ def test_only_what_a_module_is_excused_for_is_let_through() -> None:
 
     assert excused("tankobox.application.comic_files", names) == names[1:]
     assert excused("tankobox.application.auth", names) == names
+
+
+def test_an_excuse_covers_the_very_package_and_none_below_it() -> None:
+    names = [
+        "tankobox.infrastructure.archives.open_comic",
+        "tankobox.infrastructure.archives",
+        "tankobox.infrastructure.archives.zip",
+        "tankobox.infrastructure.archives.zip.ZipReader",
+    ]
+
+    assert excused("tankobox.application.images", names) == names[2:]
 
 
 def test_every_excuse_until_phase_7_is_still_needed() -> None:

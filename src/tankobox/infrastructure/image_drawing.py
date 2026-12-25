@@ -29,8 +29,7 @@ from tankobox.infrastructure.archives import (
 )
 from tankobox.infrastructure.jxl import Jxl, is_jxl, version
 
-# The name it had before it moved here, so that its log lines read as they did.
-log = logging.getLogger("tankobox.application.image_drawing")
+log = logging.getLogger(__name__)
 # Said once, rather than for every page of every JPEG XL comic.
 _missing_logged = False
 
@@ -275,8 +274,8 @@ class PillowDrawing:
     def __init__(self, jxl: Jxl) -> None:
         self._jxl = jxl
 
-    def make_cover(self, reader: CoverSource) -> bytes:
-        return make_cover(reader)
+    def make_cover(self, reader: CoverSource, stopped: Callable[[], bool] = lambda: False) -> bytes:
+        return make_cover(reader, stopped)
 
     def probe(self, data: bytes) -> PageImage | None:
         return probe(data, self._jxl)

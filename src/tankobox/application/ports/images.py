@@ -2,6 +2,7 @@
 the drawing and the JPEG XL decoder.
 """
 
+from collections.abc import Callable
 from contextlib import AbstractContextManager
 from dataclasses import dataclass
 from enum import Enum
@@ -113,8 +114,11 @@ class Drawing(Protocol):
     It raises what reading a comic raises, and ``OSError`` for a damaged image or a failed disk.
     """
 
-    def make_cover(self, reader: CoverSource) -> bytes:
-        """The first page as a WebP within the cover's size."""
+    def make_cover(self, reader: CoverSource, stopped: Callable[[], bool] = ...) -> bytes:
+        """The first page as a WebP within the cover's size.
+
+        ``stopped``, if given, ends a wait for a decoder with an error.
+        """
 
     def probe(self, data: bytes) -> PageImage | None:
         """Reads the header only. None if it is not an image that can be shown."""

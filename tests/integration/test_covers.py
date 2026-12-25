@@ -1,4 +1,4 @@
-"""Covers, which are made from untrusted image_drawing."""
+"""Covers, which are made from untrusted images."""
 
 import threading
 import time
@@ -13,6 +13,7 @@ from tankobox.domain import image_rules
 from tankobox.infrastructure import image_drawing
 from tankobox.infrastructure.archives import Limits, UnreadableComic, open_comic
 from tankobox.infrastructure.image_drawing import cover_path, make_cover, save_cover
+from tankobox.infrastructure.jxl import Jxl
 
 
 def encoded(image: Image.Image, kind: str = "PNG", **options: object) -> bytes:
@@ -204,3 +205,20 @@ def test_a_cover_that_cannot_be_written_leaves_no_part_file(
         save_cover(tmp_path, "v1:" + "cd" * 32, b"webp")
 
     assert [path for path in tmp_path.rglob("*") if path.is_file()] == []
+
+
+def test_drawing_through_the_port_passes_on_the_way_to_stop(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    asked: list[object] = []
+    monkeypatch.setattr(
+        image_drawing, "make_cover", lambda reader, stopped: asked.append(stopped) or b"x"
+    )
+
+    def stopped() -> bool:
+        return True
+
+    with open_comic(make_cbz(tmp_path / "x.cbz")) as comic:
+        image_drawing.PillowDrawing(Jxl()).make_cover(comic, stopped)
+
+    assert asked == [stopped]

@@ -228,7 +228,7 @@ def test_without_djxl_a_jxl_page_is_a_placeholder_and_the_log_says_why(
         assert_placeholder(admin_client.get(url(comic, 0, width=800)))
 
     said = [r for r in caplog.records if "JPEG XL" in r.getMessage()]
-    assert len([r for r in said if r.name == "tankobox.application.image_drawing"]) == 1
+    assert len([r for r in said if r.name == "tankobox.infrastructure.image_drawing"]) == 1
     cover = admin_client.get(cover_url(comic))
     assert cover.status_code == 202
     run_cover_job(scan)

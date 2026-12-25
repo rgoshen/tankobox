@@ -77,7 +77,7 @@ Layers are `domain` → `application` → `infrastructure`, with `web/` and `wor
 
 `application/` is to depend only on interfaces it owns, in `application/ports/`, and to import nothing from `infrastructure` and no database library (`docs/adr/0001-application-ports.md`). It is being converted in phases (`docs/superpowers/plans/2026-12-22-application-ports.md`), login, jobs, libraries, browsing and search, and covers and pages first. `listing` and `scanning` don't use the ports yet. `tests/unit/test_layers.py` checks the rule and lists the modules not converted yet; take a module off the list when you convert it. It also lists the archive and storage imports that `comic_files`, `cover_job` and `images` keep until phase 7.
 
-Drawing is `infrastructure/image_drawing.py`, behind `Drawing` and `CoverStore` (`application/ports/images.py`); what is drawn (limits, formats) is `domain/image_rules.py`, read as `image_rules.NAME` so that there is one value to change. Its logger keeps the name `tankobox.application.image_drawing`.
+Drawing is `infrastructure/image_drawing.py`, behind `Drawing` and `CoverStore` (`application/ports/images.py`); what is drawn (limits, formats) is `domain/image_rules.py`, read as `image_rules.NAME` so that there is one value to change.
 
 Two interfaces keep the rest of the code independent of where and how comics are stored:
 
