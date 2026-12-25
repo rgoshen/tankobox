@@ -26,6 +26,11 @@ export function Results(props: Props) {
   // Said once the results of a new search are in, and not when a scan adds to them.
   const [said, setSaid] = useState({ asked, text: '' })
   if (total !== undefined && said.asked !== asked) setSaid({ asked, text: count(total) })
+  const [retried, setRetried] = useState(false)
+  const retry = () => {
+    setRetried(true)
+    onRetry()
+  }
 
   return (
     <>
@@ -49,7 +54,14 @@ export function Results(props: Props) {
         </>
       )}
       {/* Last, so that it can stay at the foot of the window. */}
-      {error && <LoadError error={error} onRetry={onRetry} />}
+      {error && (
+        <LoadError
+          error={error}
+          onRetry={retry}
+          takesFocus={total === undefined}
+          retried={retried}
+        />
+      )}
     </>
   )
 }

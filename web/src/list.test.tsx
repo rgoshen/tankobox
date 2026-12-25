@@ -214,3 +214,55 @@ test('on a phone the date says which it is', async () => {
   expect(cells(/Comic 2/).at(-1)).toBe(`Last read ${short(LATER)}`)
   expect(cells(/Comic 3/).at(-1)).toBe('Last read –never')
 })
+
+/** A list whose requests fail for as long as `broken` says. */
+async function breaking() {
+  const shown = shelf()
+  await screen.findByRole('link', { name: /Comic 2/ })
+  const broken = { now: true }
+  // Answered a little later, as over a network: the list is seen loading in between.
+  shown.server.on('GET', '/api/comics', async () => {
+    await new Promise((resolve) => setTimeout(resolve, 20))
+    return broken.now
+      ? json({ detail: 'Broken.' }, 500)
+      : json({ total: 3, items: shown.server.comics })
+  })
+  return { ...shown, broken }
+}
+
+const tryAgain = () => screen.findByRole('button', { name: 'Try again' })
+
+test('a sort that fails hands the focus to Try again, and back to its header once it works', async () => {
+  const { server, user, broken } = await breaking()
+  await user.click(screen.getByRole('button', { name: 'Date added' }))
+  const again = await tryAgain()
+  await waitFor(() => expect(again).toHaveFocus())
+
+  // Failing again, it has the focus again, from the heading it was left on.
+  const asked = server.asked('/api/comics').length
+  await user.keyboard('{Enter}')
+  await waitFor(() => expect(server.asked('/api/comics').length).toBeGreaterThan(asked))
+  await waitFor(async () => expect(await tryAgain()).toHaveFocus())
+
+  broken.now = false
+  await user.keyboard('{Enter}')
+
+  await waitFor(() =>
+    expect(screen.getByRole('button', { name: /Date added/ })).toHaveFocus(),
+  )
+})
+
+test('a sort that fails leaves the focus be where it is elsewhere', async () => {
+  const { user } = await breaking()
+  const box = screen.getByRole('searchbox')
+  act(() => {
+    fireEvent.click(screen.getByRole('button', { name: 'Date added' }))
+    box.focus()
+  })
+
+  await tryAgain()
+
+  expect(box).toHaveFocus()
+  await user.keyboard('a')
+  expect(box).toHaveValue('a')
+})

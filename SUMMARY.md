@@ -1,5 +1,22 @@
 # Summary
 
+## [2026-12-25 00:20] Commit Summary
+
+**Change Type:** Fix
+**Scope:** list sorting
+
+**Summary:**
+Where a sort's request fails and the focus went with the list, Try again takes it, and again after a second failure. Focus gone elsewhere is left there.
+
+**Rationale:**
+The rows are not kept under headers that would claim an order they are not in.
+
+**Bug Fix Context (if applicable):**
+The header pressed was removed with the list, leaving the focus on the body.
+
+**References:**
+- TODO.md: Review comments on the pull requests
+
 ## [2026-12-23 20:55] Commit Summary
 
 **Change Type:** Fix
