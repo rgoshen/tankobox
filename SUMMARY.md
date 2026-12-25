@@ -1,5 +1,19 @@
 # Summary
 
+## [2026-12-25 00:31] Commit Summary
+
+**Change Type:** Fix
+**Scope:** list sorting
+
+**Summary:**
+Tests two different headers pressed before a redraw, and that Try again asks for the same sort and brings the headers back.
+
+**Rationale:**
+Both already work; nothing covered them.
+
+**References:**
+- TODO.md: Review comments on the pull requests
+
 ## [2026-12-25 00:29] Commit Summary
 
 **Change Type:** Fix

@@ -780,8 +780,16 @@ test('a sort that fails shows the error, without the rows of the last one', asyn
   await waitFor(() => expect(held).toHaveLength(1))
   held[0]!.fail()
 
-  await screen.findByRole('button', { name: 'Try again' })
+  const again = await screen.findByRole('button', { name: 'Try again' })
   expect(screen.queryByRole('grid')).toBeNull()
+
+  // The same sort is asked for again, and its list has the headers back.
+  await user.click(again)
+  await waitFor(() => expect(held).toHaveLength(2))
+  expect(held[1]!.query.get('sort')).toBe('added')
+  held[1]!.answer('Comic 3', 'Comic 2', 'Comic 1')
+  await grid()
+  expect(header('Date added')).toHaveAttribute('aria-sort', 'ascending')
 })
 
 test('a sort that fails hands the focus to Try again, and back to its header once it works', async () => {
@@ -870,6 +878,20 @@ test('two presses before anything is drawn again both count', async () => {
     expect(header('Date added')).toHaveAttribute('aria-sort', 'descending'),
   )
   expect(search(history).get('sort')).toBe('added')
+})
+
+test('presses on two headers before anything is drawn again both count', async () => {
+  const { history } = shelf()
+  await screen.findByRole('link', { name: /Comic 2/ })
+  const added = sortButton('Date added')
+  const title = sortButton('Title')
+
+  act(() => {
+    fireEvent.click(added)
+    fireEvent.click(title)
+  })
+
+  await waitFor(() => expect(search(history).get('sort')).toBe('added,title'))
 })
 
 test.each(['Title', 'Date added'])(
