@@ -388,7 +388,7 @@ Also assert that `parse_comicinfo` reads `Series`, `Number`, `Volume`, `Writer`,
 - Produces:
   - `JobState{QUEUED, RUNNING, WAITING, DONE, DONE_WITH_ERRORS, FAILED, CANCELLED}`, `Lane{INTERACTIVE, SCAN, LONG}`
   - `JobQueue.enqueue(kind: str, payload: dict, lane: Lane, dedupe_key: str | None = None) -> int`
-  - `JobQueue.claim(lane: Lane, worker_id: str) -> Job | None`, `.heartbeat(job_id)`, `.finish(job_id)`, `.cancel(job_id)`, `.retry_failed(job_id)`, `.recover_stale(older_than: timedelta) -> int`
+  - `JobQueue.claim(lane: Lane, worker_id: str) -> Job | None`, `.heartbeat(job: Job)`, `.finish(job: Job)`, `.cancel(job_id)`, `.retry_failed(job_id)`, `.recover_stale(older_than: timedelta) -> int`. What the worker does to a job it holds takes the `Job` that `claim` returned, not an id: its `worker_id` and `attempts` show that the claim is still the latest
   - `JobContext.progress(done: int, total: int, message: str = "")`, `.item_failed(item: str, reason: str)`, `.raise_if_cancelled()`
   - `Worker(queue, handlers: dict[str, Callable[[JobContext, dict], None]])`
   - `worker_is_alive(session, max_age=timedelta(seconds=60)) -> bool`, from a heartbeat the worker stores in `setting`; Task 9's health check uses it

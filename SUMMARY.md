@@ -1,5 +1,19 @@
 # Summary
 
+## [2026-12-25 00:12] Commit Summary
+
+**Change Type:** Docs
+**Scope:** plan, job queue
+
+**Summary:**
+The plan's interfaces show that heartbeat and finish take the claimed Job, not an id.
+
+**Rationale:**
+The claim's worker and attempt count are what keep a worker that lost a job from writing to it.
+
+**References:**
+- TODO.md: Review comments on the pull requests
+
 ## [2026-12-22 16:11] Commit Summary
 
 **Change Type:** Fix
