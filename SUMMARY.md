@@ -1,5 +1,22 @@
 # Summary
 
+## [2026-12-25 00:12] Commit Summary
+
+**Change Type:** Fix
+**Scope:** cover loading
+
+**Summary:**
+A cell far from view no longer settles, so its cover waits the dwell once it comes into view.
+
+**Rationale:**
+The timer runs only for a near cell; one already settled is unchanged.
+
+**Bug Fix Context (if applicable):**
+A far cell settled after 600 ms, so its cover was asked for the moment it was scrolled to.
+
+**References:**
+- TODO.md: Review comments on the pull requests
+
 ## [2026-12-23 03:07] Commit Summary
 
 **Change Type:** Feature

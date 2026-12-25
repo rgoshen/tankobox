@@ -158,3 +158,16 @@ test('a cover that will never be drawn is asked for once, then given up', () => 
   expect(view.getByText('Comic 79')).toBeInTheDocument()
   expect(images()).toEqual([])
 })
+
+test('a cell far from view waits its whole dwell once it comes into view', () => {
+  vi.useFakeTimers()
+  const src = '/api/comics/80/cover?v=f80'
+  const { rerender } = render(<Cover src={src} title="Comic 80" onScreen={false} near={false} />)
+  wait(5000)
+
+  rerender(<Cover src={src} title="Comic 80" />)
+  wait(100)
+  expect(requested()).toEqual([])
+  wait(100)
+  expect(requested()).toEqual([src])
+})

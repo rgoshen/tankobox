@@ -44,10 +44,11 @@ export function Cover({ src, title, onScreen = true, near = true, retry = true }
   }, [onScreen])
 
   useEffect(() => {
-    if (!src || settled) return
+    // Far from view, no time counts.
+    if (!src || settled || !near) return
     const timer = setTimeout(() => setSettled(true), onScreen ? DWELL_MS : AHEAD_MS)
     return () => clearTimeout(timer)
-  }, [src, settled, onScreen])
+  }, [src, settled, near, onScreen])
 
   useEffect(() => {
     const img = image.current
