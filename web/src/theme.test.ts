@@ -68,3 +68,11 @@ describe.each(['light', 'dark'] as const)('the %s theme', (theme) => {
 test('the two themes differ', () => {
   expect(tokens('dark').paper).not.toBe(tokens('light').paper)
 })
+
+test('the highlighted folder stays visible when the system forces its own colours', () => {
+  const styles = readFileSync(join(import.meta.dirname, 'styles.css'), 'utf8')
+  const forced = styles.split('@media (forced-colors: active)')[1] ?? ''
+
+  expect(forced).toMatch(/\.folders li\[aria-selected='true'\]\s*{[^}]*background:\s*Highlight;/)
+  expect(forced).toMatch(/color:\s*HighlightText;/)
+})

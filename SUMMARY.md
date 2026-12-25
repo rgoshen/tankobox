@@ -1,5 +1,300 @@
 # Summary
 
+## [2026-12-25 00:16] Commit Summary
+
+**Change Type:** Fix
+**Scope:** library forms and card
+
+**Summary:**
+Buttons that wait for an answer are marked aria-disabled and ignore a second press. busy.test.tsx presses each twice.
+
+**Rationale:**
+As Scan now already does.
+
+**Bug Fix Context (if applicable):**
+A disabled button loses the focus in a browser, and nothing put it back after a failure.
+
+**References:**
+- TODO.md: Review comments on the pull requests
+
+## [2026-12-25 00:15] Commit Summary
+
+**Change Type:** Fix
+**Scope:** dialogs
+
+**Summary:**
+The page does not scroll while a modal dialog is open.
+
+**Rationale:**
+Set on the root: overscroll-behavior on the dialog and backdrop holds the page in Chromium only.
+
+**Bug Fix Context (if applicable):**
+Wheeling over a dialog scrolled the page behind it.
+
+**References:**
+- TODO.md: Review comments on the pull requests
+
+## [2026-12-25 00:15] Commit Summary
+
+**Change Type:** Fix
+**Scope:** folder picker
+
+**Summary:**
+When a folder can't be listed, focus goes to the button that tries again or goes back to the top.
+
+**Rationale:**
+The button is what a keyboard user does next; the error is an alert, so it is read out anyway.
+
+**Bug Fix Context (if applicable):**
+The list had focus and was replaced, which dropped focus to the page.
+
+**References:**
+- TODO.md: Review comments on the pull requests
+
+## [2026-12-25 00:15] Commit Summary
+
+**Change Type:** Fix
+**Scope:** edit library dialog
+
+**Summary:**
+Saving a blank name moves focus to the name field, as adding a library does.
+
+**Rationale:**
+The same behaviour in both forms.
+
+**Bug Fix Context (if applicable):**
+The message appeared and focus stayed on Save.
+
+**References:**
+- TODO.md: Review comments on the pull requests
+
+## [2026-12-25 00:14] Commit Summary
+
+**Change Type:** Fix
+**Scope:** add and edit library
+
+**Summary:**
+The library name fields are marked required and have a name, and each form says in one sentence that all fields are required.
+
+**Rationale:**
+Where all fields are required one sentence is enough.
+
+**Bug Fix Context (if applicable):**
+Nothing told a screen reader, or the eye, that the name had to be filled.
+
+**References:**
+- TODO.md: Review comments on the pull requests
+
+## [2026-12-22 21:44] Commit Summary
+
+**Change Type:** Docs
+**Scope:** docs
+
+**Summary:**
+Screenshots of the setup, sign-in and library screens, made with generated comics. A comment on the library card now says which scan it shows.
+
+**Rationale:**
+Pull requests that change screens need screenshots, and the README will use them.
+
+**References:**
+- TODO.md: Part B first usable version, plan Task 14
+
+## [2026-12-22 21:37] Commit Summary
+
+**Change Type:** Fix
+**Scope:** web
+
+**Summary:**
+The focus ring around the compose instructions keeps clear of the text.
+
+**Rationale:**
+It touched the words.
+
+**References:**
+- TODO.md: Part B first usable version, plan Task 14
+
+## [2026-12-22 21:37] Commit Summary
+
+**Change Type:** Fix
+**Scope:** web
+
+**Summary:**
+A scan is owed from before a type change is sent, and dropped again only if the server refuses the change.
+
+**Rationale:**
+A change can be made and its answer lost, after which saving again sent no scan.
+
+**References:**
+- TODO.md: Part B first usable version, plan Task 14
+
+## [2026-12-22 21:37] Commit Summary
+
+**Change Type:** Fix
+**Scope:** web
+
+**Summary:**
+Live updates keep a library's running scan on its card when a newer one queues or is cancelled behind it, and fetch the next one when it ends.
+
+**Rationale:**
+Same rule as the server: a running scan first, otherwise the newest. Cancel scan then acts on the scan that is running.
+
+**References:**
+- TODO.md: Part B first usable version, plan Task 14
+
+## [2026-12-22 21:30] Commit Summary
+
+**Change Type:** Fix
+**Scope:** web
+
+**Summary:**
+A failed Mark as missing shows its error even when the card has no scan yet.
+
+**Rationale:**
+The first request that matched the card's scan was taken, even one that had not failed, which hid the error.
+
+**References:**
+- TODO.md: Part B first usable version, plan Task 14
+
+## [2026-12-22 21:29] Commit Summary
+
+**Change Type:** Fix
+**Scope:** web
+
+**Summary:**
+The list of failures is hidden while a library is offline.
+
+**Rationale:**
+The card already says it is offline; the list repeated it less clearly.
+
+**References:**
+- TODO.md: Part B first usable version, plan Task 14
+
+## [2026-12-22 21:29] Commit Summary
+
+**Change Type:** Fix
+**Scope:** web
+
+**Summary:**
+Choose another folder returns to the folder that was open.
+
+**Rationale:**
+It went back to the top.
+
+**References:**
+- TODO.md: Part B first usable version, plan Task 14
+
+## [2026-12-22 21:29] Commit Summary
+
+**Change Type:** Fix
+**Scope:** web
+
+**Summary:**
+The scan started by Mark as missing is announced even if it is over at once.
+
+**Rationale:**
+Only Scan now was remembered as asked for.
+
+**References:**
+- TODO.md: Part B first usable version, plan Task 14
+
+## [2026-12-22 21:29] Commit Summary
+
+**Change Type:** Fix
+**Scope:** web
+
+**Summary:**
+An error from scan now, cancel or mark as missing goes when a newer scan appears.
+
+**Rationale:**
+It stayed on the card through later scans.
+
+**References:**
+- TODO.md: Part B first usable version, plan Task 14
+
+## [2026-12-22 21:28] Commit Summary
+
+**Change Type:** Fix
+**Scope:** web
+
+**Summary:**
+Opening a folder with none inside is announced through a status region.
+
+**Rationale:**
+The disabled option that says so is not read out by itself.
+
+**References:**
+- TODO.md: Part B first usable version, plan Task 14
+
+## [2026-12-22 21:28] Commit Summary
+
+**Change Type:** Fix
+**Scope:** web
+
+**Summary:**
+The highlighted folder keeps a highlight when the system forces its colours.
+
+**Rationale:**
+Backgrounds are replaced there, so it could not be told apart.
+
+**References:**
+- TODO.md: Part B first usable version, plan Task 14
+
+## [2026-12-22 21:27] Commit Summary
+
+**Change Type:** Fix
+**Scope:** web
+
+**Summary:**
+The folder picker focuses the compose instructions when they appear, and the list when it returns.
+
+**Rationale:**
+Focus fell to the top of the page and nothing was read out.
+
+**References:**
+- TODO.md: Part B first usable version, plan Task 14
+
+## [2026-12-22 21:27] Commit Summary
+
+**Change Type:** Fix
+**Scope:** web
+
+**Summary:**
+A scan owed after a type change is remembered until one is asked for successfully.
+
+**Rationale:**
+Saving again after a failed scan request sent no scan and closed as if it had worked.
+
+**References:**
+- TODO.md: Part B first usable version, plan Task 14
+
+## [2026-12-22 21:27] Commit Summary
+
+**Change Type:** Fix
+**Scope:** web
+
+**Summary:**
+Cards read each library's latest scan from its own route, and live updates ignore other kinds of job.
+
+**Rationale:**
+The newest 100 jobs could push a scan off its card, which also re-enabled Scan now while it ran.
+
+**References:**
+- TODO.md: Part B first usable version, plan Task 14
+
+## [2026-12-22 21:17] Commit Summary
+
+**Change Type:** Feature
+**Scope:** web
+
+**Summary:**
+Library screens: add a library with a keyboard folder picker, the list with scan progress and failures, offline, read-only and missing-comic states, edit and remove, and live updates over one shared connection with polling as the fallback.
+
+**Rationale:**
+Status is announced by quarters, not every tick. A button that goes away or is disabled hands its focus somewhere sensible. Checked in a real browser in both themes down to 320px.
+
+**References:**
+- TODO.md: Part B first usable version, plan Task 14
+
 ## [2026-12-25 00:13] Commit Summary
 
 **Change Type:** Fix

@@ -48,7 +48,13 @@ a.wordmark {
   outline-offset: 2px;
 }
 
-h1:focus:not(:focus-visible) {
+/* A block of text that takes focus: its ring keeps clear of the words. */
+.mount-help:focus-visible {
+  outline-offset: 0.6rem;
+}
+
+/* A heading takes focus to say where you are. It can't be operated, so it shows no ring. */
+h1:focus {
   outline: none;
 }
 
@@ -186,4 +192,243 @@ summary {
     transition: none !important;
     animation: none !important;
   }
+}
+
+.visually-hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+/* Folder names and paths are whatever is on the disk: long, unbroken, or right to left. */
+.path,
+.folders li,
+.crumbs button {
+  overflow-wrap: anywhere;
+}
+
+.path {
+  font-weight: 600;
+}
+
+a.button {
+  display: inline-flex;
+  align-items: center;
+  min-height: 2.75rem;
+  padding: 0.4rem 1rem;
+  background: var(--surface);
+  border: 1px solid var(--edge);
+  border-radius: 0.5rem;
+  color: var(--ink);
+  text-decoration: none;
+}
+
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  margin-top: 1rem;
+}
+
+/* A library, as a volume. Western comics are bound on the left, manga on the right. */
+.volume {
+  --bound: 0.9rem;
+  margin: 0 0 1.5rem;
+  padding: 1rem 1.25rem 1.25rem;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-left: var(--bound) solid var(--spine-comics);
+  border-radius: 0.2rem 0.75rem 0.75rem 0.2rem;
+}
+
+.volume.manga {
+  border-left: 1px solid var(--line);
+  border-right: var(--bound) solid var(--spine-manga);
+  border-radius: 0.75rem 0.2rem 0.2rem 0.75rem;
+}
+
+.volume h2 {
+  margin: 0;
+  font-size: 1.5rem;
+}
+
+.volume > p {
+  margin: 0.25rem 0;
+}
+
+/* The obi wraps the whole cover, so it runs to both edges. */
+.volume > .obi {
+  margin: 0.75rem -1.25rem;
+  padding: 0.75rem 1.25rem;
+  background: var(--obi);
+  color: var(--on-obi);
+}
+
+.obi p {
+  margin: 0.25rem 0;
+}
+
+.obi button {
+  background: var(--surface);
+  color: var(--ink);
+}
+
+.obi :focus-visible {
+  outline-color: var(--on-obi);
+}
+
+.answer {
+  margin-top: 0.75rem;
+}
+
+.volume > .read-only {
+  margin-top: 0.75rem;
+  color: var(--ink-soft);
+}
+
+.progress progress {
+  width: 100%;
+  accent-color: var(--action);
+}
+
+.progress p {
+  margin: 0.25rem 0;
+}
+
+.failures {
+  padding-left: 1.25rem;
+}
+
+.reason {
+  display: block;
+  color: var(--ink-soft);
+}
+
+dialog {
+  width: min(28rem, calc(100vw - 2rem));
+  padding: 1.25rem;
+  background: var(--surface);
+  color: var(--ink);
+  border: 1px solid var(--edge);
+  border-radius: 0.75rem;
+}
+
+dialog::backdrop {
+  background: rgb(8 10 26 / 0.6);
+}
+
+dialog h2 {
+  margin: 0 0 1rem;
+}
+
+.choice {
+  display: block;
+  width: 100%;
+  padding: 1rem 1.25rem;
+  border-left: 0.9rem solid var(--spine-comics);
+  text-align: left;
+}
+
+.choice strong {
+  display: block;
+  font-size: 1.15rem;
+}
+
+.choice span {
+  color: var(--ink-soft);
+}
+
+fieldset {
+  margin: 1.25rem 0;
+  padding: 0;
+  border: 0;
+}
+
+legend {
+  padding: 0;
+  font-weight: 600;
+}
+
+.choice-row {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  align-items: center;
+  column-gap: 0.6rem;
+  margin-top: 0.5rem;
+}
+
+.choice-row input {
+  width: 1.25rem;
+  height: 1.25rem;
+  accent-color: var(--action);
+}
+
+.choice-row .hint {
+  grid-column: 2;
+}
+
+.crumbs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.25rem;
+  margin: 0 0 0.75rem;
+  padding: 0;
+  list-style: none;
+}
+
+.crumbs li + li::before {
+  content: '/' / '';
+  margin-right: 0.25rem;
+  color: var(--ink-soft);
+}
+
+.crumbs button[aria-current] {
+  font-weight: 700;
+}
+
+.folders {
+  max-height: min(24rem, 50vh);
+  margin: 0 0 1rem;
+  padding: 0;
+  overflow-y: auto;
+  list-style: none;
+  background: var(--surface);
+  border: 1px solid var(--edge);
+  border-radius: 0.5rem;
+}
+
+.folders li {
+  padding: 0.6rem 0.75rem;
+  cursor: pointer;
+  /* A long list draws only what is near the view. */
+  content-visibility: auto;
+  contain-intrinsic-size: auto 2.75rem;
+}
+
+.folders li[aria-selected='true'] {
+  background: var(--action);
+  color: var(--on-action);
+}
+
+/* Forced colours drop backgrounds, which are all that mark the highlighted folder. */
+@media (forced-colors: active) {
+  .folders li[aria-selected='true'] {
+    forced-color-adjust: none;
+    background: Highlight;
+    color: HighlightText;
+  }
+}
+
+.folders li[aria-disabled='true'] {
+  color: var(--ink-soft);
+  cursor: default;
+}
+
+/* The page behind a dialog stays put. On the root, as overscroll-behavior on the dialog and its
+   backdrop holds the page in Chromium only. */
+:root:has(dialog:modal) {
+  overflow: hidden;
 }

@@ -1,10 +1,10 @@
 /** A button whose request is on its way keeps the focus, and does nothing if pressed again. */
-import { screen, waitFor } from '@testing-library/react'
+import { screen, waitFor, within } from '@testing-library/react'
 import { expect, test } from 'vitest'
 
 import { renderApp } from './test/render'
 import { heading } from './test/screen'
-import { json, Server } from './test/server'
+import { job, json, library, Server } from './test/server'
 
 type User = ReturnType<typeof renderApp>['user']
 
@@ -62,6 +62,61 @@ test('signing in', async () => {
 
   await pressedTwice(user, await button('Sign in'), request)
   expect(screen.getByLabelText('Password')).toHaveFocus()
+})
+
+test('adding a library', async () => {
+  const server = new Server()
+  const request = held(server, 'POST', '/api/libraries')
+  const { user } = renderApp('/add')
+  await user.click(await screen.findByRole('button', { name: /On this computer/ }))
+  await user.click(await screen.findByRole('option', { name: 'manga' }))
+  await user.click(await button('Use “manga”'))
+  const submit = await button('Add library')
+
+  await pressedTwice(user, submit, request)
+  expect(submit).toHaveFocus()
+})
+
+function shelf(changes = {}) {
+  const server = new Server()
+  server.libraries = [library(changes)]
+  return server
+}
+
+test.each([
+  ['saving a library', 'Edit', 'Save', 'PATCH'],
+  ['removing a library', 'Remove', 'Remove library', 'DELETE'],
+])('%s', async (_, opens, sends, method) => {
+  const request = held(shelf(), method, '/api/libraries/1')
+  const { user } = renderApp('/')
+  await user.click(await button(opens))
+  const submit = within(screen.getByRole('dialog')).getByRole('button', { name: sends })
+
+  await pressedTwice(user, submit, request)
+  expect(submit).toHaveFocus()
+})
+
+test.each([
+  ['Mark as missing', '/api/libraries/1/confirm-missing'],
+  ['Check again', '/api/libraries/1/scan'],
+])('%s', async (name, path) => {
+  const request = held(shelf({ pending_missing: 41 }), 'POST', path)
+  const { user } = renderApp('/')
+  const pressed = await button(name)
+
+  await pressedTwice(user, pressed, request)
+  expect(pressed).toHaveFocus()
+})
+
+test('cancelling a scan', async () => {
+  const server = shelf()
+  server.jobs = [job({ id: 7 })]
+  const request = held(server, 'POST', '/api/jobs/7/cancel')
+  const { user } = renderApp('/')
+  const cancel = await button('Cancel scan')
+
+  await pressedTwice(user, cancel, request)
+  expect(cancel).toHaveFocus()
 })
 
 test('signing out', async () => {

@@ -39,6 +39,102 @@ export const strings = {
   },
   libraries: {
     title: 'Libraries',
+    none: 'You have no libraries yet.',
+    add: 'Add a library',
+    noBrowsing: 'Browsing and reading your comics isn’t available in this version yet.',
+  },
+  library: {
+    type: { comics: 'Comics', manga: 'Manga, read right to left' },
+    comics: (n: number) => (n === 1 ? '1 comic' : `${n.toLocaleString('en')} comics`),
+    in: 'in',
+    offline:
+      'This library is offline: Tankobox can’t find its files. Nothing has been removed. Check the drive or share, then scan again.',
+    gone: (n: number) =>
+      n === 1
+        ? '1 comic is no longer in its folder.'
+        : `${n.toLocaleString('en')} comics are no longer in their folders.`,
+    markMissing: 'Mark as missing',
+    markMissingHint:
+      'If you removed them. Tankobox keeps their details and reading progress, and shows them as missing.',
+    checkAgain: 'Check again',
+    checkAgainHint:
+      'If you didn’t. Put the files back or reconnect the drive, then check. Nothing is marked until you say so.',
+    readOnly: 'Read-only.',
+    scanNow: 'Scan now',
+    edit: 'Edit',
+    remove: 'Remove',
+    editTitle: (name: string) => `Edit “${name}”`,
+    typeChange: 'Changing the type scans the library again, to re-read file names.',
+    save: 'Save',
+    cancel: 'Cancel',
+    removeTitle: (name: string) => `Remove “${name}”?`,
+    removeWarning:
+      'Tankobox forgets this library, including reading progress. Your files are not deleted.',
+    keep: 'Keep library',
+    removeConfirm: 'Remove library',
+  },
+  add: {
+    title: 'Where is your library?',
+    local: 'On this computer',
+    localHint: 'A folder that was shared with Tankobox when its container was started.',
+    chosen: 'Folder:',
+    changeFolder: 'Choose another folder',
+    name: 'Name',
+    missingName: 'Enter a name for the library.',
+    submit: 'Add library',
+    submitting: 'Adding…',
+  },
+  type: {
+    legend: 'What is in it?',
+    comics: 'Comics',
+    manga: 'Manga',
+    hints: {
+      comics: 'Comics are read from left to right. Numbers in file names are issue numbers.',
+      manga: 'Manga is read from right to left. File names are read as volumes and chapters.',
+    },
+  },
+  folders: {
+    pathLabel: 'Folder path',
+    root: 'Libraries folder',
+    listLabel: 'Folders',
+    help: 'Arrow keys move through the list, Enter opens a folder and the Left arrow goes up.',
+    filter: 'Filter folders',
+    loading: 'Loading folders…',
+    empty: 'No folders inside this one',
+    noMatch: 'No folders match',
+    use: 'Use',
+    openFirst: 'Open a folder to choose it',
+    backToTop: 'Back to the top folder',
+    nothingMounted:
+      'Tankobox can’t see any folders yet. Add lines like these to the Tankobox service in your compose file, with the folder your comics are in before the colon:',
+    compose: 'volumes:\n  - /path/to/your/comics:/libraries/comics',
+    thenRestart: 'Then restart the container.',
+    lookAgain: 'Look again',
+  },
+  scan: {
+    running: 'Scanning…',
+    waiting: 'Waiting to scan…',
+    progressLabel: 'Scan progress',
+    count: (done: number, total: number) =>
+      `${done.toLocaleString('en')} of ${total.toLocaleString('en')}`,
+    cancel: 'Cancel scan',
+    ended: {
+      done: 'The last scan finished.',
+      done_with_errors: 'The last scan finished with problems.',
+      failed: 'The last scan failed.',
+      cancelled: 'The last scan was cancelled.',
+    },
+    failures: (n: number) => (n === 1 ? '1 item could not be read' : `${n} items could not be read`),
+    moreFailures: (n: number) => `${n} more not shown.`,
+    sayWaiting: (name: string) => `Scan of ${name} is waiting to start.`,
+    sayStarted: (name: string) => `Scanning ${name}.`,
+    sayPercent: (name: string, percent: number) => `Scanning ${name}: ${percent}% done.`,
+    sayEnded: {
+      done: (name: string) => `Scan of ${name} finished.`,
+      done_with_errors: (name: string) => `Scan of ${name} finished with problems.`,
+      failed: (name: string) => `Scan of ${name} failed.`,
+      cancelled: (name: string) => `Scan of ${name} was cancelled.`,
+    },
   },
   notFound: {
     title: 'Page not found',
