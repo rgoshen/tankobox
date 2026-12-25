@@ -4,6 +4,8 @@
 
 **Decided by Rick on 2026-12-22**, over keeping SQLAlchemy in the application layer. The reasons go in `docs/adr/0001-application-ports.md`.
 
+**Status:** all seven phases are done. The layer test has no exceptions; the shape is in the decision record.
+
 **When:** after Task 14, before Task 15. Each phase is its own pull request on the stack.
 
 ## Rules
@@ -13,7 +15,7 @@
 - **Named for the use case:** methods say what is wanted (`claim_next(lane, worker_id)`), not how to query. No generic `Repository[T]`, and nothing that isn't called.
 - **One unit of work:** `UnitOfWork.read()` and `UnitOfWork.write()` are context managers that give the repositories for one transaction. `UnitOfWork` is generic over them: each use case names the repositories it needs. `read()` is not a snapshot. `write()` takes the write lock at the start, commits at the end, and rolls back on any exception. Work that is atomic today stays in one `write()`.
 - **Conditional writes stay in the database.** Checks such as "claim if still queued" or "delete if still missing" are one repository method, not a read followed by a write in the application.
-- **Errors:** a database that could not do something now raises `DatabaseUnavailable`, which `application` owns, with the original error as its cause. A busy database raises its subclass `DatabaseBusy`, and only that one is answered with 503 `database_busy`; anything else is still a 500.
+- **Errors:** a database that could not do something now raises `DatabaseUnavailable`, which `application` owns, with the original error as its cause. A busy database raises its subclass `DatabaseBusy`, answered with 503 `database_busy`, and a full one `DatabaseFull`, answered with 507 `disk_full`; anything else is still a 500.
 - **Tests:** existing tests must pass with only their setup changed. A changed assertion is a behaviour change and needs a reason in the pull request. Add in-memory versions only for use cases that gain a fast unit test (login, jobs, libraries), and run one shared set of contract tests against both versions. Scanner, search and move tests keep using real SQLite, because what they check depends on it.
 - **Enforcement:** `tests/unit/test_layers.py` checks `application` as it does `domain`, with a list of modules not converted yet. Each phase shortens the list, and the last one deletes it.
 
@@ -27,7 +29,7 @@
 | 4 | Browsing and search | Lists, series, progress, search index | Speed at 20,000 comics |
 | 5 | Covers and pages | Comic lookups, page cache, JPEG XL tool, drawing | Memory limits and shutdown |
 | 6 | Scanner | Known comics, moves, fields, indexing | Moves stay in one transaction, lock time |
-| 7 | Finish | `Storage` and `ComicReader` interfaces move to `application/ports/`; the exception list goes | Import cycles |
+| 7 | Finish | `Storage` and `ComicReader` interfaces move to `application/ports/`, the libraries folder's disk checks behind `LibraryFolders`; the exception list goes | Import cycles |
 
 ## Checks for every phase
 

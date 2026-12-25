@@ -1,5 +1,89 @@
 # Summary
 
+## [2026-12-25 00:13] Commit Summary
+
+**Change Type:** Docs
+**Scope:** application ports
+
+**Summary:**
+The errors rule in the plan and the decision record says that a full database is answered with 507 disk_full.
+
+**Rationale:**
+They said every failure but a busy database is a 500, which no longer holds.
+
+**References:**
+- TODO.md: Review comments on the pull requests
+
+## [2026-12-25 09:00] Commit Summary
+
+**Change Type:** Test
+**Scope:** scan tests
+
+**Summary:**
+Covers a single file that disappears while it is read.
+
+**Rationale:**
+It is the check that scan_reading shares with the reader and the cover job.
+
+**References:**
+- TODO.md: Review comments on the pull requests
+
+## [2026-12-23 02:25] Commit Summary
+
+**Change Type:** Refactor
+**Scope:** web, scanning, ports, docs
+
+**Summary:**
+`web/app.py` answers 503 for `DatabaseBusy` only; the branch for SQLAlchemy's own error is gone. The scanner uses `check_still_there` from `comic_files` instead of its own copy. The spec, `CLAUDE.md`, ADR 0001 and the port docstrings are brought up to date: what a storage without local paths can't give, the other use of `local_path`, and `ToolError` from the readers.
+
+**Rationale:**
+Every database access of the web process goes through the unit of work, which already turns a locked database into `DatabaseBusy`, including session opening, commit and rollback; the health route catches everything itself. So nothing could reach the removed branch.
+
+**References:**
+- TODO.md: Refactor, application ports, phase 7
+
+## [2026-12-23 02:05] Commit Summary
+
+**Change Type:** Test
+**Scope:** libraries
+
+**Summary:**
+A folder replaced by a link out of the libraries folder while a new library is checked is refused.
+
+**Rationale:**
+The overlap check now has its own handler for this, which no test reached. The test passes before and after the refactor.
+
+**References:**
+- TODO.md: Refactor, application ports, phase 7
+
+## [2026-12-23 01:57] Commit Summary
+
+**Change Type:** Docs
+**Scope:** docs
+
+**Summary:**
+CLAUDE.md, ADR 0001, the plan and `TODO.md` describe the finished shape: no list of exceptions, and where each interface is and what implements it. `CoverStore` says why the notes of failed covers are not behind it.
+
+**Rationale:**
+Phase 7 is the last. Moving the notes would have added two methods without making the cover job simpler.
+
+**References:**
+- TODO.md: Refactor, application ports, phase 7
+
+## [2026-12-23 01:57] Commit Summary
+
+**Change Type:** Fix
+**Scope:** images
+
+**Summary:**
+A page or page-list request that found a changed file on a full disk now answers 507 `disk_full`, as the cover route does, instead of 500.
+
+**Rationale:**
+The request records the change by queueing a scan, and `DatabaseFull` from that write went unhandled. It is turned into `DiskFullError` where the write is made. The 500's two log lines, with their tracebacks, go with it.
+
+**References:**
+- TODO.md: Refactor, application ports, phase 7
+
 ## [2026-12-23 01:56] Commit Summary
 
 **Change Type:** Refactor

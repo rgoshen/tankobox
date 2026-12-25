@@ -946,6 +946,24 @@ def test_a_share_lost_before_a_read_replaces_no_comic_with_what_it_uncovers(
     assert env.comics()["a.cbz"].fingerprint == before.fingerprint
 
 
+def test_one_file_that_goes_while_it_is_read_is_not_recorded_as_damaged(
+    env: Env, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    book(env.root / "a.cbz", 1)
+    env.scan()
+    book(env.root / "b.cbz", 2)
+
+    def gone(source: Any, limits: Any = None) -> Any:
+        (env.root / "b.cbz").unlink()
+        raise scan_reading.UnreadableComic("the ZIP file is damaged")
+
+    monkeypatch.setattr(archives, "open_comic", gone)
+    env.scan()
+
+    assert env.library().status is LibraryStatus.ONLINE
+    assert statuses(env) == {"a.cbz": FileStatus.PRESENT}
+
+
 @pytest.mark.parametrize("left", ["no files", "another folder"])
 def test_a_read_that_fails_once_the_files_have_gone_stops_the_scan_at_once(
     env: Env, monkeypatch: pytest.MonkeyPatch, left: str

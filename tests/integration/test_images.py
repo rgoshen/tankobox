@@ -793,6 +793,24 @@ def test_a_file_changed_since_the_scan_is_neither_served_nor_cached(
     assert len(scan.jobs("scan")) == before + 1
 
 
+@pytest.mark.parametrize("path", ["pages/0", "pages"])
+def test_a_full_disk_when_a_changed_file_is_noted_gives_its_own_error(
+    admin_client: TestClient,
+    comic: Comic,
+    folder: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    path: str,
+) -> None:
+    make_cbz(folder / "a.cbz", pages=5, size=(500, 750))
+
+    def full(*args: object, **kwargs: object) -> None:
+        raise DatabaseFull
+
+    monkeypatch.setattr(JobQueue, "enqueue_in", full)
+
+    assert error_of(admin_client.get(f"/api/comics/{comic.id}/{path}")) == (507, "disk_full")
+
+
 def test_a_half_copied_replacement_is_a_changed_file_too(
     admin_client: TestClient, comic: Comic, folder: Path, scan: Scanned
 ) -> None:

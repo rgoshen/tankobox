@@ -80,6 +80,9 @@ class Storage(Protocol):
     def source(self, disk_path: str) -> ComicSource:
         """A file, or a folder of images, to open as a comic.
 
+        A storage with no local paths can only give a stream, so it can't give a folder of
+        images, or a RAR, without downloading it first.
+
         Use it straight away. Where it leads is checked when it is made and on each ``open``,
         but readers that open ``local_path`` themselves (RAR, image folders) don't check again.
         Raises ``PathOutsideRoot`` for a path that leads outside the root.
