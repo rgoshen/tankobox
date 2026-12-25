@@ -617,4 +617,27 @@ test('a long volume and number leaves the start of the name to be seen', async (
   }
   // Some had to be, or the rest has shown nothing.
   expect(cuts).toBeGreaterThan(0)
+
+  // Given just the room that both take, nothing is cut: a name of narrow letters too.
+  await page.setViewportSize({ width: 1280, height: 1400 })
+  await page.goto(`${server.url}/libraries/${library}?view=list`)
+  await expect(page.getByRole('grid').getByRole('link')).toHaveCount(5)
+  const short = await page.locator('.name').evaluateAll((names) =>
+    names.flatMap((name) => {
+      const parts = [name.querySelector('.name-cut')!, name.querySelector('.name-keep')!]
+      const widths = () => parts.map((part) => part.getBoundingClientRect().width)
+      const texts = parts.map((part) => {
+        const range = document.createRange()
+        range.selectNodeContents(part)
+        return range.getBoundingClientRect().width
+      })
+      const gap = parseFloat(getComputedStyle(name).columnGap)
+      const element = name as HTMLElement
+      element.style.width = `${texts[0]! + gap + texts[1]! + 0.5}px`
+      const cut = widths().some((width, n) => width < texts[n]! - 0.05)
+      element.style.width = ''
+      return cut ? [name.textContent] : []
+    }),
+  )
+  expect(short).toEqual([])
 })

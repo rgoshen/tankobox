@@ -1,7 +1,7 @@
 /** Comics as a table, one a row, with headers that say and change the order. On a narrow screen
  * a row has the comic's two lines, and under them only what says how far it is read, and what it
  * is sorted by. */
-import { type CSSProperties, type MouseEvent, type RefObject, useEffect, useId, useRef } from 'react'
+import { type MouseEvent, type RefObject, useEffect, useId, useRef } from 'react'
 
 import type { Sort, SortBy } from '../browsing'
 import { strings } from '../strings'
@@ -52,14 +52,13 @@ export interface ListProps extends Props<ListItem> {
 function Name({ text, numbering }: { text?: string; numbering?: string }) {
   if (!text || !numbering || !text.endsWith(` ${numbering}`)) return text
   const name = text.slice(0, -numbering.length - 1)
-  // What the numbers leave the name at least: a short name needs no more than its own width,
-  // which is about a `ch` a letter.
-  const least = { '--name-least': `min(4em, ${name.length}ch)` } as CSSProperties
   return (
-    <span className="name" style={least}>
-      {/* By its own script, so that either way it is the end that is cut. */}
-      <span className="name-cut" dir="auto">
-        {name}
+    <span className="name">
+      <span className="name-start">
+        {/* By its own script, so that either way it is the end that is cut. */}
+        <span className="name-cut" dir="auto">
+          {name}
+        </span>
       </span>{' '}
       <span className="name-keep">{numbering}</span>
     </span>

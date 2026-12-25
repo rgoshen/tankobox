@@ -1,5 +1,22 @@
 # Summary
 
+## [2026-12-25 00:35] Commit Summary
+
+**Change Type:** Fix
+**Scope:** list
+
+**Summary:**
+A series' name keeps the smaller of its own width and 4em before the volume and number give way, as flex layout measures it.
+
+**Rationale:**
+No width is guessed from the number of letters.
+
+**Bug Fix Context (if applicable):**
+A ch a letter reserved more than narrow letters take, cutting the number while room stood unused.
+
+**References:**
+- TODO.md: Review comments on the pull requests
+
 ## [2026-12-24 12:23] Commit Summary
 
 **Change Type:** Fix
