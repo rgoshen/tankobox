@@ -1,5 +1,75 @@
 # Summary
 
+## [2026-12-22 21:37] Commit Summary
+
+**Change Type:** Fix
+**Scope:** web
+
+**Summary:**
+A library's latest scan is its running one, if it has one, and otherwise its newest.
+
+**Rationale:**
+The hourly schedule queues a scan behind a running one, which then hid it: the card said it was waiting, and Cancel scan cancelled the queued one.
+
+**References:**
+- TODO.md: Part B first usable version, plan Task 14
+
+## [2026-12-22 21:25] Commit Summary
+
+**Change Type:** Feature
+**Scope:** web
+
+**Summary:**
+A route that returns the newest scan of each library, with what it could not read.
+
+**Rationale:**
+A card must find its scan however many cover jobs or other libraries' scans have come since, which the newest 100 jobs do not promise. Kept off the library answer so that progress ticks are not library changes.
+
+**References:**
+- TODO.md: Part B first usable version, plan Task 14
+
+## [2026-12-22 20:59] Commit Summary
+
+**Change Type:** Fix
+**Scope:** db
+
+**Summary:**
+Migration 0008 writes sqlite_sequence with bound parameters. Editing it is safe because nothing has been released.
+
+**Rationale:**
+Semgrep Guardian flags SQL built from strings, although these values were fixed names and an integer.
+
+**References:**
+- TODO.md: Part B first usable version, plan Task 13
+
+## [2026-12-22 20:59] Commit Summary
+
+**Change Type:** Fix
+**Scope:** web
+
+**Summary:**
+The 503 database_busy answer is declared once for every /api route, so it is in the OpenAPI schema.
+
+**Rationale:**
+The web app generates its types from the schema, which did not mention the answer.
+
+**References:**
+- TODO.md: Part B first usable version, plan Task 13
+
+## [2026-12-22 20:59] Commit Summary
+
+**Change Type:** Fix
+**Scope:** scanner
+
+**Summary:**
+A scan keeps folded search text only for what its move step needs; every other write uses a cache that is dropped with it.
+
+**Rationale:**
+A first scan held the search text of the whole library until it ended.
+
+**References:**
+- TODO.md: Part B first usable version, plan Task 13
+
 ## [2026-12-25 09:00] Commit Summary
 
 **Change Type:** Refactor

@@ -8,7 +8,7 @@ from alembic import command
 from alembic.autogenerate import compare_metadata
 from alembic.config import Config
 from alembic.runtime.migration import MigrationContext
-from sqlalchemy import Engine, func, inspect, select, text
+from sqlalchemy import Engine, event, func, inspect, select, text
 from sqlalchemy.exc import IntegrityError, OperationalError, StatementError
 from sqlalchemy.orm import Session
 
@@ -473,3 +473,23 @@ def test_failed_statements_do_not_report_their_values(session: Session) -> None:
         session.commit()
 
     assert "parameters hidden" in str(failure.value)
+
+
+def test_the_ids_migration_writes_the_sequence_with_bound_parameters(engine: Engine) -> None:
+    fill_at_0007(engine)
+    statements: list[str] = []
+
+    def record(conn: object, cursor: object, statement: str, *rest: object) -> None:
+        if "sqlite_sequence" in statement:
+            statements.append(statement)
+
+    event.listen(Engine, "before_cursor_execute", record)
+    try:
+        upgrade(engine)
+    finally:
+        event.remove(Engine, "before_cursor_execute", record)
+
+    assert statements
+    for statement in statements:
+        assert "?" in statement
+        assert "'comic'" not in statement and "'library'" not in statement

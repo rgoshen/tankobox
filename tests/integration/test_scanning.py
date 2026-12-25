@@ -1839,3 +1839,24 @@ def test_the_worker_process_scans_at_start(env: Env, tmp_path: Path) -> None:
 
     assert statuses(env) == {"a.cbz": FileStatus.PRESENT}, output.decode()
     assert child.returncode == 0
+
+
+def test_a_scan_keeps_no_search_text_once_it_is_written(
+    env: Env, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    made: list[scanning.Documents] = []
+
+    class Watched(scanning.Documents):
+        def __init__(self) -> None:
+            super().__init__()
+            made.append(self)
+
+    monkeypatch.setattr(scanning, "Documents", Watched)
+    monkeypatch.setattr(scanning, "BATCH", 2)
+    for number in range(5):
+        make_cbz(env.root / f"Series {number} 001.cbz", files=comic_files(number + 1))
+
+    env.scan()
+
+    assert len(env.comics()) == 5
+    assert max(len(documents._made) for documents in made) <= 2

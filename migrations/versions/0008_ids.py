@@ -53,5 +53,8 @@ def _start_above(table: str, *queries: str) -> None:
     )
     if (seq := highest.scalar()) is None:
         return
-    op.execute(f"DELETE FROM sqlite_sequence WHERE name = '{table}'")
-    op.execute(f"INSERT INTO sqlite_sequence (name, seq) VALUES ('{table}', {int(seq)})")
+    row = {"name": table, "seq": seq}
+    op.get_bind().execute(sa.text("DELETE FROM sqlite_sequence WHERE name = :name"), row)
+    op.get_bind().execute(
+        sa.text("INSERT INTO sqlite_sequence (name, seq) VALUES (:name, :seq)"), row
+    )

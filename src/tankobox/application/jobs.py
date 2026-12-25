@@ -18,7 +18,7 @@ from sqlalchemy.orm import Session, sessionmaker
 
 from tankobox.infrastructure.db import is_locked, write_transaction
 from tankobox.infrastructure.tables import Job as JobRow
-from tankobox.infrastructure.tables import JobItem, Setting
+from tankobox.infrastructure.tables import JobItem, Library, Setting
 
 log = logging.getLogger(__name__)
 
@@ -89,6 +89,28 @@ def job_summaries(
     wanted: ColumnElement[bool] = JobRow.id.in_(latest)
     if also is not None:
         wanted = or_(wanted, JobRow.id.in_(also), JobRow.state.in_(UNFINISHED))
+    return _summaries(session, wanted)
+
+
+def latest_scans(session: Session) -> list[JobSummary]:
+    """Each library's running scan, or else its newest, however many jobs have come since.
+
+    A scan queued behind a running one, as the hourly schedule does, must not hide it.
+    """
+    library = JobRow.payload["library_id"].as_integer()
+    place = func.row_number().over(
+        partition_by=library,
+        order_by=((JobRow.state == JobState.RUNNING).desc(), JobRow.id.desc()),
+    )
+    ranked = (
+        select(JobRow.id, place.label("place"))
+        .where(JobRow.kind == "scan", library.in_(select(Library.id)))
+        .subquery()
+    )
+    return _summaries(session, JobRow.id.in_(select(ranked.c.id).where(ranked.c.place == 1)))
+
+
+def _summaries(session: Session, wanted: ColumnElement[bool]) -> list[JobSummary]:
     rows = session.scalars(select(JobRow).where(wanted).order_by(JobRow.id.desc())).all()
     counts = dict(
         session.execute(
