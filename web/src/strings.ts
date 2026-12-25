@@ -42,7 +42,6 @@ export const strings = {
     title: 'Libraries',
     none: 'You have no libraries yet.',
     add: 'Add a library',
-    noBrowsing: 'Browsing and reading your comics isn’t available in this version yet.',
   },
   library: {
     type: { comics: 'Comics', manga: 'Manga, read right to left' },
@@ -61,6 +60,7 @@ export const strings = {
     checkAgainHint:
       'If you didn’t. Put the files back or reconnect the drive, then check. Nothing is marked until you say so.',
     readOnly: 'Read-only.',
+    browse: 'Browse comics',
     scanNow: 'Scan now',
     edit: 'Edit',
     remove: 'Remove',
@@ -138,8 +138,32 @@ export const strings = {
     },
   },
   browse: {
+    label: 'Comics',
     search: 'Search',
     tryAgain: 'Try again',
+    sort: 'Sort by',
+    sorts: { series: 'Series', title: 'Title', added: 'Date added', last_read: 'Last read' },
+    order: 'Order',
+    names: { asc: 'A to Z', desc: 'Z to A' },
+    times: { asc: 'Oldest first', desc: 'Newest first' },
+    status: 'Show',
+    all: 'All comics',
+    statuses: {
+      unread: 'Unread',
+      in_progress: 'In progress',
+      read: 'Read',
+      missing: 'Missing',
+      unreadable: 'Unreadable',
+    },
+    none: 'This library has no comics yet.',
+    noMatch: 'No comics match.',
+    clear: 'Clear search and filter',
+    // What a comic's cell says of it.
+    missing: 'Missing: its file is gone',
+    unreadable: 'Unreadable: it can’t be opened',
+    read: 'Read',
+    onPage: (page: number, count: number | null) =>
+      count ? `Page ${page} of ${count}` : `Page ${page}`,
   },
   names: {
     volume: (volume: string) => `Vol. ${volume}`,
@@ -147,7 +171,7 @@ export const strings = {
     chapter: (number: string) => `Ch. ${number}`,
   },
   comic: {
-    back: 'Back to your libraries',
+    back: (library: string) => `Back to ${library}`,
     details: 'Details',
     file: 'File',
     missing: 'Missing: its file is no longer in the folder.',

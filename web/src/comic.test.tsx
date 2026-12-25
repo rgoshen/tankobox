@@ -7,7 +7,7 @@ import { expect, test } from 'vitest'
 import { expectNoViolations } from './test/axe'
 import { renderApp } from './test/render'
 import { heading } from './test/screen'
-import { type ComicDetail, detail, field, json, library, Server } from './test/server'
+import { comic, type ComicDetail, detail, field, json, library, Server } from './test/server'
 
 function withComic(changes: Partial<ComicDetail> = {}, type: 'comics' | 'manga' = 'comics') {
   const server = new Server()
@@ -141,8 +141,18 @@ test('a missing comic can be removed after being told no file is deleted', async
     within(screen.getByRole('dialog')).getByRole('button', { name: 'Remove comic' }),
   )
 
-  await waitFor(() => expect(history.location.pathname).toBe('/'))
+  await waitFor(() => expect(history.location.pathname).toBe('/libraries/1'))
   expect(server.sent('DELETE', '/api/comics/1')).toHaveLength(1)
+})
+
+test('links back to its library', async () => {
+  withComic()
+  const { user, history } = renderApp('/comics/1')
+
+  await user.click(await screen.findByRole('link', { name: 'Back to Shelf' }))
+
+  await heading('Shelf')
+  expect(history.location.pathname).toBe('/libraries/1')
 })
 
 test('only a missing comic can be removed', async () => {
@@ -256,8 +266,8 @@ test('a mark stored after the page was opened again keeps what has been read sin
   server.on('PUT', '/api/comics/1/progress', () => put.response)
   const { user, history } = renderApp('/comics/1')
   await user.click(await screen.findByRole('button', { name: 'Mark as read' }))
-  history.push('/')
-  await heading('Libraries')
+  await user.click(screen.getByRole('link', { name: 'Back to Shelf' }))
+  await heading('Shelf')
   server.on('GET', '/api/comics/1', () => json(detail({ fields: { Title: field('New') } })))
   history.push('/comics/1')
   await heading('New')
@@ -277,15 +287,15 @@ test.each([
   const server = withComic()
   const put = deferred()
   server.on('PUT', '/api/comics/1/progress', () => put.response)
-  const { user, history, queryClient } = renderApp('/comics/1')
+  const { user, queryClient } = renderApp('/comics/1')
   await user.click(await screen.findByRole('button', { name: 'Mark as read' }))
   const older = deferred()
   server.on('GET', '/api/comics/1', () => older.response)
   void queryClient.invalidateQueries({ queryKey: ['comic', 1] })
   await waitFor(() => expect(server.sent('GET', '/api/comics/1')).toHaveLength(2))
   if (leave) {
-    history.push('/')
-    await heading('Libraries')
+    await user.click(screen.getByRole('link', { name: 'Back to Shelf' }))
+    await heading('Shelf')
   }
   server.on('GET', '/api/comics/1', () => json(detail({ progress: stored })))
 
@@ -315,4 +325,26 @@ test('libraries that can’t be read are said, and no type is guessed', async ()
   await user.keyboard('{Enter}')
 
   await waitFor(() => expect(fact('Chapter')).toBe('5'))
+})
+
+test('forward after removing a comic finds no comic there', async () => {
+  const server = withComic({ file_status: 'missing' })
+  server.comics = [comic({ id: 1, file_status: 'missing' })]
+  server.on('DELETE', '/api/comics/1', () => {
+    server.comics = []
+    server.on('GET', '/api/comics/1', () =>
+      json({ detail: 'There is no such comic.', code: 'comic_not_found' }, 404),
+    )
+    return new Response(null, { status: 204 })
+  })
+  const { user, history } = renderApp('/libraries/1')
+  await heading('Shelf')
+  history.push('/comics/1', { fromLibrary: true })
+  await user.click(await screen.findByRole('button', { name: 'Remove from Tankobox' }))
+  await user.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Remove comic' }))
+  await waitFor(() => expect(history.location.pathname).toBe('/libraries/1'))
+
+  history.forward()
+
+  await heading('Page not found')
 })

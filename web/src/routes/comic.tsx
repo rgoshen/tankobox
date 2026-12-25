@@ -1,6 +1,6 @@
 /** Everything Tankobox knows about one comic. */
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { Link, useNavigate, useParams } from '@tanstack/react-router'
+import { Link, useNavigate, useParams, useRouter } from '@tanstack/react-router'
 import { useEffect, useRef, useState } from 'react'
 
 import { api, ApiError } from '../api'
@@ -8,7 +8,7 @@ import { Cover } from '../components/Cover'
 import { Dialog } from '../components/Dialog'
 import { Heading, Loading, NothingHere } from '../components/Page'
 import { names } from '../names'
-import { comicQuery, librariesQuery, type Schemas } from '../queries'
+import { comicQuery, librariesQuery, type Library, type Schemas } from '../queries'
 import { errorText, strings } from '../strings'
 
 const text = strings.comic
@@ -42,7 +42,7 @@ function Loaded({ id }: { id: number }) {
     return <NoLibraries error={libraries.error} onRetry={() => void libraries.refetch()} />
   }
   const library = libraries.data?.find((l) => l.id === comic.data.library_id)
-  return <Page comic={comic.data} manga={library?.type === 'manga'} />
+  return <Page comic={comic.data} library={library} />
 }
 
 function NoLibraries({ error, onRetry }: { error: Error; onRetry: () => void }) {
@@ -58,6 +58,28 @@ function NoLibraries({ error, onRetry }: { error: Error; onRetry: () => void }) 
         {strings.tryAgain}
       </button>
     </>
+  )
+}
+
+/** To the comic's library: back to where the person was, if they came from there. */
+function Back({ library }: { library: Library }) {
+  const router = useRouter()
+  return (
+    <p>
+      <Link
+        className="tap"
+        to="/libraries/$libraryId"
+        params={{ libraryId: String(library.id) }}
+        onClick={(event) => {
+          if (event.button || event.ctrlKey || event.metaKey || event.shiftKey) return
+          if (!router.history.location.state.fromLibrary) return
+          event.preventDefault()
+          router.history.back()
+        }}
+      >
+        {text.back(library.name)}
+      </Link>
+    </p>
   )
 }
 
@@ -134,7 +156,8 @@ function Facts({ title, facts }: { title: string; facts: [string, string][] }) {
   )
 }
 
-function Page({ comic, manga }: { comic: Comic; manga: boolean }) {
+function Page({ comic, library }: { comic: Comic; library: Library | undefined }) {
+  const manga = library?.type === 'manga'
   const value = (name: string) => comic.fields[name]?.value ?? null
   const { title } = names(
     {
@@ -150,11 +173,7 @@ function Page({ comic, manga }: { comic: Comic; manga: boolean }) {
 
   return (
     <>
-      <p>
-        <Link to="/" className="tap">
-          {text.back}
-        </Link>
-      </p>
+      {library && <Back library={library} />}
       <Heading>{title}</Heading>
       {comic.file_status === 'missing' && <p className="obi padded">{text.missing}</p>}
       {comic.file_status === 'unreadable' && (
@@ -176,6 +195,7 @@ function Page({ comic, manga }: { comic: Comic; manga: boolean }) {
 function Actions({ comic, title }: { comic: Comic; title: string }) {
   const queryClient = useQueryClient()
   const navigate = useNavigate()
+  const router = useRouter()
   const [removing, setRemoving] = useState(false)
   const url = `/api/comics/${comic.id}`
   const { progress } = comic
@@ -201,7 +221,16 @@ function Actions({ comic, title }: { comic: Comic; title: string }) {
     onSuccess: async () => {
       void queryClient.invalidateQueries({ queryKey: librariesQuery.queryKey })
       void queryClient.invalidateQueries({ queryKey: ['browse', comic.library_id] })
-      await navigate({ to: '/' })
+      // No step back leads to the comic that is gone. Going back keeps the grid where it was,
+      // though Forward then finds no comic: a page can drop that step only by adding one.
+      if (router.history.location.state.fromLibrary) router.history.back()
+      else {
+        await navigate({
+          to: '/libraries/$libraryId',
+          params: { libraryId: String(comic.library_id) },
+          replace: true,
+        })
+      }
       queryClient.removeQueries({ queryKey: comicQuery(comic.id).queryKey })
     },
   })

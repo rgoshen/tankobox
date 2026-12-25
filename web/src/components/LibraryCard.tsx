@@ -1,5 +1,6 @@
 /** One library, drawn as a volume: its spine is on the side a book of its kind has it. */
 import { useMutation, useQueryClient } from '@tanstack/react-query'
+import { Link } from '@tanstack/react-router'
 import { type FormEvent, type RefObject, useId, useRef, useState } from 'react'
 
 import { api, ApiError } from '../api'
@@ -122,6 +123,16 @@ export function LibraryCard({ library, job, onRemoved }: Props) {
       )}
 
       <div className="actions">
+        {library.comic_count > 0 && (
+          <Link
+            to="/libraries/$libraryId"
+            params={{ libraryId: String(library.id) }}
+            className="button"
+            aria-describedby={id}
+          >
+            {text.browse}
+          </Link>
+        )}
         <button
           type="button"
           aria-disabled={scan.isPending || scanning}
