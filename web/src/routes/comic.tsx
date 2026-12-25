@@ -218,20 +218,25 @@ function Actions({ comic, title }: { comic: Comic; title: string }) {
   const started = finished || !!progress?.page
   const resume = resumeAt(progress, comic.page_count ?? 0)
   const mark = useMutation({
+    // A mark takes the place of any save of the reader's that is waiting or on its way, but
+    // only once it has been made.
     mutationFn: async (finished: boolean) => {
-      // Takes the place of any save of the reader's that is waiting or on its way.
-      const saver = saverFor(comic, queryClient)
-      const stead = saver.drop()
-      const stored = await api<Schemas['Progress']>(`${url}/progress`, {
-        method: 'PUT',
-        json: {
-          page: finished ? Math.max((comic.page_count ?? 1) - 1, 0) : 0,
-          finished,
-          ...stead,
-        },
-      })
-      saver.answer(stead?.sequence)
-      return stored
+      const held = saverFor(comic, queryClient).hold()
+      try {
+        const stored = await api<Schemas['Progress']>(`${url}/progress`, {
+          method: 'PUT',
+          json: {
+            page: finished ? Math.max((comic.page_count ?? 1) - 1, 0) : 0,
+            finished,
+            ...held.stead,
+          },
+        })
+        held.done()
+        return stored
+      } catch (error) {
+        held.failed()
+        throw error
+      }
     },
     onSuccess: (stored) => {
       const { queryKey } = comicQuery(comic.id)

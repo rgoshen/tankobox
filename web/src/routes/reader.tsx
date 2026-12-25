@@ -43,6 +43,10 @@ const BEHIND = 1
 // How far a key pans, as a share of the window.
 const PAN = 0.1
 const PAGE_DOWN = 0.9
+/** A window with too little room for every control. styles.css has the same rule. */
+export const SMALL = '(max-width: 40rem), (max-height: 32rem)'
+// How often a comic whose file was replaced is asked for, until the scan has read the new one.
+const RELOAD_MS = 2000
 
 export function Reader() {
   const { comicId } = useParams({ strict: false })
@@ -53,8 +57,15 @@ export function Reader() {
 }
 
 function Loaded({ id }: { id: number }) {
+  // The fingerprint of a file that is no longer there.
+  const [gone, setGone] = useState<string>()
   // Asked for afresh each time, so that it opens where the person stopped, wherever that was.
-  const comic = useQuery({ ...comicQuery(id), refetchOnMount: 'always' })
+  const comic = useQuery({
+    ...comicQuery(id),
+    refetchOnMount: 'always',
+    refetchInterval: (query) =>
+      gone && query.state.data?.fingerprint === gone ? RELOAD_MS : false,
+  })
   const libraries = useQuery(librariesQuery)
   const data = comic.data
 
@@ -69,7 +80,7 @@ function Loaded({ id }: { id: number }) {
     data.file_status === 'present' && !!data.fingerprint && (data.page_count ?? 0) > 0
   if (!readable) return <Closed id={id}>{text.cannot}</Closed>
   const library = libraries.data?.find((l) => l.id === data.library_id)
-  return <Book comic={data} library={library} />
+  return <Book comic={data} library={library} gone={gone} onGone={setGone} />
 }
 
 /** Where there is nothing to read. */
@@ -126,6 +137,15 @@ const pinchListener = (changed: () => void) => {
 /** Whether the browser's own pinch has zoomed the page, which is then its to move about. */
 const usePinched = () =>
   useSyncExternalStore(pinchListener, () => (window.visualViewport?.scale ?? 1) > 1.01)
+
+const smallListener = (changed: () => void) => {
+  const query = window.matchMedia(SMALL)
+  query.addEventListener('change', changed)
+  return () => query.removeEventListener('change', changed)
+}
+
+const useSmall = () =>
+  useSyncExternalStore(smallListener, () => window.matchMedia(SMALL).matches)
 
 /** Where the middle of the window is, as shares of what is drawn. None on a side where the
  * page is at its start. */
@@ -210,7 +230,16 @@ function useHeight(element: React.RefObject<HTMLElement | null>) {
   return height
 }
 
-function Book({ comic, library }: { comic: Comic; library: Library | undefined }) {
+interface BookProps {
+  comic: Comic
+  library: Library | undefined
+  gone: string | undefined
+  onGone: (fingerprint: string | undefined) => void
+}
+
+const isChanged = (error: unknown) => error instanceof ApiError && error.code === 'file_changed'
+
+function Book({ comic, library, gone, onGone }: BookProps) {
   const count = comic.page_count!
   const value = (name: string) => comic.fields[name]?.value ?? null
   const { title } = names(
@@ -237,8 +266,8 @@ function Book({ comic, library }: { comic: Comic; library: Library | undefined }
     staleTime: Infinity,
   })
   const pages = sizes.data && everyPage(count, sizes.data)
-  const unsized = sizes.isError
-  // Whether two pages have been asked for where they can't be paired.
+  // A file that has changed is loaded again, which asks for its sizes.
+  const unsized = sizes.isError && !isChanged(sizes.error)
   const [asked, setAsked] = useState(false)
 
   const [{ mode, fit, zoom }, choose] = useChoices(library?.type)
@@ -263,6 +292,17 @@ function Book({ comic, library }: { comic: Comic; library: Library | undefined }
   // How many turns the person has made: opening a comic saves nothing.
   const [turns, setTurns] = useState(0)
   const [atEnd, setAtEnd] = useState(false)
+  // The file can be replaced while it is being read. The person stays on the same page where
+  // there is one, and it is saved in the new file only if it is well short of its end: a turn
+  // made in the old file must not finish the new one.
+  const [file, setFile] = useState({ fingerprint: comic.fingerprint, count })
+  const [notice, setNotice] = useState<string>()
+  if (file.fingerprint !== comic.fingerprint) {
+    setFile({ fingerprint: comic.fingerprint, count })
+    setNotice(file.count === count ? undefined : text.replaced(count))
+    if (anchor >= count - 2) setTurns(0)
+    setAtEnd(false)
+  }
   // Without their sizes, pages can't be paired: show the one, rather than wait.
   const spreads = buildSpreads(
     pages ?? Array.from({ length: count }, () => TALL),
@@ -302,6 +342,18 @@ function Book({ comic, library }: { comic: Comic; library: Library | undefined }
     wanted(spread),
     nearby.flatMap((indexes) => wanted(indexes).map((page) => page.url)),
   )
+  const changed =
+    isChanged(sizes.error) ||
+    [spread, ...nearby].some((indexes) =>
+      wanted(indexes).some(({ url }) => {
+        const page = loader.get(url)
+        return page?.state === 'failed' && isChanged(page.error)
+      }),
+    )
+  useEffect(() => {
+    if (changed) onGone(comic.fingerprint!)
+    else if (ready) onGone(undefined)
+  }, [changed, ready, comic.fingerprint, onGone])
   const shownSizes = drawn(shown.map((page) => page.index))
   // Whether what is on screen is larger than the window, and so is moved about in it.
   const wider = shownSizes.reduce((sum, size) => sum + size.width, 0) > stageSize.width + 1
@@ -342,24 +394,20 @@ function Book({ comic, library }: { comic: Comic; library: Library | undefined }
   useEffect(() => {
     if (turns) openPages.set(entry, { page: leftAt, saved, seen: saver.heard })
   }, [turns, leftAt, saved, entry, saver])
-  // A turn is recorded at once and confirmed by its pictures. One made in a file that has
-  // been replaced must not be saved in the new one.
-  const stale = wanted(spread).some(({ url }) => {
-    const page = loader.get(url)
-    return page?.state === 'failed' && page.error.code === 'file_changed'
-  })
+  // A turn is recorded at once and confirmed by its pictures. Where they say the file has
+  // been replaced, the server is asked about it before anything is sent.
   const done = useRef('')
   const fingerprint = comic.fingerprint!
   useEffect(() => {
-    const what = `${turns} ${saved} ${last || atEnd}`
+    const what = `${fingerprint} ${turns} ${saved} ${last || atEnd}`
     if (!turns || done.current === what) return
     done.current = what
     saver.save(saved, last || atEnd, fingerprint)
   }, [turns, saved, last, atEnd, fingerprint, saver])
   useEffect(() => {
-    if (stale) saver.drop()
+    if (changed) saver.doubt()
     else if (ready) saver.confirm()
-  }, [stale, ready, turns, saved, saver])
+  }, [changed, ready, turns, saved, last, atEnd, saver])
 
   const go = (to: number) => {
     const next = spreads[to]
@@ -367,6 +415,7 @@ function Book({ comic, library }: { comic: Comic; library: Library | undefined }
     setAnchor(Math.min(...next))
     setAtEnd(false)
     setTurns((n) => n + 1)
+    setNotice(undefined)
     // What failed while fetched ahead is tried again now that it matters.
     loader.retryFailed()
   }
@@ -454,6 +503,9 @@ function Book({ comic, library }: { comic: Comic; library: Library | undefined }
   if (rtl) buttons.reverse()
   // On a small window all but the place, Previous, Next and View are put away.
   const [open, setOpen] = useState(false)
+  // The button that closes it is shown only in a small window.
+  const small = useSmall()
+  if (open && !small) setOpen(false)
   // From fit width or height, a step goes on from the zoom last used.
   const zoomButton = (label: string, sign: string, to: number | undefined) => (
     <button
@@ -504,6 +556,8 @@ function Book({ comic, library }: { comic: Comic; library: Library | undefined }
       </div>
       {!ready && shown.length > 0 && <p className="turning">{strings.loading}</p>}
       <div className="notices" role="status">
+        {gone === fingerprint && <p>{text.changing}</p>}
+        {notice && <p>{notice}</p>}
         {unsized && (mode === 'double' || asked) && (
           <p>
             {text.unsized}{' '}
@@ -518,12 +572,8 @@ function Book({ comic, library }: { comic: Comic; library: Library | undefined }
             </button>
           </p>
         )}
+        {failed && <p className="unsaved">{text.unsaved}</p>}
       </div>
-      {failed && (
-        <p className="unsaved" role="status">
-          {text.unsaved}
-        </p>
-      )}
       <div ref={topBar} className="reader-bar top" {...bar}>
         <Close id={comic.id} />
         <h1>

@@ -33,6 +33,9 @@ export interface Place {
   fingerprint: string
   /** Its pictures have come from that file. Until then the server is asked which file it has. */
   confirmed: boolean
+  /** The reader has been told that the file is another one now, which the server may not
+   * have read yet. */
+  doubted: boolean
   made: number
   /** The count of the last report answered when it was reached. */
   heard: number
@@ -51,6 +54,10 @@ export class Saver {
   /** The newest place the server has not confirmed. */
   private unsaved: Place | undefined
   private left: Place | undefined
+  /** The place whose save has gone, which may be later than leaving with it. */
+  private sent: Place | undefined
+  /** A change made instead of saving is on its way. */
+  private held = false
   private sending: AbortController | undefined
   private timer: ReturnType<typeof setTimeout> | undefined
   /** The timer is for another try after a failure. */
@@ -95,9 +102,11 @@ export class Saver {
       finished: finished || before,
       fingerprint,
       confirmed: false,
+      doubted: false,
       made: Date.now(),
       heard: this.answered,
     }
+    this.held = false
     this.listen()
     // A turn does not wait for the pause before another try.
     if (this.retrying) this.still()
@@ -108,36 +117,80 @@ export class Saver {
 
   /** The pictures of the newest place have come. */
   confirm(): void {
-    if (this.unsaved) this.unsaved.confirmed = true
+    if (!this.unsaved) return
+    this.unsaved.confirmed = true
+    this.unsaved.doubted = false
+  }
+
+  /** A picture has come from another file than the one the newest place is in. */
+  doubt(): void {
+    if (!this.unsaved) return
+    this.unsaved.confirmed = false
+    this.unsaved.doubted = true
   }
 
   /** Sends what is unsaved at once, as the reader is going. ``unloading`` where the whole page
    * may be, which leaves no time to ask the server anything first. */
   leave(unloading = false): void {
     const place = this.unsaved
-    if (!place || place === this.left) return
+    if (!place || this.held || place === this.sent) return
+    // A place still being checked is sent as it stands if the page is going.
+    if (place === this.left && !unloading) return
+    // But nothing from a doubtful file: any page of it may be past the end of the file that
+    // replaced it, and the server would take that for finishing it.
+    if (unloading && place.doubted) return
     this.left = place
     const stale = this.failures > 0 && Date.now() - place.made > FRESH_MS
     void this.send(place, stale || (!unloading && !place.confirmed && !this.failures))
   }
 
-  /** Lets go of what is unsaved. Where anything has been sent, returns a name and count for a
-   * change made in its stead, so that the server ignores a save of ours still on its way. */
-  drop(): { reader: string; sequence: number } | undefined {
+  /** Stops saving while a change made instead of it is on its way. Where anything has been
+   * sent, ``stead`` is the name and count for that change, so that the server ignores a save of
+   * ours still on its way. ``done`` lets go of what was waiting; ``failed`` goes on with it. */
+  hold() {
+    this.sending?.abort()
+    this.sending = undefined
+    this.still()
+    this.held = true
+    const place = this.unsaved
+    // A turn made since is newer than the change.
+    const current = () => this.held && this.unsaved === place
+    const number = this.sequence ? ++this.sequence : 0
+    return {
+      stead: number ? { reader: this.name, sequence: number } : undefined,
+      done: () => {
+        if (number) this.answered = number
+        if (current()) this.settle()
+      },
+      failed: () => {
+        if (!current()) return
+        this.held = false
+        if (place) this.again()
+      },
+    }
+  }
+
+  /** Lets go of what is unsaved. */
+  drop(): void {
     this.sending?.abort()
     this.sending = undefined
     this.settle()
-    return this.sequence ? { reader: this.name, sequence: ++this.sequence } : undefined
   }
 
-  /** The change made instead of saving, under this count, has been answered. */
-  answer(sequence: number | undefined): void {
-    if (sequence) this.answered = sequence
+  /** Tries again after a wait that doubles with each failure. */
+  private again(): void {
+    this.failures++
+    this.left = this.sent = undefined
+    this.changed()
+    if (this.timer !== undefined) return
+    this.retrying = true
+    this.wait(Math.min(AGAIN_MS * 2 ** (this.failures - 1), LONGEST_MS))
   }
 
   private settle(): void {
     this.still()
-    this.unsaved = this.left = undefined
+    this.unsaved = this.left = this.sent = undefined
+    this.held = false
     this.failures = 0
     window.removeEventListener('pagehide', this.onHide)
     document.removeEventListener('visibilitychange', this.onVisibility)
@@ -180,7 +233,14 @@ export class Saver {
     const replaced = now.fingerprint !== place.fingerprint
     // What is on show is brought up to date where it is no longer what we thought.
     if (replaced) this.client.setQueryData(comicQuery(this.comic.id).queryKey, now)
-    if (!replaced) return place
+    if (!replaced) {
+      // The server may not have read the new file yet. An end waits for it a while, after
+      // which the file is evidently the one it was.
+      if (place.doubted && place.finished && Date.now() - place.made < FRESH_MS) {
+        throw new Error('not yet read')
+      }
+      return place
+    }
     // Another file: its end is not the old one's, so nothing may finish it.
     return place.page < (now.page_count ?? 0) - 1 ? { ...place, finished: false } : undefined
   }
@@ -201,6 +261,7 @@ export class Saver {
         finished: allowed.finished || !!was?.finished,
         last_read_at: was?.last_read_at ?? '',
       })
+      this.sent = place
       const stored = await api<Schemas['Progress']>(`/api/comics/${this.comic.id}/progress`, {
         method: 'PUT',
         json: {
@@ -231,12 +292,7 @@ export class Saver {
       if (error instanceof ApiError && (error.status === 404 || error.status === 401)) {
         return this.settle()
       }
-      this.failures++
-      this.left = undefined
-      this.changed()
-      if (this.timer !== undefined) return
-      this.retrying = true
-      this.wait(Math.min(AGAIN_MS * 2 ** (this.failures - 1), LONGEST_MS))
+      this.again()
     }
   }
 

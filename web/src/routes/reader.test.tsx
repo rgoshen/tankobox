@@ -10,6 +10,7 @@ import { onScreen, showing, stage, swipe, tap, where, withPages } from '../test/
 import { picture } from '../test/pages'
 import { renderApp } from '../test/render'
 import { json, type Server } from '../test/server'
+import { SMALL } from './reader'
 
 async function open(options: Parameters<typeof withPages>[0] = {}, at = '/comics/1/read') {
   const tankobox = withPages(options)
@@ -173,6 +174,7 @@ test('Close goes back to where the person was, or else to the comic', async () =
 })
 
 test('on a small window the rest of the controls are behind a View button', async () => {
+  smallWindow()
   const { user } = await open()
   const bottom = () => document.querySelector('.reader-bar.bottom')!
   const view = button('View')
@@ -992,6 +994,7 @@ test.each([
 
 test('the controls stay while View is open', async () => {
   vi.useFakeTimers({ shouldAdvanceTime: true })
+  smallWindow()
   const { user } = await open()
 
   await user.click(button('View'))
@@ -1007,6 +1010,149 @@ test('a click on a control leaves the focus on the page, so the control can go',
 
   expect(stage()).toHaveFocus()
   await showing('Page 2 of 24')
+})
+
+/** The file is swapped for another while it is being read. */
+function replaced(tankobox: ReturnType<typeof withPages>, pageCount: number) {
+  const { server, state } = tankobox
+  let scanned = false
+  server.on('GET', '/api/comics/1/pages/2', (request) => {
+    if (!request.url.endsWith('v=f1')) return picture()
+    // The server has queued a scan, which takes a moment.
+    setTimeout(() => {
+      scanned = true
+    }, 500)
+    return json({ detail: 'Changed.', code: 'file_changed' }, 409)
+  })
+  server.on('GET', '/api/comics/1', () => {
+    if (scanned) state.comic = { ...state.comic, fingerprint: 'f2', page_count: pageCount }
+    return json(state.comic)
+  })
+}
+
+test.each([
+  [20, 'This comic’s file was replaced. It now has 20 pages.'],
+  [24, undefined],
+])('a file replaced while being read is loaded again (%i pages)', async (pageCount, notice) => {
+  const tankobox = withPages()
+  replaced(tankobox, pageCount)
+  const { user } = renderApp('/comics/1/read')
+  await waitFor(() => expect(onScreen()).toEqual(['Page 1']))
+
+  await user.keyboard('{ArrowRight}{ArrowRight}')
+  expect(await screen.findByText(/Loading it again/)).toBeInTheDocument()
+
+  await waitFor(() => expect(onScreen()).toEqual(['Page 3']), { timeout: 5000 })
+  expect(where()).toBe(`Page 3 of ${pageCount}`)
+  expect(tankobox.asked().length).toBeGreaterThan(0)
+  expect(screen.queryByText(/Loading it again/)).not.toBeInTheDocument()
+  if (notice) expect(screen.getByText(notice)).toBeInTheDocument()
+  else expect(screen.queryByText(/was replaced/)).not.toBeInTheDocument()
+  expect(tankobox.server.requests.some((r) => r.url.endsWith('/pages/2?width=800&v=f2'))).toBe(true)
+  // The count that changed under the reader saves nothing.
+  await pause(700)
+  expect(saves(tankobox.server).every((s) => !s.finished)).toBe(true)
+})
+
+test('a file replaced by a shorter one shows its last page, and saves nothing for it', async () => {
+  const tankobox = withPages({ comic: { progress: progress(2) } })
+  replaced(tankobox, 2)
+  renderApp('/comics/1/read')
+
+  await waitFor(() => expect(where()).toBe('Page 2 of 2'), { timeout: 5000 })
+  await pause(700)
+  expect(saves(tankobox.server)).toEqual([])
+})
+
+/** As the server does: a page asked for by a fingerprint that is gone is answered with the file
+ * that is there now, and only the ETag says so. */
+function swapped(tankobox: ReturnType<typeof withPages>, pageCount: number, on: number) {
+  const { server, state } = tankobox
+  server.on('GET', '/api/comics/1', () => json(state.comic))
+  server.on('GET', `/api/comics/1/pages/${on}`, (request) => {
+    if (request.url.endsWith('v=f2')) return picture()
+    state.comic = { ...state.comic, fingerprint: 'f2', page_count: pageCount }
+    const other = picture()
+    other.headers.set('ETag', `"f2-${on}-800"`)
+    return other
+  })
+}
+
+const comicAsked = (server: Server) => server.sent('GET', '/api/comics/1').length
+
+test('the place is saved in the new file where the page is well short of its end', async () => {
+  const tankobox = withPages()
+  swapped(tankobox, 20, 3)
+  const { user } = renderApp('/comics/1/read')
+  await showing('Page 1 of 24')
+
+  await user.keyboard('{ArrowRight}')
+
+  await waitFor(() => expect(where()).toBe('Page 2 of 20'), { timeout: 5000 })
+  await waitFor(() => expect(saves(tankobox.server).at(-1)).toMatchObject({ page: 1 }))
+  // And the comic is not asked for again and again once its file is the right one.
+  const asked = comicAsked(tankobox.server)
+  await pause(2500)
+  expect(comicAsked(tankobox.server)).toBe(asked)
+}, 15_000)
+
+test('a turn made in the old file never finishes the new one', async () => {
+  const tankobox = withPages()
+  swapped(tankobox, 3, 2)
+  const { user } = renderApp('/comics/1/read')
+  await showing('Page 1 of 24')
+
+  await user.keyboard('{ArrowRight}{ArrowRight}')
+
+  await waitFor(() => expect(where()).toBe('Page 3 of 3'), { timeout: 5000 })
+  await pause(700)
+  expect(saves(tankobox.server).filter((s) => s.finished || s.page === 2)).toEqual([])
+})
+
+test('where the file turns out not to have changed, the reader stops saying so', async () => {
+  const { server } = withPages()
+  let refused = false
+  server.on('GET', '/api/comics/1/pages/1', () => {
+    if (refused) return picture()
+    refused = true
+    return json({ detail: 'Changed.', code: 'file_changed' }, 409)
+  })
+  const { user } = renderApp('/comics/1/read')
+  await showing('Page 1 of 24')
+  await screen.findByText(/Loading it again/)
+
+  await user.keyboard('{ArrowRight}')
+
+  await showing('Page 2 of 24')
+  await waitFor(() => expect(screen.queryByText(/Loading it again/)).not.toBeInTheDocument())
+})
+
+/** A window that is small until it is enlarged. */
+function smallWindow() {
+  const query = Object.assign(new EventTarget(), { matches: true })
+  vi.stubGlobal('matchMedia', () => query)
+  return () =>
+    act(() => {
+      query.matches = false
+      query.dispatchEvent(new Event('change'))
+    })
+}
+
+test('View is closed when the window grows past needing it, and the controls can go', async () => {
+  vi.useFakeTimers({ shouldAdvanceTime: true })
+  const enlarge = smallWindow()
+  const { user } = await open()
+  await user.click(button('View'))
+
+  enlarge()
+
+  expect(button('View')).toHaveAttribute('aria-expanded', 'false')
+  await after(10_000)
+  expect(away()).toBe(true)
+})
+
+test('the window is called small by the same rule as the styles', () => {
+  expect(readFileSync(join(import.meta.dirname, '../styles.css'), 'utf8')).toContain(`@media ${SMALL}`)
 })
 
 /** Gives the stage the size of the window, and what is in it a place to be scrolled to. */
