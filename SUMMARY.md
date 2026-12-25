@@ -1,5 +1,19 @@
 # Summary
 
+## [2026-12-25 00:56] Commit Summary
+
+**Change Type:** Fix
+**Scope:** browser tests
+
+**Summary:**
+A browser test wheels over an open dialog and its backdrop and expects the page not to move.
+
+**Rationale:**
+jsdom has no layout, so only a browser shows it. It passes with the style rule added for the dialogs.
+
+**References:**
+- TODO.md: Review comments on the pull requests
+
 ## [2026-12-23 08:49] Commit Summary
 
 **Change Type:** Feature
