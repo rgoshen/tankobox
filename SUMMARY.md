@@ -1,5 +1,19 @@
 # Summary
 
+## [2026-12-23 07:04] Commit Summary
+
+**Change Type:** Feature
+**Scope:** container
+
+**Summary:**
+`compose.example.yml`; a CI job that builds the image on amd64 and arm64 runners and runs the container test; a weekly workflow that builds it without any cache and scans it for fixable vulnerabilities; and the rest of that test: a killed worker, stopping under load, recreating the container, running read-only with four capabilities, a changed PUID, `--user`, folders that can't be used, and the compose file as written.
+
+**Rationale:**
+The compose file binds to this computer only, mounts libraries read-only and allows 30 seconds to stop. The scan is not part of the pull request checks: their cached package layer would keep being reported after Debian had fixed it, and block unrelated changes. The weekly run installs the packages afresh. It reports only what has a fix, at high severity and above, and, like any scheduled workflow, runs only once it is on the default branch. Grype's version is pinned as well as the action. Nothing is pushed to a registry.
+
+**References:**
+- TODO.md: Feature, Part B first usable version (plan Task 17)
+
 ## [2026-12-25 00:13] Commit Summary
 
 **Change Type:** Docs

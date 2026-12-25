@@ -55,7 +55,7 @@ pnpm --dir web gen:api                                      # after changing the
 pnpm --dir web dev                                          # proxies /api to port 8080
 
 # Container
-bash tests/e2e/test_container.sh                            # builds the image and checks it
+bash tests/e2e/test_container.sh                            # builds the image and checks it, as CI does
 TANKOBOX_PLATFORM=linux/amd64 bash tests/e2e/test_container.sh   # or TANKOBOX_IMAGE=... to reuse one
 
 # End-to-end (planned, from Task 18)
@@ -92,7 +92,7 @@ Two interfaces keep the rest of the code independent of where and how comics are
 
 ## The container
 
-`Dockerfile` builds the web app, then the Python environment, then an image with neither Node nor uv. `entrypoint.sh` starts as root only to give `/config` to `PUID:PGID` (never `/libraries` or `/output`), then becomes that user with no capabilities before starting `tini`, so nothing keeps running as root and no capability is needed to stop it. With `--user` it does neither. `.dockerignore` leaves out everything it does not name: a new file the image needs must be added there. Raise a base image's version and digest together, and pnpm's version with `web/package.json`.
+`Dockerfile` builds the web app, then the Python environment, then an image with neither Node nor uv. `entrypoint.sh` starts as root only to give `/config` to `PUID:PGID` (never `/libraries` or `/output`), then becomes that user with no capabilities before starting `tini`, so nothing keeps running as root and no capability is needed to stop it. With `--user` it does neither. `.dockerignore` leaves out everything it does not name: a new file the image needs must be added there. Raise a base image's version and digest together, and pnpm's version with `web/package.json`. `compose.example.yml` runs it read-only with four capabilities, and the container test starts it as written.
 
 ## Rules that are easy to break
 

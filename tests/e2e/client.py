@@ -124,6 +124,25 @@ def scanned(name: str, count: str) -> None:
     check(total == int(count), f"{name} holds {total} comics, not {count}")
 
 
+def running_scan(name: str) -> None:
+    """Waits for the scan to be part way through, and prints its job id."""
+
+    def part_way() -> dict:
+        job = scan_of(name)
+        return job if job.get("state") == "running" and job["done"] >= 1 else {}
+
+    print(wait_for(part_way, f"the scan of {name} to be running")["id"])
+
+
+def finished(job: str) -> None:
+    def ended() -> dict:
+        found = next(j for j in fetch("GET", "/api/jobs") if j["id"] == int(job))
+        return found if found["state"] not in ("queued", "running") else {}
+
+    found = wait_for(ended, f"job {job}", 240)
+    check(found["state"] == "done", f"job {job} ended {found['state']}: {found['failures']}")
+
+
 def comics(library: str) -> list:
     return fetch("GET", f"/api/comics?library={library_id(library)}&limit=100")["items"]
 
@@ -151,6 +170,17 @@ def images(library: str, width: str) -> None:
         image(f"{base}/cover?{version}", f"the cover of {name}")
         image(f"{base}/pages/0?{version}", f"the first page of {name}")
         image(f"{base}/pages/0?width={width}&{version}", f"the resized first page of {name}")
+
+
+def draw(library: str, width: str, count: str) -> None:
+    """Asks for pages to be drawn, without minding how it goes: the server may be stopping."""
+    for comic in comics(library)[: int(count)]:
+        try:
+            request("GET", f"/api/comics/{comic['id']}/pages/0?width={width}")
+        except OSError:
+            return
+        except http.client.HTTPException:
+            return
 
 
 if __name__ == "__main__":

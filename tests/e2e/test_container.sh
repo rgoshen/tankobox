@@ -19,6 +19,10 @@ if [ -n "${TANKOBOX_PLATFORM:-}" ]; then
   PLATFORM_ARGS=(--platform "$TANKOBOX_PLATFORM")
 fi
 LIMITS=(--memory 3g --cpus 4)
+# The capabilities the entrypoint needs, and no more.
+HARDENED=(--read-only --tmpfs /tmp --cap-drop ALL --cap-add CHOWN --cap-add SETUID
+  --cap-add SETGID --cap-add DAC_READ_SEARCH --security-opt no-new-privileges:true)
+
 say() { printf '\n== %s\n' "$*"; }
 fail() {
   printf 'FAILED: %s\n' "$*" >&2
@@ -36,7 +40,12 @@ cleanup() {
   fi
   # shellcheck disable=SC2086 # one word for each container
   [ -z "$containers" ] || docker rm -f $containers >/dev/null
+  docker network rm "$RUN-compose_default" >/dev/null 2>&1 || true
   docker volume rm -f "$RUN-config" >/dev/null
+  if [ -d "$WORK/compose/config" ]; then
+    docker run --rm --name "$RUN-tidy" -v "$WORK/compose:/compose" --entrypoint rm "$IMAGE" \
+      -rf /compose/config || true
+  fi
   if [ -z "${TANKOBOX_IMAGE:-}" ]; then docker image rm -f "$IMAGE" >/dev/null 2>&1 || true; fi
   chmod -R u+w "$WORK" && rm -rf "$WORK"
   [ "$status" -eq 0 ] && printf '\nPASSED in %s s\n' "$SECONDS"
@@ -66,7 +75,7 @@ PY
 start() {
   name=$1
   shift
-  docker run -d --name "$name" "${LIMITS[@]}" -p 127.0.0.1::8080 "$@" \
+  docker run -d --name "$name" "${LIMITS[@]}" --stop-timeout 30 -p 127.0.0.1::8080 "$@" \
     "$IMAGE" >/dev/null
   client port "$(docker port "$name" 8080/tcp | head -1 | sed 's/.*://')"
 }
@@ -91,6 +100,18 @@ logged() {
     [ "$SECONDS" -lt "$deadline" ] || fail "$1 never logged: $2"
     sleep 1
   done
+}
+
+# Stops a container, and checks that it went by itself and said nothing of killing.
+stop() {
+  local began
+  began=$(now)
+  docker stop "$1" >/dev/null
+  STOP_SECONDS=$(since "$began")
+  [ "$(docker inspect -f '{{.State.ExitCode}}' "$1")" = 0 ] || fail "$1 did not exit with 0"
+  python3 -c "import sys; sys.exit($STOP_SECONDS >= 25)" || fail "stopping took $STOP_SECONDS s"
+  if docker logs "$1" 2>&1 | grep 'did not stop' >/dev/null; then fail "a process had to be killed"; fi
+  echo "stopped in $STOP_SECONDS s"
 }
 
 # "uid gid groups capabilities no-new-privileges pid command" for the processes of a
@@ -137,6 +158,10 @@ only_as() {
   echo "$listed" | awk -v uid="$2" -v gid="$3" -v nnp="${4:-1}" \
     '$1 != uid || $2 != gid || ($3 != "-" && $3 != gid) || $4 != "none" || $5 != nnp {exit 1}' ||
     fail "a process is not $2:$3, is in another group, has capabilities or can gain them"
+}
+
+worker_pid() {
+  processes "$1" | awk '/tankobox.cli worker/ {print $6}'
 }
 
 owned_by() {
@@ -256,9 +281,17 @@ docker run --rm --name "$RUN-make" "${LIMITS[@]}" --user "$(id -u):$(id -g)" -e 
   /tests/e2e/make_library.py /tests /out
 chmod -R a+rX "$WORK"
 libraries="$WORK/library"
-manifest "$libraries/comics" "$libraries/manga" >"$WORK/before"
+# Fails if a file or folder in a library is not as it was when last noted.
+note_libraries() {
+  manifest "$libraries/comics" "$libraries/manga" "$libraries/slow" >"$WORK/before"
+}
+unchanged() {
+  manifest "$libraries/comics" "$libraries/manga" "$libraries/slow" | diff "$WORK/before" - ||
+    fail "a library changed"
+}
+note_libraries
 MOUNTS=(-v "$RUN-config:/config" -v "$libraries/comics:/libraries/comics"
-  -v "$libraries/manga:/libraries/manga:ro"
+  -v "$libraries/manga:/libraries/manga:ro" -v "$libraries/slow:/libraries/slow"
   -e PUID=1234 -e PGID=2345 -e TZ=Asia/Tokyo)
 
 say "first start"
@@ -269,7 +302,7 @@ echo "healthy $(since "$began") s after docker run"
 logged "$RUN-main" "Setup code: "
 client setup "$(docker logs "$RUN-main" 2>&1 | sed -n 's/.*Setup code: \([^"]*\)".*/\1/p' | tail -1)"
 client web-app
-client folders comics manga
+client folders comics manga slow
 
 say "comics of every kind are scanned and served"
 client add Comics comics comics
@@ -301,8 +334,47 @@ echo "another user is told to run it as 1234:2345"
 reset_password "$RUN-main" --user 1234:2345
 owned_by "$RUN-main" 1234 2345
 
+say "a killed worker is restarted and its job runs again"
+client add Slow comics slow
+job=$(client running-scan Slow)
+before=$(worker_pid "$RUN-main")
+docker exec --user 1234 "$RUN-main" sh -c "kill -9 $before"
+logged "$RUN-main" "the worker process was killed by SIGKILL"
+# Found by its silence, a minute after the kill, and run again.
+client finished "$job"
+logged "$RUN-main" "job $job (scan) stopped reporting"
+client scanned Slow 26
+after=$(worker_pid "$RUN-main")
+[ -n "$after" ] && [ "$after" != "$before" ] || fail "the worker was not replaced"
+echo "worker $before became $after, and job $job finished"
+client images Slow 2400
+docker exec "$RUN-main" sh -c 'cat /sys/fs/cgroup/memory.peak' |
+  awk '{printf "peak memory while scanning and drawing large pages: %.0f MiB\n", $1 / 1048576}'
+
+say "stopping during a scan and while pages are drawn"
+unchanged
+cp "$libraries"/more/*.cbz "$libraries/slow/"
+note_libraries
+client scan Slow
+client running-scan Slow >/dev/null
+client draw Slow 1200 12 &
+drawing=$!
+sleep 1
+stop "$RUN-main"
+wait "$drawing"
+
+say "the data survives a new container"
+docker rm "$RUN-main" >/dev/null
+start "$RUN-second" "${MOUNTS[@]}"
+healthy "$RUN-second"
+client login
+client scanned Comics 4
+client scanned Slow 41
+say "stopping when idle"
+stop "$RUN-second"
+docker rm "$RUN-second" >/dev/null
+
 say "covers and pages copied into /config as root are given back"
-docker rm -f "$RUN-main" >/dev/null
 docker run --rm --name "$RUN-copy" -v "$RUN-config:/config" --entrypoint sh "$IMAGE" -c '
   set -e
   for folder in /config/thumbnails/* /config/cache/pages/*; do
@@ -315,6 +387,77 @@ owned_by "$RUN-restored" 1234 2345
 echo "given back"
 docker rm -f "$RUN-restored" >/dev/null
 
+say "read-only, with only the capabilities the entrypoint needs"
+# So that every cover and page has to be drawn again.
+docker run --rm --name "$RUN-clear" -v "$RUN-config:/config" --entrypoint rm "$IMAGE" \
+  -rf /config/cache /config/thumbnails
+start "$RUN-hardened" "${HARDENED[@]}" "${MOUNTS[@]}"
+healthy "$RUN-hardened"
+client login
+client images Comics 1200
+client images Manga 1200
+only_as "$RUN-hardened" 1234 2345
+reset_password "$RUN-hardened"
+owned_by "$RUN-hardened" 1234 2345
+# A link out of the configuration folder, for the next start to leave alone.
+docker exec --user 1234 "$RUN-hardened" ln -s /libraries/elsewhere /config/elsewhere
+stop "$RUN-hardened"
+docker rm "$RUN-hardened" >/dev/null
+
+say "a changed PUID is followed, without following links"
+start "$RUN-owner" "${HARDENED[@]}" -v "$RUN-config:/config" --tmpfs /libraries/elsewhere:mode=0755 \
+  -e PUID=5555 -e PGID=6666
+healthy "$RUN-owner"
+owned_by "$RUN-owner" 5555 6666
+[ "$(docker exec "$RUN-owner" stat -c %u /libraries/elsewhere)" = 0 ] ||
+  fail "a folder outside /config changed owner"
+only_as "$RUN-owner" 5555 6666
+docker rm -f "$RUN-owner" >/dev/null
+
+say "started as another user with --user"
+start "$RUN-user" --user 4321:4321 --tmpfs /config:mode=1777
+healthy "$RUN-user"
+# Docker decides about new privileges then, as the entrypoint changes nothing.
+only_as "$RUN-user" 4321 4321 0
+logged "$RUN-user" "there is no folder at /libraries"
+stop "$RUN-user"
+
+say "folders that can't be used are explained"
+if docker run --name "$RUN-unwritable" --user 4321:4321 --tmpfs /config:mode=0500 "$IMAGE" \
+  >"$WORK/unwritable" 2>&1; then fail "it started without a writable /config"; fi
+cat "$WORK/unwritable"
+grep -q "cannot write to /config" "$WORK/unwritable" || fail "/config was not named"
+if grep -q Traceback "$WORK/unwritable"; then fail "a traceback"; fi
+start "$RUN-locked" --tmpfs /config --tmpfs /libraries/locked:mode=0700
+healthy "$RUN-locked"
+logged "$RUN-locked" "may not read /libraries/locked"
+docker rm -f "$RUN-locked" >/dev/null
+
+say "the compose example starts as written"
+mkdir -p "$WORK/compose/comics" "$WORK/compose/manga"
+cp "$ROOT/compose.example.yml" "$WORK/compose/compose.yml"
+published=$(docker compose -f "$WORK/compose/compose.yml" config)
+echo "$published" | grep -A4 'ports:' | grep "host_ip: 127.0.0.1" >/dev/null ||
+  fail "it does not bind to 127.0.0.1 only"
+# Only what would collide with something else on this machine is changed: the name of the image
+# and the port.
+cat >"$WORK/compose/test.yml" <<YAML
+services:
+  tankobox:
+    image: $IMAGE
+    ports: !override
+      - "127.0.0.1::8080"
+YAML
+compose() {
+  docker compose -p "$RUN-compose" -f "$WORK/compose/compose.yml" -f "$WORK/compose/test.yml" "$@"
+}
+compose up -d --no-build --quiet-pull >/dev/null 2>&1 || compose up -d --no-build
+healthy "$RUN-compose-tankobox-1"
+client port "$(compose port tankobox 8080 | sed 's/.*://')"
+client web-app
+only_as "$RUN-compose-tankobox-1" 1000 1000
+stop "$RUN-compose-tankobox-1"
+compose down >/dev/null 2>&1
+
 say "no library file was changed"
-manifest "$libraries/comics" "$libraries/manga" | diff "$WORK/before" - ||
-  fail "a library changed"
+unchanged
