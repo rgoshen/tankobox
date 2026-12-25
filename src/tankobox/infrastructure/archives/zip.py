@@ -3,14 +3,13 @@
 import zipfile
 from typing import BinaryIO
 
+from tankobox.application.ports.comics import Limits, UnreadableComic
 from tankobox.domain.comic import ComicFormat
 from tankobox.infrastructure.archives.base import (
     CHUNK,
-    ComicReader,
+    ArchiveReader,
     Entry,
     GuardedStream,
-    Limits,
-    UnreadableComic,
     translated,
 )
 
@@ -82,7 +81,7 @@ def _name(info: zipfile.ZipInfo) -> str:
     return original
 
 
-class ZipReader(ComicReader):
+class ZipReader(ArchiveReader):
     format = ComicFormat.CBZ
 
     def __init__(self, archive: zipfile.ZipFile, stream: GuardedStream, limits: Limits) -> None:

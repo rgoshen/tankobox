@@ -22,7 +22,7 @@ from contextlib import contextmanager
 from dataclasses import dataclass
 from pathlib import Path
 
-from tankobox.infrastructure.archives import (
+from tankobox.application.ports.comics import (
     AbortedError,
     DecoderStoppedError,
     MissingToolError,

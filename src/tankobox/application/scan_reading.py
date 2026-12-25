@@ -11,16 +11,16 @@ from dataclasses import dataclass, field
 from itertools import islice
 
 from tankobox.application.listing import FORMATS, extension
-from tankobox.application.ports.images import CoverStore, Drawing
-from tankobox.domain.comic import ComicFormat
-from tankobox.infrastructure.archives import (
+from tankobox.application.ports.comics import (
     ComicReader,
     MissingToolError,
     NeedsLocalFile,
+    OpenComic,
+    ParseComicInfo,
     UnreadableComic,
-    open_comic,
 )
-from tankobox.infrastructure.comicinfo import parse_comicinfo
+from tankobox.application.ports.images import CoverStore, Drawing
+from tankobox.domain.comic import ComicFormat
 from tankobox.infrastructure.safe_path import PathOutsideRoot
 from tankobox.infrastructure.storage import DiskFile, Storage, StorageUnavailable
 
@@ -57,10 +57,10 @@ class Failed:
     check_storage: bool = False
 
 
-def _comicinfo(comic: ComicReader) -> tuple[dict[str, str], str | None]:
+def _comicinfo(comic: ComicReader, parse: ParseComicInfo) -> tuple[dict[str, str], str | None]:
     try:
         xml = comic.comicinfo()
-        return ({} if xml is None else parse_comicinfo(xml)), None
+        return ({} if xml is None else parse(xml)), None
     except UnreadableComic as error:
         return {}, f"Its ComicInfo.xml was not used: {error.reason}."
 
@@ -101,6 +101,8 @@ def _read_comic(
     file: DiskFile,
     covers: CoverStore,
     drawing: Drawing,
+    open_comic: OpenComic,
+    parse_comicinfo: ParseComicInfo,
     stopped: Callable[[], bool],
 ) -> Read | Failed:
     by_name = FORMATS.get(extension(file.disk_path), ComicFormat.FOLDER)
@@ -108,7 +110,7 @@ def _read_comic(
         try:
             with open_comic(storage.source(file.disk_path)) as comic:
                 fingerprint = comic.fingerprint()
-                metadata, note = _comicinfo(comic)
+                metadata, note = _comicinfo(comic, parse_comicinfo)
                 _cover(comic, covers, drawing, fingerprint, file.relative_path, stopped)
                 return Read(file, comic.format, fingerprint, len(comic.pages), metadata, note)
         except NeedsLocalFile as error:
@@ -135,6 +137,8 @@ def read_all(
     files: Sequence[DiskFile],
     covers: CoverStore,
     drawing: Drawing,
+    open_comic: OpenComic,
+    parse_comicinfo: ParseComicInfo,
     check: Callable[[], None],
 ) -> Iterator[Read | Failed]:
     """Reads the files, a few at a time. ``check`` raises if the job should not carry on, which
@@ -147,7 +151,16 @@ def read_all(
         while True:
             for file in islice(waiting, _IN_FLIGHT - len(running)):
                 running.add(
-                    pool.submit(_read_comic, storage, file, covers, drawing, stopped.is_set)
+                    pool.submit(
+                        _read_comic,
+                        storage,
+                        file,
+                        covers,
+                        drawing,
+                        open_comic,
+                        parse_comicinfo,
+                        stopped.is_set,
+                    )
                 )
             if not running:
                 return

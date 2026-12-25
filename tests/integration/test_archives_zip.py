@@ -21,13 +21,9 @@ from factories import (
     page_image,
     page_name,
 )
+from tankobox.application.ports.comics import ComicSource, Limits, UnreadableComic
 from tankobox.domain.comic import ComicFormat
-from tankobox.infrastructure.archives import (
-    ComicSource,
-    Limits,
-    UnreadableComic,
-    open_comic,
-)
+from tankobox.infrastructure.archives import open_comic
 
 
 def test_cbz_index_and_cover_read_a_small_part_of_the_file(tmp_path: Path) -> None:

@@ -1,5 +1,33 @@
 # Summary
 
+## [2026-12-23 01:50] Commit Summary
+
+**Change Type:** Refactor
+**Scope:** scanning, images, wiring
+
+**Summary:**
+`ImageService`, the cover job and the scanner take the opener, and the scanner the `ComicInfo.xml` parser, as arguments; `web` and `worker` pass `open_comic` and `parse_comicinfo`. `application` no longer imports either, and the layer test's list shrinks. The tests change only how they build these and where they patch the opener.
+
+**Rationale:**
+They are passed in as the unit of work and drawing already are. Two plain callables are enough, so no object was made to hold them.
+
+**References:**
+- TODO.md: Refactor, application ports, phase 7
+
+## [2026-12-23 01:48] Commit Summary
+
+**Change Type:** Refactor
+**Scope:** comics
+
+**Summary:**
+Adds `application/ports/comics.py` with the errors reading a comic raises, `Limits`, `ComicSource`, and the `ComicReader`, `OpenComic` and `ParseComicInfo` protocols. The readers' base class in `infrastructure/archives` is now `ArchiveReader`, and the archive package exports only `open_comic`. Every importer changed, with no re-export left. No definition changed.
+
+**Rationale:**
+What callers handle belongs to the application, so that it can be written without the archive libraries. The base class stays with the readers, as it reads and translates errors. Nothing is wired differently yet.
+
+**References:**
+- TODO.md: Refactor, application ports, phase 7
+
 ## [2026-12-23 01:10] Commit Summary
 
 **Change Type:** Docs

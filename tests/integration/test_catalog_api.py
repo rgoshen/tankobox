@@ -19,6 +19,8 @@ from tankobox.application import scanning
 from tankobox.application.jobs import Job, JobContext, JobQueue, Lane
 from tankobox.config import Settings
 from tankobox.domain.comic import FileStatus, LibraryType
+from tankobox.infrastructure import archives
+from tankobox.infrastructure.comicinfo import parse_comicinfo
 from tankobox.infrastructure.db import session_factory, upgrade, write_transaction
 from tankobox.infrastructure.image_drawing import CoverFiles, PillowDrawing
 from tankobox.infrastructure.jxl import Jxl
@@ -83,6 +85,8 @@ class Catalog:
             uow=SqliteUnitOfWork(self.sessions),
             covers=CoverFiles(self.settings.config_dir),
             drawing=PillowDrawing(Jxl()),
+            open_comic=archives.open_comic,
+            parse_comicinfo=parse_comicinfo,
             libraries_dir=self.settings.libraries_dir,
         )
         self.queue.finish(job)

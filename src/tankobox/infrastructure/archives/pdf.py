@@ -7,15 +7,9 @@ from io import BytesIO
 
 import pypdfium2  # type: ignore[import-untyped]
 
+from tankobox.application.ports.comics import Limits, UnreadableComic
 from tankobox.domain.comic import ComicFormat
-from tankobox.infrastructure.archives.base import (
-    CHUNK,
-    ComicReader,
-    Entry,
-    GuardedStream,
-    Limits,
-    UnreadableComic,
-)
+from tankobox.infrastructure.archives.base import CHUNK, ArchiveReader, Entry, GuardedStream
 
 DPI = 200
 # A page of more pixels than this at 200 dpi is drawn smaller, to bound the memory: about 200 MB.
@@ -29,7 +23,7 @@ _SCALE = DPI / 72
 _PDFIUM = threading.RLock()
 
 
-class PdfReader(ComicReader):
+class PdfReader(ArchiveReader):
     format = ComicFormat.PDF
 
     def __init__(self, stream: GuardedStream, limits: Limits) -> None:

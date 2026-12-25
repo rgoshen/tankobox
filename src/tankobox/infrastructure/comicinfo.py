@@ -4,7 +4,7 @@ import codecs
 import re
 from xml.etree import ElementTree
 
-from tankobox.infrastructure.archives import UnreadableComic
+from tankobox.application.ports.comics import UnreadableComic
 
 # The simple elements of the ComicInfo 2.1 schema. ``Pages`` describes images and is not read.
 FIELDS = frozenset(

@@ -28,12 +28,9 @@ from factories import (
     page_image,
     page_name,
 )
+from tankobox.application.ports.comics import ComicSource, UnreadableComic
 from tankobox.domain.comic import ComicFormat
-from tankobox.infrastructure.archives import (
-    ComicSource,
-    UnreadableComic,
-    open_comic,
-)
+from tankobox.infrastructure.archives import open_comic
 from tankobox.infrastructure.archives.zip import ZipReader
 
 

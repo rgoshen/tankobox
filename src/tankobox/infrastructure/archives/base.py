@@ -1,11 +1,8 @@
-"""What every comic reader shares: errors, limits, the entry list and the fingerprint.
+"""What every comic reader shares: the entry list, the fingerprint and error translation.
 
 Comic files are untrusted. Readers enforce ``Limits`` on the bytes they really get, and never
-write anything using a name taken from an archive.
-
-Callers tell a damaged file from a library that has gone away by the exception. ``UnreadableComic``
-means the file was read and is not a usable comic. An ``OSError`` (a disconnected share, a file that
-disappeared or may not be opened) is passed on as it is: it says nothing about the comic.
+write anything using a name taken from an archive. What callers see of a reader, and what it
+raises, is in ``application.ports.comics``.
 """
 
 import errno
@@ -18,10 +15,15 @@ from collections import defaultdict
 from collections.abc import Callable, Generator, Iterable, Iterator
 from contextlib import AbstractContextManager, contextmanager
 from dataclasses import dataclass
-from pathlib import Path
 from types import TracebackType
 from typing import BinaryIO, Self
 
+from tankobox.application.ports.comics import (
+    Limits,
+    ToolError,
+    UnpackTimeoutError,
+    UnreadableComic,
+)
 from tankobox.domain.comic import ComicFormat
 from tankobox.domain.pages import page_entries, split_name
 
@@ -30,71 +32,6 @@ log = logging.getLogger(__name__)
 CHUNK = 64 * 1024
 # A real ComicInfo.xml is a few kilobytes.
 MAX_COMICINFO_BYTES = 4 * 1024 * 1024
-
-
-class UnreadableComic(Exception):  # noqa: N818 (the name the design uses)
-    """The file is damaged, unsupported or unsafe to read. ``reason`` can be shown to the user."""
-
-    def __init__(self, reason: str) -> None:
-        super().__init__(reason)
-        self.reason = reason
-
-
-class NeedsLocalFile(UnreadableComic):
-    """This kind of comic can't be read from a stream. It says nothing about the file."""
-
-
-class PageChangedError(UnreadableComic):
-    """The page is not the one the comic's fingerprint was made from."""
-
-
-class UnpackTimeoutError(UnreadableComic):
-    """Unpacking took too long, which a slow or busy machine can do to a good comic."""
-
-    def __init__(self) -> None:
-        super().__init__("unpacking it took too long")
-
-
-class ToolError(RuntimeError):
-    """Something of ours went wrong while reading. It says nothing about the comic."""
-
-
-class AbortedError(ToolError):
-    """The reader was told to stop, from another thread."""
-
-
-class DecoderStoppedError(ToolError):
-    """A decoding program was killed from outside, or had no room to write in."""
-
-
-class MissingToolError(ToolError):
-    """A program Tankobox needs is not installed. It says nothing about the comic."""
-
-
-@dataclass(frozen=True)
-class Limits:
-    max_entries: int = 10_000
-    max_unpacked_bytes: int = 8 * 1024**3
-    max_page_bytes: int = 256 * 1024**2
-    max_pixels: int = 200_000_000
-    # An archive's own list of its files, which is read whole before anything in it.
-    max_index_bytes: int = 4 * 1024**2
-
-
-@dataclass(frozen=True)
-class ComicSource:
-    """A comic file. ``open`` returns a new seekable binary stream, which the reader closes.
-
-    ``local_path`` is None when the file is only reachable through the stream, as cloud files are.
-    """
-
-    name: str
-    open: Callable[[], BinaryIO]
-    local_path: Path | None
-
-    @classmethod
-    def local(cls, path: Path) -> Self:
-        return cls(path.name, lambda: path.open("rb"), path)
 
 
 @dataclass(frozen=True)
@@ -229,13 +166,8 @@ def _comicinfo_entry(entries: Iterable[Entry]) -> Entry | None:
     return min(found, key=lambda item: item[:2])[2] if found else None
 
 
-class ComicReader(ABC):
-    """An open comic. Use as a context manager. ``pages`` names the pages in reading order.
-
-    Every method raises ``UnreadableComic`` for a bad file, passes on ``OSError`` for a storage
-    failure (see the module docstring), and raises ``ToolError`` for a fault of ours,
-    ``MissingToolError`` among them.
-    """
+class ArchiveReader(ABC):
+    """A ``ComicReader``, apart from how each format lists and reads its entries."""
 
     format: ComicFormat
     pages: list[str]

@@ -27,7 +27,8 @@ from py7zr.properties import (
     PROPERTY,
 )
 
-from tankobox.infrastructure.archives.base import GuardedStream, Limits, UnreadableComic
+from tankobox.application.ports.comics import Limits, UnreadableComic
+from tankobox.infrastructure.archives.base import GuardedStream
 
 # Decoders that give no more than they are asked for.
 _COMPRESSORS = frozenset({FILTER_COPY, FILTER_LZMA, FILTER_LZMA2, FILTER_BZIP2})

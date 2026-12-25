@@ -38,6 +38,7 @@ from tankobox.application.jobs import JobQueue
 from tankobox.application.libraries import LibraryError, LibraryService
 from tankobox.application.ports.unit_of_work import DatabaseBusy
 from tankobox.config import Settings
+from tankobox.infrastructure.archives import open_comic
 from tankobox.infrastructure.db import is_locked, make_engine, session_factory
 from tankobox.infrastructure.image_drawing import CoverFiles, PillowDrawing
 from tankobox.infrastructure.jxl import Jxl
@@ -369,6 +370,7 @@ def create_app(settings: Settings) -> FastAPI:
         covers=CoverFiles(settings.config_dir),
         drawing=PillowDrawing(jxl),
         jxl=jxl,
+        open_comic=open_comic,
         libraries_dir=settings.libraries_dir,
     )
     app.state.limiter = RateLimiter()

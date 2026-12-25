@@ -42,6 +42,15 @@ from tankobox.application.image_errors import (
 )
 from tankobox.application.jobs import JobQueue, Lane
 from tankobox.application.libraries import queue_scan
+from tankobox.application.ports.comics import (
+    AbortedError,
+    ComicReader,
+    Limits,
+    MissingToolError,
+    OpenComic,
+    UnpackTimeoutError,
+    UnreadableComic,
+)
 from tankobox.application.ports.images import (
     CoverStore,
     Drawing,
@@ -54,15 +63,6 @@ from tankobox.application.ports.unit_of_work import DatabaseFull, UnitOfWork
 from tankobox.domain import image_rules
 from tankobox.domain.comic import ComicFormat, FileStatus
 from tankobox.domain.image_rules import CONVERTED, MEDIA_TYPES, PageImage, Served, showable
-from tankobox.infrastructure.archives import (
-    AbortedError,
-    ComicReader,
-    Limits,
-    MissingToolError,
-    UnpackTimeoutError,
-    UnreadableComic,
-    open_comic,
-)
 from tankobox.infrastructure.safe_path import PathOutsideRoot
 
 log = logging.getLogger(__name__)
@@ -125,6 +125,7 @@ class ImageService:
         covers: CoverStore,
         drawing: Drawing,
         jxl: JxlDecoder,
+        open_comic: OpenComic,
         libraries_dir: Path,
     ) -> None:
         """``cache`` is this process's alone, and ``close`` stops ``jxl`` for good."""
@@ -132,6 +133,7 @@ class ImageService:
         self._queue = queue
         self._covers = covers
         self._drawing = drawing
+        self._open_comic = open_comic
         self._libraries_dir = libraries_dir
         self.limits = Limits()
         self.cache = cache
@@ -394,7 +396,7 @@ class ImageService:
             try:
                 source = ref.storage.source(ref.disk_path)
                 before = _file_stamp(source.local_path)
-                with open_comic(source, self.limits) as comic, self._reading(comic):
+                with self._open_comic(source, self.limits) as comic, self._reading(comic):
                     if comic.fingerprint() != ref.fingerprint:
                         self._changed(ref)
                     for index, data in self._read(comic, unpack):

@@ -23,6 +23,7 @@ from tankobox.application.catalog import Documents
 from tankobox.application.jobs import JobContext, JobQueue
 from tankobox.application.libraries import queue_scan
 from tankobox.application.listing import find_comics, nfc
+from tankobox.application.ports.comics import OpenComic, ParseComicInfo
 from tankobox.application.ports.images import CoverStore, Drawing
 from tankobox.application.ports.scanning import (
     FileContent,
@@ -185,6 +186,8 @@ class _Scan:
         uow: UnitOfWork[ScanRepositories],
         covers: CoverStore,
         drawing: Drawing,
+        open_comic: OpenComic,
+        parse_comicinfo: ParseComicInfo,
         storage: Storage,
         library_id: int,
     ) -> None:
@@ -192,6 +195,8 @@ class _Scan:
         self.uow = uow
         self.covers = covers
         self.drawing = drawing
+        self.open_comic = open_comic
+        self.parse_comicinfo = parse_comicinfo
         self.storage = storage
         self.library_id = library_id
         self.known: dict[str, KnownRecord] = {}
@@ -315,7 +320,15 @@ class _Scan:
     def _read(self, files: list[DiskFile]) -> None:
         total = len(files)
         with closing(
-            read_all(self.storage, files, self.covers, self.drawing, self.ctx.raise_if_cancelled)
+            read_all(
+                self.storage,
+                files,
+                self.covers,
+                self.drawing,
+                self.open_comic,
+                self.parse_comicinfo,
+                self.ctx.raise_if_cancelled,
+            )
         ) as results:  # type: ignore[type-var]
             for done, result in enumerate(results, 1):
                 self._sort(result)
@@ -598,6 +611,8 @@ def scan_library(
     uow: UnitOfWork[ScanRepositories],
     covers: CoverStore,
     drawing: Drawing,
+    open_comic: OpenComic,
+    parse_comicinfo: ParseComicInfo,
     libraries_dir: Path,
 ) -> None:
     """The ``scan`` job: ``payload`` names the ``library_id``. Changes no library file."""
@@ -607,7 +622,7 @@ def scan_library(
         if library is None:
             return
         storage = storage_for(library.location, libraries_dir)
-    scan = _Scan(ctx, uow, covers, drawing, storage, library_id)
+    scan = _Scan(ctx, uow, covers, drawing, open_comic, parse_comicinfo, storage, library_id)
     try:
         scan.run()
     except _OfflineError as offline:

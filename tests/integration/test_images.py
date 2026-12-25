@@ -19,26 +19,22 @@ from sqlalchemy.exc import OperationalError
 
 from archive_support import DATA, MAKERS, RAR_MAKERS, require_unar
 from factories import comic_files, make_cb7, make_cbz, make_folder, make_pdf, page_image
-from tankobox.application import cover_job, images
+from tankobox.application import images
 from tankobox.application.cover_job import make_missing_cover
 from tankobox.application.images import ImageService
 from tankobox.application.jobs import JobContext, JobQueue, Lane
+from tankobox.application.ports.comics import Limits, MissingToolError, ToolError, UnreadableComic
 from tankobox.application.ports.unit_of_work import DatabaseFull
 from tankobox.application.scanning import scan_library
 from tankobox.config import Settings
 from tankobox.domain import image_rules
 from tankobox.domain.comic import FileStatus, LibraryStatus, LibraryType
-from tankobox.infrastructure import image_drawing
-from tankobox.infrastructure.archives import (
-    Limits,
-    MissingToolError,
-    ToolError,
-    UnreadableComic,
-    rar,
-)
+from tankobox.infrastructure import archives, image_drawing
+from tankobox.infrastructure.archives import rar
 from tankobox.infrastructure.archives.folder import FolderReader
 from tankobox.infrastructure.archives.rar import RarReader
 from tankobox.infrastructure.archives.zip import ZipReader
+from tankobox.infrastructure.comicinfo import parse_comicinfo
 from tankobox.infrastructure.db import session_factory, upgrade
 from tankobox.infrastructure.image_drawing import CoverFiles, PillowDrawing, cover_path
 from tankobox.infrastructure.jxl import Jxl
@@ -112,6 +108,8 @@ class Scanned:
             uow=SqliteUnitOfWork(self.sessions),
             covers=CoverFiles(self.settings.config_dir),
             drawing=PillowDrawing(Jxl()),
+            open_comic=archives.open_comic,
+            parse_comicinfo=parse_comicinfo,
             libraries_dir=self.settings.libraries_dir,
         )
         self.queue.finish(job)
@@ -399,7 +397,7 @@ def test_a_matching_etag_answers_304_without_any_work(
     admin_client: TestClient, comic: Comic, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     etag = f'"{comic.fingerprint}-0-800"'
-    monkeypatch.setattr(images, "open_comic", None)  # calling it would fail
+    monkeypatch.setattr(admin_client.app.state.images, "_open_comic", None)  # calling it would fail
 
     for header in (etag, f'"other", W/{etag}'):
         response = admin_client.get(
@@ -762,7 +760,7 @@ def test_a_missing_tool_gives_its_own_error(
     def missing(*args: object) -> None:
         raise MissingToolError("unar is not installed")
 
-    monkeypatch.setattr(images, "open_comic", missing)
+    monkeypatch.setattr(admin_client.app.state.images, "_open_comic", missing)
 
     assert error_of(admin_client.get(url(comic, 0))) == (503, "tool_missing")
 
@@ -897,6 +895,7 @@ def run_cover_job(scan: Scanned) -> None:
         uow=SqliteUnitOfWork(scan.sessions),
         covers=CoverFiles(scan.settings.config_dir),
         drawing=PillowDrawing(Jxl()),
+        open_comic=archives.open_comic,
         libraries_dir=scan.settings.libraries_dir,
     )
     scan.queue.finish(job)
@@ -983,7 +982,7 @@ def test_a_passing_failure_is_reported_and_tried_again_later(
     def missing(*args: object) -> None:
         raise MissingToolError("unar is not installed")
 
-    monkeypatch.setattr(cover_job, "open_comic", missing)
+    monkeypatch.setattr(archives, "open_comic", missing)
     run_cover_job(scan)
 
     assert error_of(admin_client.get(cover_url(comic))) == (503, "tool_missing")
