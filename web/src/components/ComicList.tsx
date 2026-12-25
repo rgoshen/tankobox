@@ -184,8 +184,10 @@ function SortButton({ sort, list, says }: SortProps) {
   useEffect(() => {
     if (pressedRef.current !== sort) return
     pressedRef.current = undefined
-    // Only if nothing has it: the person may have gone on to type while the list loaded.
-    if (document.activeElement === document.body) button.current!.focus({ preventScroll: true })
+    // Only if nothing has it, or the heading, where trying again after a failure leaves it: the
+    // person may have gone on to type while the list loaded.
+    const at = document.activeElement!
+    if (at === document.body || at.matches('main h1')) button.current!.focus({ preventScroll: true })
   }, [pressedRef, sort])
   return (
     <button

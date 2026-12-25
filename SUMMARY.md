@@ -1,5 +1,22 @@
 # Summary
 
+## [2026-12-25 00:26] Commit Summary
+
+**Change Type:** Fix
+**Scope:** list sorting
+
+**Summary:**
+The header pressed also takes the focus from the page's heading, where Try again leaves it.
+
+**Rationale:**
+Focus anywhere else is still left alone.
+
+**Bug Fix Context (if applicable):**
+The header took the focus back only from the body, so not after a failed sort was tried again.
+
+**References:**
+- TODO.md: Review comments on the pull requests
+
 ## [2026-12-23 22:51] Commit Summary
 
 **Change Type:** Fix

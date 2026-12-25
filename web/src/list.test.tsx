@@ -365,3 +365,19 @@ test.each([
 
   expect((row(/Comic 2/) as HTMLElement).style.height).toBe(height)
 })
+
+test('a header pressed for a sort that failed has the focus once trying again works', async () => {
+  const { server, user } = shelf()
+  await screen.findByRole('link', { name: /Comic 2/ })
+  let broken = true
+  server.on('GET', '/api/comics', () =>
+    broken ? json({ detail: 'Broken.' }, 500) : json({ total: 3, items: server.comics }),
+  )
+  await user.click(screen.getByRole('button', { name: 'Date added' }))
+  const again = await screen.findByRole('button', { name: 'Try again' })
+
+  broken = false
+  await user.click(again)
+
+  await waitFor(() => expect(screen.getByRole('button', { name: /Date added/ })).toHaveFocus())
+})
