@@ -21,9 +21,12 @@ FIELDS = frozenset(
 # The encodings real files declare, by Python's name for each, and the codec to read it with.
 # The file chooses the name, and some of Python's codecs take minutes on a small input, so no
 # other is ever run.
+# The single-byte ones are tables that decode in linear time. There is no ISO 8859-12.
+_SINGLE_BYTE = [f"iso8859-{part}" for part in range(1, 17) if part != 12] + [
+    f"cp125{page}" for page in range(9)
+]
 _ENCODINGS = {
-    name: name
-    for name in ("utf-8", "utf-16", "utf-16-le", "utf-16-be", "ascii", "iso8859-1", "cp1252")
+    name: name for name in ("utf-8", "utf-16", "utf-16-le", "utf-16-be", "ascii", *_SINGLE_BYTE)
 } | {
     "cp932": "cp932",
     # What Windows calls Shift-JIS has more characters than the standard does.

@@ -12,7 +12,7 @@ import re
 import stat
 import unicodedata
 from collections.abc import Callable, Iterable, Iterator
-from contextlib import contextmanager, suppress
+from contextlib import AbstractContextManager, contextmanager, suppress
 from dataclasses import dataclass
 from enum import StrEnum
 from pathlib import Path, PurePosixPath
@@ -101,6 +101,14 @@ class Storage(Protocol):
 
         Ending normally means the listing is complete: a backend must raise instead if it loses
         the storage, or a folder is replaced, part way.
+        """
+
+    def hold_root(self) -> AbstractContextManager[Callable[[], None]]:
+        """Holds on to the folder that is the root now, for as long as the block runs.
+
+        What it gives raises ``StorageUnavailable`` once another folder is found at the root,
+        such as the one a share was mounted on, however much is in it. Both raise it if the root
+        can't be read.
         """
 
     def source(self, disk_path: str) -> ComicSource:
@@ -229,7 +237,8 @@ class _Tree:
     that, only the device is compared, which still changes when a share is mounted or unmounted.
 
     A share mounted below the root can drop between its parent's listing and its own. That shows
-    in the device alone, as numbers noted that long ago may since have been forgotten.
+    in the device alone, as numbers noted that long ago may since have been forgotten: what is
+    opened is then on the device of a folder above the share, not on the one it was listed on.
     """
 
     def __init__(self, root: Path) -> None:
@@ -237,6 +246,11 @@ class _Tree:
         self._descriptor = os.open(root, _FOLDER)
         self._numbered = True
         self._numbered = self._same(root.stat(), os.fstat(self._descriptor))
+
+    @property
+    def root(self) -> Path:
+        """The path that was opened, with any link resolved."""
+        return self._root
 
     def close(self) -> None:
         # After a forced unmount even this can fail, and it changes nothing about the listing.
@@ -258,12 +272,12 @@ class _Tree:
             raise StorageUnavailable(_CHANGED)
 
     def read(
-        self, folder: str, listed: os.stat_result | None, parent_device: int | None
+        self, folder: str, listed: os.stat_result | None, above: frozenset[int]
     ) -> tuple[list[tuple[str, os.stat_result]], int, int]:
         """``_examine`` for a folder, and the device it is on.
 
-        ``listed`` is what its parent's listing said it was, and ``parent_device`` where that
-        parent is.
+        ``listed`` is what its parent's listing said it was, and ``above`` the devices of the
+        folders from the root to that parent.
         """
         try:
             with _open_below(self._descriptor, folder) as descriptor:
@@ -282,9 +296,9 @@ class _Tree:
             if error.errno in (errno.ENOTDIR, errno.ELOOP):
                 raise StorageUnavailable(_CHANGED) from error
             raise _unavailable(error) from error
-        # A share mounted here that drops leaves the folder it was mounted on, which is on the
-        # parent's device, whatever it holds.
-        if listed is not None and listed.st_dev != parent_device and opened.st_dev == parent_device:
+        # A share that drops leaves the folder it was mounted on, or one below that of the same
+        # name, which is on the device of a folder further up, whatever it holds.
+        if listed is not None and opened.st_dev != listed.st_dev and opened.st_dev in above:
             raise StorageUnavailable(_CHANGED)
         return found, links, opened.st_dev
 
@@ -336,6 +350,30 @@ class LocalStorage:
 
     def walk(self, skipped: Callable[[Skipped], None] | None = None) -> Iterator[DiskFile]:
         report = skipped or _log_skipped
+        with self._tree() as tree:
+            yield from self._walk_tree(tree, report)
+
+    @contextmanager
+    def hold_root(self) -> Iterator[Callable[[], None]]:
+        with self._tree() as tree:
+
+            def same_root() -> None:
+                # A root that is a link may lead elsewhere now, while the folder it led to,
+                # which is what was opened, is as it was.
+                try:
+                    root = self._root()
+                except StorageUnavailable:
+                    raise
+                except OSError as error:
+                    raise _unavailable(error) from error
+                if root != tree.root:
+                    raise StorageUnavailable(_CHANGED)
+                tree.check_root()
+
+            yield same_root
+
+    @contextmanager
+    def _tree(self) -> Iterator[_Tree]:
         try:
             tree = _Tree(self._root())
         except StorageUnavailable:
@@ -343,19 +381,19 @@ class LocalStorage:
         except OSError as error:
             raise _unavailable(error) from error
         try:
-            yield from self._walk_tree(tree, report)
+            yield tree
         finally:
             tree.close()
 
     def _walk_tree(self, tree: _Tree, report: Callable[[Skipped], None]) -> Iterator[DiskFile]:
         seen: set[str] = set()
         links = 0
-        # Each folder to read, with what its parent's listing said and the parent's device.
-        pending: list[tuple[str, os.stat_result | None, int | None]] = [("", None, None)]
+        # Each folder to read, with what its parent's listing said and the devices above it.
+        pending: list[tuple[str, os.stat_result | None, frozenset[int]]] = [("", None, frozenset())]
         while pending:
-            folder, listed, parent_device = pending.pop()
+            folder, listed, above = pending.pop()
             # The whole folder is examined and checked before any of it is passed on.
-            found, skipped_links, device = tree.read(folder, listed, parent_device)
+            found, skipped_links, device = tree.read(folder, listed, above)
             links += skipped_links
             subfolders = []
             for name, status in found:
@@ -364,7 +402,7 @@ class LocalStorage:
                     printable = path.encode(errors="backslashreplace").decode()
                     report(Skipped(printable, "Its name is not valid UTF-8. Rename it."))
                 elif stat.S_ISDIR(status.st_mode):
-                    subfolders.append((path, status, device))
+                    subfolders.append((path, status, above | {device}))
                 elif (relative := _nfc(path)) in seen:
                     reason = (
                         "Another file has the same name, written with different Unicode"

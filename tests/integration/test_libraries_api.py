@@ -610,3 +610,29 @@ def test_a_reused_id_gets_a_scan_of_its_own(
     new = scan_job(queue)
     assert new.id != old.id
     assert new.payload == {"library_id": library_id}
+
+
+def test_confirming_missing_comics_queues_a_scan(
+    admin_client: TestClient, libraries: Path, engine: Engine, queue: JobQueue
+) -> None:
+    library_id = added(admin_client, libraries, "a")
+    queue.cancel(scan_job(queue).id)
+    url = f"/api/libraries/{library_id}/confirm-missing"
+    assert admin_client.post(url).status_code == 409
+    with write_transaction(session_factory(engine)) as session:
+        library = session.get_one(Library, library_id)
+        library.pending_missing, library.waiting_ids = 2, [4, 7]
+    assert listed(admin_client)[0]["pending_missing"] == 2
+
+    response = admin_client.post(url)
+
+    assert response.status_code == 202
+    job = scan_job(queue)
+    assert response.json() == {"job_id": job.id}
+    assert (job.kind, job.payload) == ("scan", {"library_id": library_id})
+    with session_factory(engine)() as session:
+        assert session.get_one(Library, library_id).approved_ids == [4, 7]
+
+
+def test_confirming_an_unknown_library_is_not_found(admin_client: TestClient) -> None:
+    assert admin_client.post("/api/libraries/99/confirm-missing").status_code == 404

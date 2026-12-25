@@ -2,6 +2,353 @@
 
 ## [2026-12-25 09:00] Commit Summary
 
+**Change Type:** Fix
+**Scope:** scan
+
+**Summary:**
+A scan holds the library's root folder from before it is listed, and stops as offline if another folder is at the root, or a root that is a link leads elsewhere, before a batch is written or comics are taken as gone. Tests for the checks made while files are read.
+
+**Rationale:**
+The open folder keeps its file number from being reused; a link is resolved again, as the folder first opened may be untouched.
+
+**Bug Fix Context (if applicable):**
+A share that dropped onto a folder with a comic of its own passed the last check, so comics could be marked missing, or replaced by what lay under the mount point.
+
+**References:**
+- TODO.md: Review comments on the pull requests
+
+## [2026-12-22 17:51] Commit Summary
+
+**Change Type:** Fix
+**Scope:** scanner
+
+**Summary:**
+A known path that fails to read, and whose size or time differ from the record, has lost its comic for matching. The fuzz now repeats faults for several scans where the comic can be read elsewhere. Documented that a stream of new unreadable files can keep postponing changed paths.
+
+**Rationale:**
+Only damaged files counted as having lost their comic. Matching size and time are taken to be the same file, so a change of permission moves nothing.
+
+**Bug Fix Context:**
+02 renamed to 03 with an unreadable new 02: on the second scan 03 became a new comic, and the new 02 took the old progress once readable.
+
+**References:**
+- TODO.md: Part B first usable version, plan Task 11
+
+## [2026-12-22 17:39] Commit Summary
+
+**Change Type:** Docs
+**Scope:** CLAUDE.md
+
+**Summary:**
+Status, the scanner fuzz command and the scanning rules that are easy to break.
+
+**Rationale:**
+The file asks to be updated as tasks land.
+
+**References:**
+- TODO.md: Part B first usable version, plan Task 11
+
+## [2026-12-22 17:39] Commit Summary
+
+**Change Type:** Test
+**Scope:** scanner
+
+**Summary:**
+Seeded random rename chains, swaps, new, copied, deleted, damaged, arriving and unreadable files, with stopped scans; then every record must be on its own file and every progress on its own pages.
+
+**Rationale:**
+30 trials in about 2 seconds. Turning off any one of the five rules added in this round makes it fail.
+
+**References:**
+- TODO.md: Part B first usable version, plan Task 11
+
+## [2026-12-22 17:36] Commit Summary
+
+**Change Type:** Fix
+**Scope:** images
+
+**Summary:**
+Covers have a 40 megapixel decode limit, applied after JPEG draft; images over 16 megapixels are decoded one at a time; shrinking comes before converting and turning.
+
+**Rationale:**
+Pages may be far larger than anything worth decoding for a 300x450 cover. A comic over the limit stays present without a cover, and the log says which.
+
+**Bug Fix Context:**
+Four comics each holding an 800 KB 14000x14000 RGBA PNG took a scan to 13.4 GB; the same four now peak at 114 MB.
+
+**References:**
+- TODO.md: Part B first usable version, plan Task 11
+
+## [2026-12-22 17:33] Commit Summary
+
+**Change Type:** Fix
+**Scope:** scanner
+
+**Summary:**
+A new file is matched first against comics that left their path in this scan, then against those already missing; exactly one in the first that has any. While a file is unread, a vanished comic with a missing twin is not marked yet. Design spec, plan Task 11 and CLAUDE.md say the new rule.
+
+**Rationale:**
+The owner approved this change to the move rule on 2026-12-22.
+
+**Bug Fix Context:**
+An older missing copy made a later rename of the other copy a new comic, leaving its progress behind.
+
+**References:**
+- TODO.md: Part B first usable version, plan Task 11
+
+## [2026-12-22 17:31] Commit Summary
+
+**Change Type:** Docs
+**Scope:** migrations
+
+**Summary:**
+Reworded a comment in migration 0006.
+
+**Rationale:**
+upgrade() already turns foreign keys off, so a rebuild would not have deleted comics, as the comment and the previous entry's rationale said. The column is dropped in place because that is simpler.
+
+**References:**
+- TODO.md: Part B first usable version, plan Task 11
+
+## [2026-12-22 17:31] Commit Summary
+
+**Change Type:** Fix
+**Scope:** scanner
+
+**Summary:**
+A scan stores which comics are waiting and marks the approved ones; others are asked about again if the rule needs it. Migration 0006 replaces the approved count with id lists.
+
+**Rationale:**
+Dropped the old column in place: a batch rebuild of the library table would cascade-delete its comics. pending_missing stays a number in the API.
+
+**Bug Fix Context:**
+A count let a different set of as many comics be marked without asking.
+
+**References:**
+- TODO.md: Part B first usable version, plan Task 11
+
+## [2026-12-22 17:29] Commit Summary
+
+**Change Type:** Fix
+**Scope:** scanner
+
+**Summary:**
+The cover and read failure log lines name the file relative to the library.
+
+**Rationale:**
+Without it a log line could not be traced to a comic.
+
+**References:**
+- TODO.md: Part B first usable version, plan Task 11
+
+## [2026-12-22 17:29] Commit Summary
+
+**Change Type:** Fix
+**Scope:** scanner
+
+**Summary:**
+A rename or type change keeps locked values that came from the name. Names are read again for every comic of the old type, including those about to be read.
+
+**Rationale:**
+A damaged comic ignores what its read gives, so leaving it out of the pass meant it was never re-derived.
+
+**Bug Fix Context:**
+Locked filename values were dropped with the rest; a comic that stayed damaged kept values for the old library type.
+
+**References:**
+- TODO.md: Part B first usable version, plan Task 11
+
+## [2026-12-22 17:27] Commit Summary
+
+**Change Type:** Fix
+**Scope:** scanner
+
+**Summary:**
+While a new or changed file cannot be read, a changed path whose old content was not found elsewhere is left alone. Files that were the same way at the last finished scan are not waited for. Migration 0005 remembers them.
+
+**Rationale:**
+What was not read is only recorded in the last transaction, so a stopped scan cannot make a file look old. A file that stays unreadable delays updates by one scan at most.
+
+**Bug Fix Context:**
+a renamed to b, another comic put at a, and b unreadable once: the new comic at a took a's progress for good.
+
+**References:**
+- TODO.md: Part B first usable version, plan Task 11
+
+## [2026-12-22 17:27] Commit Summary
+
+**Change Type:** Fix
+**Scope:** scanner
+
+**Summary:**
+A once-good comic whose file is now damaged can be matched like a vanished one; the damaged path gets its own UNREADABLE record. With no match it is kept as before.
+
+**Rationale:**
+An unchanged size and time across two scans was taken as proof of damage, but a stalled copy looks the same.
+
+**Bug Fix Context:**
+02 renamed to 03 with a new 02 stuck part copied: the new 02 inherited the old one's progress.
+
+**References:**
+- TODO.md: Part B first usable version, plan Task 11
+
+## [2026-12-22 17:26] Commit Summary
+
+**Change Type:** Fix
+**Scope:** scanner
+
+**Summary:**
+A held path now waits if either the new content or its own comic is in doubt, and the doubt spreads along the chain.
+
+**Rationale:**
+Deferring one link of a chain while applying the others gave comics away: the deferred original ended up MISSING with its progress.
+
+**Bug Fix Context:**
+Only the new content's fingerprint was checked against the unsettled set.
+
+**References:**
+- TODO.md: Part B first usable version, plan Task 11
+
+## [2026-12-22 17:22] Commit Summary
+
+**Change Type:** Refactor
+**Scope:** scanner
+
+**Summary:**
+Move find_comics and its helpers to application/listing.py.
+
+**Rationale:**
+Listing a library is a job of its own and scanning.py had grown large. No behaviour change.
+
+**References:**
+- TODO.md: Part B first usable version, plan Task 11
+
+## [2026-12-22 17:12] Commit Summary
+
+**Change Type:** Fix
+**Scope:** scanning
+
+**Summary:**
+A damaged file that is still changing keeps holding back its content's new home, not just on the first scan. Its size and time are now stored as last seen.
+
+**Rationale:**
+A file that stays the same is taken to be damaged, so a good copy of it is not held for ever.
+
+**Bug Fix Context:**
+A copy still arriving at a renamed comic's old name on two scans let the renamed file be imported as new, and the progress then stayed with the wrong pages.
+
+**References:**
+- TODO.md: Part B first usable version, plan Task 11
+
+## [2026-12-22 17:08] Commit Summary
+
+**Change Type:** Feature
+**Scope:** worker
+
+**Summary:**
+The worker runs scans, and queues one for every library at start and every scan_interval_minutes.
+
+**Rationale:**
+The schedule runs on the heartbeat thread, so it needs no thread of its own.
+
+**References:**
+- TODO.md: Part B first usable version, plan Task 11
+
+## [2026-12-22 17:08] Commit Summary
+
+**Change Type:** Feature
+**Scope:** scanning, libraries
+
+**Summary:**
+The scan job: lists, reads changed files four at a time, follows moved comics by fingerprint, and marks comics missing last. Adds confirm-missing and migration 0004.
+
+**Rationale:**
+Anything that could be wrong about a comic waits for one final transaction, after the library is checked again. A comic whose file another now has keeps its record under a path no file can have.
+
+**References:**
+- TODO.md: Part B first usable version, plan Task 11
+
+## [2026-12-22 17:08] Commit Summary
+
+**Change Type:** Feature
+**Scope:** images
+
+**Summary:**
+Covers: the first page as a 300x450 WebP, opened only as a page format, within the pixel limit, stored by fingerprint in one step.
+
+**Rationale:**
+Task 12 serves and remakes them with the same functions.
+
+**References:**
+- TODO.md: Part B first usable version, plan Task 11
+
+## [2026-12-22 17:08] Commit Summary
+
+**Change Type:** Feature
+**Scope:** domain
+
+**Summary:**
+Rules for what a scan should change: what to read, what vanished, which comic moved where, and when marking comics missing needs the user's word.
+
+**Rationale:**
+Plain functions, so the riskiest decisions are tested without disk or database.
+
+**References:**
+- TODO.md: Part B first usable version, plan Task 11
+
+## [2026-12-22 16:58] Commit Summary
+
+**Change Type:** Fix
+**Scope:** comicinfo
+
+**Summary:**
+ComicInfo.xml may declare any ISO 8859 or Windows-125x encoding.
+
+**Rationale:**
+They are plain tables, so allowing them runs no slow codec.
+
+**Bug Fix Context:**
+Only ISO 8859-1 and Windows-1252 were accepted, so metadata in other alphabets was dropped.
+
+**References:**
+- TODO.md: Part B first usable version, plan Task 11
+
+## [2026-12-22 16:58] Commit Summary
+
+**Change Type:** Fix
+**Scope:** archives
+
+**Summary:**
+A RAR fingerprint takes a repeated page's size and CRC from the file it repeats, without unpacking it.
+
+**Rationale:**
+Same value as before, and no time budget is spent on it.
+
+**Bug Fix Context:**
+A RAR with more than 64 MiB of different repeated pages could run out of its 300 s budget and be refused.
+
+**References:**
+- TODO.md: Part B first usable version, plan Task 11
+
+## [2026-12-22 16:58] Commit Summary
+
+**Change Type:** Fix
+**Scope:** storage
+
+**Summary:**
+A walk now notices a dropped nested share even when the folder under the mount point mirrors one on the share.
+
+**Rationale:**
+Each folder is compared against the devices of all folders above it, not only its parent's.
+
+**Bug Fix Context:**
+The old check compared with the parent only, which was itself on the share's device.
+
+**References:**
+- TODO.md: Part B first usable version, plan Task 11
+
+## [2026-12-25 09:00] Commit Summary
+
 **Change Type:** Docs
 **Scope:** library storage docs
 

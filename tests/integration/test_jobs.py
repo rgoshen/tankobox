@@ -909,3 +909,45 @@ def test_a_cancelled_job_that_keeps_running_is_warned_about_once(
 
     assert warnings() == 1
     release.set()
+
+
+def test_the_worker_queues_scheduled_work_at_start_and_then_at_intervals(
+    queue: JobQueue,
+) -> None:
+    ran = threading.Event()
+    times: list[float] = []
+
+    def schedule() -> None:
+        times.append(time.monotonic())
+        if len(times) == 3:
+            ran.set()
+
+    worker = Worker(queue, {}, heartbeat=0.02, poll=0.02, schedule=schedule, schedule_interval=0.2)
+    worker.start()
+    try:
+        assert len(times) == 1
+        assert ran.wait(5)
+    finally:
+        worker.stop()
+
+    assert times[1] - times[0] >= 0.2
+    assert times[2] - times[1] >= 0.2
+
+
+def test_a_schedule_that_fails_is_tried_again_soon(queue: JobQueue) -> None:
+    ran = threading.Event()
+    calls = 0
+
+    def schedule() -> None:
+        nonlocal calls
+        calls += 1
+        if calls == 1:
+            raise RuntimeError("the database is locked")
+        ran.set()
+
+    worker = Worker(queue, {}, heartbeat=0.02, poll=0.02, schedule=schedule)
+    worker.start()
+    try:
+        assert ran.wait(5)
+    finally:
+        worker.stop()

@@ -10,6 +10,7 @@ from tankobox.application.libraries import (
     LibraryError,
     LibraryNotFound,
     LibraryService,
+    NothingToConfirm,
     OverlappingLibrary,
 )
 from tankobox.domain.comic import LibraryStatus, LibraryType
@@ -69,7 +70,9 @@ class ScanStarted(BaseModel):
 
 def library_error(request: Request, error: Exception) -> JSONResponse:
     assert isinstance(error, LibraryError)
-    status = {LibraryNotFound: 404, OverlappingLibrary: 409}.get(type(error), 422)
+    status = {LibraryNotFound: 404, OverlappingLibrary: 409, NothingToConfirm: 409}.get(
+        type(error), 422
+    )
     return JSONResponse({"detail": error.reason}, status)
 
 
@@ -125,3 +128,13 @@ def delete_library(library_id: LibraryId, libraries: Libraries) -> None:
 )
 def scan_library(library_id: LibraryId, libraries: Libraries) -> ScanStarted:
     return ScanStarted(job_id=libraries.request_scan(library_id))
+
+
+@router.post(
+    "/libraries/{library_id}/confirm-missing",
+    status_code=202,
+    response_model=ScanStarted,
+    responses=errors(401, 403, 404, 409, 422),
+)
+def confirm_missing(library_id: LibraryId, libraries: Libraries) -> ScanStarted:
+    return ScanStarted(job_id=libraries.confirm_missing(library_id))

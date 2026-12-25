@@ -244,10 +244,12 @@ class RarReader(ComicReader):
         info = member.info
         if not _is_repeat(info):
             return Entry(info.filename, info.file_size, info.CRC, member)
-        # The index gives no checksum for a repeat, so the fingerprint reads it.
+        # The index gives no checksum for a repeat, but its bytes are its target's. Where the
+        # target has none either (Blake2), the fingerprint reads it.
         target = self._targets.get(member.number)
-        size = None if target is None else target.info.file_size
-        return Entry(info.filename, size, None, member)
+        if target is None:
+            return Entry(info.filename, None, None, member)
+        return Entry(info.filename, target.info.file_size, target.info.CRC, member)
 
     def _read(self, entry: Entry, limit: int) -> bytes:
         try:

@@ -617,6 +617,25 @@ def test_repeats_past_the_cap_unpack_each_file_once(
     assert len(started) == 3
 
 
+def test_a_fingerprint_takes_a_repeats_size_and_crc_from_the_index(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, started: list[subprocess.Popen[bytes]]
+) -> None:
+    """Reading the repeats could use up the time limit and refuse a good comic."""
+    monkeypatch.setattr(rar, "_is_stored", lambda info: False)
+    repeats = repeated_rar(tmp_path / "repeats.cbr", 2, 4)
+    # The same pages, each stored in full.
+    plain = make_rar5(
+        tmp_path / "plain.cbr",
+        files=[(f"a{n}.png", page_image(n)) for n in range(2)]
+        + [(f"b{n:02d}.png", page_image(n % 2)) for n in range(4)],
+    )
+
+    with open_comic(repeats) as one, open_comic(plain) as other:
+        assert one.fingerprint() == other.fingerprint()
+
+    assert started == []
+
+
 def test_an_old_rar_cut_between_files_opens_as_a_shorter_comic(tmp_path: Path) -> None:
     # A known limit: with no end marker to miss, nothing tells it from a comic of fewer pages.
     path = make_rar4(tmp_path / "x.cbr", version=20, end_marker=False)

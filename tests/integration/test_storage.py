@@ -825,3 +825,79 @@ def test_a_probe_that_a_read_only_folder_keeps_says_read_only(
 
     assert not access.writable
     assert "read-only" in str(access.reason)
+
+
+def test_a_dropped_share_is_noticed_below_a_folder_it_mirrors(
+    root: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The folder under the mount point has a subfolder of the same name as one on the share."""
+    sub = with_subfolder(root)
+    share = {sub.stat().st_ino, (sub / "inner").stat().st_ino}
+    mounted = True
+
+    def shown(status: os.stat_result) -> os.stat_result:
+        if not (mounted and status.st_ino in share):
+            return status
+        values = list(status[:10])
+        values[2] = status.st_dev + 1
+        return os.stat_result(values)
+
+    watch(monkeypatch)
+    real_stat, real_fstat, real_lstat = Watched.stat, os.fstat, Path.lstat
+    monkeypatch.setattr(
+        Watched,
+        "stat",
+        lambda entry, *, follow_symlinks=True: shown(
+            real_stat(entry, follow_symlinks=follow_symlinks)
+        ),
+    )
+    monkeypatch.setattr(os, "fstat", lambda descriptor: shown(real_fstat(descriptor)))
+    monkeypatch.setattr(Path, "lstat", lambda path: shown(real_lstat(path)))
+    walk = LocalStorage(root).walk()
+    assert [next(walk).relative_path, next(walk).relative_path] == ["a.cbz", "sub/b.cbz"]
+
+    mounted = False
+
+    with pytest.raises(StorageUnavailable, match="changed"):
+        list(walk)
+
+
+def test_the_held_root_is_the_same_folder_while_it_stays(root: Path) -> None:
+    (root / "a.cbz").write_bytes(b"a")
+    with LocalStorage(root).hold_root() as same_root:
+        (root / "b.cbz").write_bytes(b"b")
+
+        same_root()
+
+
+@pytest.mark.parametrize("underneath", [[], ["other.cbz"]], ids=["empty", "with a comic"])
+def test_the_held_root_notices_another_folder_in_its_place(
+    root: Path, underneath: list[str]
+) -> None:
+    (root / "a.cbz").write_bytes(b"a")
+    with LocalStorage(root).hold_root() as same_root:
+        drop_share(root)
+        for name in underneath:
+            (root / name).write_bytes(b"x")
+
+        with pytest.raises(StorageUnavailable, match="changed"):
+            same_root()
+
+
+def test_a_root_that_is_not_there_cannot_be_held(root: Path) -> None:
+    with pytest.raises(StorageUnavailable), LocalStorage(root / "nowhere").hold_root():
+        pass
+
+
+def test_the_held_root_notices_a_link_turned_to_another_folder(root: Path) -> None:
+    first, second, link = root / "first", root / "second", root / "linked"
+    first.mkdir()
+    second.mkdir()
+    link.symlink_to(first, target_is_directory=True)
+    with LocalStorage(link, within=root).hold_root() as same_root:
+        same_root()
+        link.unlink()
+        link.symlink_to(second, target_is_directory=True)
+
+        with pytest.raises(StorageUnavailable, match="changed"):
+            same_root()

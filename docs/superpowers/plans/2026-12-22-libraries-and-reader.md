@@ -499,7 +499,7 @@ def test_deleting_a_library_keeps_its_files(admin_client): ...    # rows gone, f
 - Consumes: `Storage`, `DiskFile`, `open_comic`, `parse_comicinfo`, `parse_filename`, `merge_scan`, `JobContext`
 - Produces:
   - `plan_scan(known: list[KnownComic], found: list[DiskFile], root_ok: bool) -> ScanPlan(offline: bool, to_read: list[DiskFile], vanished: list[int])`
-  - `match_moves(new: dict[str, str], missing: dict[int, str]) -> dict[str, int]`, mapping path to comic ID using fingerprints
+  - `match_moves(new: dict[str, str], left: dict[int, str], missing: dict[int, str]) -> dict[str, int]`, mapping path to comic ID using fingerprints. `left` holds the comics that left their path in this scan, including any waiting to be confirmed as missing, and `missing` those already missing. A path takes the one comic in `left` with its fingerprint, or, if `left` has none, the one in `missing`. Two or more in either, or two or more paths with the same fingerprint, are no move.
   - `needs_confirmation(total: int, missing: int) -> bool`, where `missing` counts only comics left after moves are matched
   - `make_cover(reader: ComicReader) -> bytes` and `save_cover(config_dir: Path, fingerprint: str, webp: bytes) -> Path`, in `images.py`; Task 12 uses them too
   - `find_comics(storage: Storage) -> Iterator[DiskFile]`
@@ -520,9 +520,11 @@ def test_empty_root_that_had_comics_is_offline():
 def test_mass_disappearance_needs_confirmation(total, gone, confirm):
     assert needs_confirmation(total, gone) is confirm
 def test_move_needs_exactly_one_missing_match():
-    assert match_moves({"b.cbz": "f1"}, {7: "f1"}) == {"b.cbz": 7}
-    assert match_moves({"b.cbz": "f1"}, {7: "f1", 8: "f1"}) == {}
-    assert match_moves({"b.cbz": "f1", "c.cbz": "f1"}, {7: "f1"}) == {}
+    assert match_moves({"b.cbz": "f1"}, {7: "f1"}, {}) == {"b.cbz": 7}
+    assert match_moves({"b.cbz": "f1"}, {7: "f1", 8: "f1"}, {}) == {}
+    assert match_moves({"b.cbz": "f1", "c.cbz": "f1"}, {7: "f1"}, {}) == {}
+    assert match_moves({"c.cbz": "f1"}, {8: "f1"}, {7: "f1"}) == {"c.cbz": 8}
+    assert match_moves({"c.cbz": "f1"}, {8: "f1", 9: "f1"}, {7: "f1"}) == {}
 ```
 
 - [ ] **Step 2: Write the failing scan tests**
