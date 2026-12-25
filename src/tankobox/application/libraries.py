@@ -144,6 +144,12 @@ def _row(session: Session, library_id: int) -> Library:
 
 
 class LibraryService:
+    """``storage_for`` reaches the files of a library that exists. The folder picker, and a folder
+    that is about to be a library, have no library record yet, so they are asked about with
+    ``LocalStorage``. That is about the local libraries folder only; another kind of storage needs
+    its own way of choosing a folder.
+    """
+
     def __init__(
         self, sessions: sessionmaker[Session], queue: JobQueue, libraries_dir: Path
     ) -> None:

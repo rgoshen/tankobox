@@ -1,5 +1,19 @@
 # Summary
 
+## [2026-12-25 09:00] Commit Summary
+
+**Change Type:** Docs
+**Scope:** library storage docs
+
+**Summary:**
+Says where LocalStorage is used without storage_for, and why.
+
+**Rationale:**
+There is no record to give storage_for before a library exists, and no second backend to shape a factory by.
+
+**References:**
+- TODO.md: Review comments on the pull requests
+
 ## [2026-12-22 16:53] Commit Summary
 
 **Change Type:** Fix
