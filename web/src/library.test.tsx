@@ -110,6 +110,18 @@ test('a scan that ended before the page opened is not announced', async () => {
   expect(within(shelf).getByRole('status')).toBeEmptyDOMElement()
 })
 
+test('a scan that can’t start on a full disk says why', async () => {
+  const server = withLibrary()
+  server.on('POST', '/api/libraries/1/scan', () => json({ detail: '', code: 'disk_full' }, 507))
+  const { user } = renderApp('/')
+
+  await user.click(await screen.findByRole('button', { name: 'Scan now' }))
+
+  expect(await screen.findByRole('alert')).toHaveTextContent(
+    'The disk holding Tankobox’s settings is full.',
+  )
+})
+
 test('a scan asked for is announced, however fast it ends', async () => {
   const server = withLibrary()
   server.on('POST', '/api/libraries/1/scan', () => {

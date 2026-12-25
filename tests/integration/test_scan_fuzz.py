@@ -8,10 +8,13 @@ Some things are left out, as the rules cannot tell them apart or allow only one 
 them: a fault lasts one scan, unless it is on a new file and the comic that was there can
 be read where it went; of comics with the same pages only one is moved, copied or deleted
 between scans; and a deleted copy's name is not used again.
+
+``TANKOBOX_FUZZ_TRIALS`` raises the number of trials.
 """
 
 import contextlib
 import errno
+import os
 import random
 import shutil
 from dataclasses import dataclass
@@ -33,6 +36,13 @@ from tankobox.infrastructure.tables import Comic, Library
 
 NAMES = [f"{number}.cbz" for number in range(9)]
 ROUNDS = 4
+TRIALS = "TANKOBOX_FUZZ_TRIALS"
+
+
+def seeds(half: int) -> list[int]:
+    """The trials for one of the two tests: the usual 15, and its share of any more asked for."""
+    more = max(int(os.environ.get(TRIALS, 0)) - 30, 0)
+    return [*range(45 * half, 45 * half + 15), *range(100 + half, 100 + more, 2)]
 
 
 @dataclass(frozen=True)
@@ -255,9 +265,20 @@ def reset(env: Env) -> None:
     env.root.mkdir()
 
 
-@pytest.mark.parametrize("start", [0, 45], ids=["first", "second"])
+def test_the_environment_raises_the_number_of_trials(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.delenv(TRIALS, raising=False)
+    assert [*seeds(0), *seeds(1)] == [*range(15), *range(45, 60)]
+
+    monkeypatch.setenv(TRIALS, "1001")
+    more = [*seeds(0), *seeds(1)]
+
+    assert len(more) == len(set(more)) == 1001
+    assert set(range(15)) | set(range(45, 60)) <= set(more)
+
+
+@pytest.mark.parametrize("half", [0, 1], ids=["first", "second"])
 def test_records_follow_their_files(
-    engine: Engine, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, start: int
+    engine: Engine, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, half: int
 ) -> None:
     upgrade(engine)
     env = Env(engine, tmp_path)
@@ -270,7 +291,7 @@ def test_records_follow_their_files(
             prints.append(comic.fingerprint())
     faults = Faults(monkeypatch)
 
-    for trial in range(start, start + 15):
+    for trial in seeds(half):
         reset(env)
         world = World(env, originals, prints, trial)
         for _ in range(5):

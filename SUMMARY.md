@@ -1,5 +1,101 @@
 # Summary
 
+## [2026-12-23 09:37] Commit Summary
+
+**Change Type:** Refactor
+**Scope:** scan fuzz test
+
+**Summary:**
+`TANKOBOX_FUZZ_TRIALS` raises the number of random trials; CLAUDE.md says so. Without it the same 30 run.
+
+**Rationale:**
+30 trials are a smoke test for the rule they guard. The extra trials use new seeds, so a failure names one that can be run again with the same setting.
+
+**References:**
+- TODO.md: Feature, Part B first usable version (plan Task 18)
+
+## [2026-12-23 09:36] Commit Summary
+
+**Change Type:** Docs
+**Scope:** comments
+
+**Summary:**
+Three comments no longer contradict the code: two said SQLite gives comic and library ids out again, which migration 0008 ended, and one named a plan task. CLAUDE.md's note on the page cache key says the same.
+
+**Rationale:**
+Caching by fingerprint is still needed because a comic keeps its id when its file is replaced.
+
+**References:**
+- TODO.md: Feature, Part B first usable version (plan Task 18)
+
+## [2026-12-23 09:36] Commit Summary
+
+**Change Type:** Fix
+**Scope:** command line
+
+**Summary:**
+`reset-password` tells the database's owner, or root acting as the owner, that the folder can't be written, and to check that it isn't mounted read-only. Anyone else is still told to run it as the owner.
+
+**Rationale:**
+Root now checks access after becoming the owner too, so a read-only mount is named rather than met as a database error.
+
+**Bug Fix Context:**
+Any failed access check advised running as the owner, even when the owner was the one running it.
+
+**References:**
+- TODO.md: Feature, Part B first usable version (plan Task 18)
+
+## [2026-12-23 09:35] Commit Summary
+
+**Change Type:** Fix
+**Scope:** file name parsing
+
+**Summary:**
+In a folder name, a hyphen or dash with spaces about it after a bare number is now a range only if the second number is larger: `Mob Psycho 100 - 3巻/Chapter 5.cbz` is series "Mob Psycho 100", volume 3, chapter 5, and `Naruto 11 - 20巻` is still a set. Ranges written tight, with a wave dash, or with volume words or 巻 on the near side are read as before.
+
+**Rationale:**
+A set's numbers rise, so falling ones are a title's number and a volume. Comparing them never turns a set into a wrong volume, which is worse than a missing one. The limit left is a title number smaller than the volume, as in `Kaiju No. 8 - 12巻`, which reads as it did before.
+
+**Bug Fix Context:**
+The set pattern took "100 - 3巻" for a range, so the series was "Mob Psycho" and the volume was dropped.
+
+**References:**
+- TODO.md: Feature, Part B first usable version (plan Task 18)
+
+## [2026-12-23 09:34] Commit Summary
+
+**Change Type:** Fix
+**Scope:** reading progress
+
+**Summary:**
+`PUT /api/comics/{id}/progress` takes an optional `v`, the fingerprint of the file the page is in. If the comic has another file now it answers 409 `file_changed` and stores nothing. The reader sends it, and on that answer asks for the comic, so it reloads as for a changed page.
+
+**Rationale:**
+The check is made in the write transaction that stores, so a scan can't change the file between the two. Without `v` the route behaves as before, and marking as read or unread sends none. The reader keeps its own check.
+
+**Bug Fix Context:**
+Only the web reader guarded against a page number from a replaced file: a direct request with page 4 of an old 6-page file marked its 3-page replacement finished.
+
+**References:**
+- TODO.md: Feature, Part B first usable version (plan Task 18)
+
+## [2026-12-23 09:32] Commit Summary
+
+**Change Type:** Fix
+**Scope:** web errors
+
+**Summary:**
+A full database is answered 507 with code `disk_full` on every route, as the image routes already did, and the schema says so. The reader adds the reason to its note that a place couldn't be saved.
+
+**Rationale:**
+One handler in the outermost layer covers routes and the guard alike, with the words the image routes use. Signing in and starting a scan already showed them.
+
+**Bug Fix Context:**
+Nothing handled `DatabaseFull` outside the image routes, so saving progress, signing in and starting a scan answered 500 "Something went wrong".
+
+**References:**
+- TODO.md: Feature, Part B first usable version (plan Task 18)
+
 ## [2026-12-25 00:13] Commit Summary
 
 **Change Type:** Docs

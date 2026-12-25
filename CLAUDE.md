@@ -36,6 +36,7 @@ uv sync --locked                                            # set up .venv
 uv run pytest                                               # all tests
 uv run pytest tests/unit/test_config.py -v                  # one file
 uv run pytest tests/integration/test_scan_fuzz.py           # random scans; run after changing the scanner
+TANKOBOX_FUZZ_TRIALS=1000 uv run pytest tests/integration/test_scan_fuzz.py  # more than the usual 30
 uv run pytest tests/unit/test_config.py::test_empty_variable_keeps_the_default -v   # one test
 uv run pytest --cov=tankobox --cov-fail-under=80            # as CI runs it
 uv run ruff check && uv run ruff format --check
@@ -109,7 +110,7 @@ Two interfaces keep the rest of the code independent of where and how comics are
 
 **Page images**
 
-- Cache pages and covers by fingerprint, never by comic id (SQLite reuses ids). Never store or serve a page before the opened file's fingerprint has matched the database.
+- Cache pages and covers by fingerprint, never by comic id (a comic's file can be replaced). Never store or serve a page before the opened file's fingerprint has matched the database.
 - Only a URL whose `v` is the current fingerprint is `immutable`. Placeholders, 202s and errors are `no-store`. Image errors carry a `code` for the web app to translate.
 - Only the web process may own the page cache (`/config/cache/pages`). JXL pages are decoded by libjxl's `djxl` and `jxlinfo` (`infrastructure/jxl.py`), never by Pillow; without them they are placeholders. Only still images are decoded (an animated or layered one is a placeholder), and one `djxl` runs at a time in each process, as each can take over 1 GiB.
 
@@ -122,7 +123,7 @@ Two interfaces keep the rest of the code independent of where and how comics are
 
 - Archives are untrusted input. Enforce limits on bytes actually read, not declared sizes, and never extract using an archive's own paths. Covers have their own, much lower pixel limit (`domain/image_rules.py`), and large ones are decoded one at a time.
 - Every `/api` route requires login except those in `PUBLIC` (`web/app.py`): setup, login and health. Middleware enforces it, so new routes are protected by default; take the `Admin` dependency from `web/deps.py` for the username. State-changing requests need the `X-Tankobox: 1` header.
-- A locked database is answered with 503, code `database_busy` and `Retry-After`, on any route; clients retry it. Code outside `infrastructure` gets `DatabaseBusy`, from the unit of work; any other database failure is its base, `DatabaseUnavailable`, and stays a 500 (a full database is `DatabaseFull`). A write that can hold the lock for long, such as a scan's moves, must stay well under the 5 s busy timeout.
+- A locked database is answered with 503, code `database_busy` and `Retry-After`, on any route; clients retry it. Code outside `infrastructure` gets `DatabaseBusy`, from the unit of work; any other database failure is its base, `DatabaseUnavailable`, and stays a 500, except a full database (`DatabaseFull`), which any route answers with 507, code `disk_full`. A write that can hold the lock for long, such as a scan's moves, must stay well under the 5 s busy timeout.
 - Request bodies are capped at 64 KiB. A route that needs more uses `@allow_body(size)` under its route decorator, not FastAPI's `max_body_size`, which answers outside our headers and logs a traceback.
 - Only `web/deps.py` reads `X-Forwarded-*`, and only from `trusted_proxies`. Uvicorn runs with `proxy_headers=False`.
 - `GET /api/events` is fed by one poller for all streams (`web/events.py`). Uvicorn waits for open requests before shutting the app down, so the server subclass in `web/app.py` ends the streams when the signal arrives.
@@ -137,5 +138,5 @@ Two interfaces keep the rest of the code independent of where and how comics are
 - jsdom has no layout: `web/src/test/layout.ts` gives the grid a width and a scroll position. Check anything about size or scrolling in a real browser too.
 - Colours are tokens in `web/src/theme.css`, checked for contrast by a test. The theme follows the system, so no script runs before the page is drawn.
 - The content security policy allows nothing from another host and no inline script. Fonts are bundled.
-- The reader (`web/src/reader/`) fetches pages itself, at most six at a time, and shows one only once decoded. Opening a comic saves no progress; only turning a page does. Each comic has one saver that outlives the reader and retries until its newest place is saved; anything else that sets progress must take the saver's name and count (`drop()`).
+- The reader (`web/src/reader/`) fetches pages itself, at most six at a time, and shows one only once decoded. Opening a comic saves no progress; only turning a page does. Each comic has one saver that outlives the reader and retries until its newest place is saved; anything else that sets progress must take the saver's name and count (`drop()`). The reader's saves also send `v`, the fingerprint of the file the page is in, and `set_progress` stores nothing for another file (409 `file_changed`); marking as read or unread sends none.
 - Dependencies must be a week old (`web/pnpm-workspace.yaml`), and none may run an install script.

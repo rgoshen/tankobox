@@ -4,6 +4,7 @@ import os
 import sqlite3
 import sys
 from collections.abc import Callable, Iterator
+from contextlib import contextmanager
 from pathlib import Path
 
 import pytest
@@ -232,12 +233,25 @@ def test_root_that_may_not_change_user_changes_nothing(
     assert admin.log_in("rick", OLD)
 
 
-@pytest.mark.skipif(os.geteuid() == 0, reason="root may do it all the same")
-@pytest.mark.parametrize(
+CLOSED = pytest.mark.parametrize(
     "closed, mode",
     [(".", 0o000), (".", 0o500), ("tankobox.db", 0o400)],
     ids=["a folder it may not enter", "a folder it may not write", "a database it may not write"],
 )
+
+
+@contextmanager
+def closed_off(path: Path, mode: int) -> Iterator[None]:
+    before = path.stat().st_mode
+    path.chmod(mode)
+    try:
+        yield
+    finally:
+        path.chmod(before)
+
+
+@pytest.mark.skipif(os.geteuid() == 0, reason="root may do it all the same")
+@CLOSED
 def test_a_user_who_may_not_change_the_database_is_told_whom_to_run_it_as(
     admin: AuthService,
     monkeypatch: pytest.MonkeyPatch,
@@ -247,18 +261,56 @@ def test_a_user_who_may_not_change_the_database_is_told_whom_to_run_it_as(
     mode: int,
 ) -> None:
     answer(monkeypatch, NEW, NEW)
-    path = config_dir / closed
     # Of the database, or of its folder where the database can't be looked at. Docker would
     # give a user named without a group the root group, and SQLite's own files with it.
-    found = path.stat()
-    owner, before = found.st_uid, found.st_mode
-    path.chmod(mode)
-    try:
+    found = (config_dir / closed).stat()
+    owner = found.st_uid
+    monkeypatch.setattr(os, "geteuid", lambda: owner + 1)
+
+    with closed_off(config_dir / closed, mode):
         assert cli.main(["reset-password"]) == 1
-    finally:
-        path.chmod(before)
 
     # The whole command, with nothing after it that would be copied along.
     command = f"docker exec -it --user {owner}:{found.st_gid} tankobox tankobox reset-password"
     assert capsys.readouterr().err.endswith(f": {command}\n")
+    assert admin.log_in("rick", OLD)
+
+
+@pytest.mark.skipif(os.geteuid() == 0, reason="root may do it all the same")
+@CLOSED
+def test_the_owner_who_may_not_write_is_told_that_the_folder_cannot_be_written(
+    admin: AuthService,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    config_dir: Path,
+    closed: str,
+    mode: int,
+) -> None:
+    answer(monkeypatch, NEW, NEW)
+
+    with closed_off(config_dir / closed, mode):
+        assert cli.main(["reset-password"]) == 1
+
+    said = capsys.readouterr().err
+    assert f"{config_dir} can't be written" in said
+    assert "--user" not in said
+    assert admin.log_in("rick", OLD)
+
+
+@pytest.mark.skipif(os.geteuid() == 0, reason="root may do it all the same")
+def test_root_is_told_when_the_folder_cannot_be_written_by_anyone(
+    admin: AuthService,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    config_dir: Path,
+) -> None:
+    # As a folder mounted read-only is to root too, once it has become the database's owner.
+    answer(monkeypatch, NEW, NEW)
+    given_up = as_root(monkeypatch)
+
+    with closed_off(config_dir, 0o500):
+        assert cli.main(["reset-password"]) == 1
+
+    assert given_up
+    assert f"{config_dir} can't be written" in capsys.readouterr().err
     assert admin.log_in("rick", OLD)

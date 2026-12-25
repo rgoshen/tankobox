@@ -275,7 +275,7 @@ function Book({ comic, library, gone, onGone }: BookProps) {
   // The page the person is at. The spread on screen is the one that holds it.
   const router = useRouter()
   const [entry] = useState(() => router.history.location.state.__TSR_key ?? '')
-  const { saver, failed } = useProgress(comic)
+  const { saver, failed, why } = useProgress(comic)
   const [anchor, setAnchor] = useState(() => {
     const { progress } = comic
     saver.see(progress?.last_read_at ?? null)
@@ -572,7 +572,7 @@ function Book({ comic, library, gone, onGone }: BookProps) {
             </button>
           </p>
         )}
-        {failed && <p className="unsaved">{text.unsaved}</p>}
+        {failed && <p className="unsaved">{why ? `${text.unsaved} ${why}` : text.unsaved}</p>}
       </div>
       <div ref={topBar} className="reader-bar top" {...bar}>
         <Close id={comic.id} />

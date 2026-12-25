@@ -42,7 +42,7 @@ def _storable(text: str) -> str:
 def cancel_library_jobs(repos: JobRepositories, library_id: int) -> None:
     """Cancels the jobs for a library that is being removed, in the transaction removing it.
 
-    SQLite gives the next library the same id, so no old job may run, or be retried, after.
+    What they were to work on is gone with it, so none may run, or be retried, after.
     """
     repos.jobs.cancel_for_library(library_id)
 

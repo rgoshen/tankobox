@@ -463,6 +463,7 @@ interface Sent {
   finished?: boolean
   reader: string
   sequence: number
+  v: string
 }
 
 const saves = (server: Server) => server.sent('PUT', PROGRESS).map((r) => r.body as Sent)
@@ -474,7 +475,7 @@ test('position is saved within 1 s and when leaving', async () => {
   await user.keyboard('{ArrowRight}')
 
   await waitFor(() => expect(saves(server)).toHaveLength(1), { timeout: 1000 })
-  expect(saves(server)[0]).toMatchObject({ page: 1, sequence: 1 })
+  expect(saves(server)[0]).toMatchObject({ page: 1, sequence: 1, v: 'f1' })
   expect(saves(server)[0]!.finished).toBeUndefined()
   expect(saves(server)[0]!.reader).toMatch(/^\w{8,64}$/)
   expect(server.sent('PUT', PROGRESS)[0]!.keepalive).toBe(true)
@@ -599,6 +600,24 @@ test('a place that cannot be saved is said quietly, and reading goes on', async 
   await waitFor(() =>
     expect(screen.queryByText('Your place couldn’t be saved.')).not.toBeInTheDocument(),
   )
+})
+
+test('a place that a full disk turns away is said to be for that reason', async () => {
+  const tankobox = withPages()
+  let full = true
+  tankobox.server.on('PUT', PROGRESS, () =>
+    full ? json({ detail: 'Full.', code: 'disk_full' }, 507) : json(progress(2)),
+  )
+  const { user } = renderApp('/comics/1/read')
+  await waitFor(() => expect(onScreen()).toEqual(['Page 1']))
+
+  await user.keyboard('{ArrowRight}')
+
+  const why = 'The disk holding Tankobox’s settings is full.'
+  expect(await screen.findByText(`Your place couldn’t be saved. ${why}`)).toBeInTheDocument()
+  full = false
+  await user.keyboard('{ArrowRight}')
+  await waitFor(() => expect(screen.queryByText(new RegExp(why))).not.toBeInTheDocument())
 })
 
 test('a busy database is tried again, with only the newest place', async () => {
@@ -1125,6 +1144,71 @@ test('where the file turns out not to have changed, the reader stops saying so',
 
   await showing('Page 2 of 24')
   await waitFor(() => expect(screen.queryByText(/Loading it again/)).not.toBeInTheDocument())
+})
+
+/** The file is swapped and scanned while its pictures are already here, so that only the save
+ * can tell. */
+function refusing(tankobox: ReturnType<typeof withPages>, pageCount: number) {
+  const { server, state } = tankobox
+  const stored: Sent[] = []
+  server.on('PUT', PROGRESS, (request) => {
+    const sent = request.body as Sent
+    if (sent.v !== state.comic.fingerprint) {
+      return json({ detail: 'Changed.', code: 'file_changed' }, 409)
+    }
+    stored.push(sent)
+    return json(progress(sent.page, !!sent.finished))
+  })
+  const replace = () => {
+    state.comic = { ...state.comic, fingerprint: 'f2', page_count: pageCount }
+  }
+  return { replace, stored }
+}
+
+test('a save refused for a replaced file loads it again and keeps the place there', async () => {
+  const tankobox = withPages()
+  const { replace, stored } = refusing(tankobox, 20)
+  const { user } = renderApp('/comics/1/read')
+  await waitFor(() => expect(onScreen()).toEqual(['Page 1']))
+  replace()
+
+  await user.keyboard('{ArrowRight}')
+
+  const notice = 'This comic’s file was replaced. It now has 20 pages.'
+  expect(await screen.findByText(notice, {}, { timeout: 3000 })).toBeInTheDocument()
+  await waitFor(() => expect(where()).toBe('Page 2 of 20'))
+  await waitFor(() => expect(stored.at(-1)).toMatchObject({ page: 1, v: 'f2' }), { timeout: 3000 })
+  expect(screen.queryByText('Your place couldn’t be saved.')).not.toBeInTheDocument()
+})
+
+test('a save refused for a replaced file never finishes the new one', async () => {
+  const tankobox = withPages({ comic: { progress: progress(3) } })
+  const { replace, stored } = refusing(tankobox, 3)
+  const { user } = renderApp('/comics/1/read')
+  await waitFor(() => expect(onScreen()).toEqual(['Page 4']))
+  replace()
+
+  await user.keyboard('{ArrowRight}')
+
+  await waitFor(() => expect(where()).toBe('Page 3 of 3'), { timeout: 3000 })
+  await pause(700)
+  expect(stored).toEqual([])
+})
+
+test('a save refused after the reader has closed stores nothing from the old file', async () => {
+  const tankobox = withPages()
+  const { replace, stored } = refusing(tankobox, 2)
+  const { user } = renderApp('/comics/1/read')
+  await waitFor(() => expect(onScreen()).toEqual(['Page 1']))
+  await user.keyboard('{ArrowRight}{ArrowRight}')
+  replace()
+
+  await user.keyboard('{Escape}')
+
+  await waitFor(() => expect(saves(tankobox.server)).not.toHaveLength(0))
+  await pause(700)
+  expect(saves(tankobox.server).map((s) => s.v)).toContain('f1')
+  expect(stored).toEqual([])
 })
 
 /** A window that is small until it is enlarged. */

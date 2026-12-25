@@ -90,6 +90,10 @@ class ComicNotMissingError(CatalogError):
     detail = "Only a comic whose file is missing can be removed."
 
 
+class ComicFileChangedError(CatalogError):
+    status, code, detail = 409, "file_changed", "This comic's file has changed."
+
+
 @dataclass(frozen=True)
 class Item:
     id: int
@@ -217,11 +221,21 @@ class CatalogService:
         finished: bool | None = None,
         reader: str | None = None,
         sequence: int | None = None,
+        fingerprint: str | None = None,
         age: timedelta | None = None,
         after: int = 0,
     ) -> Progress:
-        """Records the page a comic is at, counted from 0; see ``next_progress``."""
+        """Records the page a comic is at, counted from 0; see ``next_progress``.
+
+        With ``fingerprint``, that of the file the page is in, nothing is stored if the comic
+        has another file now.
+        """
         with self._uow.write() as repos:
+            # In the transaction that stores, so that no scan can change the file between.
+            if fingerprint is not None:
+                comic = repos.catalog.find(comic_id)
+                if comic is not None and comic.fingerprint != fingerprint:
+                    raise ComicFileChangedError
             rule = partial(
                 next_progress,
                 page=page,

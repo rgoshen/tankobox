@@ -531,3 +531,25 @@ test('a page that is closing sends nothing for a doubtful file', async () => {
 
   expect(saves(server)).toEqual([])
 })
+
+test('an old file’s place, still unchecked when a shorter one is ready, is not stored', async () => {
+  vi.useFakeTimers({ shouldAdvanceTime: true })
+  const { server, state } = withPages()
+  server.on('PUT', PROGRESS, (request) =>
+    (request.body as Told).v === state.comic.fingerprint
+      ? json(at(0))
+      : json({ detail: 'Changed.', code: 'file_changed' }, 409),
+  )
+  // The pictures of the place never come, so that nothing has confirmed it.
+  server.on('GET', '/api/comics/1/pages/23', () => new Promise<Response>(() => {}))
+  const { user, queryClient } = renderApp('/comics/1/read')
+  await showing('Page 1 of 24')
+  await user.keyboard('{End}')
+  state.comic = { ...state.comic, fingerprint: 'f2', page_count: 9 }
+  // The reader hears of the new file, and draws it, before the save is due.
+  await act(() => queryClient.invalidateQueries({ queryKey: ['comic', 1] }))
+  await after(10_000)
+
+  // Refused for naming the old file; nothing of it, and no end, for the new one.
+  expect(saves(server).filter((s) => (s as Told).v === 'f2')).toEqual([])
+})

@@ -103,6 +103,8 @@ class NewProgress(BaseModel):
     # a report overtaken by a later one is ignored.
     reader: str | None = Field(None, max_length=64)
     sequence: int | None = Field(None, ge=0, le=2**53)
+    # The fingerprint of the file the page is in. Given, and not the comic's, nothing is stored.
+    v: str | None = Field(None, max_length=100)
     # How long ago, in milliseconds, the place was reached. Given, a report stored since then by
     # anyone else is newer, and this one changes nothing.
     age: int | None = Field(None, ge=0, le=10**12)
@@ -161,7 +163,7 @@ def get_comic(comic_id: ComicId, catalog: Catalog) -> ComicDetail:
 @router.put(
     "/comics/{comic_id}/progress",
     response_model=Progress,
-    responses=coded_errors(401, 403, 404, 413, 422),
+    responses=coded_errors(401, 403, 404, 409, 413, 422),
 )
 def set_progress(comic_id: ComicId, body: NewProgress, catalog: Catalog) -> Progress:
     """Answers with what is now stored, which a report that came late or was overtaken leaves
@@ -172,6 +174,7 @@ def set_progress(comic_id: ComicId, body: NewProgress, catalog: Catalog) -> Prog
         body.finished,
         body.reader,
         body.sequence,
+        body.v,
         None if body.age is None else timedelta(milliseconds=body.age),
         body.heard,
     )

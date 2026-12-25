@@ -6,6 +6,7 @@ group, and a run of digits can only be matched from its first digit.
 
 import re
 import unicodedata
+from collections.abc import Iterator
 
 from tankobox.domain.comic import LibraryType
 from tankobox.domain.pages import plain
@@ -33,16 +34,20 @@ _CHAPTERS = (
 )
 # A folder holding a whole set names it as a total ("全34巻") or a range ("v01-10", "第1-34巻").
 # A marker on the far side of the dash only counts if the near side has one too, so that
-# "Kaiju No. 8 - v03" stays a single volume.
+# "Kaiju No. 8 - v03" stays a single volume. Where the near side is a bare number, a hyphen or
+# dash with spaces about it is often what parts a title's number from a volume, as in "Mob Psycho
+# 100 - 3巻", so ``_sets`` takes it for a range only if the numbers rise.
 _MARK = r"(?:volume|vol\.?|v\.?|第)\s*"
 # Hyphen, en and em dash, wave dash and tilde. A full-width tilde is already a plain one.
 _TO = r"\s*[-\u2013\u2014\u301c~]\s*"
+_HYPHEN = r"[-\u2013\u2014]"
+_WAVE = r"\s*[\u301c~]\s*"
 _SETS = re.compile(
     rf"全\s*{_DIGITS}(?:\s*巻)?"
     rf"|(?:(?<![A-Za-z]){_MARK}{_DIGITS}(?:\s*巻)?{_TO}(?:{_MARK})?"
     rf"|(?<![0-9.]){_DIGITS}\s*巻{_TO}(?:{_MARK})?"
-    rf"|(?<![0-9.]){_DIGITS}{_TO})"
-    rf"{_DIGITS}(?:\s*巻)?(?![0-9A-Za-z])",
+    rf"|(?<![0-9.])(?P<first>{_DIGITS})(?:{_HYPHEN}|{_WAVE}|(?P<spaced>\s*{_HYPHEN}\s*)))"
+    rf"(?P<last>{_DIGITS})(?:\s*巻)?(?![0-9A-Za-z])",
     re.I,
 )
 # Only "#" can introduce a negative issue; elsewhere a dash is a separator.
@@ -177,6 +182,19 @@ def _bare_number(text: str, volume: _Marker | None, in_folder: bool) -> _Marker 
     return None
 
 
+def _sets(text: str) -> Iterator[re.Match[str]]:
+    """Where ``text`` names a whole set."""
+    position = 0
+    while found := _SETS.search(text, position):
+        # As floats, which take a run of digits however long.
+        if found["spaced"] and float(found["last"]) <= float(found["first"]):
+            # Another set may begin inside what was passed over.
+            position = found.start() + 1
+        else:
+            yield found
+            position = found.end()
+
+
 def _from_folders(folders: list[str]) -> tuple[str, str | None, str | None]:
     """The series, year and volume named by the folders, looking no higher than the series."""
     volume_number = None
@@ -186,7 +204,7 @@ def _from_folders(folders: list[str]) -> tuple[str, str | None, str | None]:
         end = len(shown)
         if volume:
             start, stop, value = volume
-            for found in _SETS.finditer(shadow):
+            for found in _sets(shadow):
                 # The volume belongs to a whole set, so it says nothing about this file.
                 if found.start() < stop and start < found.end():
                     end = found.start()

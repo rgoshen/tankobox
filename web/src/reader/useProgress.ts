@@ -4,13 +4,15 @@
  * again, after ever longer waits, until it is, a newer one takes its place, or the page is left.
  * Only the newest is kept, so none is ever queued. Each request carries the saver's name and a
  * rising count, so that the server ignores one that arrives after a later one, and every one goes
- * on if the tab is closed.
+ * on if the tab is closed. It also names the file the page is in, and the server stores nothing
+ * once it knows of another, which is treated as a changed page is.
  */
 import { type QueryClient, useQueryClient } from '@tanstack/react-query'
 import { useEffect, useState, useSyncExternalStore } from 'react'
 
 import { api, ApiError } from '../api'
 import { comicQuery, type Schemas } from '../queries'
+import { errorText } from '../strings'
 
 type Comic = Schemas['ComicDetail']
 type Of = Pick<Comic, 'id' | 'library_id'>
@@ -63,6 +65,8 @@ export class Saver {
   /** The timer is for another try after a failure. */
   private retrying = false
   private failures = 0
+  /** Why the last try failed, where it is something the person can put right. */
+  private cause: string | undefined
   /** When the server last said the comic was read. */
   private stamp: string | null = null
   private readonly listeners = new Set<() => void>()
@@ -79,6 +83,8 @@ export class Saver {
 
   /** The place that could not be saved, while there is one. */
   readonly failed = (): Place | undefined => (this.failures ? this.unsaved : undefined)
+
+  readonly why = (): string | undefined => (this.failures ? this.cause : undefined)
 
   /** A place the server has not confirmed, failed or not. */
   get pending(): Place | undefined {
@@ -242,7 +248,8 @@ export class Saver {
       return place
     }
     // Another file: its end is not the old one's, so nothing may finish it.
-    return place.page < (now.page_count ?? 0) - 1 ? { ...place, finished: false } : undefined
+    if (place.page >= (now.page_count ?? 0) - 1) return undefined
+    return { ...place, finished: false, fingerprint: now.fingerprint ?? place.fingerprint }
   }
 
   private async send(place: Place, check: boolean): Promise<void> {
@@ -267,6 +274,7 @@ export class Saver {
         json: {
           page: allowed.page,
           finished: allowed.finished || undefined,
+          v: allowed.fingerprint,
           reader: this.name,
           sequence: ++this.sequence,
           // Worked out as each attempt is written out, so that a retried one is older.
@@ -292,6 +300,12 @@ export class Saver {
       if (error instanceof ApiError && (error.status === 404 || error.status === 401)) {
         return this.settle()
       }
+      // The file is another one now, which asking for the comic shows the reader.
+      if (!check && error instanceof ApiError && error.code === 'file_changed') {
+        return this.send(place, true)
+      }
+      const full = error instanceof ApiError && error.code === 'disk_full'
+      this.cause = full ? errorText(error) : undefined
       this.again()
     }
   }
@@ -319,8 +333,9 @@ export function useProgress(comic: Of) {
   const client = useQueryClient()
   const [saver] = useState(() => saverFor(comic, client))
   const failed = useSyncExternalStore(saver.subscribe, saver.failed)
+  const why = useSyncExternalStore(saver.subscribe, saver.why)
   useEffect(() => () => saver.leave(), [saver])
-  return { saver, failed: !!failed }
+  return { saver, failed: !!failed, why }
 }
 
 /** For a page that is not the reader: the place still waiting to be saved, if saving failed. */

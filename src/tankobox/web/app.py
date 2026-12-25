@@ -31,11 +31,11 @@ from starlette.types import ASGIApp, Message, Receive, Scope, Send
 
 from tankobox.application.auth import AuthService, RateLimiter
 from tankobox.application.catalog import CatalogError, CatalogService
-from tankobox.application.image_errors import ImageError
+from tankobox.application.image_errors import DiskFullError, ImageError
 from tankobox.application.images import CACHE_BYTES, ImageService
 from tankobox.application.jobs import JobQueue
 from tankobox.application.libraries import LibraryError, LibraryService
-from tankobox.application.ports.unit_of_work import DatabaseBusy
+from tankobox.application.ports.unit_of_work import DatabaseBusy, DatabaseFull
 from tankobox.config import Settings
 from tankobox.infrastructure.archives import open_comic
 from tankobox.infrastructure.db import make_engine, session_factory
@@ -109,6 +109,13 @@ def _busy() -> JSONResponse:
         {"detail": "The server is busy. Try again.", "code": "database_busy"},
         503,
         {"Retry-After": "1"},
+    )
+
+
+def _full() -> JSONResponse:
+    # In the words the image routes use.
+    return JSONResponse(
+        {"detail": DiskFullError.detail, "code": DiskFullError.code}, DiskFullError.status
     )
 
 
@@ -282,6 +289,10 @@ class _Shell:
                 log.warning("the database was locked, so a request was turned away")
                 await _busy()(scope, receive, send_with_headers)
                 return
+            if not started and isinstance(error, DatabaseFull):
+                log.warning("the database could not be written: the disk is full")
+                await _full()(scope, receive, send_with_headers)
+                return
             log.exception("a request failed")
             if started:
                 raise
@@ -299,7 +310,7 @@ async def _invalid_request(request: Request, error: Exception) -> JSONResponse:
 
 
 def _operation_id(route: APIRoute) -> str:
-    # Task 14 generates TypeScript from these, so they are the function names.
+    # The web app's types are generated from these, so they are the function names.
     return route.name
 
 
@@ -339,9 +350,9 @@ def create_app(settings: Settings) -> FastAPI:
         docs_url=None,
         redoc_url=None,
         generate_unique_id_function=_operation_id,
-        # ``_Shell`` can give this answer to any request under /api. A route with a 503 of its
-        # own describes that instead.
-        responses=coded_errors(503),
+        # ``_Shell`` can give these answers to any request under /api. A route with one of its
+        # own for either status describes that instead.
+        responses=coded_errors(503, 507),
     )
     app.state.engine = make_engine(settings.database_path)
     app.state.sessions = session_factory(app.state.engine)
