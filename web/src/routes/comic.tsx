@@ -218,16 +218,21 @@ function Actions({ comic, title }: { comic: Comic; title: string }) {
   const started = finished || !!progress?.page
   const resume = resumeAt(progress, comic.page_count ?? 0)
   const mark = useMutation({
-    mutationFn: (finished: boolean) =>
-      api<Schemas['Progress']>(`${url}/progress`, {
+    mutationFn: async (finished: boolean) => {
+      // Takes the place of any save of the reader's that is waiting or on its way.
+      const saver = saverFor(comic, queryClient)
+      const stead = saver.drop()
+      const stored = await api<Schemas['Progress']>(`${url}/progress`, {
         method: 'PUT',
         json: {
           page: finished ? Math.max((comic.page_count ?? 1) - 1, 0) : 0,
           finished,
-          // Takes the place of any save of the reader's that is waiting or on its way.
-          ...saverFor(comic, queryClient).drop(),
+          ...stead,
         },
-      }),
+      })
+      saver.answer(stead?.sequence)
+      return stored
+    },
     onSuccess: (stored) => {
       const { queryKey } = comicQuery(comic.id)
       // Into what is cached now, which may have been read again since this page was drawn.

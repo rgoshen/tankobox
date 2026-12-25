@@ -1,5 +1,22 @@
 # Summary
 
+## [2026-12-25 01:36] Commit Summary
+
+**Change Type:** Fix
+**Scope:** reading progress
+
+**Summary:**
+A save says how old its place is and which answer it had seen; the server leaves a record stored since then by anyone else, and dates what it stores by when the place was reached. The browser no longer judges this by comparing page numbers.
+
+**Rationale:**
+Only the server sees every writer. A browser's clock is trusted for at most 30 days.
+
+**Bug Fix Context (if applicable):**
+A retry could undo a newer reading made elsewhere, or be dropped though it was the newest.
+
+**References:**
+- TODO.md: Review comments on the pull requests
+
 ## [2026-12-23 04:50] Commit Summary
 
 **Change Type:** Feature

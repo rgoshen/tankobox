@@ -22,6 +22,8 @@ const AGAIN_MS = 5000
 const LONGEST_MS = 60_000
 // A failed place this new is sent as it stands when the page is left, with no time to ask first.
 const FRESH_MS = 60_000
+// The most the server takes for an age, which a clock put right could make any size.
+const OLDEST_MS = 1e12
 
 export interface Place {
   page: number
@@ -32,6 +34,8 @@ export interface Place {
   /** Its pictures have come from that file. Until then the server is asked which file it has. */
   confirmed: boolean
   made: number
+  /** The count of the last report answered when it was reached. */
+  heard: number
 }
 
 // Not randomUUID, which a browser gives only to a page served over HTTPS.
@@ -43,6 +47,7 @@ const randomName = () =>
 export class Saver {
   private readonly name = randomName()
   private sequence = 0
+  private answered = 0
   /** The newest place the server has not confirmed. */
   private unsaved: Place | undefined
   private left: Place | undefined
@@ -51,9 +56,8 @@ export class Saver {
   /** The timer is for another try after a failure. */
   private retrying = false
   private failures = 0
-  /** When the server last said the comic was read, and the pages sent to it since. */
+  /** When the server last said the comic was read. */
   private stamp: string | null = null
-  private readonly unconfirmed = new Set<number>()
   private readonly listeners = new Set<() => void>()
 
   constructor(
@@ -92,6 +96,7 @@ export class Saver {
       fingerprint,
       confirmed: false,
       made: Date.now(),
+      heard: this.answered,
     }
     this.listen()
     // A turn does not wait for the pause before another try.
@@ -125,11 +130,15 @@ export class Saver {
     return this.sequence ? { reader: this.name, sequence: ++this.sequence } : undefined
   }
 
+  /** The change made instead of saving, under this count, has been answered. */
+  answer(sequence: number | undefined): void {
+    if (sequence) this.answered = sequence
+  }
+
   private settle(): void {
     this.still()
     this.unsaved = this.left = undefined
     this.failures = 0
-    this.unconfirmed.clear()
     window.removeEventListener('pagehide', this.onHide)
     document.removeEventListener('visibilitychange', this.onVisibility)
     this.changed()
@@ -168,18 +177,9 @@ export class Saver {
   /** What may still be sent of ``place``, judged by the comic as the server has it now. */
   private async check(place: Place, signal: AbortSignal): Promise<Place | undefined> {
     const now = await api<Comic>(`/api/comics/${this.comic.id}`, { signal })
-    const theirs = now.progress
-    // Read somewhere else since: that is the newer reading, unless it is our own, unanswered.
-    const overtaken =
-      this.failures > 0 &&
-      (theirs?.last_read_at ?? null) !== this.stamp &&
-      !(theirs && this.unconfirmed.has(theirs.page))
     const replaced = now.fingerprint !== place.fingerprint
     // What is on show is brought up to date where it is no longer what we thought.
-    if (overtaken || replaced) {
-      this.client.setQueryData(comicQuery(this.comic.id).queryKey, now)
-    }
-    if (overtaken) return undefined
+    if (replaced) this.client.setQueryData(comicQuery(this.comic.id).queryKey, now)
     if (!replaced) return place
     // Another file: its end is not the old one's, so nothing may finish it.
     return place.page < (now.page_count ?? 0) - 1 ? { ...place, finished: false } : undefined
@@ -201,7 +201,6 @@ export class Saver {
         finished: allowed.finished || !!was?.finished,
         last_read_at: was?.last_read_at ?? '',
       })
-      this.unconfirmed.add(allowed.page)
       const stored = await api<Schemas['Progress']>(`/api/comics/${this.comic.id}/progress`, {
         method: 'PUT',
         json: {
@@ -209,13 +208,18 @@ export class Saver {
           finished: allowed.finished || undefined,
           reader: this.name,
           sequence: ++this.sequence,
+          // Worked out as each attempt is written out, so that a retried one is older.
+          get age() {
+            return Math.min(Math.max(0, Date.now() - allowed.made), OLDEST_MS)
+          },
+          heard: allowed.heard,
         },
         keepalive: true,
         signal: sending.signal,
       })
       if (sending !== this.sending) return
       this.stamp = stored.last_read_at
-      this.unconfirmed.clear()
+      this.answered = this.sequence
       if (this.unsaved === place) this.settle()
       // An answer from before this may still be on its way.
       await this.client.cancelQueries({ queryKey: key })
