@@ -43,6 +43,7 @@ from tankobox.infrastructure.archives import (
 )
 from tankobox.infrastructure.db import write_transaction
 from tankobox.infrastructure.safe_path import PathOutsideRoot
+from tankobox.infrastructure.unit_of_work import SqliteUnitOfWork
 
 log = logging.getLogger(__name__)
 
@@ -123,7 +124,7 @@ def _note_failure(config_dir: Path, ref: ComicRef, code: str, *, stopped: bool =
 
 def _changed(sessions: sessionmaker[Session], ref: ComicRef) -> ImageError:
     with write_transaction(sessions) as session:
-        queue_scan(JobQueue(sessions), session, ref.library_id)
+        queue_scan(JobQueue(SqliteUnitOfWork(sessions)), session, ref.library_id)
     return FileChangedError()
 
 

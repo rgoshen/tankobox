@@ -348,14 +348,15 @@ def create_app(settings: Settings) -> FastAPI:
     )
     app.state.engine = make_engine(settings.database_path)
     app.state.sessions = session_factory(app.state.engine)
-    app.state.auth = AuthService(SqliteUnitOfWork(app.state.sessions))
-    app.state.queue = JobQueue(app.state.sessions)
+    uow = SqliteUnitOfWork(app.state.sessions)
+    app.state.auth = AuthService(uow)
+    app.state.queue = JobQueue(uow)
     app.state.libraries = LibraryService(
         app.state.sessions, app.state.queue, settings.libraries_dir
     )
     app.state.catalog = CatalogService(app.state.sessions)
     app.state.events = EventHub(
-        partial(jobs.read_events, app.state.sessions, app.state.libraries, app.state.auth)
+        partial(jobs.read_events, app.state.queue, app.state.libraries, app.state.auth)
     )
     app.state.images = ImageService(app.state.sessions, settings, app.state.queue)
     app.state.limiter = RateLimiter()

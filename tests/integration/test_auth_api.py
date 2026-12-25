@@ -25,9 +25,10 @@ from sqlalchemy.engine.interfaces import DBAPIConnection
 from starlette.routing import Mount
 from starlette.websockets import WebSocketDisconnect
 
-from tankobox.application.jobs import HEARTBEAT_KEY, JobQueue
+from tankobox.application.jobs import JobQueue
 from tankobox.config import Settings
 from tankobox.infrastructure.db import session_factory, upgrade, write_transaction
+from tankobox.infrastructure.job_repository import HEARTBEAT_KEY
 from tankobox.infrastructure.tables import Admin, LoginSession, Setting
 from tankobox.infrastructure.unit_of_work import SqliteRepositories, SqliteUnitOfWork
 from tankobox.web import openapi
@@ -882,7 +883,9 @@ def test_a_logout_during_renewal_signs_the_request_out(
 
 
 def set_heartbeat(engine: Engine, age: timedelta) -> None:
-    JobQueue(session_factory(engine), clock=lambda: datetime.now(UTC) - age).worker_heartbeat()
+    JobQueue(
+        SqliteUnitOfWork(session_factory(engine)), clock=lambda: datetime.now(UTC) - age
+    ).worker_heartbeat()
 
 
 def test_health_reports_a_stopped_worker(client: TestClient, engine: Engine) -> None:

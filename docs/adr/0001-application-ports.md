@@ -40,6 +40,6 @@ It is done in seven phases ([plan](../superpowers/plans/2026-12-22-application-p
 - Use cases can be tested without a database. After the last phase, SQL is in one place; until then it isn't.
 - Only operational errors are translated. A corrupt file or a constraint error still surfaces as SQLAlchemy's own error.
 - There is more code, and one real implementation behind each interface.
-- In-memory implementations can drift from SQLite. Shared contract tests limit that, but can't show locking, so races are still tested on SQLite.
+- In-memory implementations can drift from SQLite. Shared contract tests limit that, but can't show waiting or races, so those are still tested on SQLite.
 - Search still relies on SQLite's full-text index. The interface hides that, but another database would need its own version.
 - Until the last phase, converted and unconverted modules live side by side.

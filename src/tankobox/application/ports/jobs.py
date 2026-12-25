@@ -103,9 +103,6 @@ class JobRepository(Protocol):
     def claim_next(self, lane: Lane, worker_id: str, now: datetime) -> Job | None:
         """Starts the oldest queued job of the lane for this worker. No other can claim it."""
 
-    def holds_claim(self, job: Job) -> bool:
-        """Whether this claim is current, whatever the job's state."""
-
     def is_running(self, job: Job) -> bool:
         """Whether this claim is current and the job has not been cancelled or ended."""
 

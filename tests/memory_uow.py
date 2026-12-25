@@ -264,9 +264,6 @@ class _Jobs:
         row = self._transaction.look().jobs.get(claim.id)
         return row.job if row is not None and _is_claim(row.job, claim) else None
 
-    def holds_claim(self, job: Job) -> bool:
-        return self._claimed(job) is not None
-
     def is_running(self, job: Job) -> bool:
         current = self._claimed(job)
         return current is not None and current.state is JobState.RUNNING

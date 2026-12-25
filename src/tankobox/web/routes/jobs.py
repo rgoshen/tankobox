@@ -7,7 +7,6 @@ from typing import Annotated, Any
 
 from fastapi import APIRouter, Depends, Path, Query, Request
 from pydantic import BaseModel
-from sqlalchemy.orm import Session, sessionmaker
 from starlette.responses import JSONResponse, Response
 
 from tankobox.application.auth import AuthService
@@ -16,9 +15,7 @@ from tankobox.application.jobs import (
     JobQueue,
     JobState,
     JobSummary,
-    job_failures,
-    job_summaries,
-    latest_scans,
+    ListedJob,
 )
 from tankobox.application.libraries import LibraryService
 from tankobox.web.deps import SESSION_COOKIE, coded_errors, errors, require_admin
@@ -61,14 +58,13 @@ def _job(summary: JobSummary) -> Job:
 
 
 def read_events(
-    sessions: sessionmaker[Session],
+    queue: JobQueue,
     libraries: LibraryService,
     auth: AuthService,
     watched: Collection[int],
 ) -> Reading:
     """One look at the database, for every stream."""
-    with sessions() as session:
-        jobs = job_summaries(session, _JOBS_STREAMED, watched)
+    jobs = queue.summaries(_JOBS_STREAMED, watched)
     return Reading(
         {j.id: Entry(_job(j).model_dump_json(), j.state in UNFINISHED) for j in jobs},
         {
@@ -84,25 +80,21 @@ def list_jobs(
     request: Request, limit: Annotated[int, Query(ge=1, le=100)] = 50
 ) -> list[JobWithFailures]:
     """Newest first."""
-    with request.app.state.sessions() as session:
-        return _with_failures(session, job_summaries(session, limit))
+    queue: JobQueue = request.app.state.queue
+    return _with_failures(queue.recent(limit, _FAILURES_SHOWN))
 
 
 @router.get("/jobs/latest-scans", response_model=list[JobWithFailures], responses=errors(401))
 def list_latest_scans(request: Request) -> list[JobWithFailures]:
     """Each library's running scan, or else its newest one."""
-    with request.app.state.sessions() as session:
-        return _with_failures(session, latest_scans(session))
+    queue: JobQueue = request.app.state.queue
+    return _with_failures(queue.latest_scans(_FAILURES_SHOWN))
 
 
-def _with_failures(session: Session, jobs: list[JobSummary]) -> list[JobWithFailures]:
-    failures = job_failures(session, [job.id for job in jobs], _FAILURES_SHOWN)
+def _with_failures(jobs: list[ListedJob]) -> list[JobWithFailures]:
     return [
-        JobWithFailures(
-            **asdict(job),
-            failures=[Failure(item=i, reason=r) for i, r in failures.get(job.id, [])],
-        )
-        for job in jobs
+        JobWithFailures(**asdict(job), failures=[Failure(item=i, reason=r) for i, r in failures])
+        for job, failures in jobs
     ]
 
 

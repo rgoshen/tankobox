@@ -32,7 +32,6 @@ NOT_CONVERTED = frozenset(
         "tankobox.application.cover_job",
         "tankobox.application.image_drawing",
         "tankobox.application.images",
-        "tankobox.application.jobs",
         "tankobox.application.libraries",
         "tankobox.application.listing",
         "tankobox.application.scanning",
@@ -192,11 +191,11 @@ def test_the_ports_are_never_excused() -> None:
 @pytest.mark.parametrize(
     "code",
     [
-        "from tankobox.application.jobs import JobQueue",
-        "from tankobox.application import jobs",
-        "from .jobs import JobQueue",
-        "from . import jobs",
-        "def later():\n    import tankobox.application.jobs",
+        "from tankobox.application.libraries import LibraryService",
+        "from tankobox.application import libraries",
+        "from .libraries import LibraryService",
+        "from . import libraries",
+        "def later():\n    import tankobox.application.libraries",
     ],
 )
 def test_a_converted_module_may_not_import_an_unconverted_one(code: str) -> None:

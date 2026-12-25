@@ -28,6 +28,7 @@ from tankobox.config import Settings
 from tankobox.domain.comic import LibraryType
 from tankobox.infrastructure.db import session_factory, upgrade
 from tankobox.infrastructure.tables import Library
+from tankobox.infrastructure.unit_of_work import SqliteUnitOfWork
 from tankobox.web import app as web_app
 from tankobox.web import events
 from tankobox.web.app import create_app
@@ -49,7 +50,7 @@ def app(engine: Engine, tmp_path: Path) -> Iterator[FastAPI]:
 
 @pytest.fixture
 def queue(engine: Engine) -> JobQueue:
-    return JobQueue(session_factory(engine))
+    return JobQueue(SqliteUnitOfWork(session_factory(engine)))
 
 
 @pytest.fixture

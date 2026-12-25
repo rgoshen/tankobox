@@ -21,6 +21,7 @@ from tankobox.config import Settings
 from tankobox.domain.comic import FileStatus, LibraryType
 from tankobox.infrastructure.db import session_factory, upgrade, write_transaction
 from tankobox.infrastructure.tables import Comic, Library, ReadingProgress
+from tankobox.infrastructure.unit_of_work import SqliteUnitOfWork
 from tankobox.web.app import create_app
 
 
@@ -32,7 +33,7 @@ class Catalog:
         self.client = client
         self.app = app
         self.sessions = session_factory(engine)
-        self.queue = JobQueue(self.sessions)
+        self.queue = JobQueue(SqliteUnitOfWork(self.sessions))
         self.settings = Settings(
             config_dir=tmp_path / "config", libraries_dir=tmp_path / "libraries"
         )

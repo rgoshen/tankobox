@@ -2,6 +2,62 @@
 
 ## [2026-12-25 00:13] Commit Summary
 
+**Change Type:** Docs
+**Scope:** plan, job queue
+
+**Summary:**
+The plan shows worker_is_alive as a method of JobQueue.
+
+**Rationale:**
+It moved there with the job ports.
+
+**References:**
+- TODO.md: Review comments on the pull requests
+
+## [2026-12-25 00:13] Commit Summary
+
+**Change Type:** Refactor
+**Scope:** job queue
+
+**Summary:**
+The service records a failed item with one call, and holds_claim is gone.
+
+**Rationale:**
+record() checks the claim itself.
+
+**References:**
+- TODO.md: Review comments on the pull requests
+
+## [2026-12-22 22:41] Commit Summary
+
+**Change Type:** Docs
+**Scope:** docs
+
+**Summary:**
+CLAUDE.md lists jobs as converted, TODO.md marks phase 2 done, and ADR 0001 says what the in-memory versions cannot show: waiting and races.
+
+**Rationale:**
+The in-memory version does refuse a second writer, so "locking" was not accurate.
+
+**References:**
+- TODO.md: Refactor, application ports, phase 2
+
+## [2026-12-22 22:41] Commit Summary
+
+**Change Type:** Refactor
+**Scope:** jobs
+
+**Summary:**
+The job queue reaches the database only through the ports, and `application.jobs` is off the layer test's list. Queueing, the cancelled check and the library removal that cancels jobs take the caller's repositories as a required argument; unconverted callers pass those of their own session. Reading jobs and the worker's heartbeat are methods of `JobQueue`. A busy database is `DatabaseBusy` and a full one `DatabaseFull`. Fast unit tests cover the queue's rules.
+
+**Rationale:**
+Each old transaction is one `read()` or `write()` block, or stays the caller's. The worker needs no translation of SQLAlchemy's lock error: what it retries only ever calls the queue, which raises `DatabaseBusy`. Unconverted handlers' own errors fail the job as before.
+
+**References:**
+- TODO.md: Refactor, application ports, phase 2
+
+## [2026-12-25 00:13] Commit Summary
+
 **Change Type:** Refactor
 **Scope:** job queue ports
 

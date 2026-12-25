@@ -10,96 +10,21 @@ from collections.abc import Callable, Collection, Sequence
 from datetime import UTC, datetime, timedelta
 from typing import Any
 
-from sqlalchemy import ColumnElement, and_, delete, func, or_, select, update
-from sqlalchemy.exc import OperationalError
-from sqlalchemy.orm import Session, sessionmaker
-
-from tankobox.application.ports.jobs import NOT_STARTED, RETRYABLE
 from tankobox.application.ports.jobs import UNFINISHED as UNFINISHED
 from tankobox.application.ports.jobs import Job as Job
+from tankobox.application.ports.jobs import JobRepositories, NewJob
 from tankobox.application.ports.jobs import JobState as JobState
 from tankobox.application.ports.jobs import JobSummary as JobSummary
 from tankobox.application.ports.jobs import Lane as Lane
-from tankobox.infrastructure.db import is_locked, write_transaction
-from tankobox.infrastructure.tables import Job as JobRow
-from tankobox.infrastructure.tables import JobItem, Library, Setting
+from tankobox.application.ports.unit_of_work import DatabaseBusy, UnitOfWork
 
 log = logging.getLogger(__name__)
 
 # A job whose worker died this many times is failed rather than run again.
 MAX_ATTEMPTS = 3
-HEARTBEAT_KEY = "worker_heartbeat"
 
-
-def job_summaries(
-    session: Session, newest: int, also: Collection[int] | None = None
-) -> list[JobSummary]:
-    """The ``newest`` jobs, newest first. With ``also``, those and every unfinished one too."""
-    latest = select(JobRow.id).order_by(JobRow.id.desc()).limit(newest)
-    wanted: ColumnElement[bool] = JobRow.id.in_(latest)
-    if also is not None:
-        wanted = or_(wanted, JobRow.id.in_(also), JobRow.state.in_(UNFINISHED))
-    return _summaries(session, wanted)
-
-
-def latest_scans(session: Session) -> list[JobSummary]:
-    """Each library's running scan, or else its newest, however many jobs have come since.
-
-    A scan queued behind a running one, as the hourly schedule does, must not hide it.
-    """
-    library = JobRow.payload["library_id"].as_integer()
-    place = func.row_number().over(
-        partition_by=library,
-        order_by=((JobRow.state == JobState.RUNNING).desc(), JobRow.id.desc()),
-    )
-    ranked = (
-        select(JobRow.id, place.label("place"))
-        .where(JobRow.kind == "scan", library.in_(select(Library.id)))
-        .subquery()
-    )
-    return _summaries(session, JobRow.id.in_(select(ranked.c.id).where(ranked.c.place == 1)))
-
-
-def _summaries(session: Session, wanted: ColumnElement[bool]) -> list[JobSummary]:
-    rows = session.scalars(select(JobRow).where(wanted).order_by(JobRow.id.desc())).all()
-    counts = dict(
-        session.execute(
-            select(JobItem.job_id, func.count())
-            .where(JobItem.job_id.in_([row.id for row in rows]))
-            .group_by(JobItem.job_id)
-        ).all()
-    )
-    return [
-        JobSummary(
-            row.id,
-            row.kind,
-            JobState(row.state),
-            row.done,
-            row.total,
-            row.message,
-            row.payload.get("library_id"),
-            row.created_at,
-            counts.get(row.id, 0),
-        )
-        for row in rows
-    ]
-
-
-def job_failures(
-    session: Session, job_ids: Collection[int], limit: int
-) -> dict[int, list[tuple[str, str]]]:
-    """Up to ``limit`` of the items each job could not do, each with its reason."""
-    place = func.row_number().over(partition_by=JobItem.job_id, order_by=JobItem.id)
-    ranked = (
-        select(JobItem.job_id, JobItem.item, JobItem.reason, place.label("place"))
-        .where(JobItem.job_id.in_(job_ids))
-        .subquery()
-    )
-    query = select(ranked).where(ranked.c.place <= limit).order_by(ranked.c.job_id, ranked.c.place)
-    failures: dict[int, list[tuple[str, str]]] = {}
-    for row in session.execute(query):
-        failures.setdefault(row.job_id, []).append((row.item, row.reason))
-    return failures
+# A job with its failed items, each with its reason.
+ListedJob = tuple[JobSummary, list[tuple[str, str]]]
 
 
 class JobStopped(BaseException):
@@ -109,61 +34,35 @@ class JobStopped(BaseException):
     """
 
 
-def _snapshot(row: JobRow) -> Job:
-    return Job(
-        id=row.id,
-        kind=row.kind,
-        payload=row.payload,
-        lane=Lane(row.lane),
-        state=JobState(row.state),
-        worker_id=row.worker_id,
-        attempts=row.attempts,
-        done=row.done,
-        total=row.total,
-        message=row.message,
-    )
-
-
-def _claimed_by(job: Job) -> tuple[ColumnElement[bool], ...]:
-    """Matches the job only while this claim of it is the latest."""
-    return (JobRow.id == job.id, JobRow.worker_id == job.worker_id, JobRow.attempts == job.attempts)
-
-
-def _running(job: Job) -> tuple[ColumnElement[bool], ...]:
-    return (*_claimed_by(job), JobRow.state == JobState.RUNNING)
-
-
 def _storable(text: str) -> str:
     """SQLite refuses the surrogates in a Linux filename that isn't UTF-8, so they are escaped."""
     return text.encode("utf-8", "backslashreplace").decode()
 
 
-def cancel_library_jobs(session: Session, library_id: int) -> None:
+def cancel_library_jobs(repos: JobRepositories, library_id: int) -> None:
     """Cancels the jobs for a library that is being removed, in the transaction removing it.
 
     SQLite gives the next library the same id, so no old job may run, or be retried, after.
     """
-    session.execute(
-        update(JobRow)
-        .where(
-            JobRow.payload["library_id"].as_integer() == library_id,
-            JobRow.state.in_(
-                (*NOT_STARTED, JobState.RUNNING, JobState.FAILED, JobState.DONE_WITH_ERRORS)
-            ),
-        )
-        .values(state=JobState.CANCELLED)
-    )
+    repos.jobs.cancel_for_library(library_id)
 
 
 def _utcnow() -> datetime:
     return datetime.now(UTC)
 
 
+def _with_failures(
+    repos: JobRepositories, jobs: list[JobSummary], failures_shown: int
+) -> list[ListedJob]:
+    failures = repos.job_items.first_of([job.id for job in jobs], failures_shown)
+    return [(job, failures.get(job.id, [])) for job in jobs]
+
+
 class JobQueue:
     def __init__(
-        self, sessions: sessionmaker[Session], clock: Callable[[], datetime] = _utcnow
+        self, uow: UnitOfWork[JobRepositories], clock: Callable[[], datetime] = _utcnow
     ) -> None:
-        self._sessions = sessions
+        self._uow = uow
         self._clock = clock
 
     def enqueue(
@@ -173,7 +72,20 @@ class JobQueue:
         lane: Lane,
         dedupe_key: str | None = None,
         *,
-        session: Session | None = None,
+        keep_newest: int | None = None,
+    ) -> int:
+        """Adds a job in a transaction of its own. See ``enqueue_in``."""
+        with self._uow.write() as repos:
+            return self.enqueue_in(repos, kind, payload, lane, dedupe_key, keep_newest=keep_newest)
+
+    def enqueue_in(
+        self,
+        repos: JobRepositories,
+        kind: str,
+        payload: dict[str, Any],
+        lane: Lane,
+        dedupe_key: str | None = None,
+        *,
         keep_newest: int | None = None,
     ) -> int:
         """Adds a job, or returns the oldest one with the same key that has not started yet.
@@ -181,157 +93,103 @@ class JobQueue:
         Two unstarted jobs can still share a key, when a running one is queued again after
         another was added. That is harmless, as handlers are safe to repeat.
 
-        With ``session``, which must be a write transaction, the job is added as part of it.
+        ``repos`` must be of a write transaction, which the job is added as part of.
         With ``keep_newest``, only that many jobs of this kind stay queued, and older ones are
         removed: for work that is asked for again if it is still wanted.
         """
-        if session is None:
-            with write_transaction(self._sessions) as own:
-                return self.enqueue(
-                    kind, payload, lane, dedupe_key, session=own, keep_newest=keep_newest
-                )
         if dedupe_key is not None:
-            waiting = session.scalar(
-                select(JobRow.id)
-                .where(JobRow.dedupe_key == dedupe_key, JobRow.state.in_(NOT_STARTED))
-                .order_by(JobRow.id)
-                .limit(1)
-            )
+            waiting = repos.jobs.waiting(dedupe_key)
             if waiting is not None:
                 return waiting
-        row = JobRow(
-            kind=kind,
-            payload=payload,
-            lane=lane,
-            dedupe_key=dedupe_key,
-            created_at=self._clock(),
-        )
-        session.add(row)
-        session.flush()
+        job_id = repos.jobs.add(NewJob(kind, payload, lane, dedupe_key, self._clock()))
         if keep_newest is not None:
-            queued = (JobRow.kind == kind, JobRow.state == JobState.QUEUED)
-            newest = select(JobRow.id).where(*queued).order_by(JobRow.id.desc()).limit(keep_newest)
-            session.execute(delete(JobRow).where(*queued, JobRow.id.not_in(newest)))
-        return row.id
+            repos.jobs.drop_queued_beyond(kind, keep_newest)
+        return job_id
 
     def get(self, job_id: int) -> Job | None:
-        with self._sessions() as session:
-            row = session.get(JobRow, job_id)
-            return None if row is None else _snapshot(row)
+        with self._uow.read() as repos:
+            return repos.jobs.find(job_id)
 
     def failures(self, job_id: int) -> list[tuple[str, str]]:
         """The items a job could not do, each with its reason."""
-        with self._sessions() as session:
-            rows = session.execute(
-                select(JobItem.item, JobItem.reason)
-                .where(JobItem.job_id == job_id)
-                .order_by(JobItem.id)
-            )
-            return [(item, reason) for item, reason in rows]
+        with self._uow.read() as repos:
+            return repos.job_items.of_job(job_id)
+
+    def summaries(self, newest: int, also: Collection[int] | None = None) -> list[JobSummary]:
+        """The ``newest`` jobs, newest first. With ``also``, those and every unfinished one too."""
+        with self._uow.read() as repos:
+            return repos.jobs.newest(newest, also)
+
+    def recent(self, newest: int, failures_shown: int) -> list[ListedJob]:
+        """The ``newest`` jobs, newest first, each with up to ``failures_shown`` of its failures."""
+        with self._uow.read() as repos:
+            return _with_failures(repos, repos.jobs.newest(newest, None), failures_shown)
+
+    def latest_scans(self, failures_shown: int) -> list[ListedJob]:
+        """Each library's running scan, or else its newest, however many jobs have come since.
+
+        A scan queued behind a running one, as the hourly schedule does, must not hide it.
+        """
+        with self._uow.read() as repos:
+            return _with_failures(repos, repos.jobs.latest_scans(), failures_shown)
 
     def claim(self, lane: Lane, worker_id: str) -> Job | None:
-        oldest = (
-            select(JobRow.id)
-            .where(JobRow.lane == lane, JobRow.state == JobState.QUEUED)
-            .order_by(JobRow.id)
-            .limit(1)
-            .scalar_subquery()
-        )
-        with write_transaction(self._sessions) as session:
-            row = session.scalar(
-                update(JobRow)
-                .where(JobRow.id == oldest)
-                .values(
-                    state=JobState.RUNNING,
-                    worker_id=worker_id,
-                    heartbeat_at=self._clock(),
-                    attempts=JobRow.attempts + 1,
-                )
-                .returning(JobRow)
-            )
-            return None if row is None else _snapshot(row)
+        with self._uow.write() as repos:
+            return repos.jobs.claim_next(lane, worker_id, self._clock())
 
-    def _set(self, *where: ColumnElement[bool], **values: Any) -> None:
-        with write_transaction(self._sessions) as session:
-            session.execute(update(JobRow).where(*where).values(**values))
+    def is_running(self, job: Job) -> bool:
+        with self._uow.read() as repos:
+            return self.is_running_in(repos, job)
 
-    def is_running(self, job: Job, session: Session | None = None) -> bool:
-        if session is None:
-            with self._sessions() as own:
-                return self.is_running(job, own)
-        return session.scalar(select(JobRow.id).where(*_running(job))) is not None
+    def is_running_in(self, repos: JobRepositories, job: Job) -> bool:
+        return repos.jobs.is_running(job)
 
     def heartbeat(self, job: Job) -> None:
-        self._set(*_running(job), heartbeat_at=self._clock())
+        with self._uow.write() as repos:
+            repos.jobs.heartbeat(job, self._clock())
 
     def progress(self, job: Job, done: int, total: int, message: str) -> None:
         # A job cancelled while running still records how far it got.
-        self._set(
-            *_claimed_by(job),
-            JobRow.state.in_((JobState.RUNNING, JobState.CANCELLED)),
-            done=done,
-            total=total,
-            message=_storable(message),
-        )
+        with self._uow.write() as repos:
+            repos.jobs.record_progress(job, done, total, _storable(message))
 
     def item_failed(self, job: Job, item: str, reason: str) -> None:
         """Records a failure. A repeated job reporting an item again replaces the reason."""
         item, reason = _storable(item), _storable(reason)
-        with write_transaction(self._sessions) as session:
-            if session.scalar(select(JobRow.id).where(*_claimed_by(job))) is None:
-                return
-            session.execute(delete(JobItem).where(JobItem.job_id == job.id, JobItem.item == item))
-            session.add(JobItem(job_id=job.id, item=item, reason=reason))
+        with self._uow.write() as repos:
+            repos.job_items.record(job, item, reason)
 
     def finish(self, job: Job) -> None:
-        with write_transaction(self._sessions) as session:
-            failed = session.scalar(select(JobItem.id).where(JobItem.job_id == job.id).limit(1))
-            state = JobState.DONE if failed is None else JobState.DONE_WITH_ERRORS
-            session.execute(update(JobRow).where(*_running(job)).values(state=state))
+        with self._uow.write() as repos:
+            state = JobState.DONE_WITH_ERRORS if repos.job_items.any(job.id) else JobState.DONE
+            repos.jobs.end(job, state)
 
     def fail(self, job: Job, message: str) -> None:
-        self._set(*_running(job), state=JobState.FAILED, message=_storable(message))
+        with self._uow.write() as repos:
+            repos.jobs.end(job, JobState.FAILED, _storable(message))
 
     def release(self, job: Job) -> None:
         """Queues a running job again because the worker is stopping. Uses up no attempt."""
-        self._set(
-            *_running(job),
-            state=JobState.QUEUED,
-            worker_id=None,
-            attempts=JobRow.attempts - 1,
-            done=0,
-            total=0,
-            message="",
-        )
+        with self._uow.write() as repos:
+            repos.jobs.release(job)
 
     def cancel(self, job_id: int) -> bool:
         """Cancels an unfinished job. A running handler stops at its next check.
 
         False if there is no unfinished job with that id.
         """
-        with write_transaction(self._sessions) as session:
-            cancelled = session.scalar(
-                update(JobRow)
-                .where(JobRow.id == job_id, JobRow.state.in_(UNFINISHED))
-                .values(state=JobState.CANCELLED)
-                .returning(JobRow.id)
-            )
-        return cancelled is not None
+        with self._uow.write() as repos:
+            return repos.jobs.cancel(job_id)
 
     def retry_failed(self, job_id: int) -> bool:
         """Queues a job that finished with failures to run again from the start.
 
         False if there is no such job.
         """
-        with write_transaction(self._sessions) as session:
-            row = session.get(JobRow, job_id)
-            if row is None or row.state not in RETRYABLE:
+        with self._uow.write() as repos:
+            if not repos.jobs.requeue_failed(job_id):
                 return False
-            session.execute(delete(JobItem).where(JobItem.job_id == job_id))
-            row.state = JobState.QUEUED
-            row.worker_id = None
-            row.attempts = row.done = row.total = 0
-            row.message = ""
+            repos.job_items.clear(job_id)
             return True
 
     def recover_stale(self, older_than: timedelta, own: Sequence[Job] = ()) -> int:
@@ -340,48 +198,30 @@ class JobQueue:
         A heartbeat that far in the future is stale too: the clock has been moved back.
         ``own`` are the claims the caller is still running, which are left alone.
         """
-        with write_transaction(self._sessions) as session:
+        with self._uow.write() as repos:
             now = self._clock()
-            stale = session.scalars(
-                select(JobRow).where(
-                    JobRow.state == JobState.RUNNING,
-                    or_(
-                        JobRow.heartbeat_at < now - older_than,
-                        JobRow.heartbeat_at > now + older_than,
-                    ),
-                    *[~and_(*_claimed_by(job)) for job in own],
-                )
-            ).all()
-            for row in stale:
-                log.warning("job %s (%s) stopped reporting", row.id, row.kind)
-                row.worker_id = None
-                if row.attempts >= MAX_ATTEMPTS:
-                    row.state = JobState.FAILED
-                    row.message = (
-                        f"This job stopped unexpectedly {row.attempts} times,"
-                        " so it was not tried again."
+            stale = repos.jobs.disown_stale(now - older_than, now + older_than, own)
+            for job in stale:
+                log.warning("job %s (%s) stopped reporting", job.id, job.kind)
+                if job.attempts >= MAX_ATTEMPTS:
+                    repos.jobs.give_up_stale(
+                        job.id,
+                        f"This job stopped unexpectedly {job.attempts} times,"
+                        " so it was not tried again.",
                     )
                 else:
-                    row.state = JobState.QUEUED
-                    row.done = row.total = 0
-                    row.message = ""
+                    repos.jobs.requeue_stale(job.id)
             return len(stale)
 
     def worker_heartbeat(self) -> None:
-        with write_transaction(self._sessions) as session:
-            session.merge(Setting(key=HEARTBEAT_KEY, value=self._clock().isoformat()))
+        with self._uow.write() as repos:
+            repos.worker.beat(self._clock())
 
-
-def worker_is_alive(
-    session: Session,
-    max_age: timedelta = timedelta(seconds=60),
-    now: datetime | None = None,
-) -> bool:
-    beat = session.scalar(select(Setting.value).where(Setting.key == HEARTBEAT_KEY))
-    if beat is None:
-        return False
-    # Either way round, so that a clock moved back doesn't keep a dead worker alive.
-    return abs((now or _utcnow()) - datetime.fromisoformat(beat)) <= max_age
+    def worker_is_alive(self, max_age: timedelta = timedelta(seconds=60)) -> bool:
+        with self._uow.read() as repos:
+            beat = repos.worker.last_beat()
+        # Either way round, so that a clock moved back doesn't keep a dead worker alive.
+        return beat is not None and abs(self._clock() - beat) <= max_age
 
 
 def retry_while_locked(write: Callable[[], object], stopping: threading.Event, wait: float) -> bool:
@@ -393,9 +233,7 @@ def retry_while_locked(write: Callable[[], object], stopping: threading.Event, w
         try:
             write()
             return True
-        except OperationalError as error:
-            if not is_locked(error):
-                raise
+        except DatabaseBusy:
             log.warning("the database is locked; trying again")
         if stopping.wait(wait):
             return False
@@ -435,9 +273,7 @@ class JobContext:
             return
         try:
             self.flush()
-        except OperationalError as error:
-            if not is_locked(error):
-                raise
+        except DatabaseBusy:
             return  # A later call, or the end of the job, writes it.
         self._written_at = now
 
@@ -453,28 +289,33 @@ class JobContext:
         """
         try:
             self.flush()
-        except Exception as error:
-            if isinstance(error, OperationalError) and is_locked(error):
-                raise
+        except DatabaseBusy:
+            raise
+        except Exception:
             log.exception("job %s: its last progress could not be saved", self._job.id)
             self._unwritten = None
 
     def item_failed(self, item: str, reason: str) -> None:
         self._patiently(lambda: self._queue.item_failed(self._job, item, reason))
 
-    def raise_if_cancelled(self, session: Session | None = None) -> None:
-        """Call between items. Raises ``JobStopped`` if the handler should not carry on.
-
-        Before writing about something that can be removed, such as a library, pass the write
-        transaction: the job then can't be cancelled between the check and the write.
-        """
-        if self._stopping.is_set():
+    def raise_if_cancelled(self) -> None:
+        """Call between items. Raises ``JobStopped`` if the handler should not carry on."""
+        self._check_stopping()
+        if not self._patiently(lambda: self._queue.is_running(self._job)):
             raise JobStopped
-        if session is not None:
-            running = self._queue.is_running(self._job, session)
-        else:
-            running = self._patiently(lambda: self._queue.is_running(self._job))
-        if not running:
+
+    def raise_if_cancelled_in(self, repos: JobRepositories) -> None:
+        """``raise_if_cancelled`` inside the caller's write transaction.
+
+        Use it before writing about something that can be removed, such as a library: the job
+        then can't be cancelled between the check and the write.
+        """
+        self._check_stopping()
+        if not self._queue.is_running_in(repos, self._job):
+            raise JobStopped
+
+    def _check_stopping(self) -> None:
+        if self._stopping.is_set():
             raise JobStopped
 
     def _patiently[T](self, action: Callable[[], T]) -> T:

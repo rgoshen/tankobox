@@ -24,6 +24,7 @@ from tankobox.application.cover_job import make_missing_cover
 from tankobox.application.image_drawing import cover_path
 from tankobox.application.images import ImageService
 from tankobox.application.jobs import JobContext, JobQueue, Lane
+from tankobox.application.ports.unit_of_work import DatabaseFull
 from tankobox.application.scanning import scan_library
 from tankobox.config import Settings
 from tankobox.domain.comic import FileStatus, LibraryStatus, LibraryType
@@ -39,6 +40,7 @@ from tankobox.infrastructure.archives.rar import RarReader
 from tankobox.infrastructure.archives.zip import ZipReader
 from tankobox.infrastructure.db import session_factory, upgrade
 from tankobox.infrastructure.tables import Comic, Job, Library
+from tankobox.infrastructure.unit_of_work import SqliteUnitOfWork
 from tankobox.web.app import create_app
 
 IMMUTABLE = "private, max-age=31536000, immutable"
@@ -78,7 +80,7 @@ def service(app: FastAPI) -> ImageService:
 
 @pytest.fixture
 def queue(engine: Engine) -> JobQueue:
-    return JobQueue(session_factory(engine))
+    return JobQueue(SqliteUnitOfWork(session_factory(engine)))
 
 
 class Scanned:
@@ -761,7 +763,7 @@ def test_a_full_disk_when_queueing_a_cover_gives_its_own_error(
     cover_path(scan.settings.config_dir, comic.fingerprint).unlink()
 
     def full(*args: object, **kwargs: object) -> None:
-        raise OperationalError("insert", {}, Exception("database or disk is full"))
+        raise DatabaseFull
 
     monkeypatch.setattr(JobQueue, "enqueue", full)
 
