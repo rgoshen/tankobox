@@ -1,5 +1,19 @@
 # Summary
 
+## [2026-12-25 00:21] Commit Summary
+
+**Change Type:** Fix
+**Scope:** list
+
+**Summary:**
+The browser spec checks that the status and date are on one line under the comic, and where the focus goes when a sort fails; comments that called a narrow row two lines are corrected.
+
+**Rationale:**
+A row's height alone did not show where its parts were.
+
+**References:**
+- TODO.md: Review comments on the pull requests
+
 ## [2026-12-25 00:20] Commit Summary
 
 **Change Type:** Fix

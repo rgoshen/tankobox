@@ -47,7 +47,7 @@ test('the headers stay in view, and no row is left behind them', async ({ page, 
   await expect(page).toHaveURL(/\/comics\/\d+$/)
 })
 
-test('on a phone the list fits, with two lines a comic', async ({ page, server }) => {
+test('on a phone the list fits, with the status and date under each comic', async ({ page, server }) => {
   await server.start('flat')
   await setUp(page, server)
   const library = await addLibrary(page, server, 'comics')
@@ -70,4 +70,39 @@ test('on a phone the list fits, with two lines a comic', async ({ page, server }
     ),
   )
   expect(inside).toBe(true)
+  // The status and the date share the line under the comic.
+  const boxOf = async (part: string) =>
+    (await page.locator(`.virtual-body [role="row"] ${part}`).first().boundingBox())!
+  const parts = ['.cell-comic', '.cell-state', '.cell-fact']
+  const [comic, status, date] = await Promise.all(parts.map(boxOf))
+  expect(status!.y).toBeGreaterThanOrEqual(comic!.y + comic!.height - 1)
+  expect(date!.y).toBeLessThan(status!.y + status!.height)
+  expect(date!.x).toBeGreaterThanOrEqual(status!.x + status!.width - 1)
+})
+
+test('a sort that fails leaves the focus on the way to try again', async ({ page, server }) => {
+  await server.start('flat')
+  await setUp(page, server)
+  const library = await addLibrary(page, server, 'comics')
+  await page.setViewportSize({ width: 1280, height: 720 })
+  await page.goto(`${server.url}/libraries/${library}?view=list`)
+  const links = page.getByRole('grid', { name: 'Comics' }).getByRole('link')
+  await expect(links).toHaveCount(12)
+  await page.route('**/api/comics?*', (route) =>
+    route.fulfill({ status: 500, json: { detail: 'No.' } }),
+  )
+
+  const added = page.getByRole('button', { name: 'Date added' })
+  const again = page.getByRole('button', { name: 'Try again' })
+  await added.focus()
+  await page.keyboard.press('Enter')
+  await expect(again).toBeFocused()
+  // Failing still, it has the focus again.
+  await page.keyboard.press('Enter')
+  await expect(again).toBeFocused()
+
+  await page.unroute('**/api/comics?*')
+  await page.keyboard.press('Enter')
+  await expect(added).toBeFocused()
+  await expect(links).toHaveCount(12)
 })

@@ -1,5 +1,6 @@
 /** Comics as a table, one a row, with headers that say and change the order. On a narrow screen
- * a row is two lines, and only what says how far it is read, and what it is sorted by. */
+ * a row has the comic's two lines, and under them only what says how far it is read, and what it
+ * is sorted by. */
 import {
   type MouseEvent,
   type ReactNode,
@@ -47,7 +48,7 @@ const COMIC = 14
 const GAP = 0.75
 // What goes first where there is too little room, unless the list is sorted by it.
 const DROPPED: Column[] = ['pages', 'added', 'last_read', 'status_changed']
-// Below this, a row is two lines.
+// Below this, a row is narrow: its cells are stacked under the comic.
 const NARROW = 35
 
 const rem = () => parseFloat(getComputedStyle(document.documentElement).fontSize) || 16
@@ -190,7 +191,7 @@ export function ComicList(list: ListProps) {
           }[column]
           return (
             <>
-              {/* The header is out of sight of the date on two lines. */}
+              {/* The header is out of sight of the date under the comic. */}
               {narrow && `${browse.sorts[column]} `}
               <When at={at} open={open} />
             </>
