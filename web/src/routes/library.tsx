@@ -76,7 +76,10 @@ export function Libraries() {
           </Link>
         </p>
       )}
-      {about.data && <p className="hint about">{strings.about(about.data.version)}</p>}
+      <p className="hint about">
+        {about.data && `${strings.about(about.data.version)} · `}
+        <a href={strings.sourceUrl}>{strings.source}</a>
+      </p>
     </>
   )
 }

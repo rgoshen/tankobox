@@ -277,4 +277,6 @@ The repository is public. Do not commit keys, passwords, comic files, or titles 
 
 ## Licence
 
-No licence has been chosen yet.
+Tankobox is under the [GNU Affero General Public License, version 3](LICENSE) (`AGPL-3.0-only`). By sending a pull request you agree that your change is under it too, and say that you have the right to give it.
+
+A new dependency's licence must be compatible with that one: MIT, BSD, ISC, Apache-2.0, LGPL and GPL-3.0 are. Don't copy code from a project whose licence you don't know.

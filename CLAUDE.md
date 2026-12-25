@@ -13,7 +13,7 @@ Each plan task lists its files, interfaces, decisions and first failing tests. R
 
 ## Repository
 
-- GitHub: `rgoshen/tankobox`, currently **public** with no licence. Never commit keys, sign-in details, comic files, or titles and paths from Rick's own library. Spike findings report counts and sizes only.
+- GitHub: `rgoshen/tankobox`, **public**, under AGPL-3.0-only (Rick's choice, 2026-12-25). A new dependency must be compatible with it. Never commit keys, sign-in details, comic files, or titles and paths from Rick's own library. Spike findings report counts and sizes only.
 - GitFlow: `main` is protected by a ruleset (a pull request and nine CI checks), `develop` is the integration branch, and work happens on `feature/`, `bugfix/` or `spike/` branches. Releases use `release/` and urgent fixes `hotfix/`.
 - Conventional Commits, with no co-author or AI-generation lines. Prepend an entry to `SUMMARY.md` before every commit.
 - A change that people running Tankobox would notice adds a line under Unreleased in `CHANGELOG.md`. Releases follow "Make a release" in `CONTRIBUTING.md`.

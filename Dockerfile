@@ -26,7 +26,7 @@ WORKDIR /app
 COPY pyproject.toml uv.lock ./
 RUN --mount=type=cache,target=/root/.cache/uv \
     uv sync --locked --no-dev --no-editable --no-install-project
-COPY README.md ./
+COPY README.md LICENSE ./
 COPY src/ src/
 COPY migrations/ migrations/
 # Installed into the environment with its migrations, so that no source is needed later.
@@ -41,6 +41,7 @@ ARG REVISION=unknown
 LABEL org.opencontainers.image.title="Tankobox" \
       org.opencontainers.image.description="Self-hosted web app for organizing and reading comics and manga" \
       org.opencontainers.image.source="https://github.com/rgoshen/tankobox" \
+      org.opencontainers.image.licenses="AGPL-3.0-only" \
       org.opencontainers.image.version="$VERSION" \
       org.opencontainers.image.revision="$REVISION"
 # tini is the first process, unar unpacks RAR, and djxl and jxlinfo (libjxl-tools) read JPEG XL.

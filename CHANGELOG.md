@@ -22,3 +22,4 @@ The first version. It scans, browses, searches and reads. The image is `ghcr.io/
 - Your comics are never changed.
 - One account, made with a setup code from the log, and a command to reset a forgotten password.
 - Use on a phone and with a keyboard, in a light or dark theme that follows your system.
+- Free software, under the GNU Affero General Public License, version 3.
