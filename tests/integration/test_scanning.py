@@ -39,6 +39,7 @@ from tankobox.domain.comic import (
 )
 from tankobox.infrastructure.archives import MissingToolError, NeedsLocalFile, open_comic
 from tankobox.infrastructure.db import session_factory, upgrade
+from tankobox.infrastructure.library_folders import LocalLibraryFolders
 from tankobox.infrastructure.safe_path import PathOutsideRoot
 from tankobox.infrastructure.storage import LocalStorage
 from tankobox.infrastructure.tables import Comic, ComicField, Library, ReadingProgress
@@ -57,7 +58,8 @@ class Env:
         )
         self.root = self.settings.libraries_dir / "comics"
         self.root.mkdir(parents=True)
-        self.service = LibraryService(self.sessions, self.queue, self.settings.libraries_dir)
+        folders = LocalLibraryFolders(self.settings.libraries_dir)
+        self.service = LibraryService(SqliteUnitOfWork(self.sessions), self.queue, folders)
         with self.sessions.begin() as session:
             library = Library(name="Comics", type=LibraryType.COMICS, root_path="comics")
             session.add(library)

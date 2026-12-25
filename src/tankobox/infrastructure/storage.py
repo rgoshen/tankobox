@@ -1,5 +1,6 @@
 """Where a library's files are. ``storage_for`` is the only way other code reaches them, apart
-from ``application.libraries``, which uses ``LocalStorage`` for folders that are not yet a library.
+from ``infrastructure.library_folders``, which uses ``LocalStorage`` for folders that are not yet a
+library.
 
 Paths given to and returned by a ``Storage`` are relative to its root and use ``/``. Nothing
 here changes a library, apart from the temporary file that ``probe_write`` creates and removes.

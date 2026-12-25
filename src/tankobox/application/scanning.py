@@ -816,7 +816,7 @@ def queue_all_scans(sessions: sessionmaker[Session], queue: JobQueue) -> None:
     """Queues a scan of every library, offline ones too, so that they recover by themselves."""
     with write_transaction(sessions) as session:
         for library_id in session.scalars(select(Library.id).order_by(Library.id)):
-            queue_scan(queue, session, library_id)
+            queue_scan(queue, SqliteRepositories(session), library_id)
 
 
 def scan_library(

@@ -39,6 +39,7 @@ from tankobox.application.libraries import LibraryError, LibraryService
 from tankobox.application.ports.unit_of_work import DatabaseBusy
 from tankobox.config import Settings
 from tankobox.infrastructure.db import is_locked, make_engine, session_factory
+from tankobox.infrastructure.library_folders import LocalLibraryFolders
 from tankobox.infrastructure.unit_of_work import SqliteUnitOfWork
 from tankobox.logs import configure_logging
 from tankobox.web.deps import (
@@ -351,9 +352,8 @@ def create_app(settings: Settings) -> FastAPI:
     uow = SqliteUnitOfWork(app.state.sessions)
     app.state.auth = AuthService(uow)
     app.state.queue = JobQueue(uow)
-    app.state.libraries = LibraryService(
-        app.state.sessions, app.state.queue, settings.libraries_dir
-    )
+    folders = LocalLibraryFolders(settings.libraries_dir)
+    app.state.libraries = LibraryService(uow, app.state.queue, folders)
     app.state.catalog = CatalogService(app.state.sessions)
     app.state.events = EventHub(
         partial(jobs.read_events, app.state.queue, app.state.libraries, app.state.auth)
