@@ -21,7 +21,7 @@ import {
 import { flushSync } from 'react-dom'
 
 import { strings } from '../strings'
-import { keep, recall } from './places'
+import { keep, recall, TOP } from './places'
 
 const OVERSCAN = 4
 
@@ -161,7 +161,12 @@ export function VirtualGrid<T extends { href: string }>(props: GridProps<T>) {
     let to: number | undefined
     if (!placed.current) {
       placed.current = true
-      to = remembered ? row + remembered.delta : 0
+      to = remembered ? Math.max(0, row + remembered.delta) : 0
+      // Opened anew, and so at the top: the default would mean just above the grid.
+      if (!remembered) {
+        place.current.delta = TOP
+        remember()
+      }
     } else if (delta >= 0) {
       to = row
     }
@@ -174,7 +179,7 @@ export function VirtualGrid<T extends { href: string }>(props: GridProps<T>) {
       refocus.current = false
       focusActive()
     }
-  }, [measured, columns, rowHeight, virtualizer, remembered, focusActive])
+  }, [measured, columns, rowHeight, virtualizer, remembered, remember, focusActive])
 
   useEffect(() => {
     const onScroll = () => {
@@ -186,7 +191,7 @@ export function VirtualGrid<T extends { href: string }>(props: GridProps<T>) {
       const past = window.scrollY - gridTop(element)
       const row = Math.max(0, Math.floor(past / rowHeight))
       place.current.anchor = row * columns
-      place.current.delta = past - row * rowHeight
+      place.current.delta = window.scrollY ? past - row * rowHeight : TOP
       remember()
     }
     window.addEventListener('scroll', onScroll, { passive: true })

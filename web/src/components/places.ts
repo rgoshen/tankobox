@@ -3,10 +3,14 @@
  * They are kept in the tab's session storage, which outlives a reload as the history does. A
  * browser that stores nothing still has them while the page is open.
  */
+/** The `delta` of a list whose page is not scrolled at all, whatever is above the grid by the
+ * time it is drawn again. */
+export const TOP = -Number.MAX_SAFE_INTEGER
+
 export interface Place {
   /** The first item of the first row on screen. */
   anchor: number
-  /** How far that row is scrolled past; below zero above the grid. */
+  /** How far that row is scrolled past; below zero above the grid, and `TOP` at the very top. */
   delta: number
   /** The item with the tab stop. */
   active: number

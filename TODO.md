@@ -193,6 +193,34 @@ Icon, words and accessible name for each status in the unit tests; where the ico
 **Risks & Tradeoffs:**
 The icon hides a small corner of the cover.
 
+## [2026-12-23] Fix: a list that was never scrolled stays at the top
+
+**Objective:**
+Reloading a library, or going Back to it, keeps the heading and search box in view.
+
+**Approach:**
+A list opened anew or scrolled to the very top is remembered as that, not as a distance from the grid.
+
+**Tests:**
+Unit tests for going back with the same and more above the grid; reload and Back at three places in all three browsers, for covers and list.
+
+**Risks & Tradeoffs:**
+A list scrolled part of the way past the heading is still remembered as a distance from the grid.
+
+## [2026-12-23] Fix: two browser tests that fail on Linux
+
+**Objective:**
+The browser tests pass where CI runs them, and nothing of the list is cut with other fonts.
+
+**Approach:**
+Find each cause on Linux before changing anything.
+
+**Tests:**
+The two failing tests, unchanged in what they assert, on Linux and macOS.
+
+**Risks & Tradeoffs:**
+Fonts differ between machines; a fit on one proves nothing about another.
+
 ## [2026-12-25] Fix: Review comments on the pull requests
 
 **Objective:**
