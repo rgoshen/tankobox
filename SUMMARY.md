@@ -1,5 +1,23 @@
 # Summary
 
+## [2026-12-25 12:58] Commit Summary
+
+**Change Type:** Fix
+**Scope:** title sort
+
+**Summary:**
+A volume is sorted by all it says before the number is looked at, and files that differ only by extension sort by it. The rules move from migration 0011, now empty, to 0012, which works every title key out again.
+
+**Rationale:**
+The file's name is compared without its extension first, and whole after that: as a dot sorts after a space, the whole name alone would put "Saga 2.cbz" before "Saga.cbz". 0011 is kept, empty, and not changed in place, as the trial's database has already run it and would have kept its old keys.
+
+**Bug Fix Context (if applicable):**
+Both numbers came before either text, so "Annual 2" number 1 sorted before "Annual 1" number 2. "same.cbz" and "same.pdf" had one key and were ordered by id.
+
+**References:**
+- TODO.md: Title and Series columns, and sort indicators
+- PR 75, review comments
+
 ## [2026-12-24 13:15] Commit Summary
 
 **Change Type:** Fix

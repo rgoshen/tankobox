@@ -104,7 +104,12 @@ def test_sort_keys() -> None:
 
     assert (series, volume, number) == ("angel", 2.0, float("inf"))
     assert title > sort_keys({"Title": "part 9"}, "x.cbz")[3]
-    assert sort_keys({}, "/3/a/Name 2.cbz") == (None, float("inf"), float("inf"), "name 0000000002")
+    assert sort_keys({}, "/3/a/Name 2.cbz") == (
+        None,
+        float("inf"),
+        float("inf"),
+        "name 0000000002\x01name 0000000002.cbz",
+    )
 
 
 def title_key(path: str = "z.cbz", **fields: str) -> str:
@@ -153,6 +158,32 @@ def test_numbers_that_are_not_plain_sort_by_their_text_before_the_file_name() ->
     # "1A" and "1B" read as 1, and so come before the annuals, which read as nothing.
     assert in_order == sorted(in_order)
     assert volumes == sorted(volumes)
+
+
+def test_a_volume_that_is_no_number_sorts_before_the_number_within_it() -> None:
+    in_order = [
+        title_key("d.cbz", Series="Saga", Volume="Annual 1", Number="2"),
+        title_key("c.cbz", Series="Saga", Volume="Annual 1", Number="Extra"),
+        title_key("b.cbz", Series="Saga", Volume="Annual 2", Number="1"),
+        title_key("a.cbz", Series="Saga", Volume="Annual 10", Number="1"),
+    ]
+
+    assert in_order == sorted(in_order)
+
+
+def test_files_that_differ_only_by_extension_sort_by_it() -> None:
+    in_order = [
+        title_key("z/same.cbz"),
+        title_key("a/same.pdf"),
+        # By the name first: a dot sorts after a space.
+        title_key("same 2.cbz"),
+        title_key("same 10.cbz"),
+    ]
+    within = [title_key("z/a.cbz", Series="Saga"), title_key("a/a.pdf", Series="Saga")]
+
+    assert in_order == sorted(in_order)
+    assert len(set(in_order)) == len(in_order)
+    assert within[0] < within[1]
 
 
 def test_a_title_key_takes_no_notice_of_what_is_not_shown() -> None:

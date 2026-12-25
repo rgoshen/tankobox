@@ -1,7 +1,7 @@
 """A title sorts by what is shown: its own, or else the series and place, or else the file.
 
-Revision ID: 0011
-Revises: 0010
+Revision ID: 0012
+Revises: 0011
 """
 
 import re
@@ -12,13 +12,13 @@ from collections import defaultdict
 import sqlalchemy as sa
 from alembic import op
 
-revision = "0011"
-down_revision = "0010"
+revision = "0012"
+down_revision = "0011"
 branch_labels = None
 depends_on = None
 
 # What follows is a copy of the rules of ``domain/search.py`` as they were for this revision, so
-# that the code can change without changing what an upgrade from 0010 does.
+# that the code can change without changing what an upgrade from 0011 does.
 _NO_FILE = re.compile(r"\A/[0-9]+/")
 _ACCENTS = re.compile(r"[\u0300-\u036f\u1ab0-\u1aff\u1dc0-\u1dff\u20d0-\u20ff\ufe20-\ufe2f]")
 _DIGITS = re.compile(r"[0-9]+")
@@ -36,10 +36,11 @@ def _padded(text: str) -> str:
     return _DIGITS.sub(lambda digits: digits[0].lstrip("0").zfill(10), folded)
 
 
-def _stem(relative_path: str) -> str:
+def _file_key(relative_path: str) -> str:
     name = _NO_FILE.sub("", relative_path).rpartition("/")[2]
     stem, dot, extension = name.rpartition(".")
-    return stem if dot and stem and len(extension) <= 3 else name
+    stem = stem if dot and stem and len(extension) <= 3 else name
+    return f"{_padded(stem)}\x01{_padded(name)}"
 
 
 def _ordered(number: str | None) -> str:
@@ -56,12 +57,14 @@ def _ordered(number: str | None) -> str:
 def _title_key(fields: dict[str, str], path: str) -> str:
     if title := fields.get("Title"):
         return _padded(title)
-    stem = _padded(_stem(path))
+    file = _file_key(path)
     if not (series := fields.get("Series")):
-        return stem
-    place = _ordered(fields.get("Volume")) + _ordered(fields.get("Number"))
-    said = f"{_padded(fields.get('Volume', ''))}\x01{_padded(fields.get('Number', ''))}"
-    return f"{_padded(series)}\x01{place}\x01{said}\x01{stem}"
+        return file
+    volume, number = (
+        f"{_ordered(fields.get(name))}{_padded(fields.get(name, ''))}"
+        for name in ("Volume", "Number")
+    )
+    return f"{_padded(series)}\x01{volume}\x01{number}\x01{file}"
 
 
 def upgrade() -> None:

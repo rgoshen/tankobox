@@ -118,6 +118,11 @@ def _padded(text: str) -> str:
     return _DIGITS.sub(lambda digits: digits[0].lstrip("0").zfill(10), fold(text))
 
 
+def _file_key(relative_path: str) -> str:
+    """The file's name, by all but its extension first: "a.cbz", "a.pdf", "a 2.cbz"."""
+    return f"{_padded(_stem(relative_path))}\x01{_padded(file_name(relative_path))}"
+
+
 def _ordered(number: float) -> str:
     """``number`` as text that sorts as the number does, a missing one (infinity) last."""
     # The bits of a double are already in order, but for the sign: turn over all those of a
@@ -143,13 +148,14 @@ def sort_keys(
         key = _padded(title)
     elif series:
         # The mark sorts before any letter, so a series comes before a longer title that starts
-        # with its name. The words of a volume and number part those that read the same as
-        # numbers, such as "1A" and "1B", and the file's name those still alike.
-        place = _ordered(volume) + _ordered(number)
-        said = f"{_padded(fields.get('Volume', ''))}\x01{_padded(fields.get('Number', ''))}"
-        key = f"{_padded(series)}\x01{place}\x01{said}\x01{_padded(_stem(relative_path))}"
+        # with its name. The words of a volume or number part those that read the same as
+        # numbers, such as "1A" and "1B", and the file's name those still alike. All of the
+        # volume comes before any of the number, as it is read.
+        in_volume = f"{_ordered(volume)}{_padded(fields.get('Volume', ''))}"
+        in_number = f"{_ordered(number)}{_padded(fields.get('Number', ''))}"
+        key = f"{_padded(series)}\x01{in_volume}\x01{in_number}\x01{_file_key(relative_path)}"
     else:
-        key = _padded(_stem(relative_path))
+        key = _file_key(relative_path)
     return fold(series) or None, volume, number, key
 
 

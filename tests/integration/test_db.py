@@ -474,7 +474,7 @@ def add_migration(monkeypatch: pytest.MonkeyPatch, tmp_path: Path, body: str) ->
         "import sqlalchemy as sa\n"
         "from alembic import op\n"
         'revision = "9999"\n'
-        'down_revision = "0011"\n'
+        'down_revision = "0012"\n'
         "branch_labels = depends_on = None\n"
         f"def upgrade():\n{body}"
     )
@@ -540,7 +540,7 @@ def test_a_failed_upgrade_changes_nothing(
 
     assert "half_done" not in inspect(engine).get_table_names()
     with engine.connect() as c:
-        assert c.exec_driver_sql("SELECT version_num FROM alembic_version").scalar() == "0011"
+        assert c.exec_driver_sql("SELECT version_num FROM alembic_version").scalar() == "0012"
         assert c.exec_driver_sql("SELECT count(*) FROM job_item").scalar() == 0
 
 
@@ -584,8 +584,10 @@ def library_of_revision(engine: Engine, revision: str) -> None:
         )
 
 
-def test_the_title_keys_are_worked_out_again(engine: Engine) -> None:
-    library_of_revision(engine, "0010")
+# A database made while 0011 still held the rules has keys of its first ones.
+@pytest.mark.parametrize("revision", ["0010", "0011"])
+def test_the_title_keys_are_worked_out_again(engine: Engine, revision: str) -> None:
+    library_of_revision(engine, revision)
     comics: list[tuple[str, str, dict[str, str]]] = [
         ("z1.cbz", "present", {"Title": "Part 10", "Series": "Zed"}),
         ("z2.cbz", "present", {"Series": "Ängel 2", "Volume": "1", "Number": "1½"}),
@@ -595,6 +597,9 @@ def test_the_title_keys_are_worked_out_again(engine: Engine) -> None:
         ("b.cbz", "present", {"Series": "Saga", "Number": "Annual 1"}),
         ("a.cbz", "present", {"Series": "Saga", "Number": "Annual 2"}),
         ("c.cbz", "present", {"Series": "Saga", "Volume": "Book 1", "Number": "1B"}),
+        ("d.cbz", "present", {"Series": "Saga", "Volume": "Annual 2", "Number": "1"}),
+        ("same.cbz", "present", {}),
+        ("same.pdf", "present", {}),
     ]
     with engine.begin() as connection:
         for comic_id, (path, status, fields) in enumerate(comics, 1):
@@ -641,7 +646,9 @@ def test_the_title_migration_does_not_change_with_the_code(
 
     with engine.connect() as connection:
         query = "SELECT title_sort FROM comic"
-        assert connection.exec_driver_sql(query).scalar() == "saga 0000000001"
+        assert connection.exec_driver_sql(query).scalar() == (
+            "saga 0000000001\x01saga 0000000001.cbz"
+        )
 
 
 def test_title_keys_of_a_large_library_are_worked_out_quickly(engine: Engine) -> None:

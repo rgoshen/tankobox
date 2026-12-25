@@ -231,7 +231,7 @@ The list shows the title and the series as columns of their own, and every heade
 - B, server: the comics route takes several sorts in order. Done.
 - C, web: a press goes ascending, descending, unsorted, and several columns are sorted at once. Done.
 - D, web: sorting keeps the last rows and the headers on screen, marked busy, and small faults from the review. Done.
-- E, server: the title sorts by what is shown, with migration 0011. Done.
+- E, server: the title sorts by what is shown, with migration 0012 (0011 is empty: it held the first rules, and databases of the trial are at it). Done.
 
 **Tests:**
 `web/src/list.test.tsx` for which columns show at which width and what they say; `tests/e2e/list.spec.ts` for nothing cut or overlapping, and the indicator as a browser paints it.
