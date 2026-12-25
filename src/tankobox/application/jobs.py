@@ -324,6 +324,11 @@ class JobContext:
             log.exception("job %s: its last progress could not be saved", self._job.id)
             self._unwritten = None
 
+    @property
+    def stopping(self) -> bool:
+        """Whether the worker is stopping. Cheap enough to ask between small steps."""
+        return self._stopping.is_set()
+
     def prune_jobs(self) -> None:
         self._queue.prune(self._stopping)
 

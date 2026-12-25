@@ -14,7 +14,14 @@ from sqlalchemy import Engine, func, select
 from test_scanning import Env, book
 
 from tankobox.application import tidying
-from tankobox.application.jobs import KEPT_PER_KIND, NEWEST_STREAMED, JobContext, JobState, Lane
+from tankobox.application.jobs import (
+    KEPT_PER_KIND,
+    NEWEST_STREAMED,
+    JobContext,
+    JobState,
+    JobStopped,
+    Lane,
+)
 from tankobox.domain.comic import FileStatus, LibraryType
 from tankobox.infrastructure.db import upgrade
 from tankobox.infrastructure.image_drawing import CoverFiles
@@ -229,7 +236,9 @@ def test_a_cover_drawn_while_the_covers_are_listed_survives(
 
     monkeypatch.setattr(CoverFiles, "stored", drawn_meanwhile)
 
-    tidying.remove_unused_covers(SqliteUnitOfWork(env.sessions), covers(env))
+    tidying.remove_unused_covers(
+        SqliteUnitOfWork(env.sessions), covers(env), stopping=lambda: False
+    )
 
     assert cover.read_bytes() == b"cover"
 
@@ -379,3 +388,59 @@ def test_a_job_told_to_stop_tidies_no_jobs(env: Env) -> None:
     JobContext(env.queue, job, stopping).prune_jobs()
 
     assert jobs_kept(env) == NEWEST_STREAMED + 6
+
+
+def stored_covers(env: Env, count: int) -> CoverFiles:
+    store = covers(env)
+    for number in range(count):
+        store.save(f"v1:{number:064x}", b"cover")
+    return store
+
+
+def stop_at_the_first_removal(monkeypatch: pytest.MonkeyPatch, stopping: threading.Event) -> None:
+    remove = CoverFiles.remove
+
+    def stop(files: CoverFiles, fingerprint: str) -> None:
+        stopping.set()
+        remove(files, fingerprint)
+
+    monkeypatch.setattr(CoverFiles, "remove", stop)
+
+
+def test_removing_unused_covers_stops_when_the_worker_is_stopping(
+    env: Env, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    store = stored_covers(env, 5)
+    env.queue.enqueue("tidy_covers", {}, Lane.SCAN)
+    job = env.queue.claim(Lane.SCAN, "test")
+    assert job is not None
+    stopping = threading.Event()
+    stop_at_the_first_removal(monkeypatch, stopping)
+
+    # Stopped rather than done, so that the job is run again for the rest.
+    with pytest.raises(JobStopped):
+        tidying.tidy_covers(
+            JobContext(env.queue, job, stopping),
+            job.payload,
+            uow=SqliteUnitOfWork(env.sessions),
+            covers=store,
+        )
+
+    assert len(store.stored()) == 4
+
+
+def test_the_tidy_up_after_a_scan_stops_without_failing_the_scan(
+    env: Env, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    store = stored_covers(env, 5)
+    env.queue.enqueue("scan", {}, Lane.SCAN)
+    job = env.queue.claim(Lane.SCAN, "test")
+    assert job is not None
+    stopping = threading.Event()
+    stop_at_the_first_removal(monkeypatch, stopping)
+
+    tidying.tidy_after_scan(
+        JobContext(env.queue, job, stopping), SqliteUnitOfWork(env.sessions), store
+    )
+
+    assert len(store.stored()) == 4

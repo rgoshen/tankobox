@@ -6,6 +6,23 @@
 **Scope:** covers
 
 **Summary:**
+Removing unused covers stops when the worker is stopping; the library-removal job is run again later.
+
+**Rationale:**
+There may be many to remove, and the worker is given little time to stop.
+
+**Bug Fix Context (if applicable):**
+The tidy-up ran to its end however long that took.
+
+**References:**
+- TODO.md: Review comments on the pull requests
+
+## [2026-12-25 09:00] Commit Summary
+
+**Change Type:** Fix
+**Scope:** covers
+
+**Summary:**
 Unused covers are removed through folders opened without following a link.
 
 **Rationale:**
