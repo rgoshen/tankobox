@@ -252,6 +252,25 @@ test('manga is named by volume and chapter', async () => {
   expect(await link('漫画 Vol. 3 Ch. 12')).toBeInTheDocument()
 })
 
+test.each(['', '&view=list'])(
+  'a series with no comics is not said to be an empty library (%s)',
+  async (view) => {
+    shelf([comic({ id: 1, series: 'Saga' })]).comics = []
+    renderApp(`/libraries/1?series=Gone${view}`)
+
+    await screen.findByText('This library has no comics in this series.')
+    expect(screen.queryByText('This library has no comics yet.')).toBeNull()
+    expect(screen.getByRole('link', { name: 'All series' })).toBeInTheDocument()
+  },
+)
+
+test('comics of no series, where there are none, are not called a series', async () => {
+  shelf([comic({ id: 1, series: 'Saga' })]).comics = []
+  renderApp('/libraries/1?series=')
+
+  await screen.findByText('This library has no comics without a series.')
+})
+
 test('empty library and no search results have different messages', async () => {
   const server = shelf([])
   const { user } = renderApp('/libraries/1')

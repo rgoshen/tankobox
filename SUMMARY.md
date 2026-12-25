@@ -1,5 +1,22 @@
 # Summary
 
+## [2026-12-25 00:17] Commit Summary
+
+**Change Type:** Fix
+**Scope:** library page
+
+**Summary:**
+A series with no comics says so, or that there are none without a series, in the covers and the list.
+
+**Rationale:**
+The series is not treated as a filter, so clearing a search stays within it.
+
+**Bug Fix Context (if applicable):**
+Any empty answer with no search or status filter said the library had no comics.
+
+**References:**
+- TODO.md: Review comments on the pull requests
+
 ## [2026-12-23 03:19] Commit Summary
 
 **Change Type:** Docs

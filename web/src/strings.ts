@@ -164,6 +164,8 @@ export const strings = {
       unreadable: 'Unreadable',
     },
     none: 'This library has no comics yet.',
+    noneInSeries: 'This library has no comics in this series.',
+    noneWithoutSeries: 'This library has no comics without a series.',
     noMatch: 'No comics match.',
     clear: 'Clear search and filter',
     // What a comic's cell says of it.

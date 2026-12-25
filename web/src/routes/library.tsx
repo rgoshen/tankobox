@@ -255,6 +255,13 @@ function ComicsShown({ library, search, entry, onClear }: ShownProps) {
       error={paged.error}
       onRetry={paged.retry}
       count={strings.library.comics}
+      none={
+        series === undefined
+          ? undefined
+          : series
+            ? browse.noneInSeries
+            : browse.noneWithoutSeries
+      }
       filtered={!!q || !!status}
       onClear={onClear}
     >
