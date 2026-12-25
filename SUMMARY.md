@@ -1,5 +1,22 @@
 # Summary
 
+## [2026-12-25 00:13] Commit Summary
+
+**Change Type:** Fix
+**Scope:** setup, login
+
+**Summary:**
+The setup and sign-in fields are marked required, and each form says so in one sentence.
+
+**Rationale:**
+Where all fields are required one sentence is enough. The app's own messages still do the checking (noValidate).
+
+**Bug Fix Context (if applicable):**
+Nothing told a screen reader, or the eye, that a field had to be filled.
+
+**References:**
+- TODO.md: Review comments on the pull requests
+
 ## [2026-12-22 21:26] Commit Summary
 
 **Change Type:** Fix

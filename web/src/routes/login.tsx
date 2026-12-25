@@ -48,9 +48,11 @@ export function Login() {
     <Doorway>
       <Heading>{text.title}</Heading>
       <form onSubmit={submit} noValidate>
+        <p className="hint">{strings.allRequired}</p>
         <Field
           ref={usernameField}
           name="username"
+          required
           label={text.username}
           value={username}
           error={submitted && !username.trim() ? text.missingUsername : undefined}
@@ -61,6 +63,7 @@ export function Login() {
         <Field
           ref={passwordField}
           name="password"
+          required
           type="password"
           label={text.password}
           value={password}

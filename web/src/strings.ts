@@ -6,6 +6,7 @@ export const strings = {
   loading: 'Loading…',
   tryAgain: 'Try again',
   signOut: 'Sign out',
+  allRequired: 'All fields are required.',
   plainHttp:
     'This connection is not encrypted, so others on the network could read your password. If Tankobox can be reached from outside your own network, put it behind HTTPS, for example with a reverse proxy.',
   setup: {

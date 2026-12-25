@@ -232,3 +232,17 @@ test('an address the app does not have says so', async () => {
 
   await heading('Page not found')
 })
+
+test.each([
+  ['/setup', 'Create your admin account', ['Setup code', 'Username', 'Password']],
+  ['/login', 'Sign in', ['Username', 'Password']],
+] as const)('%s says that its fields are required', async (at, title, labels) => {
+  const server = new Server()
+  server.setupNeeded = at === '/setup'
+  server.signedIn = false
+  renderApp(at)
+  await heading(title)
+
+  for (const label of labels) expect(screen.getByLabelText(label)).toBeRequired()
+  expect(screen.getByText('All fields are required.')).toBeInTheDocument()
+})

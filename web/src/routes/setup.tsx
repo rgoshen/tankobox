@@ -69,6 +69,7 @@ export function Setup() {
 
   const field = (name: Name) => ({
     name,
+    required: true,
     label: text[name],
     value: values[name],
     error: errors[name],
@@ -85,6 +86,7 @@ export function Setup() {
         <code>{text.logCommand}</code>
       </pre>
       <form ref={form} onSubmit={submit} noValidate>
+        <p className="hint">{strings.allRequired}</p>
         <Field
           {...field('code')}
           autoComplete="one-time-code"
