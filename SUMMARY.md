@@ -1,5 +1,22 @@
 # Summary
 
+## [2026-12-25 09:00] Commit Summary
+
+**Change Type:** Fix
+**Scope:** scan
+
+**Summary:**
+A scan holds the library's root folder from before it is listed, and stops as offline if another folder is at the root, or a root that is a link leads elsewhere, before a batch is written or comics are taken as gone. Tests for the checks made while files are read.
+
+**Rationale:**
+The open folder keeps its file number from being reused; a link is resolved again, as the folder first opened may be untouched.
+
+**Bug Fix Context (if applicable):**
+A share that dropped onto a folder with a comic of its own passed the last check, so comics could be marked missing, or replaced by what lay under the mount point.
+
+**References:**
+- TODO.md: Review comments on the pull requests
+
 ## [2026-12-22 17:51] Commit Summary
 
 **Change Type:** Fix

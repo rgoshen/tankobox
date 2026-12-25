@@ -885,6 +885,109 @@ def test_a_share_lost_after_reading_marks_nothing_missing(
     assert FileStatus.MISSING not in statuses(env).values()
 
 
+def test_a_share_lost_that_uncovers_other_comics_marks_nothing_missing(
+    env: Env, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    book(env.root / "a.cbz", 1)
+    book(env.root / "b.cbz", 2)
+    env.scan()
+    (env.root / "a.cbz").unlink()
+    book(env.root / "c.cbz", 3)
+    real = scanning.save_cover
+
+    def last_thing(*args: Any) -> Path:
+        path = real(*args)
+        # The folder under the mount point has a comic of its own.
+        drop_share(env.root)
+        book(env.root / "under.cbz", 4)
+        return path
+
+    monkeypatch.setattr(scanning, "save_cover", last_thing)
+    env.scan()
+
+    assert env.library().status is LibraryStatus.OFFLINE
+    assert statuses(env) == {"a.cbz": FileStatus.PRESENT, "b.cbz": FileStatus.PRESENT}
+
+
+def test_a_share_lost_before_a_read_replaces_no_comic_with_what_it_uncovers(
+    env: Env, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    book(env.root / "a.cbz", 1)
+    env.scan()
+    env.read("a.cbz", 1)
+    before = env.comics()["a.cbz"]
+    book(env.root / "a.cbz", 2, pages=4)
+
+    def uncovered(source: Any, limits: Any = None) -> Any:
+        drop_share(env.root)
+        book(env.root / "a.cbz", 3, pages=5)
+        return open_comic(source, limits)
+
+    monkeypatch.setattr(scanning, "open_comic", uncovered)
+    env.scan()
+
+    assert env.library().status is LibraryStatus.OFFLINE
+    assert env.comics()["a.cbz"].fingerprint == before.fingerprint
+
+
+@pytest.mark.parametrize("left", ["no files", "another folder"])
+def test_a_read_that_fails_once_the_files_have_gone_stops_the_scan_at_once(
+    env: Env, monkeypatch: pytest.MonkeyPatch, left: str
+) -> None:
+    book(env.root / "a.cbz", 1)
+    env.scan()
+    book(env.root / "b.cbz", 2)
+
+    def lost(source: Any, limits: Any = None) -> Any:
+        if left == "no files":
+            # The folder itself stays.
+            for path in env.root.iterdir():
+                path.unlink()
+        else:
+            drop_share(env.root)
+            book(env.root / "under.cbz", 3)
+        raise OSError(errno.EIO, "I/O error")
+
+    monkeypatch.setattr(scanning, "open_comic", lost)
+    job = env.scan()
+
+    assert env.library().status is LibraryStatus.OFFLINE
+    assert statuses(env) == {"a.cbz": FileStatus.PRESENT}
+    # Without reporting the file that failed as broken.
+    assert [item for item, _ in env.queue.failures(job.id)] == ["Comics"]
+
+
+def linked_root(env: Env) -> Path:
+    """Makes the library's folder a link to a folder beside it, and returns that folder."""
+    first = env.root.with_name("first")
+    env.root.rename(first)
+    env.root.symlink_to(first, target_is_directory=True)
+    return first
+
+
+def test_a_linked_root_turned_elsewhere_during_a_read_changes_no_comic(
+    env: Env, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    first = linked_root(env)
+    book(first / "a.cbz", 1)
+    env.scan()
+    before = env.comics()["a.cbz"].fingerprint
+    book(first / "a.cbz", 2, pages=4)
+    second = first.with_name("second")
+    book(second / "a.cbz", 3, pages=5)
+
+    def turned(source: Any, limits: Any = None) -> Any:
+        env.root.unlink()
+        env.root.symlink_to(second, target_is_directory=True)
+        return open_comic(source, limits)
+
+    monkeypatch.setattr(scanning, "open_comic", turned)
+    env.scan()
+
+    assert env.library().status is LibraryStatus.OFFLINE
+    assert env.comics()["a.cbz"].fingerprint == before
+
+
 @pytest.mark.parametrize("gone", ["emptied", "removed"])
 def test_an_unreachable_library_is_offline_and_recovers(env: Env, gone: str) -> None:
     book(env.root / "a.cbz", 1)

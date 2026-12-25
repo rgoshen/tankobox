@@ -860,3 +860,44 @@ def test_a_dropped_share_is_noticed_below_a_folder_it_mirrors(
 
     with pytest.raises(StorageUnavailable, match="changed"):
         list(walk)
+
+
+def test_the_held_root_is_the_same_folder_while_it_stays(root: Path) -> None:
+    (root / "a.cbz").write_bytes(b"a")
+    with LocalStorage(root).hold_root() as same_root:
+        (root / "b.cbz").write_bytes(b"b")
+
+        same_root()
+
+
+@pytest.mark.parametrize("underneath", [[], ["other.cbz"]], ids=["empty", "with a comic"])
+def test_the_held_root_notices_another_folder_in_its_place(
+    root: Path, underneath: list[str]
+) -> None:
+    (root / "a.cbz").write_bytes(b"a")
+    with LocalStorage(root).hold_root() as same_root:
+        drop_share(root)
+        for name in underneath:
+            (root / name).write_bytes(b"x")
+
+        with pytest.raises(StorageUnavailable, match="changed"):
+            same_root()
+
+
+def test_a_root_that_is_not_there_cannot_be_held(root: Path) -> None:
+    with pytest.raises(StorageUnavailable), LocalStorage(root / "nowhere").hold_root():
+        pass
+
+
+def test_the_held_root_notices_a_link_turned_to_another_folder(root: Path) -> None:
+    first, second, link = root / "first", root / "second", root / "linked"
+    first.mkdir()
+    second.mkdir()
+    link.symlink_to(first, target_is_directory=True)
+    with LocalStorage(link, within=root).hold_root() as same_root:
+        same_root()
+        link.unlink()
+        link.symlink_to(second, target_is_directory=True)
+
+        with pytest.raises(StorageUnavailable, match="changed"):
+            same_root()

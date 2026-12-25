@@ -15,7 +15,7 @@ import logging
 import re
 import time
 from collections import defaultdict
-from collections.abc import Iterator, Sequence
+from collections.abc import Callable, Iterator, Sequence
 from concurrent.futures import FIRST_COMPLETED, Future, ThreadPoolExecutor, wait
 from contextlib import AbstractContextManager, closing
 from dataclasses import dataclass, field
@@ -346,6 +346,8 @@ class _Scan:
         self.candidates: set[str] = set()
         self.found_any = False
         self._seen_at = 0.0
+        # Raises once the root is not the folder that was listed. Set by ``run``.
+        self._same_root: Callable[[], None] = lambda: None
 
     def write(self) -> AbstractContextManager[Session]:
         return write_transaction(self.sessions)
@@ -359,6 +361,14 @@ class _Scan:
         return library
 
     def run(self) -> None:
+        try:
+            with self.storage.hold_root() as same_root:
+                self._same_root = same_root
+                self._run()
+        except StorageUnavailable as error:
+            raise _OfflineError(error.reason) from error
+
+    def _run(self) -> None:
         skipped: list[Skipped] = []
         try:
             found = list(find_comics(self.storage, skipped.append))
@@ -473,6 +483,7 @@ class _Scan:
         # step looks again in any case.
         if time.monotonic() - self._seen_at < 1:
             return
+        self._same_root()
         if not _reachable(self.storage, expect_files=True):
             raise _OfflineError(_GONE)
         self._seen_at = time.monotonic()
@@ -514,6 +525,8 @@ class _Scan:
     def _write_batch(self) -> None:
         if not self.batch:
             return
+        # What was read is not written if it may be from another folder than the one listed.
+        self._same_root()
         with self.write() as session:
             _store(session, self.library(session), self.batch)
         self.batch = []
@@ -598,6 +611,7 @@ class _Scan:
 
     def _check_before_finishing(self, *, may_be_missing: bool) -> None:
         self.ctx.raise_if_cancelled()
+        self._same_root()
         if may_be_missing:
             # The whole listing again, as comics are about to be taken as gone.
             try:

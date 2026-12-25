@@ -12,7 +12,7 @@ import re
 import stat
 import unicodedata
 from collections.abc import Callable, Iterable, Iterator
-from contextlib import contextmanager, suppress
+from contextlib import AbstractContextManager, contextmanager, suppress
 from dataclasses import dataclass
 from enum import StrEnum
 from pathlib import Path, PurePosixPath
@@ -101,6 +101,14 @@ class Storage(Protocol):
 
         Ending normally means the listing is complete: a backend must raise instead if it loses
         the storage, or a folder is replaced, part way.
+        """
+
+    def hold_root(self) -> AbstractContextManager[Callable[[], None]]:
+        """Holds on to the folder that is the root now, for as long as the block runs.
+
+        What it gives raises ``StorageUnavailable`` once another folder is found at the root,
+        such as the one a share was mounted on, however much is in it. Both raise it if the root
+        can't be read.
         """
 
     def source(self, disk_path: str) -> ComicSource:
@@ -239,6 +247,11 @@ class _Tree:
         self._numbered = True
         self._numbered = self._same(root.stat(), os.fstat(self._descriptor))
 
+    @property
+    def root(self) -> Path:
+        """The path that was opened, with any link resolved."""
+        return self._root
+
     def close(self) -> None:
         # After a forced unmount even this can fail, and it changes nothing about the listing.
         with suppress(OSError):
@@ -337,6 +350,30 @@ class LocalStorage:
 
     def walk(self, skipped: Callable[[Skipped], None] | None = None) -> Iterator[DiskFile]:
         report = skipped or _log_skipped
+        with self._tree() as tree:
+            yield from self._walk_tree(tree, report)
+
+    @contextmanager
+    def hold_root(self) -> Iterator[Callable[[], None]]:
+        with self._tree() as tree:
+
+            def same_root() -> None:
+                # A root that is a link may lead elsewhere now, while the folder it led to,
+                # which is what was opened, is as it was.
+                try:
+                    root = self._root()
+                except StorageUnavailable:
+                    raise
+                except OSError as error:
+                    raise _unavailable(error) from error
+                if root != tree.root:
+                    raise StorageUnavailable(_CHANGED)
+                tree.check_root()
+
+            yield same_root
+
+    @contextmanager
+    def _tree(self) -> Iterator[_Tree]:
         try:
             tree = _Tree(self._root())
         except StorageUnavailable:
@@ -344,7 +381,7 @@ class LocalStorage:
         except OSError as error:
             raise _unavailable(error) from error
         try:
-            yield from self._walk_tree(tree, report)
+            yield tree
         finally:
             tree.close()
 
