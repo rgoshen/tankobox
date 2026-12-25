@@ -171,6 +171,7 @@ export class Server {
       this.signedIn = false
       return new Response(null, { status: 204 })
     }
+    if (key === 'GET /api/about') return json({ version: '0.1.0' })
     if (key === 'GET /api/libraries') return json(this.libraries)
     const newest = [...this.jobs].sort((a, b) => b.id - a.id)
     if (key === 'GET /api/jobs') {

@@ -280,3 +280,17 @@ A test for each fix that needs one; every pull request's lint, type checks and w
 
 **Risks & Tradeoffs:**
 A fix carried up can be lost or changed where a later pull request rewrites the same code, so the top is compared with the fixes made there and reviewed.
+
+## [2026-12-25] Feature: Version numbers and releases
+
+**Objective:**
+Releases have SemVer numbers, starting with 0.1.0 as the first release to main. One number, in `pyproject.toml`, feeds what the app shows, the image label, the Git tag and a changelog.
+
+**Approach:**
+Two branches. `feature/app-version`: a signed-in `GET /api/about` gives the version, the foot of the home page shows it, `web/package.json` drops its own number, and the Dockerfile's default follows `pyproject.toml`. `feature/changelog`: `CHANGELOG.md` for people who run Tankobox, the steps of a release in `CONTRIBUTING.md`, and where to see the version in the README.
+
+**Tests:**
+The API signed in and signed out; the home page with the version and with a failed request; that the Dockerfile, `uv.lock` and the changelog agree with `pyproject.toml`; the image's label in the container test.
+
+**Risks & Tradeoffs:**
+The number is written in three files, and a test keeps them equal. The version is not public, so a visitor who has not signed in can't read it.

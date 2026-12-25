@@ -52,6 +52,7 @@ export const strings = {
     none: 'You have no libraries yet.',
     add: 'Add a library',
   },
+  about: (version: string) => `Tankobox ${version}`,
   library: {
     type: { comics: 'Comics', manga: 'Manga, read right to left' },
     comics: (n: number) => (n === 1 ? '1 comic' : `${n.toLocaleString('en')} comics`),

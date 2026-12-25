@@ -512,3 +512,24 @@ test('an edited name that is blank is pointed out, and takes the focus', async (
   expect(name).toHaveFocus()
   expect(server.sent('PATCH', '/api/libraries/1')).toHaveLength(0)
 })
+
+test('the foot of the home page says which version is running', async () => {
+  withLibrary()
+  renderApp('/')
+
+  const version = await screen.findByText('Tankobox 0.1.0')
+  const add = screen.getByRole('link', { name: 'Add a library' })
+  expect(add.compareDocumentPosition(version)).toBe(Node.DOCUMENT_POSITION_FOLLOWING)
+  await expectNoViolations()
+})
+
+test('a version that cannot be asked for is left out, without an alert', async () => {
+  const server = withLibrary()
+  server.on('GET', '/api/about', () => json({ detail: 'No.' }, 500))
+  const { queryClient } = renderApp('/')
+
+  await card('Shelf')
+  await waitFor(() => expect(queryClient.getQueryState(['about'])?.status).toBe('error'))
+  expect(screen.queryByText(/^Tankobox ./)).not.toBeInTheDocument()
+  expect(screen.queryByRole('alert')).not.toBeInTheDocument()
+})

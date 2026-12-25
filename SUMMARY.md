@@ -1,5 +1,19 @@
 # Summary
 
+## [2026-12-25 13:50] Commit Summary
+
+**Change Type:** Feature
+**Scope:** version
+
+**Summary:**
+A signed-in `GET /api/about` gives the version, and the foot of the home page shows it. It shows nothing while it loads or if the request fails.
+
+**Rationale:**
+The number is the one the app is already built with, from `pyproject.toml`. The route needs sign-in, so a visitor does not learn the version. There is no settings page, so the home page is where it goes.
+
+**References:**
+- TODO.md: Version numbers and releases
+
 ## [2026-12-25 12:58] Commit Summary
 
 **Change Type:** Fix

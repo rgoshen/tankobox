@@ -209,6 +209,10 @@ summary {
   font-size: 0.9rem;
 }
 
+.about {
+  margin-top: 2rem;
+}
+
 .error {
   margin: 0.25rem 0 0.75rem;
   color: var(--danger);
