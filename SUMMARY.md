@@ -1,5 +1,327 @@
 # Summary
 
+## [2026-12-25 00:12] Commit Summary
+
+**Change Type:** Docs
+**Scope:** spec
+
+**Summary:**
+The spec says that the files in tests/data cover reading solid and RAR5 archives, not their speed.
+
+**Rationale:**
+They were added after the spike.
+
+**References:**
+- TODO.md: Review comments on the pull requests
+
+## [2026-12-25 00:12] Commit Summary
+
+**Change Type:** Docs
+**Scope:** archives, RAR
+
+**Summary:**
+A test pins that a RAR 2.x cut between files opens as a shorter comic.
+
+**Rationale:**
+It is a known limit of the rule for cut archives, not to change unnoticed.
+
+**References:**
+- TODO.md: Review comments on the pull requests
+
+## [2026-12-25 09:00] Commit Summary
+
+**Change Type:** Docs
+**Scope:** archive reader docs
+
+**Summary:**
+Says that open_comic and the reader can raise ToolError and MissingToolError.
+
+**Rationale:**
+A caller has to tell a fault of ours from a damaged comic.
+
+**References:**
+- TODO.md: Review comments on the pull requests
+
+## [2026-12-22 18:52] Commit Summary
+
+**Change Type:** Fix
+**Scope:** tests
+
+**Summary:**
+The PDF memory test reads VmHWM on Linux instead of ru_maxrss.
+
+**Rationale:**
+Linux keeps ru_maxrss across exec, so the subprocess reported the pytest process's peak; it failed in a Linux container once earlier tests had passed 400 MB (382 MB before this work).
+
+**References:**
+- TODO.md: Part B first usable version, plan Task 12
+
+## [2026-12-22 15:58] Commit Summary
+
+**Change Type:** Fix
+**Scope:** archives
+
+**Summary:**
+RAR repeats too large to hold are read by the page-by-page path, one unar run per repeated file, under its time limit.
+
+**Rationale:**
+Each had started its own unar with no overall limit.
+
+**References:**
+- TODO.md: Part B first usable version, plan Task 7
+
+## [2026-12-22 15:58] Commit Summary
+
+**Change Type:** Fix
+**Scope:** archives
+
+**Summary:**
+PDF pages are drawn at 200 dpi up to 50 megapixels and 65,500 pixels a side, instead of 4,096 on the longest side.
+
+**Rationale:**
+The side cap shrank vertical-scroll pages and spreads far below 200 dpi.
+
+**References:**
+- TODO.md: Part B first usable version, plan Task 7
+
+## [2026-12-22 15:58] Commit Summary
+
+**Change Type:** Fix
+**Scope:** comicinfo
+
+**Summary:**
+Only the usual text encodings are read, and the parser is always given decoded text, so no other codec is ever run.
+
+**Rationale:**
+The file chooses the encoding, and punycode is quadratic: a 5 KB CBZ took over a minute and a half of CPU.
+
+**References:**
+- TODO.md: Part B first usable version, plan Task 7
+
+## [2026-12-22 15:51] Commit Summary
+
+**Change Type:** Test
+**Scope:** archives
+
+**Summary:**
+Lying-size and reading tests for every allowed 7Z filter, including the pybcj path.
+
+**Rationale:**
+Each method on the allow list should be shown to be bounded, not assumed.
+
+**References:**
+- TODO.md: Part B first usable version, plan Task 7
+
+## [2026-12-22 15:49] Commit Summary
+
+**Change Type:** Docs
+**Scope:** CLAUDE.md
+
+**Summary:**
+Records which 7Z compression methods are read.
+
+**Rationale:**
+A later task that reports unreadable comics needs to know this is by design.
+
+**References:**
+- TODO.md: Part B first usable version, plan Task 7
+
+## [2026-12-22 15:47] Commit Summary
+
+**Change Type:** Fix
+**Scope:** archives
+
+**Summary:**
+Page order no longer depends on how accents are stored, and ComicInfo.xml is found beside pages whose names use backslashes.
+
+**Rationale:**
+Raw spellings broke ties in the order; both places now split names the same way.
+
+**References:**
+- TODO.md: Part B first usable version, plan Task 7
+
+## [2026-12-22 15:47] Commit Summary
+
+**Change Type:** Fix
+**Scope:** comicinfo
+
+**Summary:**
+A default XML namespace and a declared Shift-JIS encoding are accepted.
+
+**Rationale:**
+Both occur in real files; the DOCTYPE refusal still applies.
+
+**References:**
+- TODO.md: Part B first usable version, plan Task 7
+
+## [2026-12-22 15:47] Commit Summary
+
+**Change Type:** Fix
+**Scope:** archives
+
+**Summary:**
+PDF pages are at most 4096 pixels on a side and are saved from PDFium's own bitmap without copies.
+
+**Rationale:**
+A 193-megapixel page took over 2 GB; a comic page at 200 dpi is about half of the new cap.
+
+**References:**
+- TODO.md: Part B first usable version, plan Task 7
+
+## [2026-12-22 15:47] Commit Summary
+
+**Change Type:** Fix
+**Scope:** archives
+
+**Summary:**
+ZIP names without the UTF-8 mark are read as UTF-8, then cp932, then cp437; the end record is checked before the index is parsed; and the start-at-the-first-entry rule now applies only to cloud files, local ones being checked for a shifted index.
+
+**Rationale:**
+cp437 mojibake changed page order and so the fingerprint, which cannot change after release. Dropping the local check entirely would open a half-copied CBZ as a ZIP stored inside it.
+
+**References:**
+- TODO.md: Part B first usable version, plan Task 7
+
+## [2026-12-22 15:45] Commit Summary
+
+**Change Type:** CI
+**Scope:** dependencies
+
+**Summary:**
+pip-audit ignores exactly GHSA-rr9w-vmjp-9cg9 (CVE-2026-137940), in CI and in the command CLAUDE.md gives.
+
+**Rationale:**
+Pillow 13.0.0 is the latest release with no fix, and the advisory is in ImageMath, which Tankobox does not use. Approved by the owner; TODO.md tracks removing it.
+
+**References:**
+- TODO.md: Part B first usable version, plan Task 7
+
+## [2026-12-22 15:44] Commit Summary
+
+**Change Type:** Fix
+**Scope:** archives
+
+**Summary:**
+RAR: repeated pages are let go after their last repeat and the bytes held are capped; reading page by page checks storage once, has a total time limit and stops at the first bad page of a solid archive; unar's output is waited for with selectors. A fault of our own, or use of a closed reader, is no longer reported as a damaged comic.
+
+**Rationale:**
+Each was measured or reproduced in review. select() fails above descriptor 1024; in a solid archive every page after a bad one would cost another full unpack.
+
+**References:**
+- TODO.md: Part B first usable version, plan Task 7
+
+## [2026-12-22 15:43] Commit Summary
+
+**Change Type:** Fix
+**Scope:** archives
+
+**Summary:**
+Each 7z unpacking opens its own stream, so reading a page or ComicInfo during read_pages no longer corrupts either.
+
+**Rationale:**
+The unpacking thread and the caller shared one file position, which turned good pages into None. The test runs the same interleaving on every format.
+
+**References:**
+- TODO.md: Part B first usable version, plan Task 7
+
+## [2026-12-22 15:42] Commit Summary
+
+**Change Type:** Fix
+**Scope:** archives
+
+**Summary:**
+A 7z's header is read and checked before py7zr sees it: only COPY, LZMA, LZMA2, BZip2 and the delta and BCJ filters are accepted, and the header's size, block count and file count are bounded (Limits.max_index_bytes).
+
+**Rationale:**
+py7zr ignores max_length for Zstandard, Deflate and Deflate64, so one block could fill the memory, and it lists every file before anything can be asked of it. Checking per call keeps py7zr's globals untouched.
+
+**References:**
+- TODO.md: Part B first usable version, plan Task 7
+
+## [2026-12-22 15:39] Commit Summary
+
+**Change Type:** Refactor
+**Scope:** tests
+
+**Summary:**
+Split the archive tests by format, with shared helpers in tests/archive_support.py.
+
+**Rationale:**
+Review asked for it; one file had passed 1000 lines. No test changed.
+
+**References:**
+- TODO.md: Part B first usable version, plan Task 7
+
+## [2026-12-22 15:30] Commit Summary
+
+**Change Type:** Fix
+**Scope:** build
+
+**Summary:**
+Pin py7zr to the exact version.
+
+**Rationale:**
+The CB7 reader turns off py7zr's per-file checksum test and asks whether an archive is solid through parts py7zr does not document, so an upgrade must be deliberate.
+
+**References:**
+- TODO.md: Part B first usable version, plan Task 7
+
+## [2026-12-22 15:29] Commit Summary
+
+**Change Type:** Feature
+**Scope:** infrastructure/archives
+
+**Summary:**
+Read RAR comics, completing the supported formats. Closing a reader now stops any unfinished unpacking.
+
+**Rationale:**
+rarfile reads the index and uncompressed files; unar unpacks the rest to a pipe, once for a whole comic, with an idle time limit. A partly copied RAR is refused by the rule from the spike. rarfile is pinned because the rule, the headers and the Blake2 check use parts it does not document, and its comment unpacking is turned off as it starts a program with no time limit. Archives of several parts are refused.
+
+**References:**
+- TODO.md: Part B first usable version, plan Task 7
+
+## [2026-12-22 15:21] Commit Summary
+
+**Change Type:** Feature
+**Scope:** infrastructure/archives
+
+**Summary:**
+Read 7Z and PDF comics through a seekable stream.
+
+**Rationale:**
+py7zr pushes data into writers, so it runs on a thread that hands over one file at a time: a solid CB7 is unpacked once, in bounded memory, with nothing written to disk. Its own checksum test is turned off and done per file, so one bad page does not hide the rest. PDF pages are rendered under one lock, and a PDF is fingerprinted by its own bytes because rendering changes between PDFium versions.
+
+**References:**
+- TODO.md: Part B first usable version, plan Task 7
+
+## [2026-12-22 15:19] Commit Summary
+
+**Change Type:** Feature
+**Scope:** infrastructure/archives
+
+**Summary:**
+Read ZIP comics and image folders, chosen by the file's first bytes.
+
+**Rationale:**
+A ZIP is accepted only if its first entry is at offset 0, because Python opens a ZIP found behind other data. Only stored and deflated entries are read, since Python unpacks the other methods without bound. Storage failures are remembered by the stream wrapper, as zipfile reports them as a bad file.
+
+**References:**
+- TODO.md: Part B first usable version, plan Task 7
+
+## [2026-12-22 15:18] Commit Summary
+
+**Change Type:** Feature
+**Scope:** infrastructure
+
+**Summary:**
+Parse ComicInfo.xml, and add the shared reader types (limits, errors, fingerprint, page order).
+
+**Rationale:**
+The XML is untrusted: a DOCTYPE is refused outright, which stops external and expanding entities with the standard library alone, so no new XML dependency is needed.
+
+**References:**
+- TODO.md: Part B first usable version, plan Task 7
+
 ## [2026-12-22 15:13] Commit Summary
 
 **Change Type:** Fix

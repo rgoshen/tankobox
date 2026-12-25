@@ -39,7 +39,8 @@ uv run ruff check && uv run ruff format --check
 uv run mypy --strict src
 uv run alembic revision -m "add ..."                        # new, empty migration to fill in
 uv export --locked --all-groups --no-emit-project --format requirements-txt -o /tmp/reqs.txt &&
-  uv run pip-audit --require-hashes --disable-pip -r /tmp/reqs.txt   # dependency audit, as CI runs it
+  uv run pip-audit --require-hashes --disable-pip -r /tmp/reqs.txt \
+    --ignore-vuln GHSA-rr9w-vmjp-9cg9                        # dependency audit, as CI runs it
 
 # Web app (planned, from Task 14)
 pnpm --dir web test --run
@@ -51,7 +52,7 @@ bash tests/e2e/test_container.sh
 pnpm --dir web e2e                                          # Playwright, against the real container
 ```
 
-RAR tests need `unar` installed. They skip locally without it but must run in CI.
+RAR tests need `unar` installed. They skip locally without it but must run in CI. `tests/factories.py` makes small comics of every format, including stored RARs; the compressed, solid and Blake2 RARs in `tests/data/` were made once with `rar`.
 
 Database changes go in a new migration under `migrations/versions/`, and `infrastructure/tables.py` must match it (`test_models_match_migrations` checks). The schema is only ever changed through `upgrade()`, which runs all pending migrations in one transaction. The `comic_search` FTS5 table has no model.
 
@@ -69,7 +70,7 @@ Layers are `domain` → `application` → `infrastructure`, with `web/` and `wor
 Two interfaces keep the rest of the code independent of where and how comics are stored:
 
 - **`Storage`** (`infrastructure/storage.py`): `storage_for(library)` is the only way other code reaches library files. Local folders come first; rclone-backed cloud storage is added in plan 2 and must pass the same contract tests.
-- **`open_comic`** (`infrastructure/archives/`): one `ComicReader` for every format. Callers handle only `UnreadableComic`. Format is detected from file contents, not the extension. ZIP, 7Z and PDF readers must use only the seekable stream, so cloud files don't need a full download.
+- **`open_comic`** (`infrastructure/archives/`): one `ComicReader` for every format. Callers handle only `UnreadableComic`. Format is detected from file contents, not the extension. An `OSError` from a reader means the storage failed, not that the comic is damaged. ZIP, 7Z and PDF readers must use only the seekable stream, so cloud files don't need a full download. A CB7 is read only if it uses COPY, LZMA, LZMA2 or BZip2 (with delta or BCJ filters), because `py7zr` cannot bound the other decoders.
 
 ## Rules that are easy to break
 

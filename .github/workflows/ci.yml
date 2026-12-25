@@ -92,4 +92,8 @@ jobs:
       - run: >-
           uv export --locked --all-groups --no-emit-project
           --format requirements-txt --output-file "$RUNNER_TEMP/requirements.txt"
-      - run: uv run pip-audit --require-hashes --disable-pip -r "$RUNNER_TEMP/requirements.txt"
+      # GHSA-rr9w-vmjp-9cg9 (CVE-2026-137940) is in Pillow's ImageMath only, which Tankobox does not
+      # use. No fixed Pillow as of 2026-12-22: remove the exception when one is released.
+      - run: >-
+          uv run pip-audit --require-hashes --disable-pip -r "$RUNNER_TEMP/requirements.txt"
+          --ignore-vuln GHSA-rr9w-vmjp-9cg9
