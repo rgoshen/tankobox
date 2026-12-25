@@ -550,3 +550,14 @@ def test_saves_that_arrive_in_order_leave_the_status_of_the_newest_reading(
         assert status_of(shelf.record) is Status.IN_PROGRESS
     else:
         assert status_of(shelf.record) is not Status.READ
+
+
+@pytest.mark.parametrize(("changed", "dated"), [(1, 1), (5, 3)])
+def test_an_old_end_does_not_date_the_status_by_its_arrival(changed: int, dated: int) -> None:
+    hour = timedelta(hours=1)
+    stored = ProgressRecord(9, True, NOW - hour, "other", 1, NOW - changed * hour)
+
+    taken = take(stored, 9, reader="tab", sequence=1, reading="mine", age=3 * hour)
+
+    assert taken is not None and taken.read == Read(NOW - 3 * hour, "mine")
+    assert taken.record.status_changed_at == NOW - dated * hour

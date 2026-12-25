@@ -202,7 +202,8 @@ def next_progress(
             return None
         # It was finished, and since then the person has gone on.
         again = stored.again or status_of(stored) is Status.IN_PROGRESS
-        return _timed(stored, replace(stored, again=again), now, read)
+        changed = _not_before(reached, stored.status_changed_at, now)
+        return _timed(stored, replace(stored, again=again), changed, read)
 
     added = None
     again = False
@@ -237,10 +238,17 @@ def next_progress(
         sequence = None  # said elsewhere, so the record is no reader's now
     elif reader is None or sequence is None:
         reader, sequence = (reader, None) if stored is None else (stored.reader, stored.sequence)
-    if stored is not None and reached < stored.last_read_at <= now:
-        reached = stored.last_read_at
+    if stored is not None:
+        reached = _not_before(reached, stored.last_read_at, now)
     new = ProgressRecord(page, finished, reached, reader, sequence, None, again)
-    return _timed(stored, new, reached, added)
+    changed = _not_before(reached, None if stored is None else stored.status_changed_at, now)
+    return _timed(stored, new, changed, added)
+
+
+def _not_before(at: datetime, held: datetime | None, now: datetime) -> datetime:
+    """``at``, or the date ``held`` if that is later, as a date never goes back. One after ``now``,
+    from a clock since set back, holds nothing."""
+    return held if held is not None and at < held <= now else at
 
 
 def _timed(

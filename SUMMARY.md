@@ -1,5 +1,22 @@
 # Summary
 
+## [2026-12-25 02:05] Commit Summary
+
+**Change Type:** Fix
+**Scope:** reading progress
+
+**Summary:**
+A status changed by a report with an age is dated when its place was reached, or keeps a later date it had.
+
+**Rationale:**
+A date never goes back, as with the last read.
+
+**Bug Fix Context (if applicable):**
+An old end arriving late moved the status date to its arrival.
+
+**References:**
+- TODO.md: Review comments on the pull requests
+
 ## [2026-12-25 01:46] Commit Summary
 
 **Change Type:** Fix
