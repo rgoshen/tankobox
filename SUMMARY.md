@@ -1,5 +1,19 @@
 # Summary
 
+## [2026-12-25 02:06] Commit Summary
+
+**Change Type:** Docs
+**Scope:** architecture
+
+**Summary:**
+Removes a sentence saying that a late end is dated when it arrives.
+
+**Rationale:**
+What is stored for a late report is dated when its place was reached.
+
+**References:**
+- TODO.md: Review comments on the pull requests
+
 ## [2026-12-25 00:26] Commit Summary
 
 **Change Type:** Fix

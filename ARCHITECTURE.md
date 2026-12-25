@@ -41,7 +41,7 @@ One row says where a comic has got to, and a row for each time it was finished i
 
 A comic marked unread while a reader is open on it becomes read again if the end is reached once more, without another read: the age of that place says that it is newer than the mark. From a web app that sends no age, only the reader heard from last can do that, as any other report may be an old one said again.
 
-An end held for a file that has been replaced since is not recorded. An unsent end is sent as the tab closes, so what is lost is one that could not reach the server before then. An end sent late is dated when it arrives.
+An end held for a file that has been replaced since is not recorded. An unsent end is sent as the tab closes, so what is lost is one that could not reach the server before then.
 
 ## Pages and covers
 
