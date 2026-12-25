@@ -1,5 +1,19 @@
 # Summary
 
+## [2026-12-25 09:00] Commit Summary
+
+**Change Type:** Test
+**Scope:** scan tests
+
+**Summary:**
+Covers a single file that disappears while it is read.
+
+**Rationale:**
+It is the check that scan_reading shares with the reader and the cover job.
+
+**References:**
+- TODO.md: Review comments on the pull requests
+
 ## [2026-12-23 02:25] Commit Summary
 
 **Change Type:** Refactor
