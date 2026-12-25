@@ -1,5 +1,22 @@
 # Summary
 
+## [2026-12-25 01:33] Commit Summary
+
+**Change Type:** Fix
+**Scope:** web reader
+
+**Summary:**
+Switching Two pages while zoomed finds the page in the middle of the window again, at the same place across it, and keeps it as the current page.
+
+**Rationale:**
+A share of the spread's width means another page once the spread changes.
+
+**Bug Fix Context (if applicable):**
+Right-to-left readers were sent back to the start, and others to another page.
+
+**References:**
+- TODO.md: Review comments on the pull requests
+
 ## [2026-12-25 01:32] Commit Summary
 
 **Change Type:** Fix

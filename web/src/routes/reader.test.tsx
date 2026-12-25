@@ -390,7 +390,7 @@ function progress(page: number, finished = false) {
   return { page, finished, last_read_at: '2026-05-01T00:00:00Z' }
 }
 
-test('page sizes that fail are said where pairs are wanted, and can be asked for again', async () => {
+test('page sizes that fail are said, can be asked for again, and pair nothing until then', async () => {
   const tankobox = withPages()
   const sizes = Array.from({ length: 24 }, (_, index) => ({ index, width: 800, height: 1200 }))
   let up = false
@@ -417,6 +417,18 @@ test('page sizes that fail are said where pairs are wanted, and can be asked for
   await user.click(button('Two pages'))
   await press(user, 'Next')
   await showing('Pages 2 and 3 of 24')
+})
+
+test('someone who reads two pages at a time is told at once that they can’t be paired', async () => {
+  localStorage.setItem('tankobox.reader.comics', JSON.stringify({ mode: 'double' }))
+  const tankobox = withPages()
+  tankobox.server.on('GET', '/api/comics/1/pages', () =>
+    json({ detail: 'Busy.', code: 'file_unavailable' }, 503),
+  )
+
+  renderApp('/comics/1/read')
+
+  expect(await screen.findByText(/sizes of the pages didn’t load/)).toBeInTheDocument()
 })
 
 test('the bottom bar leaves the top one its own height, whatever that is', async () => {
@@ -1000,7 +1012,9 @@ test('a click on a control leaves the focus on the page, so the control can go',
 /** Gives the stage the size of the window, and what is in it a place to be scrolled to. */
 function laidOut() {
   const element = stage()
-  const wide = () => Math.max(1024, parseFloat(element.querySelector('img')!.style.width))
+  const across = (images: Iterable<HTMLImageElement>) =>
+    [...images].reduce((sum, image) => sum + parseFloat(image.style.width), 0)
+  const wide = () => Math.max(1024, across(element.querySelectorAll('img')))
   const tall = () => Math.max(768, parseFloat(element.querySelector('img')!.style.height))
   const at = { left: 0, top: 0 }
   const within = (to: number, most: number) => Math.max(0, Math.min(to, most))
@@ -1028,6 +1042,18 @@ function laidOut() {
     (element.scrollLeft + 512) / wide(),
     (element.scrollTop + 384) / tall(),
   ]
+  // Each page stands to the right of the ones before it.
+  const rects = vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect')
+  rects.mockImplementation(function (this: HTMLElement) {
+    const slots = [...element.querySelectorAll<HTMLElement>('[data-page]')]
+    const before = slots.slice(0, Math.max(0, slots.indexOf(this)))
+    const left = slots.includes(this)
+      ? across(before.map((slot) => slot.querySelector('img')!)) - element.scrollLeft
+      : 0
+    const width = slots.includes(this) ? across(this.querySelectorAll('img')) : 1024
+    return { left, right: left + width, width } as DOMRect
+  })
+  onTestFinished(() => rects.mockRestore())
   return { move, middle, element }
 }
 
@@ -1071,4 +1097,76 @@ test.each([
   expect(most).toBeGreaterThan(0)
   expect(element.scrollLeft).toBe(side === 'left' ? 0 : most)
   expect(element.scrollTop).toBe(0)
+})
+
+test.each([
+  // Where the third page starts, in two pages at 400%: it is 2048 wide, as alone.
+  ['comics', 2048],
+  ['manga', 0],
+] as const)(
+  'Two pages, switched while zoomed, keeps the page being read (%s)',
+  async (type, third) => {
+    const { user } = await open({ type })
+    await user.click(button('Two pages'))
+    await press(user, 'Next')
+    await showing('Pages 2 and 3 of 24')
+    await waitFor(() => expect(onScreen()).toHaveLength(2))
+    const { move, element } = laidOut()
+    const step = async (name: string) => {
+      await user.click(button(name))
+      fireEvent.scroll(element)
+    }
+    while (screen.getByTestId('zoom').textContent !== '400%') await step('Zoom in')
+    // The middle of the window at the middle of the third page.
+    move(third + 1024 - 512, 0)
+
+    await step('Two pages')
+    await showing('Page 3 of 24')
+    await waitFor(() => expect(onScreen()).toEqual(['Page 3']))
+    expect(element.scrollLeft).toBe(1024 - 512)
+
+    await step('Two pages')
+    await showing('Pages 2 and 3 of 24')
+    await waitFor(() => expect(onScreen()).toHaveLength(2))
+    expect(element.scrollLeft).toBe(third + 1024 - 512)
+  },
+)
+
+test('Two pages at the start of a zoomed manga pair keeps the page on the right', async () => {
+  const { user } = await open({ type: 'manga' })
+  await user.click(button('Two pages'))
+  await press(user, 'Next')
+  await waitFor(() => expect(onScreen()).toHaveLength(2))
+  const { element } = laidOut()
+  while (screen.getByTestId('zoom').textContent !== '400%') {
+    await user.click(button('Zoom in'))
+    fireEvent.scroll(element)
+  }
+  // Untouched: at its right side, three quarters across the second page.
+  expect(element.scrollLeft).toBe(4096 - 1024)
+
+  await user.click(button('Two pages'))
+
+  await showing('Page 2 of 24')
+  await waitFor(() => expect(element.scrollLeft).toBe(0.75 * 2048 - 512))
+})
+
+test('a smaller zoom that has no room for the place does not forget it', async () => {
+  const { user } = await open()
+  const { move, middle, element } = laidOut()
+  const step = async (name: string) => {
+    await user.click(button(name))
+    fireEvent.scroll(element)
+  }
+  for (let n = 0; n < 10; n++) await step('Zoom in')
+  move(1000, 2200)
+  const [x, y] = middle()
+
+  // As far out as the whole page, and back through every step between.
+  for (let n = 0; n < 10; n++) await step('Zoom out')
+  for (let n = 0; n < 10; n++) await step('Zoom in')
+
+  expect(screen.getByTestId('zoom')).toHaveTextContent('400%')
+  expect(middle()[0]).toBeCloseTo(x!, 2)
+  expect(middle()[1]).toBeCloseTo(y!, 2)
 })

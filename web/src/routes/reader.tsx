@@ -134,6 +134,30 @@ interface Held {
   y?: number
   /** Where a change of size last put the page, which may be short of where it was. */
   put?: { left: number; top: number }
+  /** A page to be found again when pairing changes: how far across it the middle of the window
+   * was, and which pages were on screen then. */
+  across?: { page: number; x: number; from: string }
+}
+
+/** The page under the middle of the window, or nearest it, and how far across it that is. */
+function underMiddle(stage: HTMLElement): { page: number; x: number } | undefined {
+  const middle = stage.getBoundingClientRect().left + stage.clientWidth / 2
+  const slots = [...stage.querySelectorAll<HTMLElement>('[data-page]')].map((slot) => {
+    const { left, width } = slot.getBoundingClientRect()
+    const away = Math.max(left - middle, middle - left - width, 0)
+    return { page: Number(slot.dataset.page), x: (middle - left) / width, width, away }
+  })
+  return slots.filter((slot) => slot.width > 0).sort((a, b) => a.away - b.away)[0]
+}
+
+/** Puts the middle of the window back that far across that page, if it is on screen. */
+function find(stage: HTMLElement, held: Held, { page, x }: { page: number; x: number }): boolean {
+  const slot = stage.querySelector<HTMLElement>(`[data-page="${page}"]`)
+  if (!slot) return false
+  const { left, width } = slot.getBoundingClientRect()
+  const at = left - stage.getBoundingClientRect().left + stage.scrollLeft + x * width
+  held.x = at / stage.scrollWidth
+  return true
 }
 
 /** Notes where the person has moved the page to. A side with nowhere to move, or where it is as
@@ -284,22 +308,29 @@ function Book({ comic, library }: { comic: Comic; library: Library | undefined }
   const taller = (shownSizes[0]?.height ?? 0) > stageSize.height + 1
   const pinched = usePinched()
 
-  // A new page starts at its top, on the side it is read from.
+  // A new page starts at its top, on the side it is read from. A change of fit, zoom, window
+  // or pairing keeps what was being read in sight.
   const first = shown[0]?.index
-  const held = useRef<Held>({})
-  useEffect(() => {
-    const element = stage.current!
-    held.current = {}
-    element.scrollTo(direction === 'rtl' ? element.scrollWidth : 0, 0)
-  }, [first, direction])
-  // A change of fit, zoom or window keeps what was being read in sight.
+  const onScreen = shown.map((page) => page.index).join()
   const drawnWidth = shownSizes.reduce((sum, size) => sum + size.width, 0)
   const drawnHeight = shownSizes[0]?.height ?? 0
+  const held = useRef<Held>({})
+  const was = useRef({ first, direction })
   useLayoutEffect(() => {
-    restore(stage.current!, held.current, direction === 'rtl')
-    // Only a new size moves anything: a new direction is for the effect above.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [drawnWidth, drawnHeight])
+    const element = stage.current!
+    const rtl = direction === 'rtl'
+    const before = was.current
+    was.current = { first, direction }
+    const turned = first !== before.first || direction !== before.direction
+    const { across } = held.current
+    if (across && across.from !== onScreen) {
+      held.current.across = undefined
+      if (find(element, held.current, across)) return restore(element, held.current, rtl)
+    }
+    if (!turned) return restore(element, held.current, rtl)
+    held.current = {}
+    element.scrollTo(rtl ? element.scrollWidth : 0, 0)
+  }, [onScreen, first, direction, drawnWidth, drawnHeight])
 
   useEffect(() => stage.current!.focus({ preventScroll: true }), [])
 
@@ -401,6 +432,17 @@ function Book({ comic, library }: { comic: Comic; library: Library | undefined }
       else towards(place)
     },
   })
+
+  // Zoomed past the window's width, the page being read is the one in the middle of it, which
+  // pairing or unpairing must not lose.
+  const pair = () => {
+    const page = wider ? underMiddle(stage.current!) : undefined
+    if (page) {
+      held.current.across = { ...page, from: onScreen }
+      setAnchor(page.page)
+    }
+    choose({ mode: mode === 'double' ? 'single' : 'double' })
+  }
 
   const reading = [...spread].sort((a, b) => a - b)
   const buttons = [
@@ -539,7 +581,7 @@ function Book({ comic, library }: { comic: Comic; library: Library | undefined }
             aria-pressed={mode === 'double'}
             aria-disabled={unsized || undefined}
             // Where pages can't be paired, asking for two says why.
-            onClick={() => (unsized ? setAsked(true) : choose({ mode: mode === 'double' ? 'single' : 'double' }))}
+            onClick={() => (unsized ? setAsked(true) : pair())}
           >
             {text.two}
           </button>

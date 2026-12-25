@@ -60,5 +60,5 @@ function Slot({ index, size, page, onRetry }: SlotProps) {
       </div>
     )
   }
-  return <div ref={slot} className="slot" />
+  return <div ref={slot} className="slot" data-page={index} />
 }
