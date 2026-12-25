@@ -61,12 +61,11 @@ async function send(path: string, init: ApiInit): Promise<Response> {
   }
 }
 
-export async function api<T>(path: string, init: ApiInit = {}): Promise<T> {
+/** A request that was answered. Anything else is thrown as an ``ApiError``. */
+export async function request(path: string, init: ApiInit = {}): Promise<Response> {
   for (let tries = 1; ; tries++) {
     const response = await send(path, init)
-    if (response.ok) {
-      return (response.status === 204 ? undefined : await response.json()) as T
-    }
+    if (response.ok) return response
     const error = await failure(response)
     if (error.code === 'database_busy' && tries < BUSY_TRIES) {
       const seconds = Math.min(error.retryAfter ?? 1, LONGEST_WAIT_SECONDS)
@@ -77,6 +76,11 @@ export async function api<T>(path: string, init: ApiInit = {}): Promise<T> {
     if (error.status === 401 && !init.expect401) unauthorized()
     throw error
   }
+}
+
+export async function api<T>(path: string, init: ApiInit = {}): Promise<T> {
+  const response = await request(path, init)
+  return (response.status === 204 ? undefined : await response.json()) as T
 }
 
 /** Where to go after signing in: a page of this app, or the start. Never another site. */

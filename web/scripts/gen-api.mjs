@@ -15,7 +15,7 @@ try {
   writeFileSync(input, schema)
   execFileSync(
     join(web, 'node_modules', '.bin', 'openapi-typescript'),
-    [input, '--output', join(web, 'src', 'api-types.ts'), ...process.argv.slice(2)],
+    [input, '--enum-values', '--output', join(web, 'src', 'api-types.ts'), ...process.argv.slice(2)],
     { stdio: 'inherit' },
   )
 } catch (error) {

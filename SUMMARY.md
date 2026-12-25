@@ -1,5 +1,33 @@
 # Summary
 
+## [2026-12-23 03:36] Commit Summary
+
+**Change Type:** Feature
+**Scope:** reader
+
+**Summary:**
+A loader that fetches page pictures, decodes them before they are shown, has at most six on the way, cancels and frees what is no longer wanted, and says why one failed. api() is split so that a picture goes the same way as other requests. The allowed page widths are generated from the API as a list. A page whose ETag names another file than the one asked for, or that the comic no longer has, fails as file_changed, so pages of two files are never shown together.
+
+**Rationale:**
+Fetching with fetch rather than by <img> lets a preload be cancelled and an error be read. Generating the widths (openapi-typescript --enum-values) means no second copy of the list to fall behind.
+
+**References:**
+- TODO.md: Feature, Part B first usable version (plan Task 16)
+
+## [2026-12-23 03:35] Commit Summary
+
+**Change Type:** Feature
+**Scope:** reader
+
+**Summary:**
+Spreads for single and double mode in both directions, with the cover and wide pages alone and unmeasured pages taken as tall, and the drawn size of a spread for fit width, fit height and zoom.
+
+**Rationale:**
+Plain functions, so that random page lists can be checked without a browser. Zoom is a share of the size that shows the whole spread, as a page's own pixels are not known to the app.
+
+**References:**
+- TODO.md: Feature, Part B first usable version (plan Task 16)
+
 ## [2026-12-23 03:35] Commit Summary
 
 **Change Type:** Fix
