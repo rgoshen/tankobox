@@ -1,5 +1,22 @@
 # Summary
 
+## [2026-12-25 12:05] Commit Summary
+
+**Change Type:** Fix
+**Scope:** list sorting
+
+**Summary:**
+Try again takes the focus for each failure, also where a second one follows so quickly that nothing was drawn between.
+
+**Rationale:**
+The effect follows the error instead of the first drawing. It leaves out what else changes, as trying again would otherwise move the focus to a button about to go.
+
+**Bug Fix Context (if applicable):**
+The button stayed in place through a quick second failure, so its effect did not run and the focus stayed on the heading. CI met this in WebKit.
+
+**References:**
+- TODO.md: Review comments on the pull requests
+
 ## [2026-12-25 00:21] Commit Summary
 
 **Change Type:** Fix

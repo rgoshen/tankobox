@@ -18,9 +18,10 @@ export function LoadError({ error, onRetry, takesFocus, retried }: Props) {
     const focused = document.activeElement
     const lost = focused === document.body || (retried && !!focused?.matches('main h1'))
     if (takesFocus && lost) button.current!.focus({ preventScroll: true })
-    // Once, as it appears: not when the person has since moved on.
+    // Once for each failure, and not when the person has since moved on. A quick one can follow
+    // another with nothing drawn between them, so this need not appear anew.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [])
+  }, [error])
   const retry = () => {
     // This goes while the page is fetched, so the focus is put back in the list first.
     const to = document.querySelector<HTMLElement>('.virtual a[tabindex="0"]')
