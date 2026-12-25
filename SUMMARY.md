@@ -1,5 +1,22 @@
 # Summary
 
+## [2026-12-25 00:23] Commit Summary
+
+**Change Type:** Fix
+**Scope:** copy box
+
+**Summary:**
+A repeated announcement ends in a no-break space, so it differs from the one before.
+
+**Rationale:**
+Emptying the region first may not be enough for VoiceOver to say the same words again; no screen reader was run.
+
+**Bug Fix Context (if applicable):**
+Two copies in a row set identical text.
+
+**References:**
+- TODO.md: Review comments on the pull requests
+
 ## [2026-12-25 00:21] Commit Summary
 
 **Change Type:** Fix

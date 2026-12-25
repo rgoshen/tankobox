@@ -41,7 +41,8 @@ interface Props {
 }
 
 export function CopyBlock({ text, label }: Props) {
-  const [result, setResult] = useState<'copied' | 'selected'>()
+  const [result, setResult] = useState<{ copied: boolean; said: string }>()
+  const last = useRef('')
   const code = useRef<HTMLElement>(null)
   const timer = useRef<ReturnType<typeof setTimeout>>(undefined)
   useEffect(() => () => clearTimeout(timer.current), [])
@@ -59,7 +60,11 @@ export function CopyBlock({ text, label }: Props) {
       )
     }
     if (!copied && code.current) copied = copySelected(code.current, text)
-    setResult(copied ? 'copied' : 'selected')
+    const message = copied ? words.done : words.select
+    // A screen reader may pass over the same words twice, so a repeat differs by a space
+    // that is not seen.
+    last.current = last.current === message ? `${message}\u00a0` : message
+    setResult({ copied, said: last.current })
     if (copied) timer.current = setTimeout(() => setResult(undefined), SHOWN_MS)
   }
 
@@ -76,7 +81,7 @@ export function CopyBlock({ text, label }: Props) {
           onClick={() => void copy()}
         >
           <svg
-            data-icon={result === 'copied' ? 'done' : 'copy'}
+            data-icon={result?.copied ? 'done' : 'copy'}
             aria-hidden="true"
             viewBox="0 0 24 24"
             width="20"
@@ -87,7 +92,7 @@ export function CopyBlock({ text, label }: Props) {
             strokeLinecap="round"
             strokeLinejoin="round"
           >
-            {result === 'copied' ? (
+            {result?.copied ? (
               <path d="M4 12.5l5 5L20 6.5" />
             ) : (
               <>
@@ -98,8 +103,8 @@ export function CopyBlock({ text, label }: Props) {
           </svg>
         </button>
       </div>
-      <p role="status" className={result === 'selected' ? 'hint' : 'visually-hidden'}>
-        {result === 'copied' ? words.done : result === 'selected' ? words.select : ''}
+      <p role="status" className={result && !result.copied ? 'hint' : 'visually-hidden'}>
+        {result?.said}
       </p>
     </div>
   )

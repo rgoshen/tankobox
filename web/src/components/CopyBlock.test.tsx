@@ -100,3 +100,17 @@ test.each([
   expect(getSelection()?.toString()).toBe(COMMAND)
   await expectNoViolations()
 })
+
+test('a second copy is announced as news', async () => {
+  browser({ clipboard: { writeText: () => Promise.resolve() } })
+  show(COMMAND)
+  const said = () => screen.getByRole('status').textContent
+
+  await press()
+  const first = said()
+  await press()
+  const second = said()
+  await press()
+
+  expect([first, second, said()]).toEqual(['Copied', 'Copied\u00a0', 'Copied'])
+})
