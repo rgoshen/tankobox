@@ -161,6 +161,7 @@ function EditDialog({ library, scanOwedRef, onClose, onSaved }: EditProps) {
   const [name, setName] = useState(library.name)
   const [type, setType] = useState(library.type)
   const [unnamed, setUnnamed] = useState(false)
+  const nameField = useRef<HTMLInputElement>(null)
   const url = `/api/libraries/${library.id}`
   const save = useMutation({
     mutationFn: async () => {
@@ -191,10 +192,12 @@ function EditDialog({ library, scanOwedRef, onClose, onSaved }: EditProps) {
             event.preventDefault()
             setUnnamed(!name.trim())
             if (name.trim()) save.mutate(undefined, { onSuccess: close })
+            else nameField.current?.focus()
           }}
         >
           <p className="hint">{strings.allRequired}</p>
           <Field
+            ref={nameField}
             name="name"
             required
             label={strings.add.name}

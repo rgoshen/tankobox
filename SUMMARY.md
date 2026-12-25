@@ -1,5 +1,22 @@
 # Summary
 
+## [2026-12-25 00:15] Commit Summary
+
+**Change Type:** Fix
+**Scope:** edit library dialog
+
+**Summary:**
+Saving a blank name moves focus to the name field, as adding a library does.
+
+**Rationale:**
+The same behaviour in both forms.
+
+**Bug Fix Context (if applicable):**
+The message appeared and focus stayed on Save.
+
+**References:**
+- TODO.md: Review comments on the pull requests
+
 ## [2026-12-25 00:14] Commit Summary
 
 **Change Type:** Fix

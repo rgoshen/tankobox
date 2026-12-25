@@ -474,15 +474,20 @@ test('a change that is refused owes no scan', async () => {
   expect(server.sent('POST', '/api/libraries/1/scan')).toHaveLength(0)
 })
 
-test('the name of an edited library is a named, required field', async () => {
-  withLibrary()
+test('an edited name that is blank is pointed out, and takes the focus', async () => {
+  const server = withLibrary()
   const { user } = renderApp('/')
   await user.click(await screen.findByRole('button', { name: 'Edit' }))
   const dialog = screen.getByRole('dialog')
-
   const name = within(dialog).getByLabelText('Name')
-
   expect(name).toBeRequired()
   expect(name).toHaveAttribute('name', 'name')
   expect(within(dialog).getByText('All fields are required.')).toBeInTheDocument()
+
+  await user.clear(name)
+  await user.click(within(dialog).getByRole('button', { name: 'Save' }))
+
+  expect(name).toHaveAccessibleDescription('Enter a name for the library.')
+  expect(name).toHaveFocus()
+  expect(server.sent('PATCH', '/api/libraries/1')).toHaveLength(0)
 })
