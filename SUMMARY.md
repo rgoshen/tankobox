@@ -1,5 +1,64 @@
 # Summary
 
+## [2026-12-25 00:14] Commit Summary
+
+**Change Type:** Fix
+**Scope:** remembered places
+
+**Summary:**
+A stored place needs whole, nonnegative indexes and a finite distance, under a text key. A bad record is dropped alone.
+
+**Rationale:**
+Checked where storage is read, the one way in.
+
+**Bug Fix Context (if applicable):**
+Anything in a list was taken as a place, so a bad one put NaN into the grid's rows.
+
+**References:**
+- TODO.md: Review comments on the pull requests
+
+## [2026-12-25 00:14] Commit Summary
+
+**Change Type:** Fix
+**Scope:** search box
+
+**Summary:**
+The search input has name=q, the query parameter it fills.
+
+**Rationale:**
+Every form control has a name.
+
+**References:**
+- TODO.md: Review comments on the pull requests
+
+## [2026-12-23 03:10] Commit Summary
+
+**Change Type:** Feature
+**Scope:** web
+
+**Summary:**
+What a library's page is built from: a list fetched 200 at a time as it comes into view, which says which pages failed and tries them again, and fetches again the pages that hold the same comic; a search box that waits 250 ms after typing pauses, and until Japanese has been composed; and a 'Try again' bar that stays in view.
+
+**Rationale:**
+Pages are by offset, so a list can move between two answers: the newest gives the total, and a doubled comic is asked about once, never in a loop. Composition events mark when the box holds what the person has not finished writing.
+
+**References:**
+- TODO.md: Feature, Part B first usable version (plan Task 15)
+
+## [2026-12-23 03:09] Commit Summary
+
+**Change Type:** Feature
+**Scope:** web
+
+**Summary:**
+Where each list was left is kept in the tab's session storage, under its history entry, so reloading the list, or a comic opened from it, returns to the same place. The latest 50 are kept, and a browser that refuses storage still remembers while the page is open.
+
+**Rationale:**
+Session storage lasts as long as the history it is keyed by. The router's own scroll restoration is off for a library's page, as only the grid knows how tall that page will be.
+
+**References:**
+- TODO.md: Feature, Part B first usable version (plan Task 15)
+
 ## [2026-12-25 00:19] Commit Summary
 
 **Change Type:** Fix
