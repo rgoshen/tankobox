@@ -170,6 +170,37 @@ test.each([[[]], [['more']]])(
   },
 )
 
+const COMICS_HERE = 'No folders here, but comics can be: use the whole libraries folder.'
+const KEPT_APART = 'Keeping comics and manga, or several drives, apart? Choose a folder instead.'
+
+test('with only comics at the top, says the whole folder can be used', async () => {
+  const server = new Server()
+  server.folders = { '': [] }
+  server.topFiles = true
+
+  await onThisComputer()
+
+  expect(await screen.findByRole('option', { name: COMICS_HERE })).toBeInTheDocument()
+  expect(screen.getByRole('status')).toHaveTextContent(COMICS_HERE)
+  expect(screen.queryByText(KEPT_APART)).not.toBeInTheDocument()
+})
+
+test('with folders at the top, says when to choose one of them instead', async () => {
+  const server = new Server()
+  server.folders = { '': ['comics', 'manga'], comics: [] }
+  const { user } = await onThisComputer()
+
+  await screen.findByRole('option', { name: 'comics' })
+  const whole = screen.getByRole('button', { name: 'Use the whole libraries folder' })
+  expect(whole).toHaveAccessibleDescription(KEPT_APART)
+  await expectNoViolations()
+
+  // Only at the top, where the whole folder is what is on offer.
+  await user.click(screen.getByRole('option', { name: 'comics' }))
+  expect(await screen.findByRole('option', { name: 'No folders inside this one' })).toBeVisible()
+  expect(screen.queryByText(KEPT_APART)).not.toBeInTheDocument()
+})
+
 test('choosing manga explains that it reads right to left', async () => {
   new Server()
   const { user } = await onThisComputer()

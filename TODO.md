@@ -109,6 +109,20 @@ Both pages: moving on, staying with what was typed, failed requests, no polling;
 **Risks & Tradeoffs:**
 A tab that stays in view and is never focused does not change until it is.
 
+## [2026-12-23] Fix: Folder picker and leftover tabs, after review
+
+**Objective:**
+A lost mount at the top of the libraries folder must not stop healthy folders from opening, and a leftover setup or login tab must not miss a return.
+
+**Approach:**
+Ask whether anything is mounted only at the top, and count an entry that can't be examined. Say at the top what the whole folder is for. Check once more after a return that came during a check, and limit how long a check may take.
+
+**Tests:**
+A top entry whose stat fails, for the top and below it; the picker's two hints; a return during a slow check; a check that never answers.
+
+**Risks & Tradeoffs:**
+A library of the whole libraries folder can't tell when one of several shared folders has gone away.
+
 ## [2026-12-25] Fix: Review comments on the pull requests
 
 **Objective:**

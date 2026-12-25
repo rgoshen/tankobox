@@ -253,11 +253,15 @@ class LocalStorage:
     def holds_anything(self, path: str) -> bool:
         """Whether the folder holds a file or a folder that ``walk`` would look at."""
         entries = _scan(resolve_inside(self._root(), path))
-        try:
-            # One at a time, so that the first one found ends it.
-            return any(_examine((entry,))[0] for entry in entries)
-        except OSError as error:
-            raise _unavailable(error) from error
+        # One at a time, so that the first one found ends it.
+        for entry in entries:
+            try:
+                if _examine((entry,))[0]:
+                    return True
+            except OSError:
+                # One that can't be examined, such as a lost mount, is something all the same.
+                return True
+        return False
 
     def walk(self, skipped: Callable[[Skipped], None] | None = None) -> Iterator[DiskFile]:
         report = skipped or _log_skipped

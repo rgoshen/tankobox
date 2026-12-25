@@ -105,6 +105,8 @@ export const strings = {
     filter: 'Filter folders',
     loading: 'Loading folders…',
     empty: 'No folders inside this one',
+    emptyTop: 'No folders here, but comics can be: use the whole libraries folder.',
+    keptApart: 'Keeping comics and manga, or several drives, apart? Choose a folder instead.',
     noMatch: 'No folders match',
     use: 'Use',
     useWhole: 'Use the whole libraries folder',

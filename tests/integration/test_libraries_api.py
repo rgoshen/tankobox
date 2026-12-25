@@ -1,3 +1,4 @@
+import errno
 import os
 import threading
 import unicodedata
@@ -14,6 +15,7 @@ from sqlalchemy.exc import OperationalError
 from tankobox.application.jobs import Job, JobContext, JobQueue, JobState, JobStopped, Lane
 from tankobox.config import Settings
 from tankobox.domain.comic import ComicFormat, FileStatus, LibraryType
+from tankobox.infrastructure import storage
 from tankobox.infrastructure.db import session_factory, upgrade, write_transaction
 from tankobox.infrastructure.storage import LocalStorage, WriteAccess
 from tankobox.infrastructure.tables import Comic, Library
@@ -72,6 +74,26 @@ def make(libraries: Path, *folders: str) -> None:
 
 def add(client: TestClient, path: str, name: str = "Comics", kind: str = "comics"):
     return client.post("/api/libraries", json={"name": name, "type": kind, "path": path})
+
+
+def dead_mount(monkeypatch: pytest.MonkeyPatch, name: str) -> None:
+    """Makes the folder entry ``name`` one that can't be examined, as a lost mount is."""
+    real = storage._scan
+
+    class Dead:
+        def __init__(self, entry: os.DirEntry[str]) -> None:
+            self._entry = entry
+
+        def __getattr__(self, attribute: str) -> object:
+            return getattr(self._entry, attribute)
+
+        def stat(self, *, follow_symlinks: bool = True) -> os.stat_result:
+            raise OSError(errno.ENOTCONN, "Transport endpoint is not connected")
+
+    def scan(directory: Path) -> list:
+        return [Dead(e) if e.name == name else e for e in real(directory)]
+
+    monkeypatch.setattr(storage, "_scan", scan)
 
 
 def added(client: TestClient, libraries: Path, path: str) -> int:
@@ -157,6 +179,33 @@ def test_comics_in_the_libraries_folder_itself_are_something_mounted(
         "folders": [{"name": name, "path": name} for name in beside],
         "mounted": True,
     }
+
+
+def test_a_dead_mount_is_all_there_is_at_the_top(
+    admin_client: TestClient, libraries: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    (libraries / "dead").write_bytes(b"")
+    dead_mount(monkeypatch, "dead")
+
+    response = admin_client.get("/api/folders")
+
+    assert response.status_code == 200, response.text
+    assert response.json() == {"path": "", "folders": [], "mounted": True}
+
+
+def test_a_dead_mount_at_the_top_stops_no_folder_below_from_opening(
+    admin_client: TestClient, libraries: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    make(libraries, "comics/Series")
+    # Looked at before the folder that is asked for.
+    (libraries / "aaa").write_bytes(b"")
+    dead_mount(monkeypatch, "aaa")
+
+    response = admin_client.get("/api/folders", params={"path": "comics"})
+
+    assert response.status_code == 200, response.text
+    assert response.json()["folders"] == [{"name": "Series", "path": "comics/Series"}]
+    assert response.json()["mounted"] is True
 
 
 def test_the_libraries_folder_itself_can_be_a_library(

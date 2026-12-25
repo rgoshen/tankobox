@@ -1,5 +1,39 @@
 # Summary
 
+## [2026-12-23 19:59] Commit Summary
+
+**Change Type:** Fix
+**Scope:** web app, setup and login
+
+**Summary:**
+A return that comes while a check is running is remembered, and checked once more when that one is done. A check that takes ten seconds is given up: its requests are cancelled and its answer is ignored.
+
+**Rationale:**
+Cancelling is needed as well as ignoring: TanStack Query hands a request that is still waiting to whoever asks next.
+
+**Bug Fix Context (if applicable):**
+A return during a check was dropped, so a slow check that began before another tab signed in left this tab behind, and one that never settled blocked every later one.
+
+**References:**
+- TODO.md: Fix, Folder picker and leftover tabs, after review
+
+## [2026-12-23 19:54] Commit Summary
+
+**Change Type:** Fix
+**Scope:** folder picker
+
+**Summary:**
+Only the top folder is asked whether anything is mounted, and an entry there that can't be examined counts as something. At the top the picker says that comics can be in the folder itself, or, beside subfolders, when to choose one of them instead. The README gives the reason, and the design says a library can be the whole folder.
+
+**Rationale:**
+A scan still treats such an entry as before; this is only about whether something is there.
+
+**Bug Fix Context (if applicable):**
+Since 7855218, every listing asked about the top, so one mount whose stat failed (not connected, or stale) answered 422 for every folder.
+
+**References:**
+- TODO.md: Fix, Folder picker and leftover tabs, after review
+
 ## [2026-12-23 19:38] Commit Summary
 
 **Change Type:** Fix
