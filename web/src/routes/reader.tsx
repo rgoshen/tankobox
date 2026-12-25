@@ -1,7 +1,14 @@
 /** A comic, a page or two at a time, with the whole window to itself. */
 import { useQuery } from '@tanstack/react-query'
 import { Link, useParams, useRouter } from '@tanstack/react-router'
-import { type MouseEvent, type ReactNode, useEffect, useRef, useState } from 'react'
+import {
+  type CSSProperties,
+  type MouseEvent,
+  type ReactNode,
+  useEffect,
+  useRef,
+  useState,
+} from 'react'
 
 import { ApiError, request } from '../api'
 import { names } from '../names'
@@ -113,6 +120,20 @@ function useStageSize(stage: React.RefObject<HTMLDivElement | null>) {
   return size
 }
 
+/** How tall an element is, padding and border too. */
+function useHeight(element: React.RefObject<HTMLElement | null>) {
+  const [height, setHeight] = useState(0)
+  useEffect(() => {
+    const observed = element.current!
+    const measure = () => setHeight(observed.offsetHeight)
+    const observer = new ResizeObserver(measure)
+    observer.observe(observed, { box: 'border-box' })
+    measure()
+    return () => observer.disconnect()
+  }, [element])
+  return height
+}
+
 function Book({ comic, library }: { comic: Comic; library: Library | undefined }) {
   const count = comic.page_count!
   const value = (name: string) => comic.fields[name]?.value ?? null
@@ -157,6 +178,9 @@ function Book({ comic, library }: { comic: Comic; library: Library | undefined }
   const at = spreadAt(spreads, anchor)
   const spread = spreads[at]!
 
+  // Larger text or a notch makes it taller, and the bottom bar must stop short of it.
+  const topBar = useRef<HTMLDivElement>(null)
+  const topHeight = useHeight(topBar)
   const stage = useRef<HTMLDivElement>(null)
   const stageSize = useStageSize(stage)
   const drawn = (indexes: number[]) =>
@@ -250,13 +274,17 @@ function Book({ comic, library }: { comic: Comic; library: Library | undefined }
           </p>
         )}
       </div>
-      <div className="reader-bar top">
+      <div ref={topBar} className="reader-bar top">
         <Close id={comic.id} />
         <h1>
           <bdi>{title}</bdi>
         </h1>
       </div>
-      <div className="reader-bar bottom" data-open={open || undefined}>
+      <div
+        className="reader-bar bottom"
+        style={topHeight ? ({ '--top-bar': `${topHeight}px` } as CSSProperties) : undefined}
+        data-open={open || undefined}
+      >
         <p data-testid="where" role="status">
           {reading.length > 1
             ? text.whereTwo(reading[0]! + 1, reading[1]! + 1, count)

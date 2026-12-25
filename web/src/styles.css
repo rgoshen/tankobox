@@ -772,7 +772,7 @@ select {
 .reader-bar.bottom {
   bottom: 0;
   /* Never over the top bar, where Close is. */
-  max-height: calc(100% - 4rem);
+  max-height: calc(100% - var(--top-bar, 4rem));
   overflow-y: auto;
   padding-bottom: max(0.5rem, env(safe-area-inset-bottom));
   border-top: 1px solid var(--line);

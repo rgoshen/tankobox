@@ -1,7 +1,11 @@
+import { readFileSync } from 'node:fs'
+import { join } from 'node:path'
+
 import { screen, waitFor } from '@testing-library/react'
-import { expect, test, vi } from 'vitest'
+import { expect, onTestFinished, test, vi } from 'vitest'
 
 import { expectNoViolations } from '../test/axe'
+import { setGridWidth } from '../test/layout'
 import { onScreen, showing, stage, where, withPages } from '../test/reader'
 import { picture } from '../test/pages'
 import { renderApp } from '../test/render'
@@ -268,4 +272,27 @@ test('page sizes that fail are said where pairs are wanted, and can be asked for
   await user.click(button('Two pages'))
   await press(user, 'Next')
   await showing('Pages 2 and 3 of 24')
+})
+
+test('the bottom bar leaves the top one its own height, whatever that is', async () => {
+  let height = 157
+  Object.defineProperty(HTMLElement.prototype, 'offsetHeight', {
+    configurable: true,
+    get(this: HTMLElement) {
+      return this.matches('.reader-bar.top') ? height : 0
+    },
+  })
+  onTestFinished(() => void Reflect.deleteProperty(HTMLElement.prototype, 'offsetHeight'))
+  await open()
+  const bottom = () => document.querySelector<HTMLElement>('.reader-bar.bottom')!
+  expect(bottom().style.getPropertyValue('--top-bar')).toBe('157px')
+
+  height = 61
+  // As larger text, or a turned phone, would tell it.
+  setGridWidth(800)
+
+  await waitFor(() => expect(bottom().style.getPropertyValue('--top-bar')).toBe('61px'))
+  expect(readFileSync(join(__dirname, '../styles.css'), 'utf8')).toContain(
+    'max-height: calc(100% - var(--top-bar, 4rem));',
+  )
 })

@@ -1,5 +1,22 @@
 # Summary
 
+## [2026-12-25 01:30] Commit Summary
+
+**Change Type:** Fix
+**Scope:** web reader
+
+**Summary:**
+The bottom bar's height stops at the measured height of the top bar.
+
+**Rationale:**
+A fixed 4rem was too little at large text sizes and with a notch.
+
+**Bug Fix Context (if applicable):**
+The bottom bar could lie over Close.
+
+**References:**
+- TODO.md: Review comments on the pull requests
+
 ## [2026-12-25 01:29] Commit Summary
 
 **Change Type:** Fix
