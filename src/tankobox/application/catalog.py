@@ -9,7 +9,6 @@ from collections.abc import Mapping
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 from functools import partial
-from typing import Any
 
 from tankobox.application.ports.catalog import (
     CatalogRepositories,
@@ -51,9 +50,34 @@ def _progress_rule(
     stored: ProgressRecord | None,
     page_count: int | None,
     counted: bool,
-    **report: Any,
+    *,
+    page: int,
+    finished: bool | None,
+    reader: str | None,
+    sequence: int | None,
+    reading: str | None,
+    past: bool,
+    mark: bool,
+    age: timedelta | None,
+    after: int,
+    now: datetime,
 ) -> Taken | None:
-    return next_progress(stored, page_count, counted=counted, **report)
+    """``next_progress``, in the order the repository gives what it has read."""
+    return next_progress(
+        stored,
+        page_count,
+        page=page,
+        finished=finished,
+        reader=reader,
+        sequence=sequence,
+        reading=reading,
+        past=past,
+        mark=mark,
+        age=age,
+        after=after,
+        counted=counted,
+        now=now,
+    )
 
 
 class Documents:

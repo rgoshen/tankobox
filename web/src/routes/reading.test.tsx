@@ -71,6 +71,111 @@ test('a reload goes on with the same reading', async () => {
   expect(saves(server)).toMatchObject([{ page: 4, reading: 'before-the-reload' }])
 })
 
+/** Reads to the end, which is saved, and goes back to the first page. */
+async function endAndBack(back = '{Home}') {
+  vi.useFakeTimers({ shouldAdvanceTime: true })
+  const tankobox = withPages()
+  const app = renderApp('/comics/1/read')
+  await showing('Page 1 of 24')
+  await app.user.keyboard('{End}')
+  await after(1000)
+  await app.user.keyboard(back)
+  await after(1000)
+  return { ...tankobox, ...app }
+}
+
+test('turning on from the first page, after the end, is reading it again', async () => {
+  const { server, user } = await endAndBack()
+  const first = saves(server)[0]!.reading
+  // Being back on the first page changes nothing.
+  expect(saves(server).at(-1)!.reading).toBe(first)
+
+  await user.keyboard('{ArrowRight}')
+  await after(1000)
+  const again = saves(server).at(-1)!
+  expect(again).toMatchObject({ page: 1 })
+  expect(again.finished).toBeUndefined()
+  expect(again.reading).not.toBe(first)
+
+  // Paging on, and back to the first page and on again, is the same new reading.
+  await user.keyboard('{ArrowRight}{Home}{ArrowRight}')
+  await after(1000)
+  expect(saves(server).at(-1)!.reading).toBe(again.reading)
+  await user.keyboard('{End}')
+  await after(1000)
+  expect(saves(server).at(-1)).toMatchObject({ finished: true, reading: again.reading })
+  // Which has an end of its own to be read again after.
+  await user.keyboard('{Home}{ArrowRight}')
+  await after(1000)
+  expect(saves(server).at(-1)!.reading).not.toBe(again.reading)
+  // Both ends were saved, so nothing is owed.
+  expect(owed(server)).toEqual([])
+})
+
+test.each([
+  ['paging back a few pages and on', '{ArrowLeft}{ArrowLeft}{ArrowLeft}', '{ArrowRight}'],
+  ['jumping from the first page to the last', '{Home}', '{End}'],
+])('%s, after the end, is still the same reading', async (_name, back, on) => {
+  const { server, user } = await endAndBack(back)
+  const before = saves(server).at(-1)!.reading
+
+  await user.keyboard(on)
+  await after(1000)
+
+  expect(saves(server).at(-1)!.reading).toBe(before)
+})
+
+test('turning on from the first page without having seen the end is the same reading', async () => {
+  vi.useFakeTimers({ shouldAdvanceTime: true })
+  const { server } = withPages()
+  const { user } = renderApp('/comics/1/read')
+  await showing('Page 1 of 24')
+  await user.keyboard('{ArrowRight}')
+  await after(1000)
+  await user.keyboard('{Home}{ArrowRight}')
+  await after(1000)
+
+  expect(new Set(saves(server).map((s) => s.reading)).size).toBe(1)
+})
+
+test('a reload after the end still reads it again from the first page', async () => {
+  vi.useFakeTimers({ shouldAdvanceTime: true })
+  const { server } = withPages()
+  const { user, history } = renderApp('/comics/1/read')
+  const entry = { page: 0, saved: 0, seen: null, reading: 'before-the-reload', ended: true }
+  const key = history.location.state.__TSR_key ?? ''
+  sessionStorage.setItem('tankobox.reading', JSON.stringify([[key, entry]]))
+  await showing('Page 1 of 24')
+
+  await user.keyboard('{ArrowRight}')
+  await after(1000)
+
+  expect(saves(server)).toHaveLength(1)
+  expect(saves(server)[0]!.reading).not.toBe('before-the-reload')
+})
+
+test('what a reload would find says that the end has been seen', async () => {
+  await endAndBack()
+
+  expect(kept()).toContain('"ended":true')
+})
+
+test('an end not yet saved is still sent when the comic is read again', async () => {
+  const { server } = failing()
+  const { user } = renderApp('/comics/1/read')
+  await showing('Page 1 of 24')
+  await user.keyboard('{End}')
+  await after(1000)
+  const first = saves(server)[0]!.reading
+
+  await user.keyboard('{Home}{ArrowRight}')
+  await after(1000)
+
+  expect(owed(server)).toEqual([
+    expect.objectContaining({ finished: true, reading: first }),
+  ])
+})
+
 /** A server that refuses every save but what `takes` allows. */
 function failing() {
   vi.useFakeTimers({ shouldAdvanceTime: true })
@@ -80,8 +185,10 @@ function failing() {
   server.on('PUT', PROGRESS, (request) => {
     if (!link.up) return json({ detail: 'Broke.', code: link.code }, link.status)
     const { page, finished, past } = request.body as Sent
-    if (!past) state.comic = { ...state.comic, progress: at(page, finished ? 'read' : 'in_progress', 9) }
-    return json(state.comic.progress)
+    const taken = at(page, finished ? 'read' : 'in_progress', 9)
+    if (!past) state.comic = { ...state.comic, progress: taken }
+    // There is always a record to answer with, as an owed end makes one where there is none.
+    return json(state.comic.progress ?? taken)
   })
   return { ...tankobox, link }
 }
@@ -323,3 +430,28 @@ test.each(['the reader reaching the end', 'Mark as read'])(
     )
   },
 )
+
+test('a place newer than an owed end that made the first record is still saved', async () => {
+  vi.useFakeTimers({ shouldAdvanceTime: true })
+  const { server, state } = withPages()
+  let up = false
+  server.on('PUT', PROGRESS, (request) => {
+    const { page, finished, past } = request.body as Sent
+    // Only the owed end gets through at first, and is all the server has.
+    if (!past && !up) return json({ detail: 'Broke.' }, 500)
+    const progress = at(page, finished ? 'read' : 'in_progress', past ? 3 : 9)
+    state.comic = { ...state.comic, progress }
+    return json(progress)
+  })
+  const { user } = renderApp('/comics/1/read')
+  await showing('Page 1 of 24')
+
+  // So quickly that the end is owed before it was ever sent.
+  await user.keyboard('{End}{Home}{ArrowRight}')
+  await after(1000)
+  expect(owed(server)).toHaveLength(1)
+  up = true
+  await after(70_000)
+
+  expect(state.comic.progress).toMatchObject({ page: 1 })
+})

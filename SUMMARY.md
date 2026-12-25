@@ -1,5 +1,19 @@
 # Summary
 
+## [2026-12-25 02:06] Commit Summary
+
+**Change Type:** Docs
+**Scope:** architecture
+
+**Summary:**
+Removes a sentence saying that a late end is dated when it arrives.
+
+**Rationale:**
+What is stored for a late report is dated when its place was reached.
+
+**References:**
+- TODO.md: Review comments on the pull requests
+
 ## [2026-12-25 00:26] Commit Summary
 
 **Change Type:** Fix
@@ -50,6 +64,65 @@ scrollY moves at once, the scroll event with the next frame; Linux's WebKit relo
 
 **References:**
 - TODO.md: Two browser tests that fail on Linux
+
+## [2026-12-23 22:09] Commit Summary
+
+**Change Type:** Docs
+**Scope:** architecture
+
+**Summary:**
+An unsent end goes as the tab closes; one sent late is dated when it arrives; an end after marking unread.
+
+**Rationale:**
+The old sentence said any unsent end is lost when the tab closes.
+
+**References:**
+- TODO.md: The review of the reading rules
+
+## [2026-12-23 22:09] Commit Summary
+
+**Change Type:** Refactor
+**Scope:** application
+
+**Summary:**
+The call that decides progress is type checked again.
+
+**Rationale:**
+Keyword arguments typed as Any hid mistakes from mypy.
+
+**References:**
+- TODO.md: The review of the reading rules
+
+## [2026-12-23 22:09] Commit Summary
+
+**Change Type:** Test
+**Scope:** reader
+
+**Summary:**
+A test that a place newer than an owed end, where that end made the first record, is still saved.
+
+**Rationale:**
+The change it covers is lower in the stack; the case stays tested.
+
+**References:**
+- TODO.md: The review of the reading rules
+
+## [2026-12-23 22:09] Commit Summary
+
+**Change Type:** Fix
+**Scope:** reader
+
+**Summary:**
+Turning on from page 1, after the end has been seen, starts a new reading, also after a reload.
+
+**Rationale:**
+Found in review. Only a step from the first page counts, so that looking back, or jumping to the last page, adds nothing.
+
+**Bug Fix Context (if applicable):**
+A reading was one opening of the reader, so a reader left open never counted another read.
+
+**References:**
+- TODO.md: The review of the reading rules
 
 ## [2026-12-23 21:57] Commit Summary
 

@@ -288,10 +288,16 @@ function Book({ comic, library, gone, onGone }: BookProps) {
       (kept.seen === (progress?.last_read_at ?? null) || kept.saved === progress?.page)
     const page = waiting?.page ?? (here ? kept.page : resumeAt(progress, count))
     // A reload is the same reading; anything else that opens the reader is another.
-    const session = (here && kept.reading) || randomName()
-    return { page: Math.max(0, Math.min(page, count - 1)), session }
+    const same = here && kept.reading ? kept : undefined
+    return {
+      page: Math.max(0, Math.min(page, count - 1)),
+      session: same?.reading ?? randomName(),
+      ended: !!same?.ended,
+    }
   })
-  const { session } = opened
+  const [session, setSession] = useState(opened.session)
+  // The last reading that has seen the last page.
+  const [endedIn, setEndedIn] = useState(opened.ended ? opened.session : undefined)
   const [anchor, setAnchor] = useState(opened.page)
   // How many turns the person has made: opening a comic saves nothing.
   const [turns, setTurns] = useState(0)
@@ -395,9 +401,12 @@ function Book({ comic, library, gone, onGone }: BookProps) {
   const leftAt = Math.min(...spread)
   const last = spread.includes(count - 1)
   const saved = last ? count - 1 : leftAt
+  const ended = endedIn === session
+  if (turns && (last || atEnd) && !ended) setEndedIn(session)
   useEffect(() => {
-    if (turns) openPages.set(entry, { page: leftAt, saved, seen: saver.heard, reading: session })
-  }, [turns, leftAt, saved, entry, saver, session])
+    if (!turns) return
+    openPages.set(entry, { page: leftAt, saved, seen: saver.heard, reading: session, ended })
+  }, [turns, leftAt, saved, entry, saver, session, ended])
   // Coming back to this place in the history, after closing, is another reading.
   useEffect(
     () => () => {
@@ -424,6 +433,8 @@ function Book({ comic, library, gone, onGone }: BookProps) {
   const go = (to: number) => {
     const next = spreads[to]
     if (!next || to === at) return
+    // Turning on from the first page, having seen the end, is reading it again.
+    if (ended && at === 0 && to === 1) setSession(randomName())
     setAnchor(Math.min(...next))
     setAtEnd(false)
     setTurns((n) => n + 1)
