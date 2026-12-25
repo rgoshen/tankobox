@@ -164,5 +164,5 @@ def next_progress(
         before = status_of(stored.finished, stored.last_page)
         changed_at = stored.status_changed_at
     if status_of(finished, page) is not before:
-        changed_at = now
+        changed_at = reached
     return ProgressRecord(page, finished, reached, reader, sequence, changed_at)

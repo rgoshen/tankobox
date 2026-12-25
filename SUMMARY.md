@@ -1,5 +1,22 @@
 # Summary
 
+## [2026-12-25 01:41] Commit Summary
+
+**Change Type:** Fix
+**Scope:** reading progress
+
+**Summary:**
+The time a comic's status changed is when the place that changed it was reached.
+
+**Rationale:**
+It now agrees with the date the progress is read at.
+
+**Bug Fix Context (if applicable):**
+A save that arrived late dated the change by its arrival.
+
+**References:**
+- TODO.md: Review comments on the pull requests
+
 ## [2026-12-23 20:19] Commit Summary
 
 **Change Type:** Feature

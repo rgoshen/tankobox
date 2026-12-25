@@ -205,3 +205,9 @@ def test_a_mark_that_names_no_reader_takes_the_name_away() -> None:
     taken = report(record(), 0, False)
 
     assert taken is not None and (taken.reader, taken.sequence) == (None, None)
+
+
+def test_a_status_is_dated_when_its_place_was_reached() -> None:
+    taken = report(None, 3, age=HOUR)
+
+    assert taken is not None and taken.status_changed_at == NOW - HOUR
