@@ -1,0 +1,5 @@
+{
+  "extends": "./tsconfig.json",
+  "compilerOptions": { "allowImportingTsExtensions": true },
+  "include": ["playwright.config.ts", "e2e", "../tests/e2e/*.ts"]
+}

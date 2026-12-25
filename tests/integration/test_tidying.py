@@ -1,0 +1,457 @@
+"""What is cleared away after a scan: covers no comic has, and old finished jobs.
+
+A cover is Tankobox's own and can be drawn again, but the sweep must still keep every one that
+a comic has, and touch nothing else in its folder.
+"""
+
+import os
+import shutil
+import threading
+from pathlib import Path
+
+import pytest
+from sqlalchemy import Engine, func, select
+from test_scanning import Env, book
+
+from tankobox.application import tidying
+from tankobox.application.jobs import (
+    KEPT_PER_KIND,
+    NEWEST_STREAMED,
+    JobContext,
+    JobState,
+    JobStopped,
+    Lane,
+)
+from tankobox.domain.comic import FileStatus, LibraryType
+from tankobox.infrastructure.db import upgrade
+from tankobox.infrastructure.image_drawing import CoverFiles
+from tankobox.infrastructure.job_repository import SqliteJobs
+from tankobox.infrastructure.tables import Job as JobRow
+from tankobox.infrastructure.unit_of_work import SqliteUnitOfWork
+
+
+@pytest.fixture
+def env(engine: Engine, tmp_path: Path) -> Env:
+    upgrade(engine)
+    return Env(engine, tmp_path)
+
+
+def covers(env: Env) -> CoverFiles:
+    return CoverFiles(env.settings.config_dir)
+
+
+def cover_of(env: Env, path: str) -> Path:
+    fingerprint = env.comics()[path].fingerprint
+    assert fingerprint is not None
+    return covers(env).path(fingerprint)
+
+
+def run_queued(env: Env) -> list[str]:
+    """Runs what a removal left in the scan lane, as the worker would."""
+    ran = []
+    while job := env.queue.claim(Lane.SCAN, "test"):
+        context = JobContext(env.queue, job, threading.Event())
+        assert job.kind == "tidy_covers"
+        tidying.tidy_covers(
+            context, job.payload, uow=SqliteUnitOfWork(env.sessions), covers=covers(env)
+        )
+        env.queue.finish(job)
+        ran.append(job.kind)
+    return ran
+
+
+def test_a_scan_removes_the_cover_of_a_file_that_was_replaced(env: Env) -> None:
+    book(env.root / "a.cbz", 1)
+    env.scan()
+    old = cover_of(env, "a.cbz")
+    note = old.with_suffix(".failed")
+    note.write_text("{}")
+    book(env.root / "a.cbz", 2)
+
+    env.scan()
+
+    assert not old.exists()
+    assert not note.exists()
+    assert cover_of(env, "a.cbz").exists()
+
+
+def test_a_missing_comic_keeps_its_cover(env: Env) -> None:
+    book(env.root / "a.cbz", 1)
+    book(env.root / "b.cbz", 2)
+    env.scan()
+    cover = cover_of(env, "a.cbz")
+    (env.root / "a.cbz").unlink()
+
+    env.scan()
+
+    assert env.comics()["a.cbz"].file_status is FileStatus.MISSING
+    assert cover.exists()
+
+
+def test_removing_a_library_removes_the_covers_no_other_has(env: Env) -> None:
+    book(env.root / "shared.cbz", 1)
+    book(env.root / "own.cbz", 2)
+    env.scan()
+    shared, own = cover_of(env, "shared.cbz"), cover_of(env, "own.cbz")
+    other = env.settings.libraries_dir / "other"
+    other.mkdir()
+    shutil.copy(env.root / "shared.cbz", other / "shared.cbz")
+    second = env.service.add("Other", LibraryType.COMICS, "other")
+    first_job = env.queue.claim(Lane.SCAN, "test")
+    assert first_job is not None
+    env.queue.finish(first_job)
+    env.library_id, first = second.id, env.library_id
+    env.scan()
+
+    env.service.delete(first)
+
+    assert run_queued(env) == ["tidy_covers"]
+    assert shared.exists()
+    assert not own.exists()
+
+    env.service.delete(second.id)
+
+    assert run_queued(env) == ["tidy_covers"]
+    assert not shared.exists()
+
+
+def test_only_files_that_can_be_covers_are_touched(env: Env, tmp_path: Path) -> None:
+    book(env.root / "a.cbz", 1)
+    env.scan()
+    thumbnails = env.settings.config_dir / "thumbnails"
+    digest = "ab" + "0" * 62
+    name = f"v1-{digest}.webp"
+    elsewhere = tmp_path / "elsewhere"
+    elsewhere.mkdir()
+    outside = elsewhere / f"v1-cd{'0' * 62}.webp"
+    outside.write_bytes(b"not ours")
+    others = [
+        thumbnails / "notes.txt",
+        thumbnails / name,  # A cover's name, but not where covers are.
+        thumbnails / "ab" / "notes.webp",
+        thumbnails / "ab" / f"{name}.bak",
+        thumbnails / "ab" / "part.tmp",
+        thumbnails / "ef" / name,  # In another cover's folder.
+    ]
+    for path in others:
+        path.parent.mkdir(exist_ok=True)
+        path.write_bytes(b"not ours")
+    linked_file = thumbnails / "ab" / f"v1-ab{'1' * 62}.webp"
+    linked_file.symlink_to(outside)
+    linked_folder = thumbnails / "cd"
+    linked_folder.symlink_to(elsewhere, target_is_directory=True)
+
+    env.scan()
+
+    assert all(path.exists() for path in others)
+    assert linked_file.is_symlink()
+    assert linked_folder.is_symlink()
+    assert outside.exists()
+
+
+def test_a_thumbnails_folder_that_is_a_link_is_left_alone(env: Env, tmp_path: Path) -> None:
+    elsewhere = tmp_path / "elsewhere"
+    stray = elsewhere / "ab" / f"v1-ab{'0' * 62}.webp"
+    stray.parent.mkdir(parents=True)
+    stray.write_bytes(b"not ours")
+    env.settings.config_dir.mkdir(parents=True, exist_ok=True)
+    (env.settings.config_dir / "thumbnails").symlink_to(elsewhere, target_is_directory=True)
+
+    env.scan()
+
+    assert stray.exists()
+
+
+@pytest.mark.parametrize("swapped", ["thumbnails", "its folder"])
+def test_a_folder_swapped_for_a_link_after_listing_loses_no_file(
+    env: Env, tmp_path: Path, swapped: str
+) -> None:
+    store = covers(env)
+    fingerprint = f"v1:{'a' * 64}"
+    cover = store.save(fingerprint, b"ours")
+    cover.with_suffix(".failed").write_bytes(b"note")
+    assert store.stored() == [fingerprint]
+    folder = cover.parent if swapped == "its folder" else cover.parent.parent
+    elsewhere = tmp_path / "elsewhere"
+    folder.rename(elsewhere)
+    folder.symlink_to(elsewhere, target_is_directory=True)
+    kept = sorted(path for path in elsewhere.rglob("*") if path.is_file())
+
+    with pytest.raises(OSError):
+        store.remove(fingerprint)
+
+    assert sorted(path for path in elsewhere.rglob("*") if path.is_file()) == kept
+    assert len(kept) == 2
+
+
+def test_removing_a_cover_that_is_not_there_is_no_fault(env: Env) -> None:
+    covers(env).remove(f"v1:{'a' * 64}")
+    covers(env).save(f"v1:{'b' * 64}", b"one")
+
+    covers(env).remove(f"v1:{'a' * 64}")
+
+    assert covers(env).stored() == [f"v1:{'b' * 64}"]
+
+
+@pytest.mark.skipif(os.geteuid() == 0, reason="root may read it all the same")
+def test_a_folder_of_covers_that_cannot_be_read_is_warned_of_and_the_rest_are_swept(
+    env: Env, caplog: pytest.LogCaptureFixture
+) -> None:
+    store = covers(env)
+    closed, open_one = f"v1:{'a' * 64}", f"v1:{'b' * 64}"
+    store.save(closed, b"one")
+    store.save(open_one, b"two")
+    folder = store.path(closed).parent
+    folder.chmod(0o000)
+    book(env.root / "a.cbz", 1)
+
+    try:
+        env.scan()
+    finally:
+        folder.chmod(0o755)
+
+    assert store.path(closed).exists()
+    assert not store.path(open_one).exists()
+    [warning] = [record for record in caplog.records if record.levelname != "INFO"]
+    assert warning.levelname == "WARNING"
+    assert "could not be read" in warning.getMessage()
+    assert warning.exc_info is None
+
+
+def test_a_cover_drawn_while_the_covers_are_listed_survives(
+    env: Env, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """As the cover job does, in its own lane, for a comic that is there."""
+    book(env.root / "a.cbz", 1)
+    env.scan()
+    cover = cover_of(env, "a.cbz")
+    cover.unlink()
+    listed = CoverFiles.stored
+    fingerprint = env.comics()["a.cbz"].fingerprint
+    assert fingerprint is not None
+
+    def drawn_meanwhile(store: CoverFiles) -> list[str]:
+        store.save(fingerprint, b"cover")
+        return listed(store)
+
+    monkeypatch.setattr(CoverFiles, "stored", drawn_meanwhile)
+
+    tidying.remove_unused_covers(
+        SqliteUnitOfWork(env.sessions), covers(env), stopping=lambda: False
+    )
+
+    assert cover.read_bytes() == b"cover"
+
+
+def test_a_cover_that_cannot_be_removed_is_logged_and_the_rest_still_go(
+    env: Env, monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture
+) -> None:
+    store = covers(env)
+    stuck, other = f"v1:{'a' * 64}", f"v1:{'b' * 64}"
+    store.save(stuck, b"one")
+    store.save(other, b"two")
+    remove = CoverFiles.remove
+
+    def failing(files: CoverFiles, fingerprint: str) -> None:
+        if fingerprint == stuck:
+            raise PermissionError(13, "Permission denied")
+        remove(files, fingerprint)
+
+    monkeypatch.setattr(CoverFiles, "remove", failing)
+    book(env.root / "a.cbz", 1)
+
+    job = env.scan()
+
+    assert job.state is JobState.DONE
+    assert store.path(stuck).exists()
+    assert not store.path(other).exists()
+    assert "could not be removed" in caplog.text
+
+
+@pytest.mark.parametrize("what", ["covers", "jobs"])
+def test_a_tidy_up_that_fails_does_not_fail_the_scan(
+    env: Env, monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture, what: str
+) -> None:
+    def fail(*args: object) -> None:
+        raise OSError(5, "Input/output error")
+
+    if what == "covers":
+        monkeypatch.setattr(CoverFiles, "stored", fail)
+    else:
+        monkeypatch.setattr(SqliteJobs, "drop_finished", fail)
+    book(env.root / "a.cbz", 1)
+
+    assert env.scan().state is JobState.DONE
+    assert "Input/output error" in caplog.text
+
+
+def jobs_kept(env: Env) -> int:
+    with env.sessions() as session:
+        return session.scalars(select(func.count()).select_from(JobRow)).one()
+
+
+@pytest.mark.parametrize("offline", [False, True], ids=["scanned", "offline"])
+def test_a_scan_drops_the_finished_jobs_beyond_the_newest(env: Env, offline: bool) -> None:
+    book(env.root / "a.cbz", 1)
+    env.scan()
+    if offline:
+        shutil.rmtree(env.root)
+    runs = NEWEST_STREAMED + 5
+
+    for _ in range(runs):
+        previous = env.scan()
+
+    # The one that ran the last tidy-up was still running then.
+    assert jobs_kept(env) == NEWEST_STREAMED
+    assert KEPT_PER_KIND < NEWEST_STREAMED
+    [(latest, _)] = env.queue.latest_scans(1)
+    assert latest.id == previous.id
+
+
+def test_tidying_drops_every_old_job_a_few_at_a_time(
+    env: Env, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    for _ in range(NEWEST_STREAMED + 9):
+        env.queue.enqueue("other", {}, Lane.LONG)
+        job = env.queue.claim(Lane.LONG, "test")
+        assert job is not None
+        env.queue.finish(job)
+    monkeypatch.setattr("tankobox.application.jobs._DROPPED_AT_ONCE", 4)
+
+    assert env.queue.prune() == 9
+    assert jobs_kept(env) == NEWEST_STREAMED
+
+
+def old_jobs(env: Env, count: int) -> None:
+    """Finished jobs beyond those that are kept."""
+    for _ in range(NEWEST_STREAMED + count):
+        env.queue.enqueue("other", {}, Lane.LONG)
+        job = env.queue.claim(Lane.LONG, "test")
+        assert job is not None
+        env.queue.finish(job)
+
+
+class Watched(threading.Event):
+    """Notes how long each wait for it was to be, and waits for none of them."""
+
+    def __init__(self) -> None:
+        super().__init__()
+        self.waits: list[float | None] = []
+
+    def wait(self, timeout: float | None = None) -> bool:
+        self.waits.append(timeout)
+        return self.is_set()
+
+
+def test_one_tidy_up_removes_only_so_many_and_the_next_goes_on(
+    env: Env, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    old_jobs(env, 10)
+    monkeypatch.setattr("tankobox.application.jobs._DROPPED_AT_ONCE", 3)
+    monkeypatch.setattr("tankobox.application.jobs._BATCHES_AT_ONCE", 2)
+    stopping = Watched()
+
+    assert env.queue.prune(stopping) == 6
+    assert jobs_kept(env) == NEWEST_STREAMED + 4
+    # A gap between the batches lets whatever else is waiting to write go first.
+    assert [wait for wait in stopping.waits if wait] == [0.1]
+    assert env.queue.prune(stopping) == 4
+    assert jobs_kept(env) == NEWEST_STREAMED
+
+
+def test_tidying_stops_when_the_worker_is_stopping(
+    env: Env, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    old_jobs(env, 10)
+    monkeypatch.setattr("tankobox.application.jobs._DROPPED_AT_ONCE", 3)
+    stopping = Watched()
+    drop = SqliteJobs.drop_finished
+
+    def stop_during_the_first(jobs: SqliteJobs, keep: int, spare: int, limit: int) -> int:
+        stopping.set()
+        return drop(jobs, keep, spare, limit)
+
+    monkeypatch.setattr(SqliteJobs, "drop_finished", stop_during_the_first)
+
+    assert env.queue.prune(stopping) == 3
+    assert env.queue.prune(stopping) == 0
+
+
+def test_a_job_told_to_stop_tidies_no_jobs(env: Env) -> None:
+    old_jobs(env, 5)
+    env.queue.enqueue("scan", {}, Lane.SCAN)
+    job = env.queue.claim(Lane.SCAN, "test")
+    assert job is not None
+    stopping = threading.Event()
+    stopping.set()
+
+    JobContext(env.queue, job, stopping).prune_jobs()
+
+    assert jobs_kept(env) == NEWEST_STREAMED + 6
+
+
+def stored_covers(env: Env, count: int) -> CoverFiles:
+    store = covers(env)
+    for number in range(count):
+        store.save(f"v1:{number:064x}", b"cover")
+    return store
+
+
+def stop_at_the_first_removal(monkeypatch: pytest.MonkeyPatch, stopping: threading.Event) -> None:
+    remove = CoverFiles.remove
+
+    def stop(files: CoverFiles, fingerprint: str) -> None:
+        stopping.set()
+        remove(files, fingerprint)
+
+    monkeypatch.setattr(CoverFiles, "remove", stop)
+
+
+def test_removing_unused_covers_stops_when_the_worker_is_stopping(
+    env: Env, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    store = stored_covers(env, 5)
+    env.queue.enqueue("tidy_covers", {}, Lane.SCAN)
+    job = env.queue.claim(Lane.SCAN, "test")
+    assert job is not None
+    stopping = threading.Event()
+    stop_at_the_first_removal(monkeypatch, stopping)
+
+    # Stopped rather than done, so that the job is run again for the rest.
+    with pytest.raises(JobStopped):
+        tidying.tidy_covers(
+            JobContext(env.queue, job, stopping),
+            job.payload,
+            uow=SqliteUnitOfWork(env.sessions),
+            covers=store,
+        )
+
+    assert len(store.stored()) == 4
+
+
+def test_the_tidy_up_after_a_scan_stops_without_failing_the_scan(
+    env: Env, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    store = stored_covers(env, 5)
+    env.queue.enqueue("scan", {}, Lane.SCAN)
+    job = env.queue.claim(Lane.SCAN, "test")
+    assert job is not None
+    stopping = threading.Event()
+    stop_at_the_first_removal(monkeypatch, stopping)
+
+    tidying.tidy_after_scan(
+        JobContext(env.queue, job, stopping), SqliteUnitOfWork(env.sessions), store
+    )
+
+    assert len(store.stored()) == 4
+
+
+def test_an_unused_cover_that_may_not_be_read_is_still_removed(env: Env) -> None:
+    store = stored_covers(env, 1)
+    [fingerprint] = store.stored()
+    store.path(fingerprint).chmod(0o000)
+    book(env.root / "a.cbz", 1)
+
+    env.scan()
+
+    assert not store.path(fingerprint).exists()

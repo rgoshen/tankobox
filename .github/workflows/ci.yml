@@ -1,0 +1,210 @@
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches: [main, develop]
+
+permissions:
+  contents: read
+
+env:
+  UV_VERSION: "0.14.0"
+  PYTHON_VERSION: "3.14"
+
+jobs:
+  lint:
+    name: ruff check
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          version: ${{ env.UV_VERSION }}
+          python-version: ${{ env.PYTHON_VERSION }}
+      - run: uv sync --locked
+      - run: uv run ruff check
+
+  format:
+    name: ruff format
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          version: ${{ env.UV_VERSION }}
+          python-version: ${{ env.PYTHON_VERSION }}
+      - run: uv sync --locked
+      - run: uv run ruff format --check
+
+  types:
+    name: mypy
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          version: ${{ env.UV_VERSION }}
+          python-version: ${{ env.PYTHON_VERSION }}
+      - run: uv sync --locked
+      - run: uv run mypy --strict src tests/memory_uow.py
+
+  test:
+    name: pytest
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          version: ${{ env.UV_VERSION }}
+          python-version: ${{ env.PYTHON_VERSION }}
+      # RAR and JPEG XL tests skip without these programs, and they must run here.
+      - run: >-
+          sudo apt-get update &&
+          sudo apt-get install --yes --no-install-recommends unar libjxl-tools
+      - run: uv sync --locked
+      - run: uv run pytest --cov=tankobox --cov-fail-under=80
+
+  audit:
+    name: pip-audit
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          version: ${{ env.UV_VERSION }}
+          python-version: ${{ env.PYTHON_VERSION }}
+      - run: uv sync --locked
+      # Audit exactly what uv.lock pins, checked against its hashes.
+      - run: >-
+          uv export --locked --all-groups --no-emit-project
+          --format requirements-txt --output-file "$RUNNER_TEMP/requirements.txt"
+      # GHSA-rr9w-vmjp-9cg9 (CVE-2026-137940) is in Pillow's ImageMath only, which Tankobox does not
+      # use. No fixed Pillow as of 2026-12-22: remove the exception when one is released.
+      - run: >-
+          uv run pip-audit --require-hashes --disable-pip -r "$RUNNER_TEMP/requirements.txt"
+          --ignore-vuln GHSA-rr9w-vmjp-9cg9
+
+  web:
+    name: web app
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+        with:
+          package_json_file: web/package.json
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: web/.node-version
+          cache: pnpm
+          cache-dependency-path: web/pnpm-lock.yaml
+      # The types are generated from the Python app's schema.
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          version: ${{ env.UV_VERSION }}
+          python-version: ${{ env.PYTHON_VERSION }}
+      - run: pnpm --dir web install --frozen-lockfile
+      - run: pnpm --dir web check:api
+      - run: pnpm --dir web lint
+      - run: pnpm --dir web typecheck
+      - run: pnpm --dir web test --run
+      - run: pnpm --dir web build
+
+  web-audit:
+    name: pnpm audit
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+        with:
+          package_json_file: web/package.json
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: web/.node-version
+      # Audits exactly what pnpm-lock.yaml pins.
+      - run: pnpm --dir web audit
+
+  container:
+    name: container (${{ matrix.arch }})
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - arch: amd64
+            runner: ubuntu-24.04
+          - arch: arm64
+            runner: ubuntu-24.04-arm
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+      # Loaded into the runner's Docker for the test. Nothing is pushed to a registry.
+      - uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        with:
+          context: .
+          load: true
+          tags: tankobox-e2e:ci
+          build-args: |
+            REVISION=${{ github.sha }}
+          cache-from: type=gha,scope=${{ matrix.arch }}
+          cache-to: type=gha,scope=${{ matrix.arch }},mode=max
+      - run: bash tests/e2e/test_container.sh
+        env:
+          TANKOBOX_IMAGE: tankobox-e2e:ci
+      # The browser tests run on one processor type, against the image built above.
+      - if: matrix.arch == 'amd64'
+        uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+        with:
+          package_json_file: web/package.json
+      - if: matrix.arch == 'amd64'
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: web/.node-version
+          cache: pnpm
+          cache-dependency-path: web/pnpm-lock.yaml
+      - if: matrix.arch == 'amd64'
+        run: pnpm --dir web install --frozen-lockfile
+      - if: matrix.arch == 'amd64'
+        run: pnpm --dir web exec playwright install --with-deps chromium firefox webkit
+      - if: matrix.arch == 'amd64'
+        run: pnpm --dir web e2e --grep-invert @scale
+        env:
+          TANKOBOX_IMAGE: tankobox-e2e:ci
+      # On its own, so that the log tells a slow runner from a fault. It prints what it measured.
+      - name: Timings with 20,000 comics
+        if: matrix.arch == 'amd64'
+        run: pnpm --dir web e2e --grep @scale
+        env:
+          TANKOBOX_IMAGE: tankobox-e2e:ci
+      # Screenshots and traces of failed tests. They show only generated comics.
+      - if: failure() && matrix.arch == 'amd64'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: browser-test-results
+          path: web/test-results
+          if-no-files-found: ignore
+          retention-days: 7

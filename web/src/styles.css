@@ -1,0 +1,1294 @@
+/* Layout and controls. Colours are in theme.css. */
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+body {
+  margin: 0;
+  background: var(--paper);
+  color: var(--ink);
+  font-family:
+    system-ui,
+    -apple-system,
+    'Segoe UI',
+    Roboto,
+    'Hiragino Sans',
+    'Noto Sans CJK JP',
+    sans-serif;
+  line-height: 1.5;
+}
+
+h1,
+h2,
+h3 {
+  font-family: 'Bricolage Grotesque Variable', system-ui, sans-serif;
+  line-height: 1.15;
+  overflow-wrap: anywhere;
+}
+
+a {
+  color: var(--action);
+}
+
+a.wordmark {
+  display: inline-flex;
+  align-items: center;
+  min-height: 2.75rem;
+  text-decoration: none;
+}
+
+/* A link on a line of its own, made big enough to touch. */
+.tap {
+  display: inline-flex;
+  align-items: center;
+  min-height: 2.75rem;
+}
+
+.wordmark {
+  font-family: 'Bricolage Grotesque Variable', system-ui, sans-serif;
+  font-size: 1.25rem;
+  font-weight: 800;
+  color: var(--ink);
+}
+
+:focus-visible {
+  outline: 3px solid var(--action);
+  outline-offset: 2px;
+}
+
+/* A block of text that takes focus: its ring keeps clear of the words. */
+.mount-help:focus-visible {
+  outline-offset: 0.6rem;
+}
+
+/* A heading takes focus to say where you are. It can't be operated, so it shows no ring. */
+h1:focus {
+  outline: none;
+}
+
+button,
+input {
+  font: inherit;
+  color: inherit;
+}
+
+button {
+  min-height: 2.75rem;
+  padding: 0.4rem 1rem;
+  background: var(--surface);
+  border: 1px solid var(--edge);
+  border-radius: 0.5rem;
+  cursor: pointer;
+}
+
+button.primary {
+  background: var(--action);
+  border-color: var(--action);
+  color: var(--on-action);
+  font-weight: 600;
+}
+
+button.danger {
+  background: var(--danger);
+  border-color: var(--danger);
+  color: var(--on-danger);
+  font-weight: 600;
+}
+
+button:disabled,
+button[aria-disabled='true'] {
+  cursor: default;
+  opacity: 0.6;
+}
+
+/* A command, with its copy button in the same box. The text wraps, so that none of it is out of
+   sight, and keeps clear of the button. */
+.command {
+  margin: 1rem 0;
+}
+
+.command-box {
+  display: flex;
+  align-items: flex-start;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: 0.5rem;
+}
+
+.command pre {
+  flex: 1;
+  min-width: 0;
+  margin: 0;
+  padding: 0.75rem 0 0.75rem 1rem;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  font-size: 0.875rem;
+}
+
+.command button {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 2.75rem;
+  margin: 0.125rem;
+  padding: 0;
+  background: none;
+  border-color: transparent;
+}
+
+.command p {
+  margin: 0.25rem 0 0;
+}
+
+summary {
+  cursor: pointer;
+}
+
+/* Room between the button and the help that follows it. */
+.doorway details {
+  margin-top: 1.75rem;
+}
+
+.bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+  padding: 0.75rem 1rem;
+  border-bottom: 1px solid var(--line);
+  background: var(--surface);
+}
+
+.page {
+  max-width: 48rem;
+  margin: 0 auto;
+  padding: 1.5rem 1rem 4rem;
+}
+
+.doorway {
+  max-width: 26rem;
+  margin: 0 auto;
+  padding: 2rem 1rem 4rem;
+}
+
+/* The obi across the doorway: the one band of colour before signing in. */
+.doorway > .wordmark {
+  margin: 0 0 1.5rem;
+  padding-bottom: 0.5rem;
+  border-bottom: 0.6rem solid var(--obi);
+}
+
+.field {
+  margin-bottom: 1.25rem;
+}
+
+.field label {
+  display: block;
+  font-weight: 600;
+}
+
+.field input {
+  width: 100%;
+  min-height: 2.75rem;
+  padding: 0.4rem 0.6rem;
+  background: var(--surface);
+  border: 1px solid var(--edge);
+  border-radius: 0.5rem;
+}
+
+.field input[aria-invalid='true'] {
+  border: 2px solid var(--danger);
+}
+
+.hint {
+  margin: 0 0 0.25rem;
+  color: var(--ink-soft);
+  font-size: 0.9rem;
+}
+
+.about {
+  margin-top: 2rem;
+}
+
+.error {
+  margin: 0.25rem 0 0.75rem;
+  color: var(--danger);
+}
+
+.notice {
+  margin-top: 2rem;
+  padding: 0.75rem 1rem;
+  background: var(--obi);
+  color: var(--on-obi);
+  border-radius: 0.5rem;
+}
+
+.loading {
+  padding: 1rem;
+  color: var(--ink-soft);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  * {
+    transition: none !important;
+    animation: none !important;
+  }
+}
+
+.visually-hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+/* Folder names and paths are whatever is on the disk: long, unbroken, or right to left. */
+.path,
+.folders li,
+.crumbs button {
+  overflow-wrap: anywhere;
+}
+
+.path {
+  font-weight: 600;
+}
+
+a.button {
+  display: inline-flex;
+  align-items: center;
+  min-height: 2.75rem;
+  padding: 0.4rem 1rem;
+  background: var(--surface);
+  border: 1px solid var(--edge);
+  border-radius: 0.5rem;
+  color: var(--ink);
+  text-decoration: none;
+}
+
+a.button.primary {
+  background: var(--action);
+  border-color: var(--action);
+  color: var(--on-action);
+  font-weight: 600;
+}
+
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  margin-top: 1rem;
+}
+
+/* A library, as a volume. Western comics are bound on the left, manga on the right. */
+.volume {
+  --bound: 0.9rem;
+  margin: 0 0 1.5rem;
+  padding: 1rem 1.25rem 1.25rem;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-left: var(--bound) solid var(--spine-comics);
+  border-radius: 0.2rem 0.75rem 0.75rem 0.2rem;
+}
+
+.volume.manga {
+  border-left: 1px solid var(--line);
+  border-right: var(--bound) solid var(--spine-manga);
+  border-radius: 0.75rem 0.2rem 0.2rem 0.75rem;
+}
+
+.volume h2 {
+  margin: 0;
+  font-size: 1.5rem;
+}
+
+.volume > p {
+  margin: 0.25rem 0;
+}
+
+/* The obi wraps the whole cover, so it runs to both edges. */
+.volume > .obi {
+  margin: 0.75rem -1.25rem;
+  padding: 0.75rem 1.25rem;
+  background: var(--obi);
+  color: var(--on-obi);
+}
+
+.obi p {
+  margin: 0.25rem 0;
+}
+
+.obi button {
+  background: var(--surface);
+  color: var(--ink);
+}
+
+.obi :focus-visible {
+  outline-color: var(--on-obi);
+}
+
+.answer {
+  margin-top: 0.75rem;
+}
+
+.volume > .read-only {
+  margin-top: 0.75rem;
+  color: var(--ink-soft);
+}
+
+.progress progress {
+  width: 100%;
+  accent-color: var(--action);
+}
+
+.progress p {
+  margin: 0.25rem 0;
+}
+
+.failures {
+  padding-left: 1.25rem;
+}
+
+.reason {
+  display: block;
+  color: var(--ink-soft);
+}
+
+dialog {
+  width: min(28rem, calc(100vw - 2rem));
+  padding: 1.25rem;
+  background: var(--surface);
+  color: var(--ink);
+  border: 1px solid var(--edge);
+  border-radius: 0.75rem;
+}
+
+dialog::backdrop {
+  background: rgb(8 10 26 / 0.6);
+}
+
+dialog h2 {
+  margin: 0 0 1rem;
+}
+
+.choice {
+  display: block;
+  width: 100%;
+  padding: 1rem 1.25rem;
+  border-left: 0.9rem solid var(--spine-comics);
+  text-align: left;
+}
+
+.choice strong {
+  display: block;
+  font-size: 1.15rem;
+}
+
+.choice span {
+  color: var(--ink-soft);
+}
+
+fieldset {
+  margin: 1.25rem 0;
+  padding: 0;
+  border: 0;
+}
+
+legend {
+  padding: 0;
+  font-weight: 600;
+}
+
+.choice-row {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  align-items: center;
+  column-gap: 0.6rem;
+  margin-top: 0.5rem;
+}
+
+.choice-row input {
+  width: 1.25rem;
+  height: 1.25rem;
+  accent-color: var(--action);
+}
+
+.choice-row .hint {
+  grid-column: 2;
+}
+
+.crumbs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.25rem;
+  margin: 0 0 0.75rem;
+  padding: 0;
+  list-style: none;
+}
+
+.crumbs li + li::before {
+  content: '/' / '';
+  margin-right: 0.25rem;
+  color: var(--ink-soft);
+}
+
+.crumbs button[aria-current] {
+  font-weight: 700;
+}
+
+.folders {
+  max-height: min(24rem, 50vh);
+  margin: 0 0 1rem;
+  padding: 0;
+  overflow-y: auto;
+  list-style: none;
+  background: var(--surface);
+  border: 1px solid var(--edge);
+  border-radius: 0.5rem;
+}
+
+.folders li {
+  min-height: 2.75rem;
+  padding: 0.6rem 0.75rem;
+  cursor: pointer;
+  /* A long list draws only what is near the view. */
+  content-visibility: auto;
+  contain-intrinsic-size: auto 2.75rem;
+}
+
+.folders li[aria-selected='true'] {
+  background: var(--action);
+  color: var(--on-action);
+}
+
+/* Forced colours drop backgrounds, which are all that mark the highlighted folder. */
+@media (forced-colors: active) {
+  .folders li[aria-selected='true'] {
+    forced-color-adjust: none;
+    background: Highlight;
+    color: HighlightText;
+  }
+}
+
+.folders li[aria-disabled='true'] {
+  color: var(--ink-soft);
+  cursor: default;
+}
+
+/* Virtual grids: rows are placed by their number, so none needs measuring. */
+.virtual {
+  position: relative;
+  overflow-anchor: none;
+}
+
+.virtual-row {
+  position: absolute;
+  left: 0;
+  right: 0;
+  display: grid;
+}
+
+.virtual a {
+  display: block;
+  min-width: 0;
+  color: var(--ink);
+  text-decoration: none;
+}
+
+.covers a {
+  border-radius: 0.35rem;
+}
+
+.covers a {
+  position: relative;
+}
+
+/* How far a comic has been read, in the cover's top corner. The ink edge and the ring of
+ * surface round it keep it apart from a light cover and a dark one. */
+.badge {
+  position: absolute;
+  top: 0.25rem;
+  right: 0.25rem;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.15rem;
+  min-width: 1.5rem;
+  height: 1.5rem;
+  padding: 0 0.2rem;
+  color: var(--ink);
+  background: var(--surface);
+  border: 2px solid var(--ink);
+  border-radius: 0.75rem;
+  box-shadow: 0 0 0 1.5px var(--surface);
+  font-size: 0.75rem;
+  font-weight: 700;
+  line-height: 1;
+}
+
+.badge svg {
+  width: 0.875rem;
+  height: 0.875rem;
+  fill: none;
+  stroke: currentcolor;
+  stroke-width: 2.5;
+}
+
+.badge .dot {
+  fill: currentcolor;
+  stroke: none;
+}
+
+.badge .track {
+  opacity: 0.3;
+}
+
+/* The box is a cover's usual shape; one of another shape is shown whole within it. */
+.cover {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  aspect-ratio: 2 / 3;
+  overflow: hidden;
+  background: var(--line);
+  border-radius: 0.35rem;
+}
+
+.cover img {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+}
+
+.cover img.unseen {
+  visibility: hidden;
+}
+
+.cover-title {
+  padding: 0.5rem;
+  color: var(--ink);
+  font-weight: 600;
+  text-align: center;
+  overflow-wrap: anywhere;
+}
+
+.cell-title,
+.cell-detail,
+.cell-status {
+  display: block;
+  overflow: hidden;
+  font-size: 0.875rem;
+  line-height: 1.35;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.cell-title {
+  display: -webkit-box;
+  margin-top: 0.25rem;
+  font-weight: 600;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  line-clamp: 2;
+}
+
+.cell-detail {
+  color: var(--ink-soft);
+}
+
+.cell-status {
+  font-weight: 600;
+}
+
+/* Why a file has a problem must not be cut off. It has the detail's line as well. */
+.cell-status.problem {
+  display: -webkit-box;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  line-clamp: 2;
+}
+
+.obi.padded {
+  padding: 0.75rem 1rem;
+  background: var(--obi);
+  color: var(--on-obi);
+  border-radius: 0.5rem;
+}
+
+/* A comic: its cover beside what is known of it, or above it on a phone. */
+.comic {
+  display: grid;
+  grid-template-columns: minmax(0, 15rem) minmax(0, 1fr);
+  align-items: start;
+  gap: 1.5rem;
+}
+
+@media (max-width: 34rem) {
+  .comic {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .comic > .cover {
+    width: min(15rem, 100%);
+    margin: 0 auto;
+  }
+}
+
+.comic h2 {
+  font-size: 1.25rem;
+}
+
+.reads {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.facts {
+  margin: 0;
+}
+
+.facts > div {
+  display: grid;
+  grid-template-columns: minmax(6rem, 10rem) minmax(0, 1fr);
+  gap: 0.75rem;
+  padding: 0.35rem 0;
+  border-bottom: 1px solid var(--line);
+}
+
+.facts dt {
+  color: var(--ink-soft);
+}
+
+.facts dd {
+  margin: 0;
+  white-space: pre-line;
+  overflow-wrap: anywhere;
+}
+
+/* Stays at the foot of the window while the list above it is scrolled. */
+.load-error {
+  position: sticky;
+  bottom: 0;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.75rem;
+  padding: 0.75rem 0;
+  background: var(--paper);
+  border-top: 1px solid var(--line);
+}
+
+.load-error p {
+  margin: 0;
+}
+
+/* A library's comics want the whole width. */
+.page:has(.browse) {
+  max-width: 80rem;
+}
+
+.controls {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: end;
+  gap: 0.75rem;
+}
+
+.controls .search {
+  flex: 1 1 14rem;
+  margin: 0;
+}
+
+.sort-boxes {
+  display: contents;
+}
+
+.choose {
+  display: block;
+  flex: 1 1 8rem;
+  max-width: 14rem;
+  font-weight: 600;
+}
+
+.choose span {
+  display: block;
+}
+
+select {
+  width: 100%;
+  min-height: 2.75rem;
+  padding: 0.4rem 0.5rem;
+  background: var(--surface);
+  color: var(--ink);
+  border: 1px solid var(--edge);
+  border-radius: 0.5rem;
+  font: inherit;
+  font-weight: 400;
+}
+
+/* The list: a table, a comic a row. The first cell's link is as large as its row. */
+.list {
+  container-type: inline-size;
+}
+
+.virtual-body {
+  position: relative;
+}
+
+/* What the list's columns must hold, drawn out of sight to be measured. */
+.ruler {
+  position: absolute;
+  width: 0;
+  height: 0;
+  overflow: hidden;
+  visibility: hidden;
+}
+
+.ruler > div {
+  display: inline-flex;
+}
+
+.ruler span {
+  display: inline-flex;
+  gap: 0.25rem;
+  font-size: 0.875rem;
+  white-space: nowrap;
+}
+
+.ruler span::before {
+  content: attr(data-text);
+}
+
+.ruler .ruler-head {
+  font-weight: 600;
+}
+
+/* A status is measured as it may break: each line as long as it is written. */
+.ruler .ruler-lines {
+  white-space: pre;
+}
+
+/* A column that sorts has room for its indicator, the same one in every state. */
+.sort-mark {
+  width: 0.75em;
+}
+
+/* The indicator and its number, with the gap before them. */
+.ruler .ruler-sorts::after {
+  content: '';
+  width: 1.4em;
+}
+
+.sort-mark {
+  height: 1.2em;
+  margin-left: 0.25rem;
+  vertical-align: middle;
+  stroke: currentcolor;
+  stroke-width: 1.25;
+  stroke-linejoin: round;
+}
+
+.sort-mark .outline {
+  fill: none;
+}
+
+.sort-mark .solid {
+  fill: currentcolor;
+}
+
+.sort-place {
+  display: inline-block;
+  width: 0.65em;
+  font-size: 0.75rem;
+  font-variant-numeric: tabular-nums;
+  vertical-align: baseline;
+}
+
+.sort-end {
+  white-space: nowrap;
+}
+
+/* Stays at the top of the window while the rows pass under it. */
+.virtual-head {
+  position: sticky;
+  top: 0;
+  z-index: 2;
+  display: grid;
+  align-items: stretch;
+  column-gap: 0.75rem;
+  padding: 0 0.25rem;
+  background: var(--paper);
+  border-bottom: 1px solid var(--edge);
+}
+
+.virtual-head > div {
+  display: flex;
+  align-items: center;
+  min-width: 0;
+  overflow: hidden;
+  /* The buttons reach this far out of their column, and must not be cut there. */
+  margin: 0 -0.25rem;
+  padding: 0 0.25rem;
+  color: var(--ink-soft);
+  font-size: 0.875rem;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.virtual-head button {
+  display: inline-flex;
+  align-items: center;
+  height: 100%;
+  /* Room to press, without moving the label off its column. */
+  margin: 0 -0.25rem;
+  padding: 0 0.25rem;
+  background: none;
+  border: 0;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.virtual-head button:focus-visible {
+  outline-offset: -3px;
+}
+
+.virtual-head button[data-sorted] {
+  color: var(--ink);
+}
+
+.list .virtual-row {
+  column-gap: 0.75rem;
+  align-content: center;
+  align-items: center;
+  padding: 0 0.25rem;
+  border-bottom: 1px solid var(--line);
+}
+
+.list .virtual-row > div {
+  min-width: 0;
+  overflow: hidden;
+  font-size: 0.875rem;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.list a {
+  display: block;
+  color: inherit;
+  font-size: 1rem;
+  line-height: 1.35;
+  text-decoration: none;
+}
+
+.list a::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+}
+
+.list a:focus-visible {
+  outline: none;
+}
+
+.list a:focus-visible::after {
+  outline: 3px solid var(--action);
+  outline-offset: -3px;
+}
+
+.line-title,
+.line-detail {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.line-title {
+  font-weight: 600;
+}
+
+.line-detail,
+.cell-fact,
+.list .virtual-row > .cell-series {
+  color: var(--ink-soft);
+  font-size: 0.875rem;
+}
+
+/* Over the link's cover of the row, so that each can say in full what it says. The titles are
+ * parts of the link still, and a press or a menu on them is the link's. */
+.cell-fact time,
+.list a .line-title,
+.list a .line-detail {
+  position: relative;
+  z-index: 1;
+  cursor: pointer;
+}
+
+/* The series' name gives way, and not the volume and number after it, unless they are so long
+ * that less than 4em of the name would show, or less than all of a shorter one. That least is
+ * the smaller of the name's own width and the `width` here, which flex layout works out itself
+ * for an item that doesn't hide its overflow. The great `flex-shrink` has the name give way first. */
+.name {
+  display: flex;
+  column-gap: 0.25em;
+}
+
+.name-start {
+  flex: 0 1000000 max-content;
+  width: 4em;
+}
+
+.name-cut {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.name-keep {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* Why a file has a problem must not be cut off. */
+.list .virtual-row > .cell-state {
+  font-weight: 600;
+  white-space: normal;
+}
+
+.state {
+  display: -webkit-box;
+  overflow: hidden;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  line-clamp: 2;
+}
+
+@container (max-width: 34.99rem) {
+  .virtual-head {
+    display: flex;
+    flex-wrap: nowrap;
+  }
+
+  /* The headers start at their narrowest, where a long label takes two lines, and share what
+   * is spare. */
+  .virtual-head > div {
+    flex: 1 1 min-content;
+    min-width: min-content;
+    white-space: normal;
+  }
+
+  /* The comic, then its status and date: side by side if both fit, or else one under the other,
+   * so that nothing of either is cut. */
+  .list .virtual-row {
+    display: flex;
+    flex-wrap: wrap;
+  }
+
+  .list .virtual-row > .cell-comic,
+  .list .virtual-row > .cell-series {
+    flex: 0 0 100%;
+  }
+
+  .list .virtual-row > .cell-state {
+    flex: 1 1 auto;
+  }
+
+  /* Its label takes a line of its own where the row is too narrow for both. */
+  .list .virtual-row > .cell-fact {
+    margin-left: auto;
+    white-space: normal;
+    text-align: right;
+  }
+
+  .cell-fact time {
+    white-space: nowrap;
+  }
+
+  .state {
+    display: block;
+  }
+}
+
+/* The reader: the page has the whole window, and the controls lie over it. */
+.reader {
+  position: fixed;
+  inset: 0;
+  overflow: hidden;
+  background: var(--paper);
+}
+
+.stage {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  overflow: auto;
+  /* No scrollbars, which would take room and change the size the page is fitted to. */
+  scrollbar-width: none;
+  touch-action: pan-y pinch-zoom;
+  user-select: none;
+}
+
+/* Wider than the window: a finger moves it either way. */
+.stage[data-touch='pan'] {
+  touch-action: manipulation;
+}
+
+/* Zoomed by the browser's pinch: all of it is the browser's. */
+.stage[data-touch='browser'] {
+  touch-action: auto;
+}
+
+.stage[data-grab] {
+  cursor: grab;
+}
+
+.zoom {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.25rem;
+}
+
+.zoom [data-testid] {
+  min-width: 3.5rem;
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+}
+
+.stage:focus-visible {
+  outline-offset: -3px;
+}
+
+/* Centred, and reachable on every side once it is larger than the stage. */
+.spread {
+  display: flex;
+  margin: auto;
+}
+
+.spread img {
+  display: block;
+  max-width: none;
+}
+
+.stage > .loading {
+  margin: auto;
+}
+
+.page-failed {
+  align-self: center;
+  max-width: 20rem;
+  padding: 1rem;
+  background: var(--surface);
+  border: 1px solid var(--edge);
+  border-radius: 0.5rem;
+  text-align: center;
+}
+
+.reader-bar {
+  position: absolute;
+  left: 0;
+  right: 0;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 0.5rem;
+  padding: 0.5rem max(0.5rem, env(safe-area-inset-right)) 0.5rem
+    max(0.5rem, env(safe-area-inset-left));
+  /* Solid, so that the words keep their contrast over any page. */
+  background: var(--surface);
+  color: var(--ink);
+}
+
+.reader-bar.top {
+  top: 0;
+  flex-wrap: nowrap;
+  justify-content: flex-start;
+  padding-top: max(0.5rem, env(safe-area-inset-top));
+  border-bottom: 1px solid var(--line);
+}
+
+.reader-bar.bottom {
+  bottom: 0;
+  /* Never over the top bar, where Close is. */
+  max-height: calc(100% - var(--top-bar, 4rem));
+  overflow-y: auto;
+  padding-bottom: max(0.5rem, env(safe-area-inset-bottom));
+  border-top: 1px solid var(--line);
+}
+
+.reader-bar h1 {
+  flex: 1;
+  min-width: 0;
+  margin: 0;
+  overflow: hidden;
+  font-size: 1rem;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.reader-bar p {
+  margin: 0;
+}
+
+.view-toggle {
+  display: none;
+}
+
+.more {
+  display: contents;
+}
+
+/* A phone, and a large window zoomed far in: one row, and the rest when asked for. */
+@media (max-width: 40rem), (max-height: 32rem) {
+  .reader-bar.bottom {
+    gap: 0.25rem;
+    font-size: 0.875rem;
+  }
+
+  .reader-bar.bottom p {
+    flex: 1 1 4rem;
+    text-align: center;
+  }
+
+  .reader-bar.bottom .turns button,
+  .view-toggle {
+    padding-inline: 0.5rem;
+  }
+
+  .view-toggle {
+    display: inline-block;
+  }
+
+  .more {
+    display: none;
+    flex-basis: 100%;
+  }
+
+  .reader-bar[data-open] .more {
+    display: flex;
+    flex-direction: column;
+    gap: 0.25rem;
+  }
+
+  .reader-bar:not([data-open]) .extra {
+    display: none;
+  }
+}
+
+.turns,
+.shown-how {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 0.25rem;
+}
+
+.reader-bar[data-away]:not(:focus-within) {
+  opacity: 0;
+  pointer-events: none;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .reader-bar {
+    transition: opacity 0.2s;
+  }
+}
+
+.notices {
+  position: absolute;
+  top: 5rem;
+  left: 50%;
+  translate: -50%;
+  width: max-content;
+  max-width: 90%;
+  pointer-events: none;
+}
+
+.notices p {
+  margin: 0 0 0.5rem;
+  padding: 0.5rem 1rem;
+  background: var(--surface);
+  border: 1px solid var(--edge);
+  border-radius: 0.5rem;
+  text-align: center;
+}
+
+.notices button {
+  pointer-events: auto;
+}
+
+.notices .unsaved {
+  color: var(--danger);
+}
+
+.keys div {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.25rem 1rem;
+  margin-bottom: 0.5rem;
+}
+
+.keys dt {
+  min-width: 11rem;
+  font-weight: 600;
+}
+
+.keys dd {
+  flex: 1 1 12rem;
+  margin: 0;
+}
+
+.reader-bar button {
+  min-width: 2.75rem;
+  padding-inline: 0.75rem;
+}
+
+.reader-bar button[aria-pressed='true'] {
+  background: var(--action);
+  border-color: var(--action);
+  color: var(--on-action);
+}
+
+/* Said only if a turn takes a while. */
+.turning {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  translate: -50% -50%;
+  margin: 0;
+  padding: 0.5rem 1rem;
+  background: var(--surface);
+  border: 1px solid var(--edge);
+  border-radius: 0.5rem;
+  visibility: hidden;
+  animation: show-late 0s 0.4s forwards;
+}
+
+@keyframes show-late {
+  to {
+    visibility: visible;
+  }
+}
+
+/* The page behind a dialog stays put. On the root, as overscroll-behavior on the dialog and its
+   backdrop holds the page in Chromium only. */
+:root:has(dialog:modal) {
+  overflow: hidden;
+}

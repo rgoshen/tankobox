@@ -1,0 +1,8 @@
+# No dependency may run a script when it is installed.
+strictDepBuilds: true
+allowBuilds:
+  '@tanstack/react-router': false
+# A release must be a week old before it can be installed.
+minimumReleaseAge: 10080
+# Fail rather than quietly make an exception.
+minimumReleaseAgeStrict: true

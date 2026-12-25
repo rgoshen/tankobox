@@ -1,0 +1,47 @@
+# Apart from CI, whose cached layers keep the packages they were first built with: a scan there
+# would go on reporting what Debian has since fixed, and block unrelated pull requests. A
+# scheduled workflow runs only from the default branch.
+name: Image scan
+
+on:
+  schedule:
+    - cron: "23 5 * * 1"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  scan:
+    name: scan (${{ matrix.arch }})
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - arch: amd64
+            runner: ubuntu-24.04
+          - arch: arm64
+            runner: ubuntu-24.04-arm
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+      # As it would be built today. Nothing is pushed to a registry.
+      - uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        with:
+          context: .
+          load: true
+          no-cache: true
+          pull: true
+          tags: tankobox-scan:ci
+      # Only what has a fix: the rest is Debian's to release, and is listed in TODO.md.
+      - uses: anchore/scan-action@11983a512817154c80a9db660c1a184be7513ed6 # v7.4.3
+        with:
+          image: tankobox-scan:ci
+          grype-version: v0.124.0
+          only-fixed: true
+          severity-cutoff: high
+          output-format: table

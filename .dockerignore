@@ -1,0 +1,30 @@
+# Only what the image is built from goes to the builder. Everything else is left out, so that a
+# private file added later is left out too.
+**
+
+!pyproject.toml
+!uv.lock
+!README.md
+!LICENSE
+!entrypoint.sh
+!src
+!migrations
+
+!web/package.json
+!web/pnpm-lock.yaml
+!web/pnpm-workspace.yaml
+!web/index.html
+!web/tsconfig.json
+!web/vite.config.ts
+!web/public
+!web/src
+
+# Inside the folders above.
+web/src/test
+web/src/**/*.test.ts
+web/src/**/*.test.tsx
+**/__pycache__
+**/*.pyc
+**/.env*
+**/.DS_Store
+**/node_modules

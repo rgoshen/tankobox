@@ -1,0 +1,147 @@
+# CLAUDE.md
+
+This file provides guidance to Claude Code (claude.ai/code) when working with code in this repository.
+
+## Status
+
+Tankobox is a self-hosted web app, shipped as one Docker image, for organizing, tagging, converting and reading comics and manga. Part A was approved on 2026-12-22. Part B, the first usable version (Tasks 5 to 18), is built on `feature/libraries-and-reader`: libraries, scanning, covers, browsing, search, the reader, the container, end-to-end tests and the documents. Still open is Rick's own trial with a real library (Task 18, step 4). `README.md` and `docs/user-guide.md` are for people running it, `ARCHITECTURE.md` and `docs/adr/` say why it is built this way. Organizing, converting, cloud storage and plugins are not built.
+
+- **Design spec** (what and why; approved): `docs/superpowers/specs/2026-12-22-tankobox-design.md`. Items marked **(call)** were the document author's choices, not Rick's.
+- **Current plan** (how, task by task): `docs/superpowers/plans/2026-12-22-libraries-and-reader.md`. It covers the spikes and the first usable version. Cloud storage, metadata editing and file changes, plugins, Comic Vine and smart lists each get a later plan, so don't build them early.
+
+Each plan task lists its files, interfaces, decisions and first failing tests. Read the whole task, plus the plan's Global Constraints and Review Focus, before starting it.
+
+## Repository
+
+- GitHub: `rgoshen/tankobox`, **public**, under AGPL-3.0-only (Rick's choice, 2026-12-25). A new dependency must be compatible with it. Never commit keys, sign-in details, comic files, or titles and paths from Rick's own library. Spike findings report counts and sizes only.
+- GitFlow: `main` is protected by a ruleset (a pull request and nine CI checks), `develop` is the integration branch, and work happens on `feature/`, `bugfix/` or `spike/` branches. Releases use `release/` and urgent fixes `hotfix/`.
+- Conventional Commits, with no co-author or AI-generation lines. Prepend an entry to `SUMMARY.md` before every commit.
+- A change that people running Tankobox would notice adds a line under Unreleased in `CHANGELOG.md`. Releases follow "Make a release" in `CONTRIBUTING.md`.
+- Commit locally. Push or open a pull request only when Rick says so.
+- `data/` is ignored by git and private. It holds Rick's sample comics (`data/tankobox-samples`: never change them or print their names) and the script and images used to make RAR test files (`data/tankobox-rar-kit`). `tests/data/` is different: it is committed and holds only generated files.
+
+## Order of work
+
+- Part A (Tasks 1-4) is throwaway spikes on `spike/<name>` branches that are never merged. Only the findings in `docs/spikes/` are committed, to `develop`.
+- **Stop after Part A and show Rick the findings.** They settle details in later tasks, such as thumbnail size and whether `unar` is usable.
+- Part B (Tasks 5-18) is done on `feature/libraries-and-reader`, branched from `develop`.
+- Task 2 needs Rick's own Comic Vine key in `COMICVINE_API_KEY`. In Task 4, only Rick types the Apple sign-in into rclone; those details never go in chat, files or logs.
+
+## Commands
+
+```bash
+# Python
+uv run tankobox serve                                      # upgrade the database, run web and worker
+uv run tankobox reset-password                              # new admin password; signs everyone out
+uv sync --locked                                            # set up .venv
+uv run pytest                                               # all tests
+uv run pytest tests/unit/test_config.py -v                  # one file
+uv run pytest tests/integration/test_scan_fuzz.py           # random scans; run after changing the scanner
+TANKOBOX_FUZZ_TRIALS=1000 uv run pytest tests/integration/test_scan_fuzz.py  # more than the usual 30
+uv run pytest tests/unit/test_config.py::test_empty_variable_keeps_the_default -v   # one test
+uv run pytest --cov=tankobox --cov-fail-under=80            # as CI runs it
+uv run ruff check && uv run ruff format --check
+uv run mypy --strict src tests/memory_uow.py             # the fakes are checked against the ports
+uv run alembic revision -m "add ..."                        # new, empty migration to fill in
+uv export --locked --all-groups --no-emit-project --format requirements-txt -o /tmp/reqs.txt &&
+  uv run pip-audit --require-hashes --disable-pip -r /tmp/reqs.txt \
+    --ignore-vuln GHSA-rr9w-vmjp-9cg9                        # dependency audit, as CI runs it
+
+# Web app (Node and pnpm versions are pinned in web/package.json)
+pnpm --dir web install --frozen-lockfile
+pnpm --dir web test --run
+pnpm --dir web lint
+pnpm --dir web typecheck
+pnpm --dir web build                                        # to web/dist, which the server serves
+pnpm --dir web gen:api                                      # after changing the API; check:api in CI
+pnpm --dir web dev                                          # proxies /api to port 8080
+
+# Container
+bash tests/e2e/test_container.sh                            # builds the image and checks it, as CI does
+TANKOBOX_PLATFORM=linux/amd64 bash tests/e2e/test_container.sh   # or TANKOBOX_IMAGE=... to reuse one
+
+# End-to-end: Playwright in tests/e2e, run from web/, against the real container. Needs Docker.
+pnpm --dir web exec playwright install chromium firefox webkit   # once
+pnpm --dir web e2e                                          # builds the image; TANKOBOX_IMAGE=... to reuse one
+pnpm --dir web e2e --grep-invert @scale                     # without the 20,000-comic timings
+```
+
+RAR tests need `unar` installed, and JPEG XL tests need `djxl` and `jxlinfo` (libjxl). Both skip locally without them but must run in CI. `tests/factories.py` makes small comics of every format, including stored RARs; the compressed, solid and Blake2 RARs in `tests/data/` were made once with `rar`, and the `.jxl` files there with `cjxl`.
+
+Database changes go in a new migration under `migrations/versions/`, and `infrastructure/tables.py` must match it (`test_models_match_migrations` checks). The schema is only ever changed through `upgrade()`, which runs all pending migrations in one transaction. The `comic_search` and `comic_search_trigram` FTS5 tables have no model.
+
+A comic's search rows are written in the transaction that changes its fields or path: the scanner through `search_index.write`, anything else through `catalog.reindex`. A trigger removes a comic's index rows with it. Comic and library ids are never used again (`AUTOINCREMENT`). A migration that rebuilds either table must keep that, and one that rebuilds `comic` must create the trigger again. `domain/search.py` folds both what is indexed and what is asked for; changing it needs a migration that reindexes. It also makes the stored sort keys, where the title key follows what `web/src/names.ts` shows (title, or else series and place, or else file name); changing those needs a migration that works them out again.
+
+## Architecture
+
+One Python codebase (`src/tankobox/`) runs as two processes, started by `tankobox serve`:
+
+- **web:** FastAPI, serving the API and the built React app from `web/dist` (`TANKOBOX_WEB_DIR`).
+- **worker:** scans, thumbnails and other jobs, with one thread per lane (interactive, scan, long) so slow work never blocks what the user is looking at.
+
+After a scan, finished jobs beyond the newest few of each library and kind are removed (`JobQueue.prune`), never one of the newest 20, which the live updates follow. One scan removes at most 1,000, with a gap between batches so that other writes get in.
+
+`supervisor.py` restarts a process that ends (5 times in a minute, then exits with 1) and kills what is left of its process group first, so that there are never two workers.
+
+They communicate only through one SQLite database (WAL mode) in `/config`, which also holds the job queue. There is no Redis or other service.
+
+Layers are `domain` → `application` → `infrastructure`, with `web/` and `worker/` at the edges. `domain/` may import only the standard library and itself; `tests/unit/test_layers.py` enforces this.
+
+`application/` depends only on interfaces it owns, in `application/ports/`, and imports nothing from `infrastructure`, no database library, no Pillow and no archive library (`docs/adr/0001-application-ports.md`). `tests/unit/test_layers.py` enforces this. `web/`, `worker/` and `cli` build the implementations and pass them in: the unit of work, drawing, the comic opener, the `ComicInfo.xml` parser and the storage of a library.
+
+Drawing is `infrastructure/image_drawing.py`, behind `Drawing` and `CoverStore` (`application/ports/images.py`); what is drawn (limits, formats) is `domain/image_rules.py`, read as `image_rules.NAME` so that there is one value to change.
+
+Two interfaces keep the rest of the code independent of where and how comics are stored:
+
+- **`Storage`** (`application/ports/storage.py`): `storage_for(library, libraries_dir)` (`infrastructure/storage.py`) is the only way other code reaches library files; the edges pass it to the application as `Storages`, with the folder bound. A library's `root_path` is relative to the libraries folder (`""` is all of it). Local folders come first; rclone-backed cloud storage is added in plan 2 and must pass the same contract tests. The libraries use case asks about folders through `LibraryFolders` (`application/ports/folders.py`).
+- **`open_comic`** (`infrastructure/archives/`): one `ComicReader` (`application/ports/comics.py`) for every format. Callers handle what that module names: `UnreadableComic` for a bad file, `ToolError` for a fault of ours, and `OSError`, which means the storage failed, not that the comic is damaged. Format is detected from file contents, not the extension. ZIP, 7Z and PDF readers must use only the seekable stream, so cloud files don't need a full download. A CB7 is read only if it uses COPY, LZMA, LZMA2 or BZip2 (with delta or BCJ filters), because `py7zr` cannot bound the other decoders.
+
+## The container
+
+`Dockerfile` builds the web app, then the Python environment, then an image with neither Node nor uv. `entrypoint.sh` starts as root only to give `/config` to `PUID:PGID` (never `/libraries` or `/output`), then becomes that user with no capabilities before starting `tini`, so nothing keeps running as root and no capability is needed to stop it. With `--user` it does neither. `.dockerignore` leaves out everything it does not name: a new file the image needs must be added there. Raise a base image's version and digest together, and pnpm's version with `web/package.json`. `compose.example.yml` runs it read-only with four capabilities, and the container test starts it as written. The version is SemVer, in `pyproject.toml`. `uv.lock`, the Dockerfile's `ARG VERSION` default and the image in `compose.example.yml` carry the same number (`tests/unit/test_version.py` and `test_compose_example.py` check), so raise all four together; the app gets it from `GET /api/about` and `web/package.json` has none.
+
+## Rules that are easy to break
+
+**Files and scanning**
+
+- Losing or silently changing a user's comics is the worst possible failure. The first version never writes to a library folder, apart from a temporary `.tankobox-probe-*` file that tests write access. Later file changes all go through the single journaled service in spec section 8.
+- An unreachable or unexpectedly empty library is **offline**, not deleted. Scans mark comics missing as their very last step, and ask for confirmation when more than 20% (and at least 10) vanish at once. An approval covers the comic ids that were waiting, not a number of them.
+- A file that can't be read, or is damaged, may be a copy still arriving. While one is new or changed, the scan holds back anything it could be part of (a whole rename chain, or a path that now holds something else). A file that is the same as at the last finished scan (`library.unread_files`) is not waited for again.
+- A once-good comic whose file is now damaged, or can't be read and is not the size and time on record, keeps everything. If another new or changed file has its pages, the comic moves there. A damaged file then gets its own record; one that can't be read gets none until it can be.
+- A comic's identity across moves is its **fingerprint**: a hash of page sizes and CRCs in reading order. It must not change with filename or `ComicInfo.xml`. A new file counts as a move only if exactly one comic with its fingerprint left its path in this scan (including one waiting to be confirmed as missing), or, if none did, exactly one already missing comic has it. Two new files with the same fingerprint are never a move.
+- Paths are stored twice: `relative_path` (NFC, for comparing) and `disk_path` (the exact name, for opening). macOS can return the same Japanese filename in either form.
+
+**Page images**
+
+- Cache pages and covers by fingerprint, never by comic id (a comic's file can be replaced). Never store or serve a page before the opened file's fingerprint has matched the database.
+- Only a URL whose `v` is the current fingerprint is `immutable`. Placeholders, 202s and errors are `no-store`. Image errors carry a `code` for the web app to translate.
+- Covers no comic record has (missing comics keep theirs) are removed after each scan and library removal (`application/tidying.py`). This runs only in the scan lane: a scan saves a cover before its record.
+- Only the web process may own the page cache (`/config/cache/pages`). JXL pages are decoded by libjxl's `djxl` and `jxlinfo` (`infrastructure/jxl.py`), never by Pillow; without them they are placeholders. Only still images are decoded (an animated or layered one is a placeholder), and one `djxl` runs at a time in each process, as each can take over 1 GiB.
+
+**Metadata**
+
+- Sources rank user edit > applied plugin result > file > filename. A lower source never replaces a higher one, and a field missing from a file never clears a stored value.
+- In manga libraries, volume and chapter are separate fields (`Volume` and `Number`). In comics libraries, `Number` is the issue.
+
+**Security and licensing**
+
+- Archives are untrusted input. Enforce limits on bytes actually read, not declared sizes, and never extract using an archive's own paths. Covers have their own, much lower pixel limit (`domain/image_rules.py`), and large ones are decoded one at a time.
+- Every `/api` route requires login except those in `PUBLIC` (`web/app.py`): setup, login and health. Middleware enforces it, so new routes are protected by default; take the `Admin` dependency from `web/deps.py` for the username. State-changing requests need the `X-Tankobox: 1` header.
+- A locked database is answered with 503, code `database_busy` and `Retry-After`, on any route; clients retry it. Code outside `infrastructure` gets `DatabaseBusy`, from the unit of work; any other database failure is its base, `DatabaseUnavailable`, and stays a 500, except a full database (`DatabaseFull`), which any route answers with 507, code `disk_full`. A write that can hold the lock for long, such as a scan's moves, must stay well under the 5 s busy timeout.
+- Request bodies are capped at 64 KiB. A route that needs more uses `@allow_body(size)` under its route decorator, not FastAPI's `max_body_size`, which answers outside our headers and logs a traceback.
+- Only `web/deps.py` reads `X-Forwarded-*`, and only from `trusted_proxies`. Uvicorn runs with `proxy_headers=False`.
+- `GET /api/events` is fed by one poller for all streams (`web/events.py`). Uvicorn waits for open requests before shutting the app down, so the server subclass in `web/app.py` ends the streams when the signal arrives.
+- Both processes set up logging with `configure_logging()` (`logs.py`): one JSON object per line. The setup code is the only secret ever logged.
+- Don't copy code from ComicRackCE, which was decompiled from a closed-source app. Don't use ComicTagger's built-in Comic Vine key.
+
+**Web app**
+
+- UI text lives in `web/src/strings.ts`. API types are generated from FastAPI's schema with `openapi-typescript`, and CI fails if they are out of date.
+- Call the server only through `api()` (`web/src/api.ts`): it adds the header, retries a locked database and handles sign-out.
+- Show a cover only through `Cover` (`components/Cover.tsx`): asking for one can queue a job, so it waits for the cell to settle and takes its turn (`coverQueue.ts`). While a list is sorted anew its last answer stays on screen (`useLastAnswer`), for a change of order only. Long lists use `VirtualGrid`, which also owns the scroll position of a library's page (the list view passes it a `table`, whose header row is sticky and whose height the virtualiser must be told); the router's scroll restoration is off for `/libraries/`. The list's column widths and narrow row height come from measuring its widest texts in the page's own font (`components/listColumns.tsx`); don't fit them to one machine's font. The library page draws that ruler, as it also decides from it whether the boxes that sort are needed beside the headers.
+- jsdom has no layout: `web/src/test/layout.ts` gives the grid a width and a scroll position. Check anything about size or scrolling in a real browser too.
+- Colours are tokens in `web/src/theme.css`, checked for contrast by a test. The theme follows the system, so no script runs before the page is drawn.
+- The content security policy allows nothing from another host and no inline script. Fonts are bundled.
+- The reader (`web/src/reader/`) fetches pages itself, at most six at a time, and shows one only once decoded. Opening a comic saves no progress; only turning a page does. Each comic has one saver that outlives the reader and retries until its newest place is saved; anything else that sets progress must take the saver's name and count (`drop()`). The reader's saves also send `v`, the fingerprint of the file the page is in, and `set_progress` stores nothing for another file (409 `file_changed`); marking as read or unread sends none.
+- What a report does to progress and history is `next_progress` in `domain/browsing.py`. A save also names its `reading` (one opening of the reader, or turning on from page 1 after its end), which the history counts once; an end owed for a place already left goes as `past`, under the reader's name but with no `sequence`. A report from a web app that sends no `reading` never turns a finished comic back.
+- Dependencies must be a week old (`web/pnpm-workspace.yaml`), and none may run an install script.

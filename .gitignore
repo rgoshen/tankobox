@@ -14,8 +14,8 @@ dist/
 downloads/
 eggs/
 .eggs/
-lib/
-lib64/
+/lib/
+/lib64/
 parts/
 sdist/
 var/
@@ -281,3 +281,21 @@ Backups.backupdb
 .MobileBackups.trash
 MobileBackups.trash
 tmbootpicker.efi
+
+# Tankobox
+node_modules/
+.serena/
+.remember/
+.superpowers/
+/config
+/spikes/data
+/data/
+/web/test-results/
+
+# What installing as the README says makes inside a clone
+/compose.yml
+/comics/
+/manga/
+/config.old/
+/config.bad/
+/tankobox-backup.tar.gz

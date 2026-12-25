@@ -1,0 +1,310 @@
+# TODO
+
+## [2026-12-22] Feature: Part A spikes
+
+**Objective:**
+Prove the risky parts of Tankobox before building it (plan Tasks 1-4).
+
+**Approach:**
+Throwaway code on `spike/<name>` branches that are never merged. Only the findings in `docs/spikes/` are committed to `develop`.
+
+- Task 1, repository and cover-grid spike: done, passed and approved 2026-12-22 (`docs/spikes/cover-grid.md`: overscan 4, 300x450 thumbnails)
+- Task 2, ComicTagger spike: done with 12 comics from 4 series runs, not 30 (`docs/spikes/comictagger.md`). It recommends our own small Comic Vine client; Rick decides when plan 5 is written. Manga and harder matches stay unproven
+- Task 3, KCC and CBR spike: done and approved 2026-12-22 (`docs/spikes/kcc-and-cbr.md`: `unar` usable; KCC needs PySide6 added and `bsdtar` or a pre-unpacked CBZ for CBR)
+- Task 4, cloud reading spike: done and approved 2026-12-22 (`docs/spikes/cloud-reading.md`: range reads work; first scan about 3 to 4 hours; Google sign-in needs a pasted address or its own redirect handling)
+
+**Tests:**
+None. Spikes are throwaway; each one ends with measured results in its findings document.
+
+**Risks & Tradeoffs:**
+Measurements on one development machine don't show how a slower server or client behaves. Task 4 needs the account owner to sign in.
+
+## [2026-12-22] Feature: Part B first usable version
+
+**Objective:**
+A Docker web app that scans comic and manga libraries, lets you browse and search them, and reads them (plan Tasks 5-18).
+
+**Approach:**
+Test-first on `feature/libraries-and-reader`, following the plan. Approved 2026-12-22 after the Part A checkpoint, with the plan changes recorded in the plan.
+
+Tasks 5 to 18 are done, apart from step 4 of Task 18: Rick's trial with a real library mounted read-only.
+
+Left for later: a published image; clearing covers of comics that are gone; trying a Linux host or NAS, a real manga collection, a reverse proxy in front, and the CI browser tests, which have not run yet; choosing a licence.
+
+**Tests:**
+As listed in each plan task, with at least 80% coverage on changed code.
+
+**Risks & Tradeoffs:**
+Don't mount host folders that overlap (one inside another, or the same one twice) under `/libraries`. Inside the container they look like separate folders, so the library overlap check can't detect it, and the same comics would be listed twice and later changed from two places.
+
+The compressed, solid and Blake2 RAR test files were made once with the `rar` program and are in `tests/data/`; changing them needs `rar` again. Part A was measured on one fast Mac, so speed on a home server is still unproven.
+
+The web app assumes it is served at the root of its address.
+
+Check again before a release (last checked 2026-12-25, for 0.1.0, with nothing new): Debian trixie's `libjxl` 0.11.2-0.1~deb13u3 leaves CVE-2026-82522 (container box parser, fixed upstream in 0.12) open as a minor issue with no advisory. Pillow 13.0.0, the latest, bundles Brotli 1.2.0, which has CVE-2026-111497; only its bundled FreeType uses it, for web fonts, which Tankobox does not open. PDFium has a Brotli decoder of its own for PDFs: `pypdfium2` 5.16.0 bundles PDFium 161.0.8216.0, whose Brotli has the fix, and the decoder is off, as `pypdfium2` starts PDFium with config version 2 and it takes version 6 to turn it on. Debian's `libbrotli` and the `brotli` package are fixed.
+
+Debian's `unar` depends on GNUstep, which brings in graphviz, `dpkg-dev`, binutils and perl: most of what the image adds to its base. The base images are named by digest and nothing raises them, as the repository has no Dependabot; add `docker` updates if it gets it.
+
+## [2026-12-22] Refactor: Application ports
+
+**Objective:**
+The application layer depends only on interfaces it owns, not on `infrastructure` or SQLAlchemy (ADR 0001). Behaviour, API and schema stay the same.
+
+**Approach:**
+Seven phases after Task 14, each its own pull request (`docs/superpowers/plans/2026-12-22-application-ports.md`): login, jobs, libraries, browsing and search, covers and pages, scanner, finish.
+
+- Phase 1, groundwork and login: done
+- Phase 2, jobs: done
+- Phase 3, libraries: done
+- Phase 4, browsing and search: done
+- Phase 5, covers and pages: done
+- Phase 6, scanner: done
+- Phase 7, finish: done
+
+**Tests:**
+Existing tests keep their assertions. Contract tests run against SQLite and in-memory versions, and the layer test covers `application`.
+
+**Risks & Tradeoffs:**
+Moving code must not change which reads and writes share a transaction. In-memory versions can drift from SQLite and can't show locking.
+
+## [2026-12-22] Fix: Remove the Pillow advisory exception
+
+**Objective:**
+CI's pip-audit ignores GHSA-rr9w-vmjp-9cg9 (CVE-2026-137940, an ImageMath crash) because Pillow 13.0.0 is the latest release and has no fix.
+
+**Approach:**
+When a fixed Pillow is released, raise the pin in `uv.lock` and drop `--ignore-vuln` from `.github/workflows/ci.yml` and `CLAUDE.md`.
+
+**Tests:**
+pip-audit passes without the exception.
+
+**Risks & Tradeoffs:**
+Tankobox does not use `ImageMath`; if it ever does before the fix, the exception is no longer safe.
+
+## [2026-12-23] Fix: The libraries folder itself as a library
+
+**Objective:**
+With comics directly in the folder mounted at `/libraries`, "Add library" says it can't see any folders and offers nothing to choose.
+
+**Approach:**
+Test-first. The folder listing asks through `LibraryFolders` whether the libraries folder holds anything visible, not whether it has subfolders. The picker lets the top folder be chosen, and the instructions appear only when there is nothing there.
+
+**Tests:**
+Port behaviour, the API, a library at the top (overlap, offline), the picker and the add form, and a browser test with comics directly in the mounted folder.
+
+**Risks & Tradeoffs:**
+A library of the whole folder leaves no room for another: the overlap message says so.
+
+## [2026-12-23] Fix: A leftover setup or login tab
+
+**Objective:**
+With two tabs open before the account exists, the one not used keeps showing the setup form.
+
+**Approach:**
+Test-first. On coming back to the setup or login page, ask the server again and move on if there is nothing left to do there.
+
+**Tests:**
+Both pages: moving on, staying with what was typed, failed requests, no polling; a browser test with two pages in one context.
+
+**Risks & Tradeoffs:**
+A tab that stays in view and is never focused does not change until it is.
+
+## [2026-12-23] Fix: Folder picker and leftover tabs, after review
+
+**Objective:**
+A lost mount at the top of the libraries folder must not stop healthy folders from opening, and a leftover setup or login tab must not miss a return.
+
+**Approach:**
+Ask whether anything is mounted only at the top, and count an entry that can't be examined. Say at the top what the whole folder is for. Check once more after a return that came during a check, and limit how long a check may take.
+
+**Tests:**
+A top entry whose stat fails, for the top and below it; the picker's two hints; a return during a slow check; a check that never answers.
+
+**Risks & Tradeoffs:**
+A library of the whole libraries folder can't tell when one of several shared folders has gone away.
+
+## [2026-12-23] Feature: Commands you can read and copy
+
+**Objective:**
+Every command and snippet the app shows is readable at any width and copies with one press, and the commands work as written for someone who followed the README.
+
+**Approach:**
+One component for them all: the text wraps, and a button copies it, with an older way for pages served over plain HTTP, else selecting it. The compose example names the container `tankobox`.
+
+**Tests:**
+The clipboard, the older copy command and neither; the pages that show a command; the example's container name; 320 px and copying in three browsers; the container test.
+
+**Risks & Tradeoffs:**
+The older copy command is deprecated. A fixed container name means one install on a computer unless the line is changed.
+
+## [2026-12-23] Feature: When a comic's reading status last changed
+
+**Objective:**
+Know, and sort by, when a comic went between unread, in progress and read, which the time it was last read does not say.
+
+**Approach:**
+A nullable time beside the reading progress, set only when the status changes. A migration gives saved progress the time it was last read. The comic list carries it and the date added, and can be sorted by it.
+
+**Tests:**
+Each change of status and each save that changes none; a late save; the sort both ways; the upgrade of a database with progress in it; 20,000 comics.
+
+**Risks & Tradeoffs:**
+For progress saved before this, the time is a best guess.
+
+## [2026-12-23] Feature: reading again, and the read count
+
+**Objective:**
+Turning a page of a finished comic puts it back in progress, and each time it is finished is kept, with its date, on the comic's page.
+
+**Approach:**
+The reader names each reading (one opening of the reader). The server counts one read for each reading that reaches the end, and keeps what is read as read within that reading, for marks, and for web apps that send no name. A finished place that a newer one took over before it was saved is sent for the history only. Migration 0010 adds the history and gives each finished comic one read.
+
+**Tests:**
+The rule under any order and repetition of saves; the upgrade of a database with progress in it; progress and history stored together or not at all; the reader and saver across reloads, failures and overtaking.
+
+**Risks & Tradeoffs:**
+A finished place held for a file that has since been replaced is not recorded. Losing or changing progress is the failure to avoid, so anything late moves nothing.
+
+## [2026-12-23] Feature: the list as a table
+
+**Objective:**
+The list view says what each column is, shows the column it is sorted by, and shows when each comic's status last changed.
+
+**Approach:**
+A sticky header row in `VirtualGrid`, with buttons that sort and turn the order round. Columns that don't fit are dropped, never the comic, its status or the sorted one; on a phone a comic takes two lines. The filter says "Missing comics" and "Unreadable comics".
+
+**Tests:**
+Headers, cells, sorting, focus and keys in the unit tests; the sticky header, scrolling, clicking a row and a phone's width in real browsers.
+
+**Risks & Tradeoffs:**
+The row's link covers the row, so a date has its own press handling to keep its tooltip.
+
+## [2026-12-23] Feature: status on the covers
+
+**Objective:**
+Each cover shows at a glance whether its comic is unread, being read or read, and how often.
+
+**Approach:**
+One icon in the cover's top corner: a dot, a ring filled as far as the comic has been read, or a tick with the read count. The shapes differ, so colour carries nothing. "Page 12 of 24" stays under the cover; the word "Read" goes.
+
+**Tests:**
+Icon, words and accessible name for each status in the unit tests; where the icon sits, at two widths, in real browsers.
+
+**Risks & Tradeoffs:**
+The icon hides a small corner of the cover.
+
+## [2026-12-23] Fix: a list that was never scrolled stays at the top
+
+**Objective:**
+Reloading a library, or going Back to it, keeps the heading and search box in view.
+
+**Approach:**
+A list opened anew or scrolled to the very top is remembered as that, not as a distance from the grid.
+
+**Tests:**
+Unit tests for going back with the same and more above the grid; reload and Back at three places in all three browsers, for covers and list.
+
+**Risks & Tradeoffs:**
+A list scrolled part of the way past the heading is still remembered as a distance from the grid.
+
+## [2026-12-23] Fix: two browser tests that fail on Linux
+
+**Objective:**
+The browser tests pass where CI runs them, and nothing of the list is cut with other fonts.
+
+**Approach:**
+Find each cause on Linux before changing anything.
+
+**Tests:**
+The two failing tests, unchanged in what they assert, on Linux and macOS.
+
+**Risks & Tradeoffs:**
+Fonts differ between machines; a fit on one proves nothing about another.
+
+## [2026-12-24] Feature: Title and Series columns, and sort indicators
+
+**Objective:**
+The list shows the title and the series as columns of their own, and every header that sorts says so with an indicator. Then, in two later changes, several sorts at once.
+
+**Approach:**
+- A, web only: two columns, drawn triangles (two outlined, or the one solid of the way it is sorted), and a measured status column. Done.
+- B, server: the comics route takes several sorts in order. Done.
+- C, web: a press goes ascending, descending, unsorted, and several columns are sorted at once. Done.
+- D, web: sorting keeps the last rows and the headers on screen, marked busy, and small faults from the review. Done.
+- E, server: the title sorts by what is shown, with migration 0012 (0011 is empty: it held the first rules, and databases of the trial are at it). Done.
+
+**Tests:**
+`web/src/list.test.tsx` for which columns show at which width and what they say; `tests/e2e/list.spec.ts` for nothing cut or overlapping, and the indicator as a browser paints it.
+
+**Risks & Tradeoffs:**
+A phone's rows are one height, so they allow for the longest status beside the sorted date even where no row has it. The server is told one offset from UTC, so a day near a change of clocks can be an hour out.
+
+## [2026-12-23] Fix: the review of the reading rules
+
+**Objective:**
+Reading a finished comic again counts without closing the reader, and no newer place or status is lost on the way.
+
+**Approach:**
+Turning on from page 1 after the end starts a new reading; a counted reading that ends again is finished if the report is known to be newer; an owed end's answer sets the stamp only where it made the record; name the rule's arguments; correct the architecture notes.
+
+**Tests:**
+Reader tests for what does and does not start a new reading, rule tests for the repeat, and the reviewer's random tests again.
+
+**Risks & Tradeoffs:**
+The server can't tell a late repeat from another tab from a real end, so it leaves those.
+
+## [2026-12-23] Fix: the review of the list
+
+**Objective:**
+The list's two sorts read apart, nothing of a problem is cut, and keys and focus behave.
+
+**Approach:**
+"Title / Series" with only the one in use dark and said to sort; a page is the rows free of the header; focus returns to a header only if nothing has it; a narrow row puts the date under the status when both don't fit; wider date columns.
+
+**Tests:**
+Unit tests for the header, paging and focus; browser tests for paging, cutting at several widths with long dates, and the header's outlines.
+
+**Risks & Tradeoffs:**
+Narrow rows are a little taller.
+
+## [2026-12-25] Fix: Review comments on the pull requests
+
+**Objective:**
+Answer the review comments on the pull requests, each fix in the pull request whose comment it answers.
+
+**Approach:**
+Check each comment against the newest code. Where it holds, a failing test and then the smallest fix, written for the code of its own pull request and carried up through the ones above.
+
+**Tests:**
+A test for each fix that needs one; every pull request's lint, type checks and web tests; the full Python suite at the heads where the parts of the stack end.
+
+**Risks & Tradeoffs:**
+A fix carried up can be lost or changed where a later pull request rewrites the same code, so the top is compared with the fixes made there and reviewed.
+
+## [2026-12-25] Feature: Version numbers and releases
+
+**Objective:**
+Releases have SemVer numbers, starting with 0.1.0 as the first release to main. One number, in `pyproject.toml`, feeds what the app shows, the image label, the Git tag and a changelog.
+
+**Approach:**
+Two branches. `feature/app-version`: a signed-in `GET /api/about` gives the version, the foot of the home page shows it, `web/package.json` drops its own number, and the Dockerfile's default follows `pyproject.toml`. `feature/changelog`: `CHANGELOG.md` for people who run Tankobox, the steps of a release in `CONTRIBUTING.md`, and where to see the version in the README.
+
+**Tests:**
+The API signed in and signed out; the home page with the version and with a failed request; that the Dockerfile, `uv.lock` and the changelog agree with `pyproject.toml`; the image's label in the container test.
+
+**Risks & Tradeoffs:**
+The number is written in three files, and a test keeps them equal. The version is not public, so a visitor who has not signed in can't read it.
+
+## [2026-12-25] Feature: Get ready for the first official release
+
+**Objective:**
+Before 0.1.0 goes to `main`, the project has what people expect of a public release: a licence, a complete README with a roadmap, an up-to-date contributing guide, and an image they can pull instead of building one (issues #102 and #103).
+
+**Approach:**
+Three small pull requests. `feature/publish-image`: a workflow that builds, tests and publishes the image to GitHub's container registry when a release is tagged. `feature/readme`: the README rewritten around that image, with the longer instructions moved to a user guide, and a roadmap from the epics. The licence is Rick's choice, and gets its own.
+
+**Tests:**
+The workflow is checked with `actionlint`, and its push, pull, test, join and tag steps were run against a registry on one Mac. The compose example must name the current version. The container test runs against the image that is published, before it gets a tag.
+
+**Risks & Tradeoffs:**
+The workflow first runs for real when 0.1.0 is tagged. An image that fails its tests gets no tag, and `latest` moves only once the image is signed. The first package is private until it is made public by hand. The signing step can only be tried on GitHub.

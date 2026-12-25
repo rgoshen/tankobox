@@ -1,0 +1,86 @@
+[project]
+name = "tankobox"
+version = "0.1.0"
+description = "Self-hosted web app for organizing and reading comics and manga"
+readme = "README.md"
+license = "AGPL-3.0-only"
+license-files = ["LICENSE"]
+requires-python = ">=3.14,<3.15"
+dependencies = [
+    "alembic>=1.20.1",
+    "argon2-cffi>=25.1.0",
+    "fastapi>=0.168.4",
+    "pillow>=13.0.0",
+    "py7zr==1.1.4",
+    "pydantic>=2.14.4",
+    "pydantic-settings>=2.16.4",
+    "pypdfium2>=5.16.0",
+    "rarfile==4.5",
+    "sqlalchemy>=2.1",
+    "uvicorn>=0.58.0",
+]
+
+[project.scripts]
+tankobox = "tankobox.cli:main"
+
+[build-system]
+requires = ["hatchling==1.33.0"]
+build-backend = "hatchling.build"
+
+# Name what goes in, so private files beside the code can never be packaged.
+[tool.hatch.build.targets.sdist]
+only-include = ["src", "tests", "migrations", "README.md", "pyproject.toml", "uv.lock"]
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/tankobox"]
+
+# The migrations sit beside src in the repository and inside the package when installed.
+[tool.hatch.build.targets.wheel.force-include]
+migrations = "tankobox/migrations"
+
+[tool.alembic]
+script_location = "%(here)s/migrations"
+
+[tool.ruff]
+line-length = 100
+src = ["src", "tests"]
+# Only our own code. Markdown is left out because ruff would rewrite the planning documents,
+# and the other folders at the top of the repository hold private or throwaway files.
+include = ["pyproject.toml", "src/**/*.py", "tests/**/*.py", "migrations/**/*.py"]
+# "./data" is the private folder at the top of the repository, not tests/data.
+extend-exclude = ["./data", "spikes"]
+
+[tool.ruff.lint]
+select = ["E", "W", "F", "I", "UP", "B", "SIM", "PTH", "N", "RUF"]
+
+[tool.mypy]
+files = ["src"]
+python_version = "3.14"
+strict = true
+plugins = ["pydantic.mypy"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+norecursedirs = [".*", "build", "data", "dist", "node_modules", "spikes"]
+addopts = ["--strict-markers", "--strict-config"]
+filterwarnings = ["error"]
+markers = ["slow: tests that take a long time, such as scale tests"]
+
+[tool.coverage.run]
+branch = true
+source = ["tankobox"]
+
+[tool.coverage.report]
+show_missing = true
+fail_under = 80
+
+[dependency-groups]
+dev = [
+    "httpx2>=2.18.1",
+    "hypothesis>=6.177.3",
+    "mypy>=2.5.0",
+    "pip-audit>=2.10.1",
+    "pytest>=9.2.0",
+    "pytest-cov>=7.1.0",
+    "ruff>=0.17.8",
+]
