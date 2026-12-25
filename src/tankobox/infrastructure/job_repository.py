@@ -235,9 +235,11 @@ class SqliteJobItems:
     def __init__(self, session: Session) -> None:
         self._session = session
 
-    def record(self, job_id: int, item: str, reason: str) -> None:
-        self._session.execute(delete(JobItem).where(JobItem.job_id == job_id, JobItem.item == item))
-        self._session.add(JobItem(job_id=job_id, item=item, reason=reason))
+    def record(self, job: Job, item: str, reason: str) -> None:
+        if self._session.scalar(select(JobRow.id).where(*_claimed_by(job))) is None:
+            return
+        self._session.execute(delete(JobItem).where(JobItem.job_id == job.id, JobItem.item == item))
+        self._session.add(JobItem(job_id=job.id, item=item, reason=reason))
         self._session.flush()
 
     def any(self, job_id: int) -> bool:

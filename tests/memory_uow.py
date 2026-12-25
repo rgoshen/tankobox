@@ -352,8 +352,12 @@ class _JobItems:
     def __init__(self, transaction: _Transaction) -> None:
         self._transaction = transaction
 
-    def record(self, job_id: int, item: str, reason: str) -> None:
-        items = self._transaction.change().job_items.setdefault(job_id, {})
+    def record(self, job: Job, item: str, reason: str) -> None:
+        data = self._transaction.change()
+        row = data.jobs.get(job.id)
+        if row is None or not _is_claim(row.job, job):
+            return
+        items = data.job_items.setdefault(job.id, {})
         items.pop(item, None)
         items[item] = reason
 

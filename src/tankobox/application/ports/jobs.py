@@ -152,8 +152,10 @@ class JobRepository(Protocol):
 class JobItemRepository(Protocol):
     """What jobs could not do, and why."""
 
-    def record(self, job_id: int, item: str, reason: str) -> None:
-        """Replaces any earlier record of the item."""
+    def record(self, job: Job, item: str, reason: str) -> None:
+        """Replaces any earlier record of the item. Does nothing unless this claim is current,
+        whatever the job's state.
+        """
 
     def any(self, job_id: int) -> bool: ...
 

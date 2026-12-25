@@ -1,5 +1,19 @@
 # Summary
 
+## [2026-12-25 00:13] Commit Summary
+
+**Change Type:** Refactor
+**Scope:** job queue ports
+
+**Summary:**
+Recording a failed item takes the claim, and the repository records only while it is current.
+
+**Rationale:**
+The decision record keeps a conditional write inside one method, so no caller can read and then write.
+
+**References:**
+- TODO.md: Review comments on the pull requests
+
 ## [2026-12-22 22:30] Commit Summary
 
 **Change Type:** Refactor

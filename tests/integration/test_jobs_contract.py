@@ -127,6 +127,26 @@ def test_only_the_latest_claim_is_held(uow: Uow) -> None:
         assert repos.jobs.is_running(new)
 
 
+def test_an_outdated_claim_records_no_failed_item(uow: Uow) -> None:
+    job_id = add(uow)
+    old = claim(uow)
+    with uow.write() as repos:
+        repos.job_items.record(old, "a.cbz", "damaged")
+        repos.jobs.release(old)
+    new = claim(uow, worker_id="other")
+
+    with uow.write() as repos:
+        repos.job_items.record(old, "a.cbz", "late")
+        repos.job_items.record(old, "b.cbz", "late")
+    with uow.read() as repos:
+        assert repos.job_items.of_job(job_id) == [("a.cbz", "damaged")]
+
+    with uow.write() as repos:
+        repos.job_items.record(new, "b.cbz", "damaged")
+    with uow.read() as repos:
+        assert repos.job_items.of_job(job_id) == [("a.cbz", "damaged"), ("b.cbz", "damaged")]
+
+
 def test_releasing_queues_a_running_job_without_using_an_attempt(uow: Uow) -> None:
     job_id = add(uow)
     job = claim(uow)
@@ -194,7 +214,7 @@ def test_the_oldest_queued_jobs_of_a_kind_are_dropped_with_their_failures(uow: U
     released = add(uow, "cover")
     job = claim(uow)
     with uow.write() as repos:
-        repos.job_items.record(job.id, "a.cbz", "damaged")
+        repos.job_items.record(job, "a.cbz", "damaged")
         repos.jobs.release(job)
     other = add(uow, "scan")
     kept = [add(uow, "cover"), add(uow, "cover")]
@@ -215,8 +235,8 @@ def test_the_newest_jobs_are_summarised_newest_first(uow: Uow) -> None:
     newest = add(uow, "cover", Lane.LONG)
     job = claim(uow)
     with uow.write() as repos:
-        repos.job_items.record(job.id, "a.cbz", "damaged")
-        repos.job_items.record(job.id, "b.cbz", "damaged")
+        repos.job_items.record(job, "a.cbz", "damaged")
+        repos.job_items.record(job, "b.cbz", "damaged")
 
     assert [s.id for s in summaries(uow, 1)] == [newest]
     # Every unfinished one too, once anything else is asked for.
@@ -324,11 +344,12 @@ def test_a_heartbeat_keeps_a_claim_from_going_stale(uow: Uow) -> None:
 
 def test_a_failed_item_is_listed_once_in_the_order_reported(uow: Uow) -> None:
     job_id, other = add(uow), add(uow)
+    job, second = claim(uow), claim(uow)
     with uow.write() as repos:
         assert not repos.job_items.any(job_id)
         for item, reason in (("a", "first"), ("b", "second"), ("a", "third")):
-            repos.job_items.record(job_id, item, reason)
-        repos.job_items.record(other, "c", "fourth")
+            repos.job_items.record(job, item, reason)
+        repos.job_items.record(second, "c", "fourth")
 
     with uow.read() as repos:
         assert repos.job_items.any(job_id)
