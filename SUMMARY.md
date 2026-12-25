@@ -1,5 +1,64 @@
 # Summary
 
+## [2026-12-25 00:12] Commit Summary
+
+**Change Type:** Fix
+**Scope:** web
+
+**Summary:**
+Every answer also sends X-Frame-Options: DENY.
+
+**Rationale:**
+For browsers that do not know the content security policy's frame-ancestors.
+
+**Bug Fix Context (if applicable):**
+Framing was refused by frame-ancestors only.
+
+**References:**
+- TODO.md: Review comments on the pull requests
+
+## [2026-12-22 21:26] Commit Summary
+
+**Change Type:** Fix
+**Scope:** web
+
+**Summary:**
+A return path that can't be parsed, such as //, now leads to the start.
+
+**Rationale:**
+new URL threw after sign-in had succeeded, which left the person on the login page.
+
+**References:**
+- TODO.md: Part B first usable version, plan Task 14
+
+## [2026-12-22 21:26] Commit Summary
+
+**Change Type:** Fix
+**Scope:** web
+
+**Summary:**
+A missing file under /assets/ is a 404 that is not kept, also for a request that accepts HTML.
+
+**Rationale:**
+The app page was answered in its place and marked immutable for a year, so a browser would keep it as that script.
+
+**References:**
+- TODO.md: Part B first usable version, plan Task 14
+
+## [2026-12-22 21:07] Commit Summary
+
+**Change Type:** Feature
+**Scope:** web
+
+**Summary:**
+Set up the React app in web/: api() with error codes, retry of a locked database and safe return paths, generated API types, theme colours with contrast checks, and CI for lint, types, tests, build and audit. FastAPI serves web/dist with a long cache for hashed assets only, keeps unknown /api paths as JSON 404s, and starts with a warning when the app is not built.
+
+**Rationale:**
+Few dependencies, pinned and at least a week old. TypeScript 5.9 because openapi-typescript and typescript-eslint do not take 7 yet. No eslint-plugin-jsx-a11y: it does not take ESLint 10, and axe checks cover the screens.
+
+**References:**
+- TODO.md: Part B first usable version, plan Task 14
+
 ## [2026-12-22 21:37] Commit Summary
 
 **Change Type:** Fix

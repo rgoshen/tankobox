@@ -20,6 +20,8 @@ class Settings(BaseSettings):
     config_dir: Path = Path("/config")
     libraries_dir: Path = Path("/libraries")
     output_dir: Path = Path("/output")
+    # The built web app. This is where ``pnpm --dir web build`` leaves it in a checkout.
+    web_dir: Path = Path(__file__).parents[2] / "web" / "dist"
     port: int = Field(default=8080, ge=1, le=65535)
     scan_interval_minutes: int = Field(default=60, ge=1)
     # Addresses or networks separated by commas, or a JSON list.

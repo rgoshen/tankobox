@@ -44,10 +44,14 @@ uv export --locked --all-groups --no-emit-project --format requirements-txt -o /
   uv run pip-audit --require-hashes --disable-pip -r /tmp/reqs.txt \
     --ignore-vuln GHSA-rr9w-vmjp-9cg9                        # dependency audit, as CI runs it
 
-# Web app (planned, from Task 14)
+# Web app (Node and pnpm versions are pinned in web/package.json)
+pnpm --dir web install --frozen-lockfile
 pnpm --dir web test --run
 pnpm --dir web lint
-pnpm --dir web build
+pnpm --dir web typecheck
+pnpm --dir web build                                        # to web/dist, which the server serves
+pnpm --dir web gen:api                                      # after changing the API; check:api in CI
+pnpm --dir web dev                                          # proxies /api to port 8080
 
 # Container and end-to-end (planned, from Tasks 17 and 18)
 bash tests/e2e/test_container.sh
@@ -64,7 +68,7 @@ The scanner calls `catalog.reindex` in the transaction that changes a comic's fi
 
 One Python codebase (`src/tankobox/`) runs as two processes, started by `tankobox serve`:
 
-- **web:** FastAPI, serving the API and the built React app from `web/dist`.
+- **web:** FastAPI, serving the API and the built React app from `web/dist` (`TANKOBOX_WEB_DIR`).
 - **worker:** scans, thumbnails and other jobs, with one thread per lane (interactive, scan, long) so slow work never blocks what the user is looking at.
 
 They communicate only through one SQLite database (WAL mode) in `/config`, which also holds the job queue. There is no Redis or other service.
@@ -112,3 +116,7 @@ Two interfaces keep the rest of the code independent of where and how comics are
 **Web app**
 
 - UI text lives in `web/src/strings.ts`. API types are generated from FastAPI's schema with `openapi-typescript`, and CI fails if they are out of date.
+- Call the server only through `api()` (`web/src/api.ts`): it adds the header, retries a locked database and handles sign-out.
+- Colours are tokens in `web/src/theme.css`, checked for contrast by a test. The theme follows the system, so no script runs before the page is drawn.
+- The content security policy allows nothing from another host and no inline script. Fonts are bundled.
+- Dependencies must be a week old (`web/pnpm-workspace.yaml`), and none may run an install script.

@@ -1,0 +1,37 @@
+/* Colours. Each pair used for text is checked for contrast in theme.test.ts. */
+:root {
+  color-scheme: light dark;
+  --paper: #f3f4fa;
+  --surface: #ffffff;
+  --ink: #161a36;
+  --ink-soft: #474d70;
+  /* Card edges are decoration; control edges are what show a control is there. */
+  --line: #d3d6e8;
+  --edge: #6b7094;
+  --action: #2b3fd0;
+  --on-action: #ffffff;
+  /* The obi: the band that says a library needs attention. */
+  --obi: #ffc93c;
+  --on-obi: #161a36;
+  --danger: #a11d33;
+  --on-danger: #ffffff;
+  --spine-comics: #2b3fd0;
+  --spine-manga: #b4235f;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --paper: #10132a;
+    --surface: #1a1e3b;
+    --ink: #eef0fc;
+    --ink-soft: #b6bbdc;
+    --line: #343a66;
+    --edge: #7d84b4;
+    --action: #a9b5ff;
+    --on-action: #10132a;
+    --danger: #ff9dac;
+    --on-danger: #10132a;
+    --spine-comics: #8d9cff;
+    --spine-manga: #f27bab;
+  }
+}
