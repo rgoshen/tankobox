@@ -69,7 +69,7 @@ RAR tests need `unar` installed, and JPEG XL tests need `djxl` and `jxlinfo` (li
 
 Database changes go in a new migration under `migrations/versions/`, and `infrastructure/tables.py` must match it (`test_models_match_migrations` checks). The schema is only ever changed through `upgrade()`, which runs all pending migrations in one transaction. The `comic_search` and `comic_search_trigram` FTS5 tables have no model.
 
-A comic's search rows are written in the transaction that changes its fields or path: the scanner through `search_index.write`, anything else through `catalog.reindex`. A trigger removes a comic's index rows with it. Comic and library ids are never used again (`AUTOINCREMENT`). A migration that rebuilds either table must keep that, and one that rebuilds `comic` must create the trigger again. `domain/search.py` folds both what is indexed and what is asked for; changing it needs a migration that reindexes.
+A comic's search rows are written in the transaction that changes its fields or path: the scanner through `search_index.write`, anything else through `catalog.reindex`. A trigger removes a comic's index rows with it. Comic and library ids are never used again (`AUTOINCREMENT`). A migration that rebuilds either table must keep that, and one that rebuilds `comic` must create the trigger again. `domain/search.py` folds both what is indexed and what is asked for; changing it needs a migration that reindexes. It also makes the stored sort keys, where the title key follows what `web/src/names.ts` shows (title, or else series and place, or else file name); changing those needs a migration that works them out again.
 
 ## Architecture
 

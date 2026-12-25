@@ -1969,6 +1969,28 @@ def test_a_scan_keeps_no_search_text_once_it_is_written(
     assert max(len(documents._made) for documents in made) <= 2
 
 
+def test_a_scan_writes_the_title_keys_that_the_upgrade_does(env: Env) -> None:
+    book(env.root / "z1.cbz", 1, comicinfo=info(Title="Titled", Series="Saga", Number="1"))
+    book(env.root / "z2.cbz", 2, comicinfo=info(Series="Saga", Volume="1", Number="2"))
+    book(env.root / "z3.cbz", 3)
+    book(env.root / "z4.cbz", 4, comicinfo=info(Series="Saga", Volume="Book 1", Number="Annual 2"))
+    env.scan()
+
+    def keys() -> dict[str, str]:
+        return {path: comic.title_sort for path, comic in env.comics().items()}
+
+    scanned = keys()
+    assert scanned["z2.cbz"].startswith("saga\x01")
+    # As a database of revision 0010 had them: by title, or else file name. Only the keys
+    # differ, so the revision is all there is to put back.
+    with env.engine.begin() as connection:
+        connection.exec_driver_sql("UPDATE comic SET title_sort = 'old'")
+        connection.exec_driver_sql("UPDATE alembic_version SET version_num = '0010'")
+    upgrade(env.engine)
+
+    assert keys() == scanned
+
+
 @pytest.mark.skipif(os.geteuid() == 0, reason="root may read it all the same")
 def test_a_scan_draws_again_a_cover_it_may_not_read(env: Env) -> None:
     book(env.root / "a.cbz", 1)

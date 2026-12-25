@@ -1,5 +1,57 @@
 # Summary
 
+## [2026-12-25 12:58] Commit Summary
+
+**Change Type:** Fix
+**Scope:** title sort
+
+**Summary:**
+A volume is sorted by all it says before the number is looked at, and files that differ only by extension sort by it. The rules move from migration 0011, now empty, to 0012, which works every title key out again.
+
+**Rationale:**
+The file's name is compared without its extension first, and whole after that: as a dot sorts after a space, the whole name alone would put "Saga 2.cbz" before "Saga.cbz". 0011 is kept, empty, and not changed in place, as the trial's database has already run it and would have kept its old keys.
+
+**Bug Fix Context (if applicable):**
+Both numbers came before either text, so "Annual 2" number 1 sorted before "Annual 1" number 2. "same.cbz" and "same.pdf" had one key and were ordered by id.
+
+**References:**
+- TODO.md: Title and Series columns, and sort indicators
+- PR 75, review comments
+
+## [2026-12-24 13:15] Commit Summary
+
+**Change Type:** Fix
+**Scope:** title sort
+
+**Summary:**
+Volumes and numbers that read the same as numbers, or not at all, are now ordered by their text before the file's name, in the scanner's rule and in migration 0011. A comment reflowed.
+
+**Rationale:**
+0011 has not been run outside tests, so it is changed rather than followed by another.
+
+**Bug Fix Context (if applicable):**
+"Annual 1" and "Annual 2", or "1A" and "1B", tied, so the file's name alone ordered them.
+
+**References:**
+- TODO.md: Title and Series columns, and sort indicators
+
+## [2026-12-24 12:53] Commit Summary
+
+**Change Type:** Fix
+**Scope:** title sort
+
+**Summary:**
+A sort by title follows the title that is shown: a comic's own, or else its series with volume and number, or else its file's name. Migration 0011 works the stored keys out again for every comic, missing ones too (0.12 s for 20,000 on the development machine).
+
+**Rationale:**
+The key is one string: the series, then volume and number in a form that sorts as numbers do, then the file's name to part those alike. The file's name keeps the series order of comics with no number as it was.
+
+**Bug Fix Context (if applicable):**
+A comic without a title of its own is shown by its series and was sorted by its file's name, so a file named late in the alphabet sorted late under a series that begins with A.
+
+**References:**
+- TODO.md: Title and Series columns, and sort indicators
+
 ## [2026-12-25 00:32] Commit Summary
 
 **Change Type:** Fix

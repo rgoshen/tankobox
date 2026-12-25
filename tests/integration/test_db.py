@@ -2,6 +2,7 @@ import shutil
 import time
 from datetime import UTC, datetime, timedelta, timezone
 from pathlib import Path
+from typing import Any
 
 import pytest
 from alembic import command
@@ -21,6 +22,7 @@ from tankobox.domain.comic import (
     LibraryType,
     Source,
 )
+from tankobox.domain.search import sort_keys
 from tankobox.infrastructure import db
 from tankobox.infrastructure.db import upgrade
 from tankobox.infrastructure.tables import (
@@ -252,7 +254,10 @@ def test_comics_already_scanned_are_indexed_quickly(engine: Engine) -> None:
         match = "SELECT count(*) FROM comic_search_trigram WHERE text LIKE '%巨人%'"
         assert scalar(match) == 20000
         assert scalar("SELECT series_sort FROM comic WHERE id = 7") == "serie 進撃の巨人"
-        assert scalar("SELECT title_sort FROM comic WHERE id = 7") == "file 0000000007"
+        # Shown by its series, and sorted so, with the file's name to part those alike.
+        assert str(scalar("SELECT title_sort FROM comic WHERE id = 7")).startswith(
+            "serie 進撃の巨人\x01"
+        )
 
 
 def test_the_search_migration_does_not_change_with_the_code(
@@ -331,6 +336,13 @@ def snapshot(engine: Engine) -> dict[str, object]:
     return rows
 
 
+def without_title_keys(rows: dict[str, object]) -> dict[str, object]:
+    """A later migration works the title keys out again; all else is as it was."""
+    comics: list[Any] = rows["comic"]  # type: ignore[assignment]
+    kept = [{k: v for k, v in row._mapping.items() if k != "title_sort"} for row in comics]
+    return {**rows, "comic": kept}
+
+
 def test_ids_are_never_used_again_after_the_upgrade(engine: Engine) -> None:
     fill_at_0007(engine)
     before = snapshot(engine)
@@ -341,7 +353,7 @@ def test_ids_are_never_used_again_after_the_upgrade(engine: Engine) -> None:
     after = snapshot(engine)
     progress: list[tuple[object, ...]] = after["reading_progress"]  # type: ignore[assignment]
     after["reading_progress"] = [row[:6] for row in progress]
-    assert after == before
+    assert without_title_keys(after) == without_title_keys(before)
     with engine.begin() as connection:
         assert connection.exec_driver_sql("PRAGMA foreign_key_check").all() == []
         add_library = (
@@ -419,7 +431,7 @@ def test_progress_already_saved_is_given_the_time_it_was_last_read(engine: Engin
         (3, 0, 1, "2026-03-04 05:06:07.000000", None, None, "2026-03-04 05:06:07.000000", 0),
     ]
     del before["reading_progress"]
-    assert after == before
+    assert without_title_keys(after) == without_title_keys(before)
 
 
 def test_each_comic_already_finished_is_given_one_read(engine: Engine) -> None:
@@ -462,7 +474,7 @@ def add_migration(monkeypatch: pytest.MonkeyPatch, tmp_path: Path, body: str) ->
         "import sqlalchemy as sa\n"
         "from alembic import op\n"
         'revision = "9999"\n'
-        'down_revision = "0010"\n'
+        'down_revision = "0012"\n'
         "branch_labels = depends_on = None\n"
         f"def upgrade():\n{body}"
     )
@@ -528,7 +540,7 @@ def test_a_failed_upgrade_changes_nothing(
 
     assert "half_done" not in inspect(engine).get_table_names()
     with engine.connect() as c:
-        assert c.exec_driver_sql("SELECT version_num FROM alembic_version").scalar() == "0010"
+        assert c.exec_driver_sql("SELECT version_num FROM alembic_version").scalar() == "0012"
         assert c.exec_driver_sql("SELECT count(*) FROM job_item").scalar() == 0
 
 
@@ -561,3 +573,101 @@ def test_the_ids_migration_writes_the_sequence_with_bound_parameters(engine: Eng
     for statement in statements:
         assert "?" in statement
         assert "'comic'" not in statement and "'library'" not in statement
+
+
+def library_of_revision(engine: Engine, revision: str) -> None:
+    migrate_to(engine, revision)
+    with engine.begin() as connection:
+        connection.exec_driver_sql(
+            "INSERT INTO library (id, name, type, location, root_path, status, writable,"
+            " pending_missing) VALUES (1, 'L', 'comics', 'local', '', 'online', 0, 0)"
+        )
+
+
+# A database made while 0011 still held the rules has keys of its first ones.
+@pytest.mark.parametrize("revision", ["0010", "0011"])
+def test_the_title_keys_are_worked_out_again(engine: Engine, revision: str) -> None:
+    library_of_revision(engine, revision)
+    comics: list[tuple[str, str, dict[str, str]]] = [
+        ("z1.cbz", "present", {"Title": "Part 10", "Series": "Zed"}),
+        ("z2.cbz", "present", {"Series": "Ängel 2", "Volume": "1", "Number": "1½"}),
+        ("z3.cbz", "missing", {"Series": "Ängel 2", "Number": "-1"}),
+        ("/4/dir/Name 3.cbz", "missing", {"Number": "3"}),
+        ("A folder v1.5", "unreadable", {}),
+        ("b.cbz", "present", {"Series": "Saga", "Number": "Annual 1"}),
+        ("a.cbz", "present", {"Series": "Saga", "Number": "Annual 2"}),
+        ("c.cbz", "present", {"Series": "Saga", "Volume": "Book 1", "Number": "1B"}),
+        ("d.cbz", "present", {"Series": "Saga", "Volume": "Annual 2", "Number": "1"}),
+        ("same.cbz", "present", {}),
+        ("same.pdf", "present", {}),
+    ]
+    with engine.begin() as connection:
+        for comic_id, (path, status, fields) in enumerate(comics, 1):
+            connection.exec_driver_sql(
+                "INSERT INTO comic (id, library_id, relative_path, disk_path, format, size,"
+                " mtime_ns, file_status, added_at, series_sort, volume_sort, number_sort,"
+                " title_sort) VALUES (?, 1, ?, 'x', 'cbz', 1, 1, ?, '2026-01-01 00:00:00',"
+                " 'kept', 7, 8, 'old')",
+                (comic_id, path, status),
+            )
+            for name, value in fields.items():
+                connection.exec_driver_sql(
+                    "INSERT INTO comic_field VALUES (?, ?, ?, 2, 0)", (comic_id, name, value)
+                )
+    others = (
+        "SELECT id, relative_path, file_status, series_sort, volume_sort, number_sort"
+        " FROM comic ORDER BY id"
+    )
+    with engine.connect() as connection:
+        before = connection.exec_driver_sql(others).all()
+
+    upgrade(engine)
+
+    with engine.connect() as connection:
+        keys = connection.exec_driver_sql("SELECT title_sort FROM comic ORDER BY id").scalars()
+        # As a scan would write them now.
+        assert list(keys) == [sort_keys(fields, path)[3] for path, _, fields in comics]
+        assert connection.exec_driver_sql(others).all() == before
+
+
+def test_the_title_migration_does_not_change_with_the_code(
+    engine: Engine, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    library_of_revision(engine, "0010")
+    with engine.begin() as connection:
+        connection.exec_driver_sql(
+            "INSERT INTO comic (id, library_id, relative_path, disk_path, format, size,"
+            " mtime_ns, file_status, added_at)"
+            " VALUES (1, 1, 'Saga 001.cbz', 'x', 'cbz', 1, 1, 'present', '2026-01-01 00:00:00')"
+        )
+    monkeypatch.setattr(search, "fold", lambda text: "changed")
+
+    upgrade(engine)
+
+    with engine.connect() as connection:
+        query = "SELECT title_sort FROM comic"
+        assert connection.exec_driver_sql(query).scalar() == (
+            "saga 0000000001\x01saga 0000000001.cbz"
+        )
+
+
+def test_title_keys_of_a_large_library_are_worked_out_quickly(engine: Engine) -> None:
+    library_of_revision(engine, "0010")
+    with engine.begin() as connection:
+        connection.exec_driver_sql(
+            "WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM n WHERE i < 20000)"
+            " INSERT INTO comic (id, library_id, relative_path, disk_path, format, size,"
+            " mtime_ns, file_status, added_at)"
+            " SELECT i, 1, 'file ' || i || '.cbz', 'x', 'cbz', 1, 1, 'present',"
+            " '2026-01-01 00:00:00' FROM n"
+        )
+        for name, value in (("Series", "'Sérié 進撃の巨人'"), ("Volume", "'2'"), ("Number", "id")):
+            connection.exec_driver_sql(
+                f"INSERT INTO comic_field SELECT id, '{name}', {value}, 2, 0 FROM comic"
+            )
+
+    started = time.monotonic()
+    upgrade(engine)
+
+    print(f"20,000 title keys: {time.monotonic() - started:.2f} s")
+    assert time.monotonic() - started < 20

@@ -29,9 +29,10 @@ interface Names {
   numbering?: string
 }
 
-/** Its own title, or else its place in its series, or else its file's name. The second line
- * is that place, under a title. The series is what a column beside the title says: the place,
- * or only the series' name where the title says the place already. */
+/** Its own title, or else its place in its series, or else its file's name. The server sorts
+ * by title in the same three steps (`sort_keys` in `domain/search.py`): keep them in step.
+ * The second line is that place, under a title. The series is what a column beside the title
+ * says: the place, or only the series' name where the title says the place already. */
 export function names(comic: Named, manga: boolean): Names {
   const numbering = numbers(comic, manga) || undefined
   const within = [comic.series, numbering].filter(Boolean).join(' ')
