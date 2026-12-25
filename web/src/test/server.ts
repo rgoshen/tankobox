@@ -76,6 +76,7 @@ export function comic(changes: Partial<Comic> = {}): Comic {
     fingerprint: `f${id}`,
     reading_direction: 'ltr',
     progress: null,
+    added_at: '2026-03-04T12:00:00Z',
     ...changes,
   }
 }

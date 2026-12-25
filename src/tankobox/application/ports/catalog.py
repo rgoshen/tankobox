@@ -21,6 +21,7 @@ class ListedComic:
     fingerprint: str | None
     library_type: LibraryType
     progress: ProgressRecord | None
+    added_at: datetime
     # Those of the asked-for fields that it has.
     fields: Mapping[str, str]
 

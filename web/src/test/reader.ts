@@ -41,7 +41,7 @@ export function withPages({ comic, type = 'comics', wide = [] }: Options = {}) {
     const progress = {
       page,
       finished: finished ?? (!!was?.finished || page === count - 1),
-      last_read_at: '2026-05-01T00:00:00Z',
+      status_changed_at: null, last_read_at: '2026-05-01T00:00:00Z',
     }
     state.comic = { ...state.comic, progress }
     return json(progress)

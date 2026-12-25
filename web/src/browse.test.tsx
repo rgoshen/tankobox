@@ -211,12 +211,24 @@ test('a list opened anew starts at the top', async () => {
   await waitFor(() => expect(window.scrollY).toBe(0))
 })
 
+test('comics can be sorted by when their status changed, newest first', async () => {
+  const server = shelf(many(3))
+  const { user, history } = renderApp('/libraries/1')
+  await link(/Comic 1$/)
+
+  await user.selectOptions(screen.getByLabelText('Sort by'), 'Status changed')
+
+  await waitFor(() => expect(server.asked('/api/comics').at(-1)?.get('sort')).toBe('status_changed'))
+  expect(history.location.search).toContain('sort=status_changed')
+  expect(screen.getByLabelText('Order')).toHaveDisplayValue('Newest first')
+})
+
 test('missing and unreadable comics show a text label and reason', async () => {
   shelf([
     comic({ id: 1, file_status: 'missing' }),
     comic({ id: 2, file_status: 'unreadable', fingerprint: null }),
-    comic({ id: 3, progress: { page: 4, finished: false, last_read_at: '2026-01-01T00:00:00Z' } }),
-    comic({ id: 4, progress: { page: 19, finished: true, last_read_at: '2026-01-01T00:00:00Z' } }),
+    comic({ id: 3, progress: { page: 4, finished: false, status_changed_at: null, last_read_at: '2026-01-01T00:00:00Z' } }),
+    comic({ id: 4, progress: { page: 19, finished: true, status_changed_at: null, last_read_at: '2026-01-01T00:00:00Z' } }),
   ])
   renderApp('/libraries/1')
 
@@ -512,7 +524,7 @@ test('a first page that could not be fetched can be tried again', async () => {
   await link(/Comic 2/)
 })
 
-const read = { page: 19, finished: true, last_read_at: '2026-01-01T00:00:00Z' }
+const read = { page: 19, finished: true, status_changed_at: null, last_read_at: '2026-01-01T00:00:00Z' }
 const inSeries = () => [
   comic({ id: 1, series: 'Saga', number: '1', title: null, progress: read }),
   comic({ id: 2, series: 'Saga', number: '2', title: null }),

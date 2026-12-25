@@ -178,6 +178,7 @@ class ReadingProgress(Base):
     last_page: Mapped[int] = mapped_column(default=0)
     finished: Mapped[bool] = mapped_column(default=False)
     last_read_at: Mapped[datetime]
+    status_changed_at: Mapped[datetime | None]
     # Which reader last reported, and its count of reports, so that a late one can be told.
     reader: Mapped[str | None]
     sequence: Mapped[int | None] = mapped_column(BigInteger)

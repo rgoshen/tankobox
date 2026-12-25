@@ -16,7 +16,7 @@ from tankobox.infrastructure.tables import Comic, ComicField, Library
 from tankobox.infrastructure.unit_of_work import SqliteUnitOfWork
 
 NOW = datetime(2026, 1, 1, tzinfo=UTC)
-RECORD = ProgressRecord(2, False, NOW, "tab", 1)
+RECORD = ProgressRecord(2, False, NOW, "tab", 1, NOW)
 
 
 @pytest.fixture

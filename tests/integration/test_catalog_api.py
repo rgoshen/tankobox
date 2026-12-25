@@ -5,6 +5,7 @@ import sqlite3
 import threading
 import unicodedata
 from collections.abc import Iterator
+from datetime import datetime, timedelta
 from functools import partial
 from pathlib import Path
 from typing import Any
@@ -186,6 +187,24 @@ def test_title_added_and_last_read_sorts(api: Catalog) -> None:
     assert api.names(sort="last_read", order="asc") == ["b.cbz", "a.cbz", "d.cbz", "c.cbz"]
 
 
+def test_status_changed_sort(api: Catalog) -> None:
+    for name in "abcd":
+        api.add(f"{name}.cbz", pages=5)
+    api.scan()
+    api.progress("b.cbz", 1)
+    api.progress("a.cbz", 1)
+    # Another page of b moves when it was last read, and not when its status changed.
+    changed = api.progress("b.cbz", 2)["status_changed_at"]
+
+    assert api.names(sort="status_changed") == ["a.cbz", "b.cbz", "c.cbz", "d.cbz"]
+    assert api.names(sort="status_changed", order="asc") == ["b.cbz", "a.cbz", "c.cbz", "d.cbz"]
+    assert api.names(sort="last_read")[:2] == ["b.cbz", "a.cbz"]
+
+    read = api.progress("b.cbz", 0, finished=True)
+    assert read["status_changed_at"] > changed
+    assert api.names(sort="status_changed")[0] == "b.cbz"
+
+
 def test_paging_is_stable_over_ties(api: Catalog) -> None:
     for name in "abcde":
         api.add(f"{name}.cbz", Series="Same", Title="Same")
@@ -337,8 +356,12 @@ def test_an_item_has_what_a_grid_cell_needs_from_a_fixed_number_of_queries(api: 
             "page": 1,
             "finished": False,
             "last_read_at": item["progress"]["last_read_at"],
+            "status_changed_at": item["progress"]["status_changed_at"],
         },
+        "added_at": item["added_at"],
     }
+    for time in (item["added_at"], item["progress"]["status_changed_at"]):
+        assert datetime.fromisoformat(time).utcoffset() == timedelta(0)
 
 
 def test_status_filters(api: Catalog) -> None:
@@ -435,10 +458,12 @@ def test_progress_is_clamped_and_finishes_on_last_page(api: Catalog) -> None:
     api.add("a.cbz", pages=5)
     api.scan()
 
-    assert api.progress("a.cbz", 2) | {"last_read_at": 0} == {
+    first = api.progress("a.cbz", 2)
+    assert first | {"last_read_at": 0, "status_changed_at": 0} == {
         "page": 2,
         "finished": False,
         "last_read_at": 0,
+        "status_changed_at": 0,
     }
     last = api.progress("a.cbz", 99)
     assert (last["page"], last["finished"]) == (4, True)

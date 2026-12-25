@@ -267,6 +267,7 @@ export class Saver {
         page: allowed.page,
         finished: allowed.finished || !!was?.finished,
         last_read_at: was?.last_read_at ?? '',
+        status_changed_at: was?.status_changed_at ?? null,
       })
       this.sent = place
       const stored = await api<Schemas['Progress']>(`/api/comics/${this.comic.id}/progress`, {

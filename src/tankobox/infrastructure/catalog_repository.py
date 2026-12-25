@@ -1,10 +1,10 @@
 """Comics as they are listed and read. Every method works in the caller's transaction."""
 
-from collections.abc import Collection
+from collections.abc import Callable, Collection
 from typing import Any
 
 from sqlalchemy import ColumnElement, Select, func, select
-from sqlalchemy.orm import Session
+from sqlalchemy.orm import InstrumentedAttribute, Session
 
 from tankobox.application.ports.catalog import (
     ComicRecord,
@@ -23,7 +23,14 @@ from tankobox.infrastructure.tables import Comic, ComicField, Library, ReadingPr
 
 
 def _record(row: ReadingProgress) -> ProgressRecord:
-    return ProgressRecord(row.last_page, row.finished, row.last_read_at, row.reader, row.sequence)
+    return ProgressRecord(
+        row.last_page,
+        row.finished,
+        row.last_read_at,
+        row.reader,
+        row.sequence,
+        row.status_changed_at,
+    )
 
 
 def _finished() -> ColumnElement[bool]:
@@ -68,6 +75,13 @@ def _from_comics[*Ts](query: Select[*Ts], filters: Filters) -> Select[*Ts]:
     )
 
 
+def _by_time(
+    time: InstrumentedAttribute[Any], directed: Callable[..., list[ColumnElement[Any]]]
+) -> list[ColumnElement[Any]]:
+    """A time of reading, with the comics that have none last, whichever way round."""
+    return [time.is_(None), *directed(time), Comic.title_sort.asc(), Comic.id.asc()]
+
+
 def _ordering(sort: Sort, order: Order) -> list[ColumnElement[Any]]:
     """Every order ends with the id, so that pages neither repeat nor miss comics."""
 
@@ -91,12 +105,9 @@ def _ordering(sort: Sort, order: Order) -> list[ColumnElement[Any]]:
         case Sort.ADDED:
             return [*directed(Comic.added_at), Comic.title_sort.asc(), Comic.id.asc()]
         case Sort.LAST_READ:
-            return [
-                ReadingProgress.last_read_at.is_(None),
-                *directed(ReadingProgress.last_read_at),
-                Comic.title_sort.asc(),
-                Comic.id.asc(),
-            ]
+            return _by_time(ReadingProgress.last_read_at, directed)
+        case Sort.STATUS_CHANGED:
+            return _by_time(ReadingProgress.status_changed_at, directed)
 
 
 class SqliteCatalog:
@@ -122,6 +133,7 @@ class SqliteCatalog:
             Comic.page_count,
             Comic.file_status,
             Comic.fingerprint,
+            Comic.added_at,
             Library.type,
         )
         query = (
@@ -143,6 +155,7 @@ class SqliteCatalog:
                 row.fingerprint,
                 row.type,
                 None if row.ReadingProgress is None else _record(row.ReadingProgress),
+                row.added_at,
                 fields[row.id],
             )
             for row in rows
@@ -260,6 +273,7 @@ class SqliteCatalog:
             self._session.add(row)
         row.last_page, row.finished = new.last_page, new.finished
         row.last_read_at = new.last_read_at
+        row.status_changed_at = new.status_changed_at
         row.reader, row.sequence = new.reader, new.sequence
         self._session.flush()
         return ReadingState(new, comic.page_count)

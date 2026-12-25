@@ -28,7 +28,13 @@ def test_the_names_the_api_uses() -> None:
         "missing",
         "unreadable",
     ]
-    assert [sort.value for sort in Sort] == ["series", "title", "added", "last_read"]
+    assert [sort.value for sort in Sort] == [
+        "series",
+        "title",
+        "added",
+        "last_read",
+        "status_changed",
+    ]
     assert [order.value for order in Order] == ["asc", "desc"]
 
 
@@ -39,6 +45,7 @@ def test_the_names_the_api_uses() -> None:
         (Sort.TITLE, Order.ASC),
         (Sort.ADDED, Order.DESC),
         (Sort.LAST_READ, Order.DESC),
+        (Sort.STATUS_CHANGED, Order.DESC),
     ],
 )
 def test_the_newest_come_first_unless_an_order_is_asked_for(sort: Sort, order: Order) -> None:
@@ -102,9 +109,9 @@ def test_a_report_that_says_nothing_of_its_order_keeps_the_last_ones() -> None:
 
 
 def test_the_last_page_finishes_a_comic_for_good() -> None:
-    assert report(None, 9) == ProgressRecord(9, True, NOW, None, None)
-    assert report(None, 40) == ProgressRecord(9, True, NOW, None, None)
-    assert report(None, 8) == ProgressRecord(8, False, NOW, None, None)
+    assert report(None, 9) == ProgressRecord(9, True, NOW, None, None, NOW)
+    assert report(None, 40) == ProgressRecord(9, True, NOW, None, None, NOW)
+    assert report(None, 8) == ProgressRecord(8, False, NOW, None, None, NOW)
     again = report(record(finished=True), 0)
     assert again is not None and again.finished
 
@@ -127,7 +134,41 @@ def test_an_unknown_page_count_neither_moves_the_page_nor_finishes(
 
 @pytest.mark.parametrize(("page_count", "page"), [(10, 7), (3, 2), (None, 7), (0, 7)])
 def test_a_stored_page_past_the_end_is_shown_on_the_last(page_count: int | None, page: int) -> None:
-    assert shown_progress(record(page=7), page_count) == Progress(page, False, BEFORE)
+    assert shown_progress(record(page=7), page_count) == Progress(page, False, BEFORE, None)
+
+
+@pytest.mark.parametrize(
+    ("before", "page", "finished", "changed"),
+    [
+        # Never opened is unread, which the first page still is.
+        (None, 0, None, False),
+        (None, 3, None, True),
+        (None, 9, None, True),
+        (None, 0, True, True),
+        (None, 0, False, False),
+        # Turning pages within a status leaves its time alone.
+        ((2, False), 3, None, False),
+        ((2, False), 0, None, True),
+        ((2, False), 9, None, True),
+        ((0, False), 1, None, True),
+        ((9, True), 3, None, False),
+        ((9, True), 9, True, False),
+        ((9, True), 9, False, True),
+        # Marked unread where it stands on the first page, and marked again.
+        ((0, False), 0, False, False),
+    ],
+)
+def test_the_time_of_the_status_moves_only_when_the_status_does(
+    before: tuple[int, bool] | None, page: int, finished: bool | None, changed: bool
+) -> None:
+    stored = None
+    if before:
+        stored = ProgressRecord(before[0], before[1], BEFORE, None, None, BEFORE)
+
+    taken = report(stored, page, finished)
+
+    assert taken is not None
+    assert taken.status_changed_at == (NOW if changed else stored and BEFORE)
 
 
 HOUR = timedelta(hours=1)
@@ -164,3 +205,9 @@ def test_a_mark_that_names_no_reader_takes_the_name_away() -> None:
     taken = report(record(), 0, False)
 
     assert taken is not None and (taken.reader, taken.sequence) == (None, None)
+
+
+def test_a_status_is_dated_when_its_place_was_reached() -> None:
+    taken = report(None, 3, age=HOUR)
+
+    assert taken is not None and taken.status_changed_at == NOW - HOUR

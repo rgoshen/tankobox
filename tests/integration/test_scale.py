@@ -95,6 +95,7 @@ def _fill(path: Path) -> None:
                     "last_page": chosen.randrange(20),
                     "finished": comic_id % 8 == 0,
                     "last_read_at": now + timedelta(seconds=chosen.randrange(10**7)),
+                    "status_changed_at": now + timedelta(seconds=chosen.randrange(10**7)),
                 }
             )
         columns, plain = search_document(values, name)
@@ -152,7 +153,7 @@ REQUESTS = [
     _url("/api/comics", q="spider"),
     *(
         _url("/api/comics", sort=sort, order=order, offset=DEEP, limit=200)
-        for sort in ("series", "title", "added", "last_read")
+        for sort in ("series", "title", "added", "last_read", "status_changed")
         for order in ("asc", "desc")
     ),
     *(
