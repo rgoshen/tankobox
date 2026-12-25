@@ -1,5 +1,70 @@
 # Summary
 
+## [2026-12-25 02:05] Commit Summary
+
+**Change Type:** Fix
+**Scope:** reading progress
+
+**Summary:**
+A status changed by a report with an age is dated when its place was reached, or keeps a later date it had.
+
+**Rationale:**
+A date never goes back, as with the last read.
+
+**Bug Fix Context (if applicable):**
+An old end arriving late moved the status date to its arrival.
+
+**References:**
+- TODO.md: Review comments on the pull requests
+
+## [2026-12-25 01:46] Commit Summary
+
+**Change Type:** Fix
+**Scope:** reading progress
+
+**Summary:**
+A comic marked unread while its reader is open is finished again when that reader reaches the end once more, without a second read.
+
+**Rationale:**
+The age of the place says it was reached after the mark; a repeat without one is still refused.
+
+**Bug Fix Context (if applicable):**
+The mark took the reader's name off the record, which the rule had required.
+
+**References:**
+- TODO.md: Review comments on the pull requests
+
+## [2026-12-25 01:45] Commit Summary
+
+**Change Type:** Fix
+**Scope:** reading progress
+
+**Summary:**
+An end that was overtaken still adds its read; a record a past report made stays under its reader's name; a read is dated when its end was reached.
+
+**Rationale:**
+An old place moves nothing, but what it says was finished happened.
+
+**Bug Fix Context (if applicable):**
+A refused old place took the read it told of with it.
+
+**References:**
+- TODO.md: Review comments on the pull requests
+
+## [2026-12-23 20:31] Commit Summary
+
+**Change Type:** Feature
+**Scope:** progress
+
+**Summary:**
+Each time a comic is finished is kept with its date (migration 0010, which gives each finished comic one read). A new reading that turns a page of a finished comic puts it in progress; reaching the end counts it again. Progress has a status, and a comic has its reads.
+
+**Rationale:**
+A reading is named by the client and counted once, so saves that are repeated or arrive out of order change nothing. Within the reading that finished it, a comic stays read, so looking back is not reading again. Progress and history are written in one transaction, and anything late or already left moves nothing.
+
+**References:**
+- TODO.md: Reading again, and the read count
+
 ## [2026-12-25 01:41] Commit Summary
 
 **Change Type:** Fix

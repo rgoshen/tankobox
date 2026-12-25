@@ -18,6 +18,7 @@ from sqlalchemy import (
     Text,
     TypeDecorator,
     UniqueConstraint,
+    text,
 )
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column
 
@@ -182,6 +183,21 @@ class ReadingProgress(Base):
     # Which reader last reported, and its count of reports, so that a late one can be told.
     reader: Mapped[str | None]
     sequence: Mapped[int | None] = mapped_column(BigInteger)
+    # Finished before and being read once more, so that even its first page is in progress.
+    again: Mapped[bool] = mapped_column(default=False, server_default=text("0"))
+
+
+class ComicRead(Base):
+    """One time a comic was finished."""
+
+    __tablename__ = "comic_read"
+    # A reading is counted once. A mark has none, and SQLite lets many rows have none.
+    __table_args__ = (UniqueConstraint("comic_id", "reading"),)
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    comic_id: Mapped[int] = mapped_column(ForeignKey("comic.id", ondelete="CASCADE"))
+    read_at: Mapped[datetime]
+    reading: Mapped[str | None]
 
 
 class Job(Base):

@@ -22,6 +22,7 @@ export function detail(changes: Partial<ComicDetail> = {}): ComicDetail {
     reading_direction: 'ltr',
     progress: null,
     fields: {},
+    reads: [],
     ...changes,
   }
 }

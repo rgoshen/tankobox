@@ -64,6 +64,7 @@ def test_upgrade_creates_every_table(engine: Engine) -> None:
         "comic",
         "comic_field",
         "reading_progress",
+        "comic_read",
         "job",
         "job_item",
         "admin",
@@ -414,11 +415,43 @@ def test_progress_already_saved_is_given_the_time_it_was_last_read(engine: Engin
 
     after = snapshot(engine)
     assert after.pop("reading_progress") == [
-        (2, 4, 0, "2026-02-03 04:05:06.000007", "tab", 12, "2026-02-03 04:05:06.000007"),
-        (3, 0, 1, "2026-03-04 05:06:07.000000", None, None, "2026-03-04 05:06:07.000000"),
+        (2, 4, 0, "2026-02-03 04:05:06.000007", "tab", 12, "2026-02-03 04:05:06.000007", 0),
+        (3, 0, 1, "2026-03-04 05:06:07.000000", None, None, "2026-03-04 05:06:07.000000", 0),
     ]
     del before["reading_progress"]
     assert after == before
+
+
+def test_each_comic_already_finished_is_given_one_read(engine: Engine) -> None:
+    migrate_to(engine, "0008")
+    with engine.begin() as connection:
+        for statement in [
+            "INSERT INTO library (id, name, type, location, root_path, status, writable,"
+            " pending_missing) VALUES (1, 'L', 'comics', 'local', '', 'online', 0, 0)",
+            "INSERT INTO comic (id, library_id, relative_path, disk_path, format, size,"
+            " mtime_ns, page_count, file_status, added_at) VALUES"
+            " (2, 1, 'a.cbz', 'a', 'cbz', 1, 2, 9, 'present', '2026-01-01'),"
+            " (3, 1, 'b.cbz', 'b', 'cbz', 1, 2, 9, 'missing', '2026-01-02'),"
+            " (4, 1, 'c.cbz', 'c', 'cbz', 1, 2, 9, 'present', '2026-01-02')",
+            "INSERT INTO reading_progress VALUES"
+            " (2, 8, 1, '2026-02-03 04:05:06.000007', 'tab', 12),"
+            " (3, 0, 1, '2026-03-04 05:06:07.000000', NULL, NULL),"
+            " (4, 5, 0, '2026-03-05 05:06:07.000000', 'tab', 3)",
+        ]:
+            connection.exec_driver_sql(statement)
+
+    upgrade(engine)
+
+    with engine.connect() as connection:
+        reads = connection.exec_driver_sql(
+            "SELECT comic_id, read_at, reading FROM comic_read ORDER BY comic_id"
+        ).all()
+        again = connection.exec_driver_sql("SELECT again FROM reading_progress").scalars().all()
+    assert reads == [
+        (2, "2026-02-03 04:05:06.000007", "tab"),
+        (3, "2026-03-04 05:06:07.000000", None),
+    ]
+    assert again == [0, 0, 0]
 
 
 def add_migration(monkeypatch: pytest.MonkeyPatch, tmp_path: Path, body: str) -> None:
@@ -429,7 +462,7 @@ def add_migration(monkeypatch: pytest.MonkeyPatch, tmp_path: Path, body: str) ->
         "import sqlalchemy as sa\n"
         "from alembic import op\n"
         'revision = "9999"\n'
-        'down_revision = "0009"\n'
+        'down_revision = "0010"\n'
         "branch_labels = depends_on = None\n"
         f"def upgrade():\n{body}"
     )
@@ -495,7 +528,7 @@ def test_a_failed_upgrade_changes_nothing(
 
     assert "half_done" not in inspect(engine).get_table_names()
     with engine.connect() as c:
-        assert c.exec_driver_sql("SELECT version_num FROM alembic_version").scalar() == "0009"
+        assert c.exec_driver_sql("SELECT version_num FROM alembic_version").scalar() == "0010"
         assert c.exec_driver_sql("SELECT count(*) FROM job_item").scalar() == 0
 
 

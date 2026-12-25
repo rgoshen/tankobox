@@ -48,7 +48,7 @@ from tankobox.infrastructure.image_drawing import CoverFiles, PillowDrawing, cov
 from tankobox.infrastructure.jxl import Jxl
 from tankobox.infrastructure.library_folders import LocalLibraryFolders
 from tankobox.infrastructure.storage import LocalStorage, storage_for
-from tankobox.infrastructure.tables import Comic, ComicField, Library, ReadingProgress
+from tankobox.infrastructure.tables import Comic, ComicField, ComicRead, Library, ReadingProgress
 from tankobox.infrastructure.unit_of_work import SqliteUnitOfWork
 
 
@@ -119,6 +119,14 @@ class Env:
                     comic_id=self.comics()[path].id, last_page=page, last_read_at=datetime.now(UTC)
                 )
             )
+
+    def finished(self, path: str) -> None:
+        with self.sessions.begin() as session:
+            session.add(ComicRead(comic_id=self.comics()[path].id, read_at=datetime.now(UTC)))
+
+    def history(self) -> list[int]:
+        with self.sessions() as session:
+            return list(session.scalars(select(ComicRead.comic_id)))
 
     def progress(self) -> dict[int, int]:
         with self.sessions() as session:
@@ -399,6 +407,7 @@ def test_moved_comic_keeps_progress(env: Env) -> None:
     book(env.root / "Saga 001.cbz", 1)
     env.scan()
     env.read("Saga 001.cbz", 2)
+    env.finished("Saga 001.cbz")
     (before,) = env.comics().values()
 
     (env.root / "Image").mkdir()
@@ -407,6 +416,7 @@ def test_moved_comic_keeps_progress(env: Env) -> None:
 
     assert job.state is JobState.DONE
     (after,) = env.comics().values()
+    assert env.history() == [after.id]
     assert (after.id, after.relative_path, after.disk_path) == (
         before.id,
         "Image/Paper Girls 007.cbz",

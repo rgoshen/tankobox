@@ -22,7 +22,7 @@ from tankobox.application.ports.scanning import (
 from tankobox.domain.comic import FileStatus, LibraryStatus, LibraryType, Source
 from tankobox.domain.merge import FieldValue
 from tankobox.domain.scan_plan import KnownComic
-from tankobox.infrastructure.tables import Comic, ComicField, Library, ReadingProgress
+from tankobox.infrastructure.tables import Comic, ComicField, ComicRead, Library, ReadingProgress
 
 # Rows to a query, well under SQLite's limit on parameters.
 _CHUNK = 500
@@ -203,6 +203,11 @@ class SqliteScans:
             found.update(
                 self._session.scalars(
                     select(ReadingProgress.comic_id).where(ReadingProgress.comic_id.in_(chunk))
+                )
+            )
+            found.update(
+                self._session.scalars(
+                    select(ComicRead.comic_id).where(ComicRead.comic_id.in_(chunk))
                 )
             )
             found.update(

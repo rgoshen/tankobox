@@ -13,6 +13,7 @@ const after = (ms: number) => act(() => vi.advanceTimersByTimeAsync(ms))
 const at = (page: number, finished = false, day = 1) => ({
   page,
   finished,
+  status: finished ? ('read' as const) : ('in_progress' as const),
   status_changed_at: null, last_read_at: `2026-05-0${day}T00:00:00Z`,
 })
 type Told = Sent & { age?: number; heard?: number; v?: string }

@@ -13,6 +13,7 @@ import { useEffect, useState, useSyncExternalStore } from 'react'
 import { api, ApiError } from '../api'
 import { comicQuery, type Schemas } from '../queries'
 import { errorText } from '../strings'
+import { statusOf } from './resume'
 
 type Comic = Schemas['ComicDetail']
 type Of = Pick<Comic, 'id' | 'library_id'>
@@ -263,9 +264,11 @@ export class Saver {
       if (!allowed) return this.settle()
       // Shown at once, for the page the person goes back to.
       const was = this.client.getQueryData(key)?.progress
+      const finished = allowed.finished || !!was?.finished
       show({
         page: allowed.page,
-        finished: allowed.finished || !!was?.finished,
+        finished,
+        status: statusOf(allowed.page, finished),
         last_read_at: was?.last_read_at ?? '',
         status_changed_at: was?.status_changed_at ?? null,
       })

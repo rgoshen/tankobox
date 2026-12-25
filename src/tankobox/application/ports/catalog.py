@@ -6,7 +6,7 @@ from datetime import datetime
 from enum import Enum, auto
 from typing import Protocol
 
-from tankobox.domain.browsing import Filters, Order, ProgressRecord, Sort
+from tankobox.domain.browsing import Filters, Order, ProgressRecord, Sort, Taken
 from tankobox.domain.comic import ComicFormat, FileStatus, LibraryType, Source
 from tankobox.domain.search import Document
 
@@ -62,11 +62,13 @@ class ComicRecord:
     progress: ProgressRecord | None
     # In order of name.
     fields: list[StoredField]
+    # When it was finished, each time, newest first.
+    reads: list[datetime]
 
 
-# Given what is stored of a comic's progress and its page count, what is to be stored instead,
-# or None to leave it.
-ProgressRule = Callable[[ProgressRecord | None, int | None], ProgressRecord | None]
+# Given what is stored of a comic's progress, its page count and whether the reading in hand has
+# a read in its history, what is to be stored, or None to leave it.
+ProgressRule = Callable[[ProgressRecord | None, int | None, bool], Taken | None]
 
 
 @dataclass(frozen=True)
@@ -108,8 +110,10 @@ class CatalogRepository(Protocol):
 
     def find(self, comic_id: int) -> ComicRecord | None: ...
 
-    def change_progress(self, comic_id: int, rule: ProgressRule) -> ReadingState | None:
-        """Stores what ``rule`` makes of the progress. None if there is no such comic.
+    def change_progress(
+        self, comic_id: int, reading: str | None, rule: ProgressRule
+    ) -> ReadingState | None:
+        """Stores what ``rule`` makes of the progress and history. None if there is no such comic.
 
         Use it in a write transaction, so that nothing changes between the two. ``rule`` must
         only compute, as it runs while the write lock is held. If it raises, nothing is stored.

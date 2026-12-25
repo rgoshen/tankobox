@@ -151,6 +151,20 @@ Each change of status and each save that changes none; a late save; the sort bot
 **Risks & Tradeoffs:**
 For progress saved before this, the time is a best guess.
 
+## [2026-12-23] Feature: reading again, and the read count
+
+**Objective:**
+Turning a page of a finished comic puts it back in progress, and each time it is finished is kept, with its date, on the comic's page.
+
+**Approach:**
+The reader names each reading (one opening of the reader). The server counts one read for each reading that reaches the end, and keeps what is read as read within that reading, for marks, and for web apps that send no name. A finished place that a newer one took over before it was saved is sent for the history only. Migration 0010 adds the history and gives each finished comic one read.
+
+**Tests:**
+The rule under any order and repetition of saves; the upgrade of a database with progress in it; progress and history stored together or not at all; the reader and saver across reloads, failures and overtaking.
+
+**Risks & Tradeoffs:**
+A finished place held for a file that has since been replaced is not recorded. Losing or changing progress is the failure to avoid, so anything late moves nothing.
+
 ## [2026-12-25] Fix: Review comments on the pull requests
 
 **Objective:**
