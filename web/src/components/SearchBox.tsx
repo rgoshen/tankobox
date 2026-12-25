@@ -48,6 +48,7 @@ export function SearchBox({ value, onSearch, ref }: Props) {
         ref={ref}
         id={id}
         type="search"
+        name="q"
         maxLength={200}
         value={text}
         onChange={(event) => setText(event.target.value)}

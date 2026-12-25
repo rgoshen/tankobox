@@ -1,5 +1,19 @@
 # Summary
 
+## [2026-12-25 00:14] Commit Summary
+
+**Change Type:** Fix
+**Scope:** search box
+
+**Summary:**
+The search input has name=q, the query parameter it fills.
+
+**Rationale:**
+Every form control has a name.
+
+**References:**
+- TODO.md: Review comments on the pull requests
+
 ## [2026-12-23 03:10] Commit Summary
 
 **Change Type:** Feature

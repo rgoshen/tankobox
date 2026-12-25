@@ -61,3 +61,9 @@ test('a value from outside does not replace what is being composed', () => {
   wait(250)
   expect(onSearch).toHaveBeenCalledExactlyOnceWith('しん')
 })
+
+test('the box is named as the query parameter it fills', () => {
+  const { box } = show()
+
+  expect(box).toHaveAttribute('name', 'q')
+})
