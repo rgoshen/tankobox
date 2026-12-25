@@ -1,5 +1,22 @@
 # Summary
 
+## [2026-12-25 00:13] Commit Summary
+
+**Change Type:** Fix
+**Scope:** in-memory unit of work
+
+**Summary:**
+An in-memory library keeps its status, and a shared contract case lists an offline one.
+
+**Rationale:**
+The two versions must answer alike for the same state.
+
+**Bug Fix Context (if applicable):**
+The in-memory version always said online.
+
+**References:**
+- TODO.md: Review comments on the pull requests
+
 ## [2026-12-22 22:59] Commit Summary
 
 **Change Type:** Refactor

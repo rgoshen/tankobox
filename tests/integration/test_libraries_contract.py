@@ -68,6 +68,14 @@ class Scanned:
             row = session.get_one(Library, library_id)
             row.waiting_ids, row.pending_missing = ids, len(ids)
 
+    def gone_offline(self, library_id: int) -> None:
+        if isinstance(self.uow, MemoryUnitOfWork):
+            self.uow.committed.libraries[library_id].status = LibraryStatus.OFFLINE
+            return
+        assert self.engine is not None
+        with write_transaction(session_factory(self.engine)) as session:
+            session.get_one(Library, library_id).status = LibraryStatus.OFFLINE
+
     def approved(self, library_id: int) -> list[int]:
         if isinstance(self.uow, MemoryUnitOfWork):
             return self.uow.committed.libraries[library_id].approved_ids
@@ -189,3 +197,14 @@ def test_a_library_is_kept_only_if_its_transaction_is(uow: Uow) -> None:
 
     with uow.read() as repos:
         assert repos.libraries.all() == []
+
+
+def test_a_library_that_has_gone_away_is_listed_as_offline(uow: Uow, scanned: Scanned) -> None:
+    library_id = add(uow)
+
+    scanned.gone_offline(library_id)
+
+    found = find(uow, library_id)
+    assert found is not None and found.status is LibraryStatus.OFFLINE
+    with uow.read() as repos:
+        assert [library.status for library in repos.libraries.all()] == [LibraryStatus.OFFLINE]

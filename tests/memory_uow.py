@@ -50,6 +50,7 @@ class _Library:
     """A library, and what a scan keeps about it. Tests set the latter, as scans are not here."""
 
     new: NewLibrary
+    status: LibraryStatus = LibraryStatus.ONLINE
     comics: list[FileStatus] = field(default_factory=list)
     pending_missing: int = 0
     waiting_ids: list[int] = field(default_factory=list)
@@ -424,7 +425,7 @@ class _Libraries:
             new.name,
             new.type,
             new.root_path,
-            LibraryStatus.ONLINE,
+            library.status,
             new.writable,
             new.writable_reason,
             sum(status is not FileStatus.MISSING for status in library.comics),
