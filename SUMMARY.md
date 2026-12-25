@@ -1,5 +1,19 @@
 # Summary
 
+## [2026-12-23 03:35] Commit Summary
+
+**Change Type:** Fix
+**Scope:** web
+
+**Summary:**
+Two faults found in review of the browsing screens. While the bar saying part of a list did not load is up, the keys leave room for it. A missing comic that comes back has its cover asked for again. A test of stored places is renamed.
+
+**Rationale:**
+Each fault has a test that failed before the change.
+
+**References:**
+- TODO.md: Feature, Part B first usable version (plan Task 16)
+
 ## [2026-12-25 00:17] Commit Summary
 
 **Change Type:** Fix

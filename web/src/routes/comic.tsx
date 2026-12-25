@@ -181,7 +181,12 @@ function Page({ comic, library }: { comic: Comic; library: Library | undefined }
       )}
       <div className="comic">
         {/* A missing comic's file is gone: a cover is stored already, or never will be. */}
-        <Cover key={cover} src={cover} title={title} retry={comic.file_status !== 'missing'} />
+        <Cover
+          key={`${cover} ${comic.file_status}`}
+          src={cover}
+          title={title}
+          retry={comic.file_status !== 'missing'}
+        />
         <div>
           <Actions comic={comic} title={title} />
           <Facts title={text.details} facts={details(comic, manga)} />
