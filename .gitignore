@@ -291,3 +291,11 @@ node_modules/
 /spikes/data
 /data/
 /web/test-results/
+
+# What installing as the README says makes inside a clone
+/compose.yml
+/comics/
+/manga/
+/config.old/
+/config.bad/
+/tankobox-backup.tar.gz
