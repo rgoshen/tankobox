@@ -100,6 +100,23 @@ def _storable(text: str) -> str:
     return text.encode("utf-8", "backslashreplace").decode()
 
 
+def cancel_library_jobs(session: Session, library_id: int) -> None:
+    """Cancels the jobs for a library that is being removed, in the transaction removing it.
+
+    SQLite gives the next library the same id, so no old job may run, or be retried, after.
+    """
+    session.execute(
+        update(JobRow)
+        .where(
+            JobRow.payload["library_id"].as_integer() == library_id,
+            JobRow.state.in_(
+                (*_NOT_STARTED, JobState.RUNNING, JobState.FAILED, JobState.DONE_WITH_ERRORS)
+            ),
+        )
+        .values(state=JobState.CANCELLED)
+    )
+
+
 def _utcnow() -> datetime:
     return datetime.now(UTC)
 
@@ -112,33 +129,43 @@ class JobQueue:
         self._clock = clock
 
     def enqueue(
-        self, kind: str, payload: dict[str, Any], lane: Lane, dedupe_key: str | None = None
+        self,
+        kind: str,
+        payload: dict[str, Any],
+        lane: Lane,
+        dedupe_key: str | None = None,
+        *,
+        session: Session | None = None,
     ) -> int:
         """Adds a job, or returns the oldest one with the same key that has not started yet.
 
         Two unstarted jobs can still share a key, when a running one is queued again after
         another was added. That is harmless, as handlers are safe to repeat.
+
+        With ``session``, which must be a write transaction, the job is added as part of it.
         """
-        with write_transaction(self._sessions) as session:
-            if dedupe_key is not None:
-                waiting = session.scalar(
-                    select(JobRow.id)
-                    .where(JobRow.dedupe_key == dedupe_key, JobRow.state.in_(_NOT_STARTED))
-                    .order_by(JobRow.id)
-                    .limit(1)
-                )
-                if waiting is not None:
-                    return waiting
-            row = JobRow(
-                kind=kind,
-                payload=payload,
-                lane=lane,
-                dedupe_key=dedupe_key,
-                created_at=self._clock(),
+        if session is None:
+            with write_transaction(self._sessions) as own:
+                return self.enqueue(kind, payload, lane, dedupe_key, session=own)
+        if dedupe_key is not None:
+            waiting = session.scalar(
+                select(JobRow.id)
+                .where(JobRow.dedupe_key == dedupe_key, JobRow.state.in_(_NOT_STARTED))
+                .order_by(JobRow.id)
+                .limit(1)
             )
-            session.add(row)
-            session.flush()
-            return row.id
+            if waiting is not None:
+                return waiting
+        row = JobRow(
+            kind=kind,
+            payload=payload,
+            lane=lane,
+            dedupe_key=dedupe_key,
+            created_at=self._clock(),
+        )
+        session.add(row)
+        session.flush()
+        return row.id
 
     def get(self, job_id: int) -> Job | None:
         with self._sessions() as session:
@@ -181,9 +208,11 @@ class JobQueue:
         with write_transaction(self._sessions) as session:
             session.execute(update(JobRow).where(*where).values(**values))
 
-    def is_running(self, job: Job) -> bool:
-        with self._sessions() as session:
-            return session.scalar(select(JobRow.id).where(*_running(job))) is not None
+    def is_running(self, job: Job, session: Session | None = None) -> bool:
+        if session is None:
+            with self._sessions() as own:
+                return self.is_running(job, own)
+        return session.scalar(select(JobRow.id).where(*_running(job))) is not None
 
     def heartbeat(self, job: Job) -> None:
         self._set(*_running(job), heartbeat_at=self._clock())
@@ -380,11 +409,19 @@ class JobContext:
     def item_failed(self, item: str, reason: str) -> None:
         self._patiently(lambda: self._queue.item_failed(self._job, item, reason))
 
-    def raise_if_cancelled(self) -> None:
-        """Call between items. Raises ``JobStopped`` if the handler should not carry on."""
+    def raise_if_cancelled(self, session: Session | None = None) -> None:
+        """Call between items. Raises ``JobStopped`` if the handler should not carry on.
+
+        Before writing about something that can be removed, such as a library, pass the write
+        transaction: the job then can't be cancelled between the check and the write.
+        """
         if self._stopping.is_set():
             raise JobStopped
-        if not self._patiently(lambda: self._queue.is_running(self._job)):
+        if session is not None:
+            running = self._queue.is_running(self._job, session)
+        else:
+            running = self._patiently(lambda: self._queue.is_running(self._job))
+        if not running:
             raise JobStopped
 
     def _patiently[T](self, action: Callable[[], T]) -> T:

@@ -1,5 +1,115 @@
 # Summary
 
+## [2026-12-25 09:00] Commit Summary
+
+**Change Type:** Docs
+**Scope:** library storage docs
+
+**Summary:**
+Says where LocalStorage is used without storage_for, and why.
+
+**Rationale:**
+There is no record to give storage_for before a library exists, and no second backend to shape a factory by.
+
+**References:**
+- TODO.md: Review comments on the pull requests
+
+## [2026-12-22 16:53] Commit Summary
+
+**Change Type:** Fix
+**Scope:** storage, libraries
+
+**Summary:**
+A forced unmount at the final check is now StorageUnavailable rather than a raw OSError; a dropped mount below the root is told by the folder being back on its parent's device; a folder swapped mid-walk is reported as changed; a read-only probe leftover says read-only; links into hidden folders and to names that aren't UTF-8 are refused.
+
+**Rationale:**
+The nested-mount check uses devices only, so an empty folder on a file system that forgets inode numbers can't fail every scan.
+
+**Bug Fix Context:**
+After a forced unmount the mount point can still be read but the held descriptor can't, and that call was outside the error handling.
+
+**References:**
+- TODO.md: Part B first usable version, plan Task 10
+
+## [2026-12-22 16:48] Commit Summary
+
+**Change Type:** Fix
+**Scope:** libraries
+
+**Summary:**
+A new library is stored as the folder its path leads to, hidden and system folders are refused, and the file system is asked about overlap inside the write lock only if the libraries changed meanwhile. TODO.md notes for the README that overlapping host mounts can't be detected.
+
+**Rationale:**
+The stored path is the one that was checked, and a slow share can't hold the database locked.
+
+**Bug Fix Context:**
+Overlap checks ran under the write lock, and a link retargeted during an add could leave the stored path leading somewhere unchecked.
+
+**References:**
+- TODO.md: Part B first usable version, plan Task 10
+
+## [2026-12-22 16:48] Commit Summary
+
+**Change Type:** Fix
+**Scope:** storage
+
+**Summary:**
+A walk ends normally only if every folder stayed the same one while it was examined; folders are opened a name at a time without following links; the write test writes bytes, and a test file it can't remove is named and not added to.
+
+**Rationale:**
+Folders are compared by device and file number while held open, and by device alone where a file system renumbers them, so a doubtful listing is refused rather than read as removed files.
+
+**Bug Fix Context:**
+A share that unmounted mid-folder looked like files vanishing, so the walk returned a partial list, which a scan would have taken for removals.
+
+**References:**
+- TODO.md: Part B first usable version, plan Task 10
+
+## [2026-12-22 16:41] Commit Summary
+
+**Change Type:** Fix
+**Scope:** libraries tests
+
+**Summary:**
+The test for overlap with a library that is away now keeps the library away on a file system that ignores case.
+
+**Rationale:**
+Recreating the same folder under another case brought the old one back on macOS, so the test never reached the comparison it was for.
+
+**References:**
+- TODO.md: Part B first usable version, plan Task 10
+
+## [2026-12-22 16:40] Commit Summary
+
+**Change Type:** Feature
+**Scope:** libraries, storage, web
+
+**Summary:**
+Libraries can be added, renamed, changed between comics and manga, scanned on request and removed, and their folders picked below `/libraries`. A `Storage` interface with a local implementation is the only way to library files. Libraries can't overlap, removing one touches no files and cancels its jobs, and migration 0003 records whether a folder can be written to.
+
+**Rationale:**
+Paths are stored relative to the libraries folder, and every use checks that they still lead inside it. Overlap is asked of the file system (same file), so its case rules apply without detecting them, and checked again in the transaction that adds the library. The write test's result is stored, and repeated when a scan is asked for, rather than guessed from permission bits on each listing.
+
+**References:**
+- TODO.md: Part B first usable version, plan Task 10
+
+## [2026-12-22 16:36] Commit Summary
+
+**Change Type:** Fix
+**Scope:** auth
+
+**Summary:**
+The login limiter forgets that it reported a block when it forgets the address, and the login tests are back under their own heading.
+
+**Rationale:**
+One `_forget` for both ways a key is dropped, so they can't differ again.
+
+**Bug Fix Context:**
+`refund` dropped a key's attempts but not its "block reported" record, so those records could grow without limit.
+
+**References:**
+- TODO.md: Part B first usable version, plan Task 9
+
 ## [2026-12-22 16:31] Commit Summary
 
 **Change Type:** Fix

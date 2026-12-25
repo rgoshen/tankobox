@@ -314,6 +314,12 @@ def test_the_api_description_is_available_to_code(settings: Settings) -> None:
         "log_out",
         "get_me",
         "get_health",
+        "list_folders",
+        "list_libraries",
+        "add_library",
+        "update_library",
+        "delete_library",
+        "scan_library",
     }
     assert "ErrorResponse" in schema["components"]["schemas"]
     assert "HTTPValidationError" not in schema["components"]["schemas"]
@@ -638,67 +644,6 @@ def test_too_many_logins_waiting_are_turned_away_uncounted(
     assert after == [401] * 5 + [429]
 
 
-# Behind a path prefix
-
-
-@pytest.mark.parametrize("root_path", ["/a", "/api", "/api/", "/ap", "/"])
-@pytest.mark.parametrize("path", ["/api/zz", "/a/api/zz", "/api/api/zz"])
-def test_a_root_path_opens_nothing(app: FastAPI, root_path: str, path: str) -> None:
-    app.get("/api/zz")(lambda: "secret")
-    behind = TestClient(app, root_path=root_path, headers=HEADER)
-
-    assert "secret" not in behind.get(path).text
-
-
-def test_the_api_works_behind_a_root_path(app: FastAPI, client: TestClient, admin: str) -> None:
-    behind = TestClient(app, root_path="/a", headers=HEADER)
-
-    assert behind.get("/a/api/health").status_code != 401
-    assert behind.get("/a/api/me").status_code == 401
-    assert log_in(behind).status_code == 200
-
-
-# Renewal that cannot happen
-
-
-def test_a_locked_database_does_not_fail_a_request_that_would_renew(
-    admin_client: TestClient, app: FastAPI, engine: Engine
-) -> None:
-    due = datetime.now(UTC) + timedelta(days=2)
-    set_expiry(engine, due)
-
-    def impatient(connection: DBAPIConnection, record: object) -> None:
-        connection.cursor().execute("PRAGMA busy_timeout=50")
-
-    event.listen(app.state.engine, "connect", impatient)
-    app.state.engine.dispose()
-    with write_transaction(session_factory(engine)):
-        response = admin_client.get("/api/me")
-
-    assert response.status_code == 200
-    assert "set-cookie" not in response.headers
-    assert {row.expires_at for row in sessions_stored(engine)} == {due}
-
-
-def test_a_logout_during_renewal_signs_the_request_out(
-    admin_client: TestClient, engine: Engine, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    set_expiry(engine, datetime.now(UTC) + timedelta(days=2))
-
-    def log_out_first(sessions: sessionmaker[Session]) -> AbstractContextManager[Session]:
-        with write_transaction(sessions) as session:
-            session.execute(delete(LoginSession))
-        return write_transaction(sessions)
-
-    monkeypatch.setattr("tankobox.application.auth.write_transaction", log_out_first)
-
-    assert admin_client.get("/api/me").status_code == 401
-    assert sessions_stored(engine) == []
-
-
-# Health
-
-
 def test_sixth_login_attempt_is_blocked(app: FastAPI, client: TestClient, admin: str) -> None:
     assert [log_in(client, "not the password").status_code for _ in range(5)] == [401] * 5
 
@@ -801,6 +746,64 @@ def test_a_password_changed_during_login_gives_no_session(
 
     assert log_in(client).status_code == 401
     assert len(sessions_stored(engine)) == before
+
+
+# Behind a path prefix
+
+
+@pytest.mark.parametrize("root_path", ["/a", "/api", "/api/", "/ap", "/"])
+@pytest.mark.parametrize("path", ["/api/zz", "/a/api/zz", "/api/api/zz"])
+def test_a_root_path_opens_nothing(app: FastAPI, root_path: str, path: str) -> None:
+    app.get("/api/zz")(lambda: "secret")
+    behind = TestClient(app, root_path=root_path, headers=HEADER)
+
+    assert "secret" not in behind.get(path).text
+
+
+def test_the_api_works_behind_a_root_path(app: FastAPI, client: TestClient, admin: str) -> None:
+    behind = TestClient(app, root_path="/a", headers=HEADER)
+
+    assert behind.get("/a/api/health").status_code != 401
+    assert behind.get("/a/api/me").status_code == 401
+    assert log_in(behind).status_code == 200
+
+
+# Renewal that cannot happen
+
+
+def test_a_locked_database_does_not_fail_a_request_that_would_renew(
+    admin_client: TestClient, app: FastAPI, engine: Engine
+) -> None:
+    due = datetime.now(UTC) + timedelta(days=2)
+    set_expiry(engine, due)
+
+    def impatient(connection: DBAPIConnection, record: object) -> None:
+        connection.cursor().execute("PRAGMA busy_timeout=50")
+
+    event.listen(app.state.engine, "connect", impatient)
+    app.state.engine.dispose()
+    with write_transaction(session_factory(engine)):
+        response = admin_client.get("/api/me")
+
+    assert response.status_code == 200
+    assert "set-cookie" not in response.headers
+    assert {row.expires_at for row in sessions_stored(engine)} == {due}
+
+
+def test_a_logout_during_renewal_signs_the_request_out(
+    admin_client: TestClient, engine: Engine, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    set_expiry(engine, datetime.now(UTC) + timedelta(days=2))
+
+    def log_out_first(sessions: sessionmaker[Session]) -> AbstractContextManager[Session]:
+        with write_transaction(sessions) as session:
+            session.execute(delete(LoginSession))
+        return write_transaction(sessions)
+
+    monkeypatch.setattr("tankobox.application.auth.write_transaction", log_out_first)
+
+    assert admin_client.get("/api/me").status_code == 401
+    assert sessions_stored(engine) == []
 
 
 # Health

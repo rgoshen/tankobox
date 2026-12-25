@@ -78,3 +78,26 @@ def test_threads_cannot_pass_the_limit() -> None:
         results = list(pool.map(limiter.acquire, ["a"] * 200))
 
     assert results.count(None) == 5
+
+
+def test_a_refunded_block_leaves_nothing_behind() -> None:
+    limiter = RateLimiter(clock=Clock())
+    fail(limiter, "a", 5)
+    assert limiter.newly_blocked("a")
+
+    for _ in range(5):
+        limiter.refund("a")
+
+    assert len(limiter) == 0
+    # Read directly: nothing public shows what is remembered about a key that is gone.
+    assert limiter._reported == {}
+
+
+def test_a_blocked_key_that_is_evicted_leaves_nothing_behind() -> None:
+    limiter = RateLimiter(clock=Clock(), max_keys=1)
+    fail(limiter, "a", 5)
+    assert limiter.newly_blocked("a")
+
+    fail(limiter, "b", 1)
+
+    assert limiter._reported == {}
