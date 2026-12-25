@@ -1,5 +1,22 @@
 # Summary
 
+## [2026-12-25 00:17] Commit Summary
+
+**Change Type:** Fix
+**Scope:** comic page
+
+**Summary:**
+A stored mark changes only the progress of the cached comic, and the comic is read again.
+
+**Rationale:**
+Reading again cancels a read that was begun before the mark, which would otherwise put the old progress back.
+
+**Bug Fix Context (if applicable):**
+The whole cached comic was replaced with the copy the page had drawn.
+
+**References:**
+- TODO.md: Review comments on the pull requests
+
 ## [2026-12-23 03:09] Commit Summary
 
 **Change Type:** Feature

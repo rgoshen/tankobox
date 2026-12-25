@@ -168,7 +168,11 @@ function Actions({ comic, title }: { comic: Comic; title: string }) {
         json: { page: finished ? Math.max((comic.page_count ?? 1) - 1, 0) : 0, finished },
       }),
     onSuccess: (stored) => {
-      queryClient.setQueryData(comicQuery(comic.id).queryKey, { ...comic, progress: stored })
+      const { queryKey } = comicQuery(comic.id)
+      // Into what is cached now, which may have been read again since this page was drawn.
+      queryClient.setQueryData(queryKey, (held) => held && { ...held, progress: stored })
+      // A read on its way was begun before the mark, so it is dropped and asked again.
+      void queryClient.invalidateQueries({ queryKey })
       void queryClient.invalidateQueries({ queryKey: ['browse', comic.library_id] })
     },
   })

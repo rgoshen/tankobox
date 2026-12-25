@@ -234,3 +234,65 @@ test('the way out of a page that is not there, and a folder, are big enough to t
   const styles = readFileSync(join(import.meta.dirname, 'styles.css'), 'utf8')
   expect(styles.match(/\n\.folders li\s*{([^}]*)}/)?.[1]).toMatch(/min-height:\s*2\.75rem;/)
 })
+
+/** A request the test answers when it likes. */
+function deferred() {
+  let resolve: (response: Response) => void
+  const response = new Promise<Response>((done) => {
+    resolve = done
+  })
+  return { response, answer: (body: Response) => resolve(body) }
+}
+
+const stored = {
+  page: 19,
+  finished: true,
+  last_read_at: '2026-05-01T00:00:00Z',
+}
+
+test('a mark stored after the page was opened again keeps what has been read since', async () => {
+  const server = withComic({ fields: { Title: field('Old') } })
+  const put = deferred()
+  server.on('PUT', '/api/comics/1/progress', () => put.response)
+  const { user, history } = renderApp('/comics/1')
+  await user.click(await screen.findByRole('button', { name: 'Mark as read' }))
+  history.push('/')
+  await heading('Libraries')
+  server.on('GET', '/api/comics/1', () => json(detail({ fields: { Title: field('New') } })))
+  history.push('/comics/1')
+  await heading('New')
+  // What is read again after the mark is not back yet.
+  server.on('GET', '/api/comics/1', () => new Promise<Response>(() => {}))
+
+  put.answer(json(stored))
+
+  await waitFor(() => expect(screen.getByTestId('progress')).toHaveTextContent('Read'))
+  expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent('New')
+})
+
+test.each([
+  ['the page is open', false],
+  ['the page has been left', true],
+])('a read begun before a mark does not undo it, where %s', async (_, leave) => {
+  const server = withComic()
+  const put = deferred()
+  server.on('PUT', '/api/comics/1/progress', () => put.response)
+  const { user, history, queryClient } = renderApp('/comics/1')
+  await user.click(await screen.findByRole('button', { name: 'Mark as read' }))
+  const older = deferred()
+  server.on('GET', '/api/comics/1', () => older.response)
+  void queryClient.invalidateQueries({ queryKey: ['comic', 1] })
+  await waitFor(() => expect(server.sent('GET', '/api/comics/1')).toHaveLength(2))
+  if (leave) {
+    history.push('/')
+    await heading('Libraries')
+  }
+  server.on('GET', '/api/comics/1', () => json(detail({ progress: stored })))
+
+  put.answer(json(stored))
+  await new Promise((resolve) => setTimeout(resolve, 20))
+  older.answer(json(detail()))
+  await new Promise((resolve) => setTimeout(resolve, 20))
+
+  expect(queryClient.getQueryData(['comic', 1])).toMatchObject({ progress: stored })
+})
