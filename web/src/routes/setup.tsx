@@ -5,8 +5,9 @@ import { type FormEvent, useEffect, useRef, useState } from 'react'
 import { api, ApiError } from '../api'
 import { Field } from '../components/Field'
 import { Doorway, Heading } from '../components/Page'
-import { meQuery, type Schemas } from '../queries'
+import { isSignedIn, meQuery, type Schemas, setupQuery } from '../queries'
 import { errorText, strings } from '../strings'
+import { useOnReturn } from '../useOnReturn'
 
 const text = strings.setup
 type Name = 'code' | 'username' | 'password'
@@ -41,18 +42,31 @@ export function Setup() {
   const [errors, setErrors] = useState<Errors>({})
   const form = useRef<HTMLFormElement>(null)
 
+  // Whether this tab is creating the account, and so is the one to say what comes next.
+  const creating = useRef(false)
+
   const create = useMutation({
-    mutationFn: () =>
-      api<Schemas['User']>('/api/setup', { method: 'POST', json: values, expect401: true }),
+    mutationFn: () => {
+      creating.current = true
+      return api<Schemas['User']>('/api/setup', { method: 'POST', json: values, expect401: true })
+    },
     onSuccess: async (user) => {
       queryClient.setQueryData(meQuery.queryKey, user)
       // Next: where the library is.
       await navigate({ to: '/add' })
     },
     onError: async (error) => {
+      creating.current = false
       if (error instanceof ApiError && error.status === 409) await navigate({ to: '/login' })
       else setErrors(fieldErrors(error))
     },
+  })
+
+  // The account may have been created in another tab since this one was opened.
+  useOnReturn(async (stillHere) => {
+    if ((await queryClient.fetchQuery(setupQuery)).needed) return
+    const to = (await isSignedIn(queryClient)) ? '/' : '/login'
+    if (stillHere() && !creating.current) await navigate({ to, replace: true })
   })
 
   useEffect(() => {

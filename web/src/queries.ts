@@ -1,7 +1,7 @@
 /** What is read from the server, and the keys it is cached under. */
-import { queryOptions } from '@tanstack/react-query'
+import { type QueryClient, queryOptions } from '@tanstack/react-query'
 
-import { api } from './api'
+import { api, ApiError } from './api'
 import type { components } from './api-types'
 
 export type Schemas = components['schemas']
@@ -17,6 +17,17 @@ export const setupQuery = queryOptions({
   queryFn: () => api<Schemas['SetupStatus']>('/api/setup'),
   staleTime: 0,
 })
+
+/** Whether this browser is signed in, asked afresh. Throws if that can't be told. */
+export async function isSignedIn(queryClient: QueryClient): Promise<boolean> {
+  try {
+    await queryClient.fetchQuery({ ...meQuery, staleTime: 0 })
+    return true
+  } catch (error) {
+    if (error instanceof ApiError && error.status === 401) return false
+    throw error
+  }
+}
 
 export type Library = Schemas['Library']
 export type Job = Schemas['JobWithFailures']

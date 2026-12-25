@@ -5,8 +5,9 @@ import { type FormEvent, useRef, useState } from 'react'
 import { api, ApiError, safeReturnPath } from '../api'
 import { Field } from '../components/Field'
 import { Doorway, Heading } from '../components/Page'
-import { meQuery, type Schemas } from '../queries'
+import { isSignedIn, meQuery, type Schemas } from '../queries'
 import { errorText, strings } from '../strings'
+import { useOnReturn } from '../useOnReturn'
 
 const text = strings.login
 
@@ -20,19 +21,33 @@ export function Login() {
   const usernameField = useRef<HTMLInputElement>(null)
   const passwordField = useRef<HTMLInputElement>(null)
 
+  // Whether this tab is signing in, and so is the one to move on.
+  const signingIn = useRef(false)
+
   const signIn = useMutation({
-    mutationFn: () =>
-      api<Schemas['User']>('/api/login', {
+    mutationFn: () => {
+      signingIn.current = true
+      return api<Schemas['User']>('/api/login', {
         method: 'POST',
         json: { username, password },
         expect401: true,
-      }),
+      })
+    },
     onSuccess: (user) => {
       queryClient.setQueryData(meQuery.queryKey, user)
       router.history.push(safeReturnPath(from))
     },
     // Ready to be typed again.
-    onError: () => passwordField.current?.focus(),
+    onError: () => {
+      signingIn.current = false
+      passwordField.current?.focus()
+    },
+  })
+
+  // This browser may have signed in from another tab since this one was opened.
+  useOnReturn(async (stillHere) => {
+    if (!(await isSignedIn(queryClient))) return
+    if (stillHere() && !signingIn.current) router.history.replace(safeReturnPath(from))
   })
 
   const submit = (event: FormEvent) => {
