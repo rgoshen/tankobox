@@ -1,5 +1,98 @@
 # Summary
 
+## [2026-12-25 12:05] Commit Summary
+
+**Change Type:** Fix
+**Scope:** list sorting
+
+**Summary:**
+Try again takes the focus for each failure, also where a second one follows so quickly that nothing was drawn between.
+
+**Rationale:**
+The effect follows the error instead of the first drawing. It leaves out what else changes, as trying again would otherwise move the focus to a button about to go.
+
+**Bug Fix Context (if applicable):**
+The button stayed in place through a quick second failure, so its effect did not run and the focus stayed on the heading. CI met this in WebKit.
+
+**References:**
+- TODO.md: Review comments on the pull requests
+
+## [2026-12-25 00:21] Commit Summary
+
+**Change Type:** Fix
+**Scope:** list
+
+**Summary:**
+The browser spec checks that the status and date are on one line under the comic, and where the focus goes when a sort fails; comments that called a narrow row two lines are corrected.
+
+**Rationale:**
+A row's height alone did not show where its parts were.
+
+**References:**
+- TODO.md: Review comments on the pull requests
+
+## [2026-12-25 00:20] Commit Summary
+
+**Change Type:** Fix
+**Scope:** list sorting
+
+**Summary:**
+Where a sort's request fails and the focus went with the list, Try again takes it, and again after a second failure. Focus gone elsewhere is left there.
+
+**Rationale:**
+The rows are not kept under headers that would claim an order they are not in.
+
+**Bug Fix Context (if applicable):**
+The header pressed was removed with the list, leaving the focus on the body.
+
+**References:**
+- TODO.md: Review comments on the pull requests
+
+## [2026-12-23 20:55] Commit Summary
+
+**Change Type:** Fix
+**Scope:** web
+
+**Summary:**
+On two lines, the sorted date is labelled.
+
+**Rationale:**
+The header alone did not say it beside the date.
+
+**Bug Fix Context (if applicable):**
+The narrow layout showed a bare date; the label is now written before it.
+
+**References:**
+- TODO.md: The list as a table
+
+## [2026-12-23 20:54] Commit Summary
+
+**Change Type:** Feature
+**Scope:** e2e
+
+**Summary:**
+The header stays in view and no focused row hides under it, a whole row opens its comic, and the list fits a phone. The list is in the accessibility check.
+
+**Rationale:**
+A test DOM has no layout, so only a browser can show these.
+
+**References:**
+- TODO.md: The list as a table
+
+## [2026-12-23 20:54] Commit Summary
+
+**Change Type:** Feature
+**Scope:** web
+
+**Summary:**
+The list is a table: title and series, pages, status, when the status changed, when last read and date added. The header stays at the top of the window and sorts the list or turns the order round. Narrow windows drop columns, never the sorted one. The filter names missing and unreadable comics as comics.
+
+**Rationale:**
+The list shows what it is sorted by. A row stays one link, so it opens as before, in a new tab too.
+
+**References:**
+- TODO.md: The list as a table
+
 ## [2026-12-25 01:51] Commit Summary
 
 **Change Type:** Docs

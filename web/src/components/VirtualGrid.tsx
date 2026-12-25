@@ -3,6 +3,9 @@
  * It follows the ARIA layout grid: one tab stop, moved by the arrow keys. It remembers the
  * first item on screen and the item that has the tab stop, so that both are kept when the
  * number of columns changes and when the person comes back to the page.
+ *
+ * As a table it has a row of column headers, which stays at the top of the window, and each row
+ * after it is one item, its cells drawn by the caller.
  */
 import { defaultRangeExtractor, type Range, useWindowVirtualizer } from '@tanstack/react-virtual'
 import {
@@ -28,6 +31,23 @@ export interface Layout {
   gap: number
 }
 
+export interface Table<T> {
+  columns: number
+  /** `grid-template-columns` of the header and of every row. */
+  template: string
+  headHeight: number
+  /** The cells of the header. */
+  header: ReactNode
+  /** The cells of a row. `link` draws the item's link, which goes in the first of them, and
+   * `open` opens the item on a press that the link doesn't get. */
+  cells: (
+    item: T | undefined,
+    index: number,
+    link: (content: ReactNode, describedBy?: string) => ReactNode,
+    open: (event: MouseEvent) => void,
+  ) => ReactNode
+}
+
 export interface Props<T extends { href: string }> {
   label: string
   total: number
@@ -45,8 +65,10 @@ export interface Props<T extends { href: string }> {
 interface GridProps<T extends { href: string }> extends Props<T> {
   className: string
   layout: (width: number) => Layout
+  /** Draws the items as the rows of a table, of one column in `layout`. */
+  table?: (width: number) => Table<T>
   /** `near` is unset for the row kept for the focus alone, far from the view. */
-  children: (item: T, onScreen: boolean, near: boolean) => ReactNode
+  children?: (item: T, onScreen: boolean, near: boolean) => ReactNode
 }
 
 const clamp = (value: number, last: number) => Math.max(0, Math.min(value, last))
@@ -66,6 +88,9 @@ export function VirtualGrid<T extends { href: string }>(props: GridProps<T>) {
     : { columns: 1, rowHeight: 1, gap: 0 }
   const rows = width ? Math.ceil(total / columns) : 0
   const activeRow = Math.floor(active / columns)
+  const table = width ? props.table?.(width) : undefined
+  // The header covers the top of the window once the list is scrolled to it.
+  const head = table?.headHeight ?? 0
 
   // The bar saying that part did not load stays at the foot, over the row the keys go to.
   const [foot, setFoot] = useState(0)
@@ -74,7 +99,8 @@ export function VirtualGrid<T extends { href: string }>(props: GridProps<T>) {
     count: rows,
     estimateSize: () => rowHeight,
     overscan: OVERSCAN,
-    scrollMargin: margin,
+    scrollMargin: margin + head,
+    scrollPaddingStart: head,
     scrollPaddingEnd: foot,
     initialOffset: () => window.scrollY,
     useFlushSync: false,
@@ -188,7 +214,8 @@ export function VirtualGrid<T extends { href: string }>(props: GridProps<T>) {
   useEffect(() => onRangeChange(first, last, active), [first, last, active, onRangeChange])
 
   const onKeyDown = (event: KeyboardEvent) => {
-    if (event.altKey || event.shiftKey) return
+    // Only from an item: a header's button keeps its keys.
+    if (event.altKey || event.shiftKey || !(event.target as Element).matches('a')) return
     const column = active % columns
     const rowStart = active - column
     const end = total - 1
@@ -251,31 +278,52 @@ export function VirtualGrid<T extends { href: string }>(props: GridProps<T>) {
     if (getItem(index)) onOpen(index)
   }
 
-  return (
+  const open = (event: MouseEvent, index: number) => {
+    const item = getItem(index)
+    if (!item || event.button > 1) return
+    const elsewhere =
+      event.button || event.ctrlKey || event.metaKey || event.shiftKey || event.altKey
+    if (elsewhere) window.open(item.href, '_blank', 'noopener')
+    else onOpen(index)
+  }
+
+  const link = (index: number, content: ReactNode, describedBy?: string) => {
+    const item = getItem(index)
+    return (
+      // The same element before and after the item arrives, so it keeps focus.
+      <a
+        href={item?.href}
+        tabIndex={index === active ? 0 : -1}
+        aria-describedby={describedBy}
+        onFocus={() => setChosen(index)}
+        onClick={(event) => onClick(event, index)}
+      >
+        {item ? content : props.failed?.(index) ? strings.notLoaded : strings.loading}
+      </a>
+    )
+  }
+
+  const body = virtualizer.getVirtualItems().map(({ index: row }) => (
     <div
-      ref={grid}
-      role="grid"
-      aria-label={label}
-      aria-rowcount={rows}
-      aria-colcount={columns}
-      className={`virtual ${className}`}
-      style={{ height: rows * rowHeight }}
-      onKeyDown={onKeyDown}
+      key={row}
+      role="row"
+      aria-rowindex={row + (table ? 2 : 1)}
+      className="virtual-row"
+      style={{
+        top: row * rowHeight,
+        height: rowHeight,
+        gridTemplateColumns: table?.template ?? `repeat(${columns}, minmax(0, 1fr))`,
+        columnGap: table ? undefined : gap,
+      }}
     >
-      {virtualizer.getVirtualItems().map(({ index: row }) => (
-        <div
-          key={row}
-          role="row"
-          aria-rowindex={row + 1}
-          className="virtual-row"
-          style={{
-            top: row * rowHeight,
-            height: rowHeight,
-            gridTemplateColumns: `repeat(${columns}, minmax(0, 1fr))`,
-            columnGap: gap,
-          }}
-        >
-          {Array.from({ length: Math.min(columns, total - row * columns) }, (_, column) => {
+      {table
+        ? table.cells(
+            getItem(row),
+            row,
+            (content, describedBy) => link(row, content, describedBy),
+            (event) => open(event, row),
+          )
+        : Array.from({ length: Math.min(columns, total - row * columns) }, (_, column) => {
             const index = row * columns + column
             const item = getItem(index)
             const onScreen = !!range && row >= range.startIndex && row <= range.endIndex
@@ -283,24 +331,41 @@ export function VirtualGrid<T extends { href: string }>(props: GridProps<T>) {
               !!range && row >= range.startIndex - OVERSCAN && row <= range.endIndex + OVERSCAN
             return (
               <div key={index} role="gridcell" aria-colindex={column + 1}>
-                {/* The same element before and after the item arrives, so it keeps focus. */}
-                <a
-                  href={item?.href}
-                  tabIndex={index === active ? 0 : -1}
-                  onFocus={() => setChosen(index)}
-                  onClick={(event) => onClick(event, index)}
-                >
-                  {item
-                    ? props.children(item, onScreen, near)
-                    : props.failed?.(index)
-                      ? strings.notLoaded
-                      : strings.loading}
-                </a>
+                {link(index, item && props.children?.(item, onScreen, near))}
               </div>
             )
           })}
-        </div>
-      ))}
+    </div>
+  ))
+
+  return (
+    <div
+      ref={grid}
+      role="grid"
+      aria-label={label}
+      aria-rowcount={table ? rows + 1 : rows}
+      aria-colcount={table?.columns ?? columns}
+      className={`virtual ${className}`}
+      style={{ height: head + rows * rowHeight }}
+      onKeyDown={onKeyDown}
+    >
+      {table ? (
+        <>
+          <div
+            role="row"
+            aria-rowindex={1}
+            className="virtual-head"
+            style={{ height: head, gridTemplateColumns: table.template }}
+          >
+            {table.header}
+          </div>
+          <div role="rowgroup" className="virtual-body">
+            {body}
+          </div>
+        </>
+      ) : (
+        body
+      )}
     </div>
   )
 }

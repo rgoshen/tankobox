@@ -137,7 +137,7 @@ Two interfaces keep the rest of the code independent of where and how comics are
 
 - UI text lives in `web/src/strings.ts`. API types are generated from FastAPI's schema with `openapi-typescript`, and CI fails if they are out of date.
 - Call the server only through `api()` (`web/src/api.ts`): it adds the header, retries a locked database and handles sign-out.
-- Show a cover only through `Cover` (`components/Cover.tsx`): asking for one can queue a job, so it waits for the cell to settle and takes its turn (`coverQueue.ts`). Long lists use `VirtualGrid`, which also owns the scroll position of a library's page; the router's scroll restoration is off for `/libraries/`.
+- Show a cover only through `Cover` (`components/Cover.tsx`): asking for one can queue a job, so it waits for the cell to settle and takes its turn (`coverQueue.ts`). Long lists use `VirtualGrid`, which also owns the scroll position of a library's page (the list view passes it a `table`, whose header row is sticky and whose height the virtualiser must be told); the router's scroll restoration is off for `/libraries/`.
 - jsdom has no layout: `web/src/test/layout.ts` gives the grid a width and a scroll position. Check anything about size or scrolling in a real browser too.
 - Colours are tokens in `web/src/theme.css`, checked for contrast by a test. The theme follows the system, so no script runs before the page is drawn.
 - The content security policy allows nothing from another host and no inline script. Fonts are bundled.

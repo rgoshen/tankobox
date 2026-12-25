@@ -686,57 +686,156 @@ select {
   font-weight: 400;
 }
 
-/* The list: a comic a line, each part in its own column. */
+/* The list: a table, a comic a row. The first cell's link is as large as its row. */
 .list {
   container-type: inline-size;
 }
 
-.list a {
-  height: 100%;
-  border-bottom: 1px solid var(--line);
+.virtual-body {
+  position: relative;
 }
 
-.list a:focus-visible {
+/* Stays at the top of the window while the rows pass under it. */
+.virtual-head {
+  position: sticky;
+  top: 0;
+  z-index: 2;
+  display: grid;
+  align-items: stretch;
+  column-gap: 0.75rem;
+  padding: 0 0.25rem;
+  background: var(--paper);
+  border-bottom: 1px solid var(--edge);
+}
+
+.virtual-head > div {
+  display: flex;
+  align-items: center;
+  gap: 0.25rem;
+  min-width: 0;
+  overflow: hidden;
+  color: var(--ink-soft);
+  font-size: 0.875rem;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.virtual-head button {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.25rem;
+  height: 100%;
+  /* Room to press, without moving the label off its column. */
+  margin: 0 -0.25rem;
+  padding: 0 0.25rem;
+  background: none;
+  border: 0;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+}
+
+.virtual-head button:focus-visible {
   outline-offset: -3px;
 }
 
-.line {
-  display: grid;
-  grid-template-columns: minmax(0, 3fr) minmax(0, 2fr) 6rem minmax(0, 2fr);
-  align-content: center;
-  gap: 0 0.75rem;
-  height: 100%;
-  padding: 0 0.25rem;
+.virtual-head [aria-sort] {
+  color: var(--ink);
 }
 
-.line > span {
+.list .virtual-row {
+  column-gap: 0.75rem;
+  align-content: center;
+  align-items: center;
+  padding: 0 0.25rem;
+  border-bottom: 1px solid var(--line);
+}
+
+.list .virtual-row > div {
+  min-width: 0;
+  overflow: hidden;
+  font-size: 0.875rem;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.list a {
+  display: block;
+  color: inherit;
+  font-size: 1rem;
+  line-height: 1.35;
+  text-decoration: none;
+}
+
+.list a::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+}
+
+.list a:focus-visible {
+  outline: none;
+}
+
+.list a:focus-visible::after {
+  outline: 3px solid var(--action);
+  outline-offset: -3px;
+}
+
+.line-title,
+.line-detail {
+  display: block;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
 
-.line-title,
-.line-status {
+.line-title {
   font-weight: 600;
 }
 
 .line-detail,
-.line-pages {
+.cell-fact {
   color: var(--ink-soft);
+  font-size: 0.875rem;
 }
 
-@container (max-width: 35rem) {
-  .line {
-    grid-template-columns: minmax(0, 1fr) auto;
+.cell-fact time {
+  position: relative;
+  z-index: 1;
+  cursor: pointer;
+}
+
+/* Why a file has a problem must not be cut off. */
+.list .virtual-row > .cell-state {
+  font-weight: 600;
+  white-space: normal;
+}
+
+.state {
+  display: -webkit-box;
+  overflow: hidden;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  line-clamp: 2;
+}
+
+@container (max-width: 34.99rem) {
+  .virtual-head {
+    display: flex;
+    flex-wrap: nowrap;
   }
 
-  .line-title,
-  .line-status {
+  .virtual-head > div:first-child {
+    flex: 1;
+  }
+
+  .list .virtual-row > .cell-comic {
     grid-column: 1 / -1;
   }
 
-  .line > span {
-    line-height: 1.4;
+  .list .virtual-row > .cell-state {
+    grid-column: 1;
   }
 }
 
