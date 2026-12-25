@@ -5,7 +5,8 @@ from datetime import datetime, timedelta
 from typing import Annotated
 
 from fastapi import APIRouter, Depends, Query, Request
-from pydantic import BaseModel, ConfigDict, Field
+from fastapi.exceptions import RequestValidationError
+from pydantic import AfterValidator, BaseModel, ConfigDict, Field
 from starlette.responses import JSONResponse
 
 from tankobox.application.catalog import CatalogError, CatalogService
@@ -23,6 +24,18 @@ Search = Annotated[str | None, Query(max_length=200)]
 Series = Annotated[str | None, Query(max_length=1000)]
 Offset = Annotated[int, Query(ge=0, le=2**31 - 1)]
 Limit = Annotated[int, Query(ge=1, le=200)]
+
+
+def _once_each(sorts: list[Sort]) -> list[Sort]:
+    if len(set(sorts)) < len(sorts):
+        raise ValueError("a sort is given twice")
+    return sorts
+
+
+Sorts = Annotated[list[Sort] | None, Query(), AfterValidator(_once_each)]
+Orders = Annotated[list[Order] | None, Query()]
+# Minutes ahead of UTC: no clock is further than 14 hours from it.
+UtcOffset = Annotated[int, Query(ge=-14 * 60, le=14 * 60)]
 
 
 class FromAttributes(BaseModel):
@@ -144,15 +157,25 @@ def list_comics(
     q: Search = None,
     series: Series = None,
     status: Status | None = None,
-    sort: Sort = Sort.SERIES,
-    order: Order | None = None,
+    sort: Sorts = None,
+    order: Orders = None,
+    utc_offset: UtcOffset = 0,
     offset: Offset = 0,
     limit: Limit = 50,
 ) -> ComicList:
-    """``order`` is ``asc`` for series and title, ``desc`` for the times: added, last_read and
-    status_changed."""
+    """``sort`` may be given several times, the main sort first, each only once; with none, it is
+    by series. The n-th ``order`` goes with the n-th ``sort``: without one it is ``asc`` for
+    series and title, ``desc`` for the times: added, last_read and status_changed.
+
+    A sort that another follows ties the comics of one series, or of one day by a clock
+    ``utc_offset`` minutes ahead of UTC.
+    """
+    sorts, orders = sort or [], order or []
+    if len(orders) > max(1, len(sorts)):
+        problem = {"loc": ("query", "order"), "msg": "there are more orders than sorts"}
+        raise RequestValidationError([problem])
     filters = Filters(library, q, series, status)
-    total, items = catalog.comics(filters, sort, order, offset, limit)
+    total, items = catalog.comics(filters, sorts, orders, offset, limit, utc_offset)
     return ComicList(total=total, items=[ComicItem.model_validate(item) for item in items])
 
 

@@ -5,7 +5,7 @@ scanner through ``search_index.write``, anything else through ``reindex``. A tri
 comic's index rows with it.
 """
 
-from collections.abc import Mapping
+from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 from functools import partial
@@ -29,7 +29,7 @@ from tankobox.domain.browsing import (
     next_progress,
     reading_key,
     shown_progress,
-    sort_order,
+    sorting,
 )
 from tankobox.domain.comic import ComicFormat, FileStatus
 from tankobox.domain.search import (
@@ -209,13 +209,23 @@ class CatalogService:
         self._uow = uow
 
     def comics(
-        self, filters: Filters, sort: Sort, order: Order | None, offset: int, limit: int
+        self,
+        filters: Filters,
+        sorts: Sequence[Sort],
+        orders: Sequence[Order],
+        offset: int,
+        limit: int,
+        utc_offset: int = 0,
     ) -> tuple[int, list[Item]]:
-        """How many comics match, and those of them from ``offset``."""
+        """How many comics match, and those of them from ``offset``; see ``sorting``.
+
+        ``utc_offset`` is how many minutes ahead of UTC the person's clock is, for where comics
+        are ordered by the day.
+        """
         with self._uow.read() as repos:
             total = repos.catalog.count(filters)
             comics = repos.catalog.matching(
-                filters, sort, sort_order(sort, order), offset, limit, _LISTED_FIELDS
+                filters, sorting(sorts, orders), offset, limit, _LISTED_FIELDS, utc_offset
             )
         return total, [_item(comic) for comic in comics]
 

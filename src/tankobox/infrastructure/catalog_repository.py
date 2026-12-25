@@ -1,10 +1,10 @@
 """Comics as they are listed and read. Every method works in the caller's transaction."""
 
-from collections.abc import Callable, Collection
+from collections.abc import Collection, Sequence
 from typing import Any
 
 from sqlalchemy import ColumnElement, Select, func, select
-from sqlalchemy.orm import InstrumentedAttribute, Session
+from sqlalchemy.orm import Session
 
 from tankobox.application.ports.catalog import (
     ComicRecord,
@@ -15,7 +15,7 @@ from tankobox.application.ports.catalog import (
     SeriesGroup,
     StoredField,
 )
-from tankobox.domain.browsing import Filters, Order, ProgressRecord, Sort, Status
+from tankobox.domain.browsing import Filters, Order, ProgressRecord, Sort, SortBy, Status
 from tankobox.domain.comic import FileStatus, Source
 from tankobox.domain.search import fold
 from tankobox.infrastructure.search_index import search_conditions, stored_fields
@@ -83,39 +83,68 @@ def _from_comics[*Ts](query: Select[*Ts], filters: Filters) -> Select[*Ts]:
     )
 
 
-def _by_time(
-    time: InstrumentedAttribute[Any], directed: Callable[..., list[ColumnElement[Any]]]
-) -> list[ColumnElement[Any]]:
-    """A time of reading, with the comics that have none last, whichever way round."""
-    return [time.is_(None), *directed(time), Comic.title_sort.asc(), Comic.id.asc()]
+_TIMES = {
+    Sort.ADDED: Comic.added_at,
+    Sort.LAST_READ: ReadingProgress.last_read_at,
+    Sort.STATUS_CHANGED: ReadingProgress.status_changed_at,
+}
 
 
-def _ordering(sort: Sort, order: Order) -> list[ColumnElement[Any]]:
-    """Every order ends with the id, so that pages neither repeat nor miss comics."""
+def _directed(order: Order, *columns: Any) -> list[ColumnElement[Any]]:
+    return [c.desc() if order is Order.DESC else c.asc() for c in columns]
 
-    def directed(*columns: Any) -> list[ColumnElement[Any]]:
-        return [c.desc() if order is Order.DESC else c.asc() for c in columns]
 
-    match sort:
+def _compared(by: SortBy) -> list[ColumnElement[Any]]:
+    """All that a sort compares by, with the comics that have no value last, whichever way
+    round."""
+    match by.sort:
         case Sort.SERIES:
-            return [
-                Comic.series_sort.is_(None),
-                *directed(
-                    Comic.series_sort,
-                    Comic.volume_sort,
-                    Comic.number_sort,
-                    Comic.title_sort,
-                    Comic.id,
-                ),
-            ]
+            columns = (
+                Comic.series_sort,
+                Comic.volume_sort,
+                Comic.number_sort,
+                Comic.title_sort,
+                Comic.id,
+            )
+            return [Comic.series_sort.is_(None), *_directed(by.order, *columns)]
         case Sort.TITLE:
-            return directed(Comic.title_sort, Comic.id)
-        case Sort.ADDED:
-            return [*directed(Comic.added_at), Comic.title_sort.asc(), Comic.id.asc()]
-        case Sort.LAST_READ:
-            return _by_time(ReadingProgress.last_read_at, directed)
-        case Sort.STATUS_CHANGED:
-            return _by_time(ReadingProgress.status_changed_at, directed)
+            return _directed(by.order, Comic.title_sort)
+        case time:
+            column = _TIMES[time]
+            return [column.is_(None), *_directed(by.order, column)]
+
+
+def _tying(by: SortBy, utc_offset: int) -> list[ColumnElement[Any]]:
+    """What a sort that another follows compares by: little enough that comics can tie, or the
+    next would never show. The series alone, and the day of a time."""
+    match by.sort:
+        case Sort.SERIES:
+            return [Comic.series_sort.is_(None), *_directed(by.order, Comic.series_sort)]
+        case Sort.TITLE:
+            return _directed(by.order, Comic.title_sort)
+        case time:
+            column = _TIMES[time]
+            day = func.date(column, f"{utc_offset:+d} minutes")
+            return [column.is_(None), *_directed(by.order, day)]
+
+
+def _ordering(sorts: Sequence[SortBy], utc_offset: int) -> list[ColumnElement[Any]]:
+    """Every order ends with the id, so that pages neither repeat nor miss comics."""
+    *earlier, last = sorts
+    columns = [column for by in earlier for column in _tying(by, utc_offset)]
+    columns += _compared(last)
+    if last.sort is not Sort.SERIES:
+        if earlier:
+            # What still ties is in the library's usual order.
+            columns += [Comic.volume_sort.asc(), Comic.number_sort.asc()]
+            if all(by.sort is not Sort.TITLE for by in sorts):
+                columns.append(Comic.title_sort.asc())
+            columns.append(Comic.id.asc())
+        elif last.sort is Sort.TITLE:
+            columns += _directed(last.order, Comic.id)
+        else:
+            columns += [Comic.title_sort.asc(), Comic.id.asc()]
+    return columns
 
 
 class SqliteCatalog:
@@ -128,11 +157,11 @@ class SqliteCatalog:
     def matching(
         self,
         filters: Filters,
-        sort: Sort,
-        order: Order,
+        sorts: Sequence[SortBy],
         offset: int,
         limit: int,
         field_names: Collection[str],
+        utc_offset: int = 0,
     ) -> list[ListedComic]:
         columns = (
             Comic.id,
@@ -147,7 +176,7 @@ class SqliteCatalog:
         query = (
             _from_comics(select(*columns, ReadingProgress), filters)
             .join(Library, Library.id == Comic.library_id)
-            .order_by(*_ordering(sort, order))
+            .order_by(*_ordering(sorts, utc_offset))
             .offset(offset)
             .limit(limit)
         )

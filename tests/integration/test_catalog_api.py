@@ -5,7 +5,7 @@ import sqlite3
 import threading
 import unicodedata
 from collections.abc import Iterator
-from datetime import datetime, timedelta
+from datetime import UTC, datetime, timedelta
 from functools import partial
 from pathlib import Path
 from typing import Any
@@ -121,6 +121,14 @@ class Catalog:
         assert response.status_code == 200, response.text
         return response.json()
 
+    def set_times(self, name: str, added: datetime, **progress: datetime | None) -> None:
+        """When a comic was added, and, given ``last_read_at``, what is kept of its reading."""
+        with write_transaction(self.sessions) as session:
+            comic = session.get_one(Comic, self.id(name))
+            comic.added_at = added
+            if progress:
+                session.add(ReadingProgress(comic_id=comic.id, **progress))
+
     def set_status(self, name: str, status: FileStatus) -> None:
         with write_transaction(self.sessions) as session:
             comic = session.get_one(Comic, self.id(name))
@@ -217,10 +225,95 @@ def test_paging_is_stable_over_ties(api: Catalog) -> None:
     assert ids == sorted(ids) and len(set(ids)) == 5
 
 
+def test_a_later_sort_orders_what_ties_by_series(api: Catalog) -> None:
+    for name, series, volume, title in [
+        ("a", "Beta", "1", "Apple"),
+        ("b", "Alpha", "2", "Cherry"),
+        ("c", "alpha", "1", "Banana"),
+        ("d", "Alpha", "3", "Apple"),
+    ]:
+        api.add(f"{name}.cbz", "manga", Series=series, Volume=volume, Title=title)
+    api.scan()
+
+    # The series alone ties, so the volumes don't count before the title does.
+    assert api.names(sort=["series", "title"]) == ["d.cbz", "c.cbz", "b.cbz", "a.cbz"]
+    assert api.names(sort=["series", "title"], order=["asc", "desc"]) == [
+        "b.cbz", "c.cbz", "d.cbz", "a.cbz",
+    ]  # fmt: skip
+    # The last sort compares all that it does alone.
+    assert api.names(sort=["title", "series"]) == ["d.cbz", "a.cbz", "c.cbz", "b.cbz"]
+    # A direction left out is the sort's usual one.
+    assert api.names(sort=["series", "title"], order=["desc"]) == [
+        "a.cbz", "d.cbz", "c.cbz", "b.cbz",
+    ]  # fmt: skip
+
+
+@pytest.mark.parametrize(
+    ("offset", "first_day_ties"), [(None, False), (0, False), (-60, True), (60, True)]
+)
+def test_a_date_that_another_sort_follows_ties_by_the_day_the_person_sees(
+    api: Catalog, offset: int | None, first_day_ties: bool
+) -> None:
+    api.add("early.cbz", Title="B")
+    api.add("late.cbz", Title="A")
+    api.scan()
+    # Half an hour either side of midnight in UTC, and both on one day an hour east or west.
+    api.set_times("early.cbz", datetime(2026, 3, 1, 23, 30, tzinfo=UTC))
+    api.set_times("late.cbz", datetime(2026, 3, 2, 0, 30, tzinfo=UTC))
+    extra = {} if offset is None else {"utc_offset": offset}
+
+    by_day_then_title = api.names(sort=["added", "title"], order=["asc", "asc"], **extra)
+
+    expected = ["late.cbz", "early.cbz"] if first_day_ties else ["early.cbz", "late.cbz"]
+    assert by_day_then_title == expected
+    # Alone, or last, the time counts to the moment.
+    assert api.names(sort="added", order="asc", **extra) == ["early.cbz", "late.cbz"]
+    assert api.names(sort=["title", "added"], order=["asc", "asc"], **extra) == [
+        "late.cbz", "early.cbz",
+    ]  # fmt: skip
+
+
+@pytest.mark.parametrize("sort", ["last_read", "status_changed"])
+@pytest.mark.parametrize("order", ["asc", "desc"])
+def test_comics_without_a_value_stay_last_in_any_place_among_sorts(
+    api: Catalog, sort: str, order: str
+) -> None:
+    api.add("never.cbz", Title="A", Series="S")
+    api.add("once.cbz", Title="B", Series="S")
+    api.scan()
+    when = datetime(2026, 3, 1, 12, tzinfo=UTC)
+    api.set_times("once.cbz", when, last_read_at=when, status_changed_at=when)
+
+    for sorts, orders in [([sort, "title"], [order, "asc"]), (["series", sort], ["asc", order])]:
+        assert api.names(sort=sorts, order=orders) == ["once.cbz", "never.cbz"], sorts
+
+
+@pytest.mark.parametrize("sorts", [["series", "title"], ["added", "series", "last_read"]])
+def test_pages_through_ties_of_several_sorts_neither_repeat_nor_miss(
+    api: Catalog, sorts: list[str]
+) -> None:
+    for name in "abcdefg":
+        api.add(f"{name}.cbz", Series="Same", Title="Same")
+    api.scan()
+
+    pages = [api.get("/api/comics", sort=sorts, offset=at, limit=2) for at in (0, 2, 4, 6)]
+
+    ids = [item["id"] for page in pages for item in page["items"]]
+    assert len(ids) == len(set(ids)) == 7
+
+
 @pytest.mark.parametrize(
     "params",
     [
         {"sort": "size"},
+        {"sort": ["title", "size"]},
+        {"sort": ["title", "added", "title"]},
+        {"sort": "title", "order": ["asc", "desc"]},
+        {"order": ["asc", "desc"]},
+        {"sort": ["title", "added"], "order": ["asc", "up"]},
+        {"utc_offset": 841},
+        {"utc_offset": -841},
+        {"utc_offset": "east"},
         {"order": "up"},
         {"status": "lost"},
         {"limit": 0},

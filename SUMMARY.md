@@ -1,5 +1,22 @@
 # Summary
 
+## [2026-12-24 11:23] Commit Summary
+
+**Change Type:** Feature
+**Scope:** api
+
+**Summary:**
+The comics route takes several sorts in order: `sort` and `order` may repeat, the n-th of one going with the n-th of the other, and `utc_offset` says whose days dates are compared by. A sort that another follows ties comics of one series or one day; the last compares as before, and what still ties is by volume, number, title and id.
+
+**Rationale:**
+Asked for by the owner. Old requests are the case of one sort and give what they gave. Repeating the two parameters keeps their types in the schema, where a combined `name:direction` would have made them text.
+
+**Bug Fix Context (if applicable):**
+None.
+
+**References:**
+- TODO.md: Title and Series columns, and sort indicators
+
 ## [2026-12-25 00:34] Commit Summary
 
 **Change Type:** Docs

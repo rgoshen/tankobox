@@ -1,5 +1,6 @@
 """How comics can be listed, and the rules of reading progress."""
 
+from collections.abc import Sequence
 from dataclasses import dataclass, replace
 from datetime import datetime, timedelta
 from enum import StrEnum
@@ -39,6 +40,23 @@ def sort_order(sort: Sort, order: Order | None) -> Order:
         return order
     times = (Sort.ADDED, Sort.LAST_READ, Sort.STATUS_CHANGED)
     return Order.DESC if sort in times else Order.ASC
+
+
+@dataclass(frozen=True)
+class SortBy:
+    """One of the sorts a list is in, and which way round."""
+
+    sort: Sort
+    order: Order
+
+
+def sorting(sorts: Sequence[Sort], orders: Sequence[Order]) -> list[SortBy]:
+    """The sorts asked for, the main one first, or else by series. The n-th order goes with
+    the n-th sort, and a sort without one goes its usual way."""
+    return [
+        SortBy(sort, sort_order(sort, orders[place] if place < len(orders) else None))
+        for place, sort in enumerate(sorts or [Sort.SERIES])
+    ]
 
 
 @dataclass(frozen=True)

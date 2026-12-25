@@ -1,12 +1,12 @@
 """What is kept about the comics for browsing and reading them, and the index for searching."""
 
-from collections.abc import Callable, Collection, Mapping
+from collections.abc import Callable, Collection, Mapping, Sequence
 from dataclasses import dataclass
 from datetime import datetime
 from enum import Enum, auto
 from typing import Protocol
 
-from tankobox.domain.browsing import Filters, Order, ProgressRecord, Sort, Taken
+from tankobox.domain.browsing import Filters, ProgressRecord, SortBy, Taken
 from tankobox.domain.comic import ComicFormat, FileStatus, LibraryType, Source
 from tankobox.domain.search import Document
 
@@ -95,13 +95,18 @@ class CatalogRepository(Protocol):
     def matching(
         self,
         filters: Filters,
-        sort: Sort,
-        order: Order,
+        sorts: Sequence[SortBy],
         offset: int,
         limit: int,
         field_names: Collection[str],
+        utc_offset: int = 0,
     ) -> list[ListedComic]:
-        """The matching comics from ``offset``. Equal ones are always in the same order."""
+        """The matching comics from ``offset``, ordered by the sorts, the main one first. Equal
+        ones are always in the same order.
+
+        A sort that another follows ties comics of one series, or of one day by a clock
+        ``utc_offset`` minutes ahead of UTC.
+        """
 
     def series(self, filters: Filters, offset: int, limit: int) -> tuple[int, list[SeriesGroup]]:
         """How many series the matching comics are of, and those from ``offset``.
