@@ -553,3 +553,91 @@ test('the sort boxes are there only while a column to sort by has no header', as
   await box(page, 'View').selectOption('covers')
   expect(await boxes(page)).toEqual([1, 1])
 })
+
+/** Each name with its numbers: how much of the name shows, of how much, and whether the
+ * numbers are cut, which they may be only once the name is down to its least. */
+const named = (page: Page) =>
+  page.locator('.name').evaluateAll((names) =>
+    names.map((name) => {
+      const [first, keep] = name.children as unknown as [HTMLElement, HTMLElement]
+      const em = parseFloat(getComputedStyle(first).fontSize)
+      const range = document.createRange()
+      range.selectNodeContents(first)
+      return {
+        text: name.textContent,
+        shows: first.getBoundingClientRect().width,
+        of: range.getBoundingClientRect().width,
+        least: 4 * em,
+        cut: keep.scrollWidth > keep.clientWidth + 1,
+        ellipsis: getComputedStyle(keep).textOverflow,
+      }
+    }),
+  )
+
+test('a long volume and number leaves the start of the name to be seen', async ({
+  page,
+  server,
+}) => {
+  await server.start('numbers')
+  await setUp(page, server)
+  const library = await addLibrary(page, server, 'comics')
+
+  let cuts = 0
+  for (const [width, style] of [
+    [1280, ''],
+    [1024, ''],
+    [768, ''],
+    [390, ''],
+    [1024, SPACED],
+    [768, SPACED],
+    [320, SPACED],
+  ] as const) {
+    await page.setViewportSize({ width, height: 1400 })
+    await page.goto(`${server.url}/libraries/${library}?view=list`)
+    await expect(page.getByRole('grid').getByRole('link')).toHaveCount(5)
+    if (style) {
+      await page.evaluate((rule) => {
+        const sheet = document.styleSheets[0]!
+        sheet.insertRule(rule, sheet.cssRules.length)
+      }, style)
+      await page.evaluate(
+        () => new Promise((drawn) => requestAnimationFrame(() => requestAnimationFrame(drawn))),
+      )
+    }
+    for (const name of await named(page)) {
+      const at = `${name.text} at ${width} px${style && ', spaced'}`
+      // The start of the name: all of a short one, and four ems or so of a long one.
+      expect.soft(name.shows, at).toBeGreaterThanOrEqual(Math.min(name.of, name.least) * 0.85 - 1)
+      if (name.cut) {
+        cuts += 1
+        expect.soft(name.ellipsis, at).toBe('ellipsis')
+        expect.soft(name.shows, `${at}: numbers cut too soon`).toBeLessThanOrEqual(name.least + 2)
+      }
+    }
+  }
+  // Some had to be, or the rest has shown nothing.
+  expect(cuts).toBeGreaterThan(0)
+
+  // Given just the room that both take, nothing is cut: a name of narrow letters too.
+  await page.setViewportSize({ width: 1280, height: 1400 })
+  await page.goto(`${server.url}/libraries/${library}?view=list`)
+  await expect(page.getByRole('grid').getByRole('link')).toHaveCount(5)
+  const short = await page.locator('.name').evaluateAll((names) =>
+    names.flatMap((name) => {
+      const parts = [name.querySelector('.name-cut')!, name.querySelector('.name-keep')!]
+      const widths = () => parts.map((part) => part.getBoundingClientRect().width)
+      const texts = parts.map((part) => {
+        const range = document.createRange()
+        range.selectNodeContents(part)
+        return range.getBoundingClientRect().width
+      })
+      const gap = parseFloat(getComputedStyle(name).columnGap)
+      const element = name as HTMLElement
+      element.style.width = `${texts[0]! + gap + texts[1]! + 0.5}px`
+      const cut = widths().some((width, n) => width < texts[n]! - 0.05)
+      element.style.width = ''
+      return cut ? [name.textContent] : []
+    }),
+  )
+  expect(short).toEqual([])
+})

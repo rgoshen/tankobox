@@ -1,5 +1,73 @@
 # Summary
 
+## [2026-12-25 00:35] Commit Summary
+
+**Change Type:** Fix
+**Scope:** list
+
+**Summary:**
+A series' name keeps the smaller of its own width and 4em before the volume and number give way, as flex layout measures it.
+
+**Rationale:**
+No width is guessed from the number of letters.
+
+**Bug Fix Context (if applicable):**
+A ch a letter reserved more than narrow letters take, cutting the number while room stood unused.
+
+**References:**
+- TODO.md: Review comments on the pull requests
+
+## [2026-12-24 12:23] Commit Summary
+
+**Change Type:** Fix
+**Scope:** tests
+
+**Summary:**
+One long line of the browser tests' comic maker, wrapped as ruff asks.
+
+**Rationale:**
+The commit that added it did not run ruff, and CI would have failed on it.
+
+**Bug Fix Context (if applicable):**
+Formatting only.
+
+**References:**
+- TODO.md: Title and Series columns, and sort indicators
+
+## [2026-12-24 12:23] Commit Summary
+
+**Change Type:** Docs
+**Scope:** docs
+
+**Summary:**
+The list's screenshot taken again, with invented comics: two sorts with their numbers.
+
+**Rationale:**
+The list's columns, indicators and toolbar have changed since the last one.
+
+**Bug Fix Context (if applicable):**
+None.
+
+**References:**
+- TODO.md: Title and Series columns, and sort indicators
+
+## [2026-12-24 12:10] Commit Summary
+
+**Change Type:** Fix
+**Scope:** web
+
+**Summary:**
+A very long volume and number is cut, with an ellipsis, once the name before it is down to about four ems (or its own length, if short). A cut name in a right-to-left script loses its end.
+
+**Rationale:**
+The number is capped at the box's width less that least, in the style sheet, so it gives way only then, and an ordinary number is never cut where both fit. The name's own length in `ch` stands in for its width.
+
+**Bug Fix Context (if applicable):**
+The numbers could not shrink at all, so long ones pushed the name out and were then cut off with no ellipsis.
+
+**References:**
+- TODO.md: Title and Series columns, and sort indicators
+
 ## [2026-12-24 12:07] Commit Summary
 
 **Change Type:** Fix

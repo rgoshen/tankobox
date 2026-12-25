@@ -934,21 +934,31 @@ select {
   cursor: pointer;
 }
 
-/* The series' name gives way, and not the volume and number after it. */
+/* The series' name gives way, and not the volume and number after it, unless they are so long
+ * that less than 4em of the name would show, or less than all of a shorter one. That least is
+ * the smaller of the name's own width and the `width` here, which flex layout works out itself
+ * for an item that doesn't hide its overflow. The great `flex-shrink` has the name give way first. */
 .name {
   display: flex;
   column-gap: 0.25em;
 }
 
+.name-start {
+  flex: 0 1000000 max-content;
+  width: 4em;
+}
+
 .name-cut {
-  min-width: 0;
+  display: block;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
 
 .name-keep {
-  flex: none;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
   white-space: nowrap;
 }
 
