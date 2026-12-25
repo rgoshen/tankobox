@@ -1,5 +1,19 @@
 # Summary
 
+## [2026-12-25 00:34] Commit Summary
+
+**Change Type:** Docs
+**Scope:** list
+
+**Summary:**
+A comment no longer calls a narrow row two lines.
+
+**Rationale:**
+The row is the comic's two lines with the status and date under them.
+
+**References:**
+- TODO.md: Review comments on the pull requests
+
 ## [2026-12-24 11:01] Commit Summary
 
 **Change Type:** Feature

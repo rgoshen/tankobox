@@ -340,7 +340,7 @@ export function ComicList(list: ListProps) {
         const over = { onClick: open, onAuxClick: open }
         const series = () => {
           if (!item) return null
-          // Two lines have it under the title, and no room to repeat what the title says.
+          // A narrow row has it under the title, and no room to repeat what the title says.
           if (narrow) {
             return (
               item.detail ?? (
