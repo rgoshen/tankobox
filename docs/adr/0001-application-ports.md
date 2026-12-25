@@ -15,7 +15,7 @@ The design spec separates domain, application and infrastructure code. The domai
 - A `UnitOfWork` gives the repositories of one transaction. It is generic over them, so each service sees only the ones it needs. `read()` keeps nothing, and is not a snapshot: a later query in it can see a newer commit. `write()` takes the write lock at the start, commits at the end and rolls back on any exception.
 - Interfaces take and return plain values and frozen records. They are named for what the use case wants. There is no generic repository.
 - Conditional writes stay one repository method, so the database still decides them.
-- A database that could not do something now (full, read-only, failing) raises `DatabaseUnavailable`, which `application` owns, with the original error as its cause. A busy database raises its subclass `DatabaseBusy`, the only one answered with 503.
+- A database that could not do something now (full, read-only, failing) raises `DatabaseUnavailable`, which `application` owns, with the original error as its cause. A busy database raises its subclass `DatabaseBusy`, the only one answered with 503, and a full one `DatabaseFull`, answered with 507.
 - `web`, `worker` and `cli` build the real implementations.
 
 It was done in seven phases ([plan](../superpowers/plans/2026-12-22-application-ports.md)). A layer test checks the direction, with no exceptions.

@@ -1,5 +1,19 @@
 # Summary
 
+## [2026-12-25 00:13] Commit Summary
+
+**Change Type:** Docs
+**Scope:** application ports
+
+**Summary:**
+The errors rule in the plan and the decision record says that a full database is answered with 507 disk_full.
+
+**Rationale:**
+They said every failure but a busy database is a 500, which no longer holds.
+
+**References:**
+- TODO.md: Review comments on the pull requests
+
 ## [2026-12-25 09:00] Commit Summary
 
 **Change Type:** Test
