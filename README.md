@@ -84,7 +84,7 @@ Look for `Setup code:`. Each restart before you have made the account prints a n
 
 ## Sharing your folders
 
-The example mounts your folders **read-only** (`:ro`). This version never writes to them, and `:ro` makes Docker enforce it.
+The example mounts your folders **read-only** (`:ro`). This version never changes your comics, and `:ro` makes Docker enforce it. If you mount a folder writable, adding a library and pressing **Scan now** each create and remove a temporary `.tankobox-probe-*` file, to test whether it can be written.
 
 **On a Mac,** Docker Desktop can share folders under `/Users`, `/Volumes`, `/private`, `/tmp` and `/var/folders` without being asked. For a folder anywhere else, add it in Docker Desktop under Settings, Resources, File sharing.
 
@@ -212,6 +212,8 @@ docker compose up -d
 ```
 
 If `PUID` is not your own user, you may need `sudo` for `tar`. Your comics are not in this backup.
+
+**If you copy single files into `config` as another user,** with `sudo cp` say, give them back with `sudo chown -R 1000:1000 config`, using your own `PUID` and `PGID`. At each start Tankobox gives back any file or folder in `config` that has the wrong owner, except inside `thumbnails` and `cache`: it goes through those two only when the folder itself, or a folder that files are made in, has the wrong owner. It does not check every cover and cached page, to keep starting quick on slow disks.
 
 ## Settings
 

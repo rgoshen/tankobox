@@ -1,5 +1,19 @@
 # Summary
 
+## [2026-12-25 00:13] Commit Summary
+
+**Change Type:** Docs
+**Scope:** README
+
+**Summary:**
+The README names the temporary file that tests write access, and says how to give back single files copied into config.
+
+**Rationale:**
+The probe is the one write to a library folder, on a writable mount. Single wrongly owned files among the covers and cached pages are not looked for at start.
+
+**References:**
+- TODO.md: Review comments on the pull requests
+
 ## [2026-12-23 08:49] Commit Summary
 
 **Change Type:** Fix
