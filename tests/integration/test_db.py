@@ -36,6 +36,7 @@ from tankobox.infrastructure.tables import (
     Setting,
     include_name,
 )
+from tankobox.infrastructure.unit_of_work import SqliteRepositories
 
 
 def comic_row(library: Library, path: str) -> Comic:
@@ -194,7 +195,7 @@ def test_removing_comics_removes_what_is_indexed_of_them(
     session.add_all(comics)
     session.flush()
     for comic in comics:
-        catalog.reindex(session, comic.id)
+        catalog.reindex(SqliteRepositories(session), comic.id)
     session.commit()
 
     def indexed(table: str) -> list[int]:

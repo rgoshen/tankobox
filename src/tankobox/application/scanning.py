@@ -26,7 +26,7 @@ from typing import Any
 from sqlalchemy import or_, select, update
 from sqlalchemy.orm import Session, sessionmaker
 
-from tankobox.application.catalog import Document, Documents, index
+from tankobox.application.catalog import Documents
 from tankobox.application.image_drawing import cover_path, make_cover, save_cover
 from tankobox.application.jobs import JobContext, JobQueue
 from tankobox.application.libraries import queue_scan
@@ -36,7 +36,7 @@ from tankobox.domain.comic import ComicFormat, FileStatus, LibraryStatus, Librar
 from tankobox.domain.filename import parse_filename
 from tankobox.domain.merge import FieldValue, merge_scan
 from tankobox.domain.scan_plan import KnownComic, match_moves, may_be_marked, plan_scan
-from tankobox.domain.search import real_path, sort_keys
+from tankobox.domain.search import Document, real_path, sort_keys
 from tankobox.infrastructure.archives import (
     ComicReader,
     MissingToolError,
@@ -347,7 +347,7 @@ def _store(
             documents,
             renamed=renamed,
         )
-    index(session, changed)
+    SqliteRepositories(session).search_index.write(changed)
 
 
 class _OfflineError(Exception):
@@ -513,7 +513,7 @@ class _Scan:
                     )
                     for comic in _comics_of(session, ids).values()
                 }
-                index(session, changed)
+                SqliteRepositories(session).search_index.write(changed)
 
     def _read(self, files: list[DiskFile]) -> None:
         total = len(files)

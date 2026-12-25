@@ -1,5 +1,47 @@
 # Summary
 
+## [2026-12-22 23:16] Commit Summary
+
+**Change Type:** Refactor
+**Scope:** search
+
+**Summary:**
+The search tables are written through a `SearchIndex` port, implemented in `infrastructure/search_index.py` with the FTS5 statements and the search conditions. `reindex` takes the repositories of the transaction that changes the comic, and the scanner writes its batches through the same repository. `Document` moves to `domain/search.py`.
+
+**Rationale:**
+The statements move as they were. Folding stays outside the repository, so the scanner can still do it before it takes the write lock.
+
+**References:**
+- TODO.md: Refactor, application ports, phase 4
+
+## [2026-12-22 23:12] Commit Summary
+
+**Change Type:** Refactor
+**Scope:** domain, catalog
+
+**Summary:**
+Status, sort and order names, the filter type and the reading progress rules move to `domain/browsing.py`. The catalogue calls them, and they have unit tests.
+
+**Rationale:**
+The catalogue port has to name these types, and a port may import only `domain`. The progress rules need no database, so they can be tested without one.
+
+**References:**
+- TODO.md: Refactor, application ports, phase 4
+
+## [2026-12-22 23:12] Commit Summary
+
+**Change Type:** Refactor
+**Scope:** tests/libraries
+
+**Summary:**
+The fake folders in the library rule tests now refuse `recheck_write` while a transaction is open. New tests: asking for a scan tests writing again, and a folder that is away keeps its last known access.
+
+**Rationale:**
+Found in the phase 3 review: nothing would have failed if the write test had moved under the lock. Both tests fail when it is moved there.
+
+**References:**
+- TODO.md: Refactor, application ports, phase 4
+
 ## [2026-12-22 23:02] Commit Summary
 
 **Change Type:** Docs

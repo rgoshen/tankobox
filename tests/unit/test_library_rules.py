@@ -4,6 +4,7 @@ The folders are real, as whether two paths are one folder is a question for the 
 What the API answers is tested in ``integration/test_libraries_api.py``.
 """
 
+from dataclasses import replace
 from pathlib import Path
 
 import pytest
@@ -17,7 +18,7 @@ from tankobox.application.libraries import (
     OverlappingLibrary,
     UnusableFolder,
 )
-from tankobox.application.ports.folders import WriteAccess
+from tankobox.application.ports.folders import LibraryLocation, WriteAccess
 from tankobox.domain.comic import LibraryType
 from tankobox.infrastructure.library_folders import LocalLibraryFolders
 
@@ -32,6 +33,10 @@ class Folders(LocalLibraryFolders):
     def probe_write(self, path: str) -> WriteAccess:
         assert not self._uow.active
         return super().probe_write(path)
+
+    def recheck_write(self, library: LibraryLocation) -> WriteAccess | None:
+        assert not self._uow.active
+        return super().recheck_write(library)
 
 
 @pytest.fixture
@@ -127,6 +132,36 @@ def test_removing_cancels_the_librarys_jobs_and_no_others(
     assert (root / "a" / "inner").is_dir()
     with pytest.raises(LibraryNotFound):
         service.delete(library_id)
+
+
+def test_asking_for_a_scan_tests_writing_again(
+    service: LibraryService, queue: JobQueue, uow: MemoryUnitOfWork
+) -> None:
+    library_id = add(service, "a")
+    library = uow.committed.libraries[library_id]
+    library.new = replace(library.new, writable=False, writable_reason="It was read-only.")
+    (waiting,) = queue.summaries(10)
+
+    job_id = service.request_scan(library_id)
+
+    assert job_id == waiting.id
+    (info,) = service.libraries()
+    assert (info.writable, info.writable_reason) == (True, None)
+    with pytest.raises(LibraryNotFound):
+        service.request_scan(library_id + 1)
+
+
+def test_a_folder_that_is_away_keeps_its_last_known_access(
+    service: LibraryService, root: Path
+) -> None:
+    library_id = add(service, "a")
+    (root / "a" / "inner").rmdir()
+    (root / "a").rmdir()
+
+    service.request_scan(library_id)
+
+    (info,) = service.libraries()
+    assert (info.writable, info.writable_reason) == (True, None)
 
 
 def test_only_waiting_comics_are_approved(

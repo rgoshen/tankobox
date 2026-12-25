@@ -4,61 +4,40 @@ The search tables are kept by ``reindex``, in the transaction that changes a com
 trigger that removes a comic's rows with it.
 """
 
-from collections.abc import Iterable, Mapping, Sequence
+from collections.abc import Mapping
 from dataclasses import dataclass
 from datetime import UTC, datetime
-from enum import StrEnum
 from typing import Any
 
-from sqlalchemy import (
-    ColumnElement,
-    Select,
-    bindparam,
-    column,
-    func,
-    select,
-    table,
-    text,
-)
+from sqlalchemy import ColumnElement, Select, func, select
 from sqlalchemy.orm import Session, sessionmaker
 
+from tankobox.application.ports.catalog import SearchRepositories
+from tankobox.domain.browsing import (
+    Filters,
+    Order,
+    Progress,
+    ProgressRecord,
+    Sort,
+    Status,
+    next_progress,
+    shown_progress,
+    sort_order,
+)
 from tankobox.domain.comic import ComicFormat, FileStatus, Source
 from tankobox.domain.search import (
-    SEARCH_COLUMNS,
     SEARCHED_FIELDS,
+    Document,
     ReadingDirection,
     file_name,
     fold,
-    parse_query,
     reading_direction,
     real_path,
     search_document,
 )
 from tankobox.infrastructure.db import write_transaction
+from tankobox.infrastructure.search_index import search_conditions, stored_fields
 from tankobox.infrastructure.tables import Comic, ComicField, Library, ReadingProgress
-
-_COLUMNS = ", ".join(SEARCH_COLUMNS)
-_INSERT_WORDS = text(
-    f"INSERT INTO comic_search (rowid, {_COLUMNS})"
-    f" VALUES (:id, {', '.join(f':{name}' for name in SEARCH_COLUMNS)})"
-)
-_INSERT_UNSPACED = text("INSERT INTO comic_search_trigram (rowid, text) VALUES (:id, :text)")
-_DELETE_WORDS = text("DELETE FROM comic_search WHERE rowid = :id")
-_DELETE_UNSPACED = text("DELETE FROM comic_search_trigram WHERE rowid = :id")
-_STORED_WORDS = text(f"SELECT rowid, {_COLUMNS} FROM comic_search WHERE rowid IN :ids").bindparams(
-    bindparam("ids", expanding=True)
-)
-_STORED_UNSPACED = text(
-    "SELECT rowid, text FROM comic_search_trigram WHERE rowid IN :ids"
-).bindparams(bindparam("ids", expanding=True))
-_UNSPACED = table("comic_search_trigram", column("rowid"), column("text"))
-# The trigram index only takes terms this long; shorter ones are looked for in every text.
-_TRIGRAM = 3
-# Ids in one query.
-_CHUNK = 500
-
-
-Document = tuple[dict[str, str], str]
 
 
 class Documents:
@@ -77,36 +56,15 @@ class Documents:
         return made
 
 
-def index(session: Session, documents: Mapping[int, Document]) -> None:
-    """Writes the search tables for those of the comics whose text has changed."""
-    ids = list(documents)
-    stored: dict[int, tuple[object, ...]] = {}
-    for start in range(0, len(ids), _CHUNK):
-        chunk = {"ids": ids[start : start + _CHUNK]}
-        texts = {row.rowid: row.text for row in session.execute(_STORED_UNSPACED, chunk)}
-        for comic_id, *columns in session.execute(_STORED_WORDS, chunk):
-            stored[comic_id] = (*columns, texts.get(comic_id))
-    changed = [
-        (comic_id, words, unspaced)
-        for comic_id, (words, unspaced) in documents.items()
-        if stored.get(comic_id) != (*(words[name] for name in SEARCH_COLUMNS), unspaced)
-    ]
-    if not changed:
-        return
-    removed = [{"id": comic_id} for comic_id, _, _ in changed]
-    session.execute(_DELETE_WORDS, removed)
-    session.execute(_DELETE_UNSPACED, removed)
-    session.execute(_INSERT_WORDS, [{"id": i, **words} for i, words, _ in changed])
-    session.execute(_INSERT_UNSPACED, [{"id": i, "text": text} for i, _, text in changed])
+def reindex(repos: SearchRepositories, comic_id: int) -> None:
+    """Brings the search tables up to date with a comic.
 
-
-def reindex(session: Session, comic_id: int) -> None:
-    """Brings the search tables up to date with a comic, as part of ``session``."""
-    path = session.scalar(select(Comic.relative_path).where(Comic.id == comic_id))
-    if path is None:
+    ``repos`` must be of the write transaction that changed it.
+    """
+    if (source := repos.search_index.source(comic_id)) is None:
         return
-    fields = _fields(session, [comic_id], SEARCHED_FIELDS)[comic_id]
-    index(session, {comic_id: search_document(fields, path)})
+    path, fields = source
+    repos.search_index.write({comic_id: search_document(fields, path)})
 
 
 class CatalogError(Exception):
@@ -127,49 +85,6 @@ class NoSuchComicError(CatalogError):
 class ComicNotMissingError(CatalogError):
     status, code = 409, "comic_not_missing"
     detail = "Only a comic whose file is missing can be removed."
-
-
-class Status(StrEnum):
-    """What comics can be listed by: how far they have been read, or what became of the file.
-
-    A comic is ``read`` once finished, ``in_progress`` if a later page than the first has been
-    reached, and otherwise ``unread``. ``missing`` and ``unreadable`` are about the file, and
-    such a comic is also one of the three.
-    """
-
-    UNREAD = "unread"
-    IN_PROGRESS = "in_progress"
-    READ = "read"
-    MISSING = "missing"
-    UNREADABLE = "unreadable"
-
-
-class Sort(StrEnum):
-    SERIES = "series"
-    TITLE = "title"
-    ADDED = "added"
-    LAST_READ = "last_read"
-
-
-class Order(StrEnum):
-    ASC = "asc"
-    DESC = "desc"
-
-
-@dataclass(frozen=True)
-class Filters:
-    library: int | None = None
-    q: str | None = None
-    # A series as ``series_list`` gives it; "" for comics that have none.
-    series: str | None = None
-    status: Status | None = None
-
-
-@dataclass(frozen=True)
-class Progress:
-    page: int
-    finished: bool
-    last_read_at: datetime
 
 
 @dataclass(frozen=True)
@@ -223,11 +138,12 @@ class Detail:
     fields: dict[str, Field]
 
 
+def _record(row: ReadingProgress) -> ProgressRecord:
+    return ProgressRecord(row.last_page, row.finished, row.last_read_at, row.reader, row.sequence)
+
+
 def _progress(row: ReadingProgress, page_count: int | None) -> Progress:
-    # The file may have been replaced by a shorter one. The stored page is kept, in case it
-    # comes back.
-    page = row.last_page if not page_count else min(row.last_page, page_count - 1)
-    return Progress(page, row.finished, row.last_read_at)
+    return shown_progress(_record(row), page_count)
 
 
 def _finished() -> ColumnElement[bool]:
@@ -249,33 +165,6 @@ def _status_condition(status: Status) -> ColumnElement[bool]:
             return Comic.file_status == FileStatus.UNREADABLE
 
 
-def _search_conditions(q: str) -> list[ColumnElement[bool]]:
-    terms = parse_query(q)
-    matches = []
-    if terms.words:
-        # Quoted, so that nothing typed is read as FTS5's own syntax. No word holds a quote.
-        matches.append(("comic_search", " ".join(f'"{word}"*' for word in terms.words)))
-    if long := [term for term in terms.unspaced if len(term) >= _TRIGRAM]:
-        matches.append(("comic_search_trigram", " ".join(f'"{term}"' for term in long)))
-    conditions: list[ColumnElement[bool]] = [
-        Comic.id.in_(
-            text(f"SELECT rowid FROM {name} WHERE {name} MATCH :{name}")
-            .bindparams(**{name: match})
-            .columns(column("rowid"))
-        )
-        for name, match in matches
-    ]
-    conditions += [
-        Comic.id.in_(
-            select(_UNSPACED.c.rowid).where(_UNSPACED.c.text.contains(term, autoescape=True))
-        )
-        for term in terms.unspaced
-        if len(term) < _TRIGRAM
-    ]
-    # Something was asked for, but nothing that can be looked for.
-    return conditions or [Comic.id.is_(None)]
-
-
 def _conditions(filters: Filters) -> list[ColumnElement[bool]]:
     conditions: list[ColumnElement[bool]] = []
     if filters.library is not None:
@@ -287,7 +176,7 @@ def _conditions(filters: Filters) -> list[ColumnElement[bool]]:
     if filters.status is not None:
         conditions.append(_status_condition(filters.status))
     if filters.q is not None and filters.q.strip():
-        conditions += _search_conditions(filters.q)
+        conditions += search_conditions(filters.q)
     return conditions
 
 
@@ -301,8 +190,7 @@ def _from_comics[*Ts](query: Select[*Ts], filters: Filters) -> Select[*Ts]:
 
 def _ordering(sort: Sort, order: Order | None) -> list[ColumnElement[Any]]:
     """Every order ends with the id, so that pages neither repeat nor miss comics."""
-    if order is None:
-        order = Order.DESC if sort in (Sort.ADDED, Sort.LAST_READ) else Order.ASC
+    order = sort_order(sort, order)
 
     def directed(*columns: Any) -> list[ColumnElement[Any]]:
         return [c.desc() if order is Order.DESC else c.asc() for c in columns]
@@ -330,18 +218,6 @@ def _ordering(sort: Sort, order: Order | None) -> list[ColumnElement[Any]]:
                 Comic.title_sort.asc(),
                 Comic.id.asc(),
             ]
-
-
-def _fields(
-    session: Session, ids: Sequence[int], names: Iterable[str]
-) -> dict[int, dict[str, str]]:
-    fields: dict[int, dict[str, str]] = {comic_id: {} for comic_id in ids}
-    query = select(ComicField.comic_id, ComicField.name, ComicField.value).where(
-        ComicField.comic_id.in_(ids), ComicField.name.in_(names)
-    )
-    for comic_id, name, value in session.execute(query):
-        fields[comic_id][name] = value
-    return fields
 
 
 class CatalogService:
@@ -372,7 +248,7 @@ class CatalogService:
             total = session.scalar(_from_comics(select(func.count()), filters)) or 0
             rows = session.execute(query).all()
             names = ("Title", "Series", "Volume", "Number", "Manga")
-            fields = _fields(session, [row.id for row in rows], names)
+            fields = stored_fields(session, [row.id for row in rows], names)
             items = [
                 Item(
                     row.id,
@@ -516,40 +392,31 @@ class CatalogService:
         reader: str | None = None,
         sequence: int | None = None,
     ) -> Progress:
-        """Records the page a comic is at, counted from 0.
-
-        Reaching the last page finishes the comic, and it stays finished; ``finished`` overrides
-        both. A report from the same ``reader`` with a ``sequence`` no higher than the last one's
-        arrived late, and changes nothing.
-        """
+        """Records the page a comic is at, counted from 0; see ``next_progress``."""
         with write_transaction(self._sessions) as session:
             comic = session.get(Comic, comic_id)
             if comic is None:
                 raise NoSuchComicError
             row = session.get(ReadingProgress, comic_id)
-            if row is None:
-                row = ReadingProgress(comic_id=comic_id, finished=False)
-                session.add(row)
-            elif (
-                reader is not None
-                and reader == row.reader
-                and sequence is not None
-                and row.sequence is not None
-                and sequence <= row.sequence
-            ):
+            new = next_progress(
+                None if row is None else _record(row),
+                page,
+                finished,
+                comic.page_count,
+                reader,
+                sequence,
+                datetime.now(UTC),
+            )
+            if new is None:
+                assert row is not None
                 return _progress(row, comic.page_count)
-            last = False
-            # A count that is not known must not move the page.
-            if comic.page_count:
-                page = min(page, comic.page_count - 1)
-                last = page == comic.page_count - 1
-            row.last_page = page
-            row.finished = (row.finished or last) if finished is None else finished
-            row.last_read_at = datetime.now(UTC)
-            # A report that says nothing of its order leaves the last one's to be compared with.
-            if reader is not None and sequence is not None:
-                row.reader, row.sequence = reader, sequence
-            return Progress(row.last_page, row.finished, row.last_read_at)
+            if row is None:
+                row = ReadingProgress(comic_id=comic_id)
+                session.add(row)
+            row.last_page, row.finished = new.last_page, new.finished
+            row.last_read_at = new.last_read_at
+            row.reader, row.sequence = new.reader, new.sequence
+            return shown_progress(new, comic.page_count)
 
     def remove_missing(self, comic_id: int) -> None:
         """Removes the record of a comic whose file is missing. No file is touched."""
