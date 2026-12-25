@@ -10,7 +10,8 @@ export function Heading({ children }: { children: string }) {
   const heading = useRef<HTMLHeadingElement>(null)
   useEffect(() => {
     document.title = `${children} – ${strings.appName}`
-    heading.current?.focus()
+    // Without scrolling, as a page gone back to is put where it was left.
+    heading.current?.focus({ preventScroll: true })
   }, [children])
   return (
     <h1 ref={heading} tabIndex={-1}>
@@ -54,13 +55,24 @@ export function LoadFailed({ error, reset }: ErrorComponentProps) {
   )
 }
 
+/** Where the page is already inside the app. */
+export function NothingHere() {
+  return (
+    <>
+      <Heading>{strings.notFound.title}</Heading>
+      <p>
+        <Link to="/" className="tap">
+          {strings.notFound.back}
+        </Link>
+      </p>
+    </>
+  )
+}
+
 export function NotFound() {
   return (
     <main className="doorway">
-      <Heading>{strings.notFound.title}</Heading>
-      <p>
-        <Link to="/">{strings.notFound.back}</Link>
-      </p>
+      <NothingHere />
     </main>
   )
 }

@@ -4,7 +4,7 @@ import { expect, test } from 'vitest'
 
 import { renderApp } from './test/render'
 import { heading } from './test/screen'
-import { job, json, library, Server } from './test/server'
+import { detail, job, json, library, Server } from './test/server'
 
 type User = ReturnType<typeof renderApp>['user']
 
@@ -126,4 +126,17 @@ test('signing out', async () => {
 
   await pressedTwice(user, out, request)
   expect(out).toHaveFocus()
+})
+
+test('removing a comic', async () => {
+  const server = new Server()
+  server.libraries = [library()]
+  server.on('GET', '/api/comics/1', () => json(detail({ file_status: 'missing' })))
+  const request = held(server, 'DELETE', '/api/comics/1')
+  const { user } = renderApp('/comics/1')
+  await user.click(await button('Remove from Tankobox'))
+  const submit = within(screen.getByRole('dialog')).getByRole('button', { name: 'Remove comic' })
+
+  await pressedTwice(user, submit, request)
+  expect(submit).toHaveFocus()
 })

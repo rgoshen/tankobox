@@ -33,7 +33,17 @@ a {
 }
 
 a.wordmark {
+  display: inline-flex;
+  align-items: center;
+  min-height: 2.75rem;
   text-decoration: none;
+}
+
+/* A link on a line of its own, made big enough to touch. */
+.tap {
+  display: inline-flex;
+  align-items: center;
+  min-height: 2.75rem;
 }
 
 .wordmark {
@@ -401,6 +411,7 @@ legend {
 }
 
 .folders li {
+  min-height: 2.75rem;
   padding: 0.6rem 0.75rem;
   cursor: pointer;
   /* A long list draws only what is near the view. */
@@ -521,6 +532,58 @@ legend {
   -webkit-box-orient: vertical;
   -webkit-line-clamp: 2;
   line-clamp: 2;
+}
+
+.obi.padded {
+  padding: 0.75rem 1rem;
+  background: var(--obi);
+  color: var(--on-obi);
+  border-radius: 0.5rem;
+}
+
+/* A comic: its cover beside what is known of it, or above it on a phone. */
+.comic {
+  display: grid;
+  grid-template-columns: minmax(0, 15rem) minmax(0, 1fr);
+  align-items: start;
+  gap: 1.5rem;
+}
+
+@media (max-width: 34rem) {
+  .comic {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .comic > .cover {
+    width: min(15rem, 100%);
+    margin: 0 auto;
+  }
+}
+
+.comic h2 {
+  font-size: 1.25rem;
+}
+
+.facts {
+  margin: 0;
+}
+
+.facts > div {
+  display: grid;
+  grid-template-columns: minmax(6rem, 10rem) minmax(0, 1fr);
+  gap: 0.75rem;
+  padding: 0.35rem 0;
+  border-bottom: 1px solid var(--line);
+}
+
+.facts dt {
+  color: var(--ink-soft);
+}
+
+.facts dd {
+  margin: 0;
+  white-space: pre-line;
+  overflow-wrap: anywhere;
 }
 
 /* The page behind a dialog stays put. On the root, as overscroll-behavior on the dialog and its

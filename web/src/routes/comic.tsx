@@ -1,0 +1,271 @@
+/** Everything Tankobox knows about one comic. */
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { Link, useNavigate, useParams } from '@tanstack/react-router'
+import { useEffect, useRef, useState } from 'react'
+
+import { api, ApiError } from '../api'
+import { Cover } from '../components/Cover'
+import { Dialog } from '../components/Dialog'
+import { Heading, Loading, NothingHere } from '../components/Page'
+import { names } from '../names'
+import { comicQuery, librariesQuery, type Schemas } from '../queries'
+import { errorText, strings } from '../strings'
+
+const text = strings.comic
+type Comic = Schemas['ComicDetail']
+
+// These are shown elsewhere on the page, or say what another part of it says better.
+const NOT_LISTED = new Set(['Title', 'Manga', 'PageCount', 'Year', 'Month', 'Day'])
+
+export function Comic() {
+  const { comicId } = useParams({ strict: false })
+  // Anything else names no comic, and is not sent to the server.
+  if (!/^\d{1,15}$/.test(comicId ?? '')) return <NothingHere />
+  return <Loaded key={comicId} id={Number(comicId)} />
+}
+
+function Loaded({ id }: { id: number }) {
+  const comic = useQuery(comicQuery(id))
+  const libraries = useQuery(librariesQuery)
+
+  if (comic.error instanceof ApiError && comic.error.status === 404) return <NothingHere />
+  if (comic.error && !comic.data) {
+    return (
+      <p className="error" role="alert">
+        {errorText(comic.error)}
+      </p>
+    )
+  }
+  if (!comic.data || libraries.isPending) return <Loading />
+  // Without its library the page can't know a chapter from an issue, so it says so.
+  if (libraries.error && !libraries.data) {
+    return <NoLibraries error={libraries.error} onRetry={() => void libraries.refetch()} />
+  }
+  const library = libraries.data?.find((l) => l.id === comic.data.library_id)
+  return <Page comic={comic.data} manga={library?.type === 'manga'} />
+}
+
+function NoLibraries({ error, onRetry }: { error: Error; onRetry: () => void }) {
+  const retry = useRef<HTMLButtonElement>(null)
+  // Trying again takes the button away. It takes the focus each time it comes back.
+  useEffect(() => retry.current?.focus(), [])
+  return (
+    <>
+      <p className="error" role="alert">
+        {errorText(error)}
+      </p>
+      <button ref={retry} type="button" onClick={onRetry}>
+        {strings.tryAgain}
+      </button>
+    </>
+  )
+}
+
+const pad = (value: string) => value.padStart(2, '0')
+
+function published({ Year, Month, Day }: Partial<Comic['fields']>): string | undefined {
+  if (!Year) return
+  let date = Year.value
+  if (Month) date += `-${pad(Month.value)}`
+  if (Month && Day) date += `-${pad(Day.value)}`
+  return date
+}
+
+function details(comic: Comic, manga: boolean): [string, string][] {
+  const order = Object.keys(text.fields)
+  const rank = (name: string) => (order.includes(name) ? order.indexOf(name) : order.length)
+  const rows: [string, string][] = Object.entries(comic.fields)
+    .filter(([name]) => !NOT_LISTED.has(name))
+    .map(([name, field]) => [name, field.value])
+  const date = published(comic.fields)
+  if (date) rows.push(['Published', date])
+  return rows
+    .sort(([a], [b]) => rank(a) - rank(b))
+    .map(([name, value]) => [
+      name === 'Number' && manga ? text.chapter : (text.fields[name] ?? name),
+      value,
+    ])
+}
+
+const bytes = (size: number) => {
+  // Intl has no short plural for bytes.
+  if (size < 1024) return text.bytes(size)
+  const units = ['byte', 'kilobyte', 'megabyte', 'gigabyte'] as const
+  const at = Math.min(units.length - 1, Math.floor(Math.log2(Math.max(size, 1)) / 10))
+  return new Intl.NumberFormat('en', {
+    style: 'unit',
+    unit: units[at],
+    maximumFractionDigits: 1,
+  }).format(size / 1024 ** at)
+}
+
+const day = (when: string) =>
+  new Intl.DateTimeFormat(undefined, { dateStyle: 'medium' }).format(new Date(when))
+
+function fileFacts(comic: Comic): [string, string][] {
+  const facts: [string, string][] = [
+    [text.path, comic.relative_path],
+    [text.size, bytes(comic.size)],
+    [text.pages, comic.page_count === null ? text.unknown : String(comic.page_count)],
+    [text.format, text.formats[comic.format]],
+    [text.direction, comic.reading_direction === 'rtl' ? text.rightToLeft : text.leftToRight],
+    [text.added, day(comic.added_at)],
+  ]
+  if (comic.modified_at) facts.push([text.modified, day(comic.modified_at)])
+  return facts
+}
+
+function Facts({ title, facts }: { title: string; facts: [string, string][] }) {
+  if (!facts.length) return null
+  return (
+    <>
+      <h2>{title}</h2>
+      <dl className="facts">
+        {facts.map(([name, value]) => (
+          <div key={name}>
+            <dt>{name}</dt>
+            <dd>
+              <bdi>{value}</bdi>
+            </dd>
+          </div>
+        ))}
+      </dl>
+    </>
+  )
+}
+
+function Page({ comic, manga }: { comic: Comic; manga: boolean }) {
+  const value = (name: string) => comic.fields[name]?.value ?? null
+  const { title } = names(
+    {
+      title: value('Title'),
+      series: value('Series'),
+      volume: null,
+      number: value('Number'),
+      file_name: comic.relative_path.split('/').at(-1)!,
+    },
+    manga,
+  )
+  const cover = comic.fingerprint && `/api/comics/${comic.id}/cover?v=${comic.fingerprint}`
+
+  return (
+    <>
+      <p>
+        <Link to="/" className="tap">
+          {text.back}
+        </Link>
+      </p>
+      <Heading>{title}</Heading>
+      {comic.file_status === 'missing' && <p className="obi padded">{text.missing}</p>}
+      {comic.file_status === 'unreadable' && (
+        <p className="obi padded">{text.unreadable(comic.status_reason)}</p>
+      )}
+      <div className="comic">
+        {/* A missing comic's file is gone: a cover is stored already, or never will be. */}
+        <Cover key={cover} src={cover} title={title} retry={comic.file_status !== 'missing'} />
+        <div>
+          <Actions comic={comic} title={title} />
+          <Facts title={text.details} facts={details(comic, manga)} />
+          <Facts title={text.file} facts={fileFacts(comic)} />
+        </div>
+      </div>
+    </>
+  )
+}
+
+function Actions({ comic, title }: { comic: Comic; title: string }) {
+  const queryClient = useQueryClient()
+  const navigate = useNavigate()
+  const [removing, setRemoving] = useState(false)
+  const url = `/api/comics/${comic.id}`
+  const { progress } = comic
+  const finished = !!progress?.finished
+  const started = finished || !!progress?.page
+  const mark = useMutation({
+    mutationFn: (finished: boolean) =>
+      api<Schemas['Progress']>(`${url}/progress`, {
+        method: 'PUT',
+        json: { page: finished ? Math.max((comic.page_count ?? 1) - 1, 0) : 0, finished },
+      }),
+    onSuccess: (stored) => {
+      const { queryKey } = comicQuery(comic.id)
+      // Into what is cached now, which may have been read again since this page was drawn.
+      queryClient.setQueryData(queryKey, (held) => held && { ...held, progress: stored })
+      // A read on its way was begun before the mark, so it is dropped and asked again.
+      void queryClient.invalidateQueries({ queryKey })
+      void queryClient.invalidateQueries({ queryKey: ['browse', comic.library_id] })
+    },
+  })
+  const remove = useMutation({
+    mutationFn: () => api(url, { method: 'DELETE' }),
+    onSuccess: async () => {
+      void queryClient.invalidateQueries({ queryKey: librariesQuery.queryKey })
+      void queryClient.invalidateQueries({ queryKey: ['browse', comic.library_id] })
+      await navigate({ to: '/' })
+      queryClient.removeQueries({ queryKey: comicQuery(comic.id).queryKey })
+    },
+  })
+  const ask = (finish: boolean, possible: boolean) => {
+    if (possible && !mark.isPending) mark.mutate(finish)
+  }
+
+  return (
+    <>
+      <p role="status" data-testid="progress">
+        {finished
+          ? text.read
+          : progress?.page
+            ? text.onPage(progress.page + 1, comic.page_count)
+            : text.notRead}
+      </p>
+      {/* The reader's button goes first here. Both of these stay, so focus is not lost. */}
+      <div className="actions">
+        <button type="button" aria-disabled={finished} onClick={() => ask(true, !finished)}>
+          {text.markRead}
+        </button>
+        <button type="button" aria-disabled={!started} onClick={() => ask(false, started)}>
+          {text.markUnread}
+        </button>
+        {comic.file_status === 'missing' && (
+          <button type="button" onClick={() => setRemoving(true)}>
+            {text.remove}
+          </button>
+        )}
+      </div>
+      {mark.isError && (
+        <p className="error" role="alert">
+          {errorText(mark.error)}
+        </p>
+      )}
+      {removing && (
+        <Dialog title={text.removeTitle(title)} onClose={() => setRemoving(false)}>
+          {(close) => (
+            <>
+              <p>{text.removeWarning}</p>
+              {remove.isError && (
+                <p className="error" role="alert">
+                  {errorText(remove.error)}
+                </p>
+              )}
+              <div className="actions">
+                <button type="button" onClick={close}>
+                  {text.keep}
+                </button>
+                <button
+                  type="button"
+                  className="danger"
+                  aria-disabled={remove.isPending}
+                  onClick={() => {
+                    if (!remove.isPending) remove.mutate()
+                  }}
+                >
+                  {text.removeConfirm}
+                </button>
+              </div>
+            </>
+          )}
+        </Dialog>
+      )}
+    </>
+  )
+}

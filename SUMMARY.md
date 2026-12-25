@@ -1,5 +1,87 @@
 # Summary
 
+## [2026-12-25 00:19] Commit Summary
+
+**Change Type:** Fix
+**Scope:** comic page
+
+**Summary:**
+The button is marked aria-disabled and ignores a second press.
+
+**Rationale:**
+As the other buttons that wait.
+
+**Bug Fix Context (if applicable):**
+A disabled button loses the focus in a browser.
+
+**References:**
+- TODO.md: Review comments on the pull requests
+
+## [2026-12-25 00:19] Commit Summary
+
+**Change Type:** Fix
+**Scope:** comic page
+
+**Summary:**
+The button takes the focus whenever the libraries' error is shown.
+
+**Rationale:**
+As the folder picker does.
+
+**Bug Fix Context (if applicable):**
+Trying again replaced the button, so a second failure left focus on the page.
+
+**References:**
+- TODO.md: Review comments on the pull requests
+
+## [2026-12-25 00:18] Commit Summary
+
+**Change Type:** Fix
+**Scope:** comic page
+
+**Summary:**
+If the libraries can't be read, the comic page says so and offers to try again.
+
+**Rationale:**
+Guessing comics names a manga chapter an issue.
+
+**Bug Fix Context (if applicable):**
+Only the comic's own error was shown.
+
+**References:**
+- TODO.md: Review comments on the pull requests
+
+## [2026-12-25 00:17] Commit Summary
+
+**Change Type:** Fix
+**Scope:** comic page
+
+**Summary:**
+A stored mark changes only the progress of the cached comic, and the comic is read again.
+
+**Rationale:**
+Reading again cancels a read that was begun before the mark, which would otherwise put the old progress back.
+
+**Bug Fix Context (if applicable):**
+The whole cached comic was replaced with the copy the page had drawn.
+
+**References:**
+- TODO.md: Review comments on the pull requests
+
+## [2026-12-23 03:09] Commit Summary
+
+**Change Type:** Feature
+**Scope:** web
+
+**Summary:**
+A page for one comic at /comics/$comicId: cover, title, the stored details under plain names, the file, progress, mark as read or unread, and removing a missing comic after a confirmation that says no file is deleted. Its links, the header's name, the way out of a page that is not there and the folder picker's rows are at least 44 px high.
+
+**Rationale:**
+Both mark buttons stay and are only marked as unavailable, so the focus is never lost to a button that goes away. Field names the server gives are translated in strings.ts, and one not listed is shown as it is. A missing comic with no stored cover will never get one, so it is asked for once.
+
+**References:**
+- TODO.md: Feature, Part B first usable version (plan Task 15)
+
 ## [2026-12-25 00:13] Commit Summary
 
 **Change Type:** Fix

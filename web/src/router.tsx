@@ -13,6 +13,7 @@ import { LoadFailed, Loading, NotFound } from './components/Page'
 import { Shell } from './components/Shell'
 import { meQuery, setupQuery } from './queries'
 import { AddLibrary } from './routes/add'
+import { Comic } from './routes/comic'
 import { Libraries } from './routes/library'
 import { Login } from './routes/login'
 import { Setup } from './routes/setup'
@@ -72,10 +73,16 @@ const addRoute = createRoute({
   component: AddLibrary,
 })
 
+const comicRoute = createRoute({
+  getParentRoute: () => appRoute,
+  path: '/comics/$comicId',
+  component: Comic,
+})
+
 const routeTree = rootRoute.addChildren([
   setupRoute,
   loginRoute,
-  appRoute.addChildren([librariesRoute, addRoute]),
+  appRoute.addChildren([librariesRoute, addRoute, comicRoute]),
 ])
 
 export function createAppRouter(queryClient: QueryClient, history?: RouterHistory) {
