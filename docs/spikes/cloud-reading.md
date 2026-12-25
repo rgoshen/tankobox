@@ -7,7 +7,7 @@
 | Are range requests honoured? | **Yes.** All 218 range requests were answered `206` with a matching `Content-Range` and length, and every `ComicInfo.xml` and cover read passed its ZIP CRC check. |
 | First scan of the whole library? | **Estimate: about 3 to 4 hours and 7-11 GiB of download** with 4 files at a time (11.5 to 15 hours one at a time). The higher time applies if checking each file's format costs one more request, which the spike did not do ([see below](#first-scan-estimate)). The library is 344 GiB. |
 | Does the sign-in survive a container restart? | **Yes**, for one restart, minutes apart: listing and downloading worked with no new sign-in. The 30-day limit could not be tested. |
-| Can both sign-ins be done in the browser? | **iCloud: very likely.** rclone's question-by-question flow works over its API, but the two-factor step was read in its source, not run. **Google Drive: not with rclone's own redirect** when the browser is on another machine; Tankobox has to handle the redirect or a pasted address. No Google sign-in was tried. |
+| Can both sign-ins be done in the browser? | **Unconfirmed for both.** iCloud: rclone's question-by-question flow works over its API as far as a refused password; the two-factor step was read in its source, not run. Google Drive: rclone's own redirect does not work when the browser is on another machine, and the two ways round it below are untested. No Google sign-in was tried. |
 
 The plan's approach holds. Plan 2 does not need the synced-folder fallback on this evidence.
 

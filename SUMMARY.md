@@ -1,5 +1,19 @@
 # Summary
 
+## [2026-12-25 00:12] Commit Summary
+
+**Change Type:** Docs
+**Scope:** spec and spike findings
+
+**Summary:**
+The spec's pass statement and the cloud spike's sign-in answer say only what was run, and name what is left.
+
+**Rationale:**
+Solid and RAR5 speed, the iCloud two-factor step and a Google sign-in were never exercised.
+
+**References:**
+- TODO.md: Review comments on the pull requests
+
 ## [2026-12-22 14:54] Commit Summary
 
 **Change Type:** Docs

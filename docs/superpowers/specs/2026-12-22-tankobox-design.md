@@ -315,7 +315,12 @@ The metadata interface is generic so another source, such as Metron, can be adde
 3. KCC and CBR reading in one image, on both processor types.
 4. rclone reading Rick's iCloud comics from inside a container, without downloading whole files.
 
-Spikes 1, 3 and 4 passed on 2026-12-22; the findings are in `docs/spikes/`. Spike 2 is waiting for a Comic Vine key and will use comics only, so manga matching stays unproven.
+Spikes 1, 3 and 4 passed on 2026-12-22 for what they exercised; the findings are in `docs/spikes/`. Not exercised by them:
+
+- Spike 3: every real CBR was non-solid RAR4. Solid and RAR5 archives were read from test archives but not timed, and no comic of either kind from a real collection was tried.
+- Spike 4: no real Google account was tried, and iCloud's two-factor step was read in rclone's source, not run. Plan 2 has to show both sign-ins work in the browser.
+
+Spike 2 is waiting for a Comic Vine key and will use comics only, so manga matching stays unproven.
 
 **Then, each usable on its own:**
 
