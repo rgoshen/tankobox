@@ -221,7 +221,8 @@ function Actions({ comic, title }: { comic: Comic; title: string }) {
     onSuccess: async () => {
       void queryClient.invalidateQueries({ queryKey: librariesQuery.queryKey })
       void queryClient.invalidateQueries({ queryKey: ['browse', comic.library_id] })
-      // Neither way leaves a step that leads to the comic that is gone.
+      // No step back leads to the comic that is gone. Going back keeps the grid where it was,
+      // though Forward then finds no comic: a page can drop that step only by adding one.
       if (router.history.location.state.fromLibrary) router.history.back()
       else {
         await navigate({

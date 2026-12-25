@@ -1,5 +1,19 @@
 # Summary
 
+## [2026-12-25 00:20] Commit Summary
+
+**Change Type:** Docs
+**Scope:** comic page
+
+**Summary:**
+The comment on leaving a removed comic now says what Forward does, and a test shows it.
+
+**Rationale:**
+Replacing the entry instead would leave the library twice in the history and lose the grid's place.
+
+**References:**
+- TODO.md: Review comments on the pull requests
+
 ## [2026-12-23 03:11] Commit Summary
 
 **Change Type:** Feature
