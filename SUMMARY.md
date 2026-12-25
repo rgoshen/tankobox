@@ -1,5 +1,39 @@
 # Summary
 
+## [2026-12-25 00:26] Commit Summary
+
+**Change Type:** Fix
+**Scope:** list sorting
+
+**Summary:**
+The header pressed also takes the focus from the page's heading, where Try again leaves it.
+
+**Rationale:**
+Focus anywhere else is still left alone.
+
+**Bug Fix Context (if applicable):**
+The header took the focus back only from the body, so not after a failed sort was tried again.
+
+**References:**
+- TODO.md: Review comments on the pull requests
+
+## [2026-12-23 22:51] Commit Summary
+
+**Change Type:** Fix
+**Scope:** web
+
+**Summary:**
+The list measures the widest text of each column in the page's own font and widens a column that needs it. A narrow row is taller where a date and its label can't share a line, and a narrow header's labels wrap with their arrows.
+
+**Rationale:**
+Found in CI. The browser test also runs with the letter and word spacing of WCAG 1.4.12, so that it does not depend on a machine's fonts.
+
+**Bug Fix Context (if applicable):**
+Columns were fixed widths that fitted this Mac's font; DejaVu Sans on the CI runner is wider, and dates and two headers were cut.
+
+**References:**
+- TODO.md: Two browser tests that fail on Linux
+
 ## [2026-12-23 22:29] Commit Summary
 
 **Change Type:** Fix
@@ -16,6 +50,51 @@ scrollY moves at once, the scroll event with the next frame; Linux's WebKit relo
 
 **References:**
 - TODO.md: Two browser tests that fail on Linux
+
+## [2026-12-23 21:57] Commit Summary
+
+**Change Type:** Docs
+**Scope:** docs
+
+**Summary:**
+A new picture of the list, with invented comics.
+
+**Rationale:**
+The old one showed the two sorts as one heading.
+
+**References:**
+- TODO.md: The review of the list
+
+## [2026-12-23 21:57] Commit Summary
+
+**Change Type:** Fix
+**Scope:** e2e
+
+**Summary:**
+Paging shows every comic whole, and at five widths with long dates no status, date or header is cut.
+
+**Rationale:**
+Only a laid-out page shows these.
+
+**References:**
+- TODO.md: The review of the list
+
+## [2026-12-23 21:57] Commit Summary
+
+**Change Type:** Fix
+**Scope:** web
+
+**Summary:**
+The first header reads Title / Series, and says which sorts the list. Page Down and Up skip no comic. A slow sort leaves the focus where the person put it. No status is cut at 320 px, date columns are wider, and no header outline is clipped.
+
+**Rationale:**
+Found in review. A narrow row puts the date under the status only when both don't fit. This also corrects the TODO item named in the entry for the read counts, which belongs to the covers.
+
+**Bug Fix Context (if applicable):**
+A page counted the rows the sticky header covers; narrow rows clamped the status to two lines; the focus was taken back without looking where it was.
+
+**References:**
+- TODO.md: The review of the list
 
 ## [2026-12-23 21:48] Commit Summary
 
@@ -88,7 +167,7 @@ A listed comic carries its read count.
 Covers show it. One grouped query for the whole page of comics, so the number of queries stays fixed.
 
 **References:**
-- TODO.md: The list as a table
+- TODO.md: Status on the covers
 
 ## [2026-12-25 12:05] Commit Summary
 

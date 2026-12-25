@@ -1,6 +1,6 @@
 /** A library as a list: a table of comics, with headers that say and change the order. */
 import { act, fireEvent, screen, waitFor, within } from '@testing-library/react'
-import { expect, test, vi } from 'vitest'
+import { expect, onTestFinished, test, vi } from 'vitest'
 
 import { expectNoViolations } from './test/axe'
 import { setGridWidth } from './test/layout'
@@ -50,7 +50,7 @@ test('each column has its header, and each comic a cell in it', async () => {
   await screen.findByRole('link', { name: /Comic 2/ })
 
   expect(headers()).toEqual([
-    'TitleSeries▲',
+    'Title/Series▲, sorted A to Z',
     'Pages',
     'Status',
     'Status changed',
@@ -101,7 +101,7 @@ test.each([
 
   setGridWidth(width)
 
-  const names = headers().map((name) => (name.startsWith('TitleSeries') ? 'Comic' : name))
+  const names = headers().map((name) => (name.startsWith('Title/') ? 'Comic' : name))
   expect(names.map((name) => name.replace(/[▲▼]$/, ''))).toEqual(expected)
   expect(await grid()).toHaveAttribute('aria-colcount', String(expected.length))
   expect(cells(/Comic 2/)).toHaveLength(expected.length)
@@ -124,7 +124,7 @@ test.each([
   expect(marked).toHaveLength(1)
   expect(marked[0]).toBe(header(column))
   expect(marked[0]).toHaveAttribute('aria-sort', direction)
-  const pressed = within(marked[0]!).getByRole('button', { name: button })
+  const pressed = within(marked[0]!).getByRole('button', { name: new RegExp(`^${button}`) })
   expect(pressed).toHaveTextContent(direction === 'ascending' ? '▲' : '▼')
 })
 
@@ -265,4 +265,119 @@ test('a sort that fails leaves the focus be where it is elsewhere', async () => 
   expect(box).toHaveFocus()
   await user.keyboard('a')
   expect(box).toHaveValue('a')
+})
+
+test.each([
+  ['', 'Series, sorted A to Z', 'Title'],
+  ['&sort=title&order=desc', 'Title, sorted Z to A', 'Series'],
+])('sorted by %j, the first header tells its two sorts apart', async (sorted, used, other) => {
+  shelf(`/libraries/1?view=list${sorted}`)
+  await screen.findByRole('link', { name: /Comic 2/ })
+
+  const first = screen.getAllByRole('columnheader')[0]!
+  expect(within(first).getByText('/')).toHaveAttribute('aria-hidden', 'true')
+  expect(within(first).getByRole('button', { name: used })).toHaveAttribute('data-sorted')
+  expect(within(first).getByRole('button', { name: other })).not.toHaveAttribute('data-sorted')
+})
+
+test('a page down moves by the rows in view under the header', async () => {
+  const { server, user } = shelf()
+  server.comics = Array.from({ length: 100 }, (_, n) => comic({ id: n + 1 }))
+  // jsdom gives the page no height, so the virtualiser would not scroll at all.
+  vi.spyOn(document.documentElement, 'scrollHeight', 'get').mockReturnValue(100_000)
+  const link = (n: number) => screen.getByRole('link', { name: new RegExp(`^Comic ${n}( |$)`) })
+  await screen.findByRole('link', { name: /^Comic 1( |$)/ })
+  act(() => link(1).focus())
+
+  await user.keyboard('{PageDown}')
+
+  // 768 px of window, less 44 of header, holds 13 whole rows of 52.
+  expect(link(14)).toHaveFocus()
+  await user.keyboard('{PageUp}')
+  expect(link(1)).toHaveFocus()
+})
+
+test('a slow sort does not take the focus from the search box', async () => {
+  const { server, user } = shelf()
+  await screen.findByRole('link', { name: /Comic 2/ })
+  let answer = () => {}
+  server.on(
+    'GET',
+    '/api/comics',
+    () =>
+      new Promise<Response>((resolve) => {
+        answer = () => resolve(json({ total: 3, items: server.comics }))
+      }),
+  )
+
+  await user.click(screen.getByRole('button', { name: 'Date added' }))
+  await waitFor(() => expect(server.asked('/api/comics').at(-1)!.get('sort')).toBe('added'))
+  const search = screen.getByRole('searchbox')
+  act(() => search.focus())
+  act(() => answer())
+
+  await screen.findByRole('link', { name: /Comic 2/ })
+  await waitFor(() => expect(header('Date added')).toHaveAttribute('aria-sort', 'descending'))
+  expect(search).toHaveFocus()
+})
+
+/** jsdom lays nothing out, so the ruler is told how wide a column's text is. */
+function measuring(wide: Record<string, number>) {
+  Object.defineProperty(HTMLElement.prototype, 'offsetWidth', {
+    configurable: true,
+    get(this: HTMLElement) {
+      return wide[this.dataset.column ?? this.dataset.line ?? ''] ?? 0
+    },
+  })
+  onTestFinished(() => void Reflect.deleteProperty(HTMLElement.prototype, 'offsetWidth'))
+}
+
+test('a column is as wide as its widest text, where that is more than its usual width', async () => {
+  measuring({ added: 200, last_read: 20 })
+  setGridWidth(1200)
+  shelf()
+  await screen.findByRole('link', { name: /Comic 2/ })
+
+  const head = screen.getAllByRole('row')[0]!
+  expect(head.style.gridTemplateColumns).toBe(
+    // 200 px and two to spare, at 16 px to the rem.
+    'minmax(0px, 1fr) 5rem 8rem 8.25rem 8.25rem 12.625rem',
+  )
+})
+
+test('where wide text leaves too little room, a column goes', async () => {
+  measuring({ status_changed: 190, last_read: 190, added: 190 })
+  setGridWidth(900)
+  shelf()
+  await screen.findByRole('link', { name: /Comic 2/ })
+
+  expect(headers()).not.toContain('Pages')
+})
+
+test.each([
+  ['fits', 200, '88px'],
+  ['does not', 320, '108px'],
+])('a narrow row is taller where the label and date %s on a line', async (_, wide, height) => {
+  measuring({ added: wide })
+  setGridWidth(300)
+  shelf('/libraries/1?view=list&sort=added')
+  await screen.findByRole('link', { name: /Comic 2/ })
+
+  expect((row(/Comic 2/) as HTMLElement).style.height).toBe(height)
+})
+
+test('a header pressed for a sort that failed has the focus once trying again works', async () => {
+  const { server, user } = shelf()
+  await screen.findByRole('link', { name: /Comic 2/ })
+  let broken = true
+  server.on('GET', '/api/comics', () =>
+    broken ? json({ detail: 'Broken.' }, 500) : json({ total: 3, items: server.comics }),
+  )
+  await user.click(screen.getByRole('button', { name: 'Date added' }))
+  const again = await screen.findByRole('button', { name: 'Try again' })
+
+  broken = false
+  await user.click(again)
+
+  await waitFor(() => expect(screen.getByRole('button', { name: /Date added/ })).toHaveFocus())
 })

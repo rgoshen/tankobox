@@ -72,6 +72,7 @@ interface GridProps<T extends { href: string }> extends Props<T> {
 }
 
 const clamp = (value: number, last: number) => Math.max(0, Math.min(value, last))
+const barHeight = () => document.querySelector<HTMLElement>('.load-error')?.offsetHeight ?? 0
 const gridTop = (grid: HTMLElement) => grid.getBoundingClientRect().top + window.scrollY
 
 export function VirtualGrid<T extends { href: string }>(props: GridProps<T>) {
@@ -224,7 +225,9 @@ export function VirtualGrid<T extends { href: string }>(props: GridProps<T>) {
     const column = active % columns
     const rowStart = active - column
     const end = total - 1
-    const page = Math.max(1, Math.floor(window.innerHeight / rowHeight)) * columns
+    // A page is what can be seen whole, between the header and any bar at the foot.
+    const free = window.innerHeight - head - barHeight()
+    const page = Math.max(1, Math.floor(free / rowHeight)) * columns
     let next: number
     if (event.ctrlKey || event.metaKey) {
       if (event.key === 'Home') next = 0
@@ -270,7 +273,7 @@ export function VirtualGrid<T extends { href: string }>(props: GridProps<T>) {
     wanted.current = true
     // Drawn at once, so that the virtualiser knows of the bar before it scrolls.
     flushSync(() => {
-      setFoot(document.querySelector<HTMLElement>('.load-error')?.offsetHeight ?? 0)
+      setFoot(barHeight())
       setChosen(next)
     })
     virtualizer.scrollToIndex(Math.floor(next / columns))
