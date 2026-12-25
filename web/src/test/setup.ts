@@ -19,6 +19,7 @@ HTMLDialogElement.prototype.close ??= function (this: HTMLDialogElement) {
 }
 HTMLElement.prototype.scrollIntoView ??= () => {}
 HTMLElement.prototype.scrollTo ??= () => {}
+HTMLElement.prototype.scrollBy ??= () => {}
 // jsdom loads no pictures: each is ready as soon as it is asked for.
 HTMLImageElement.prototype.decode ??= () => Promise.resolve()
 
@@ -26,6 +27,7 @@ beforeEach(() => {
   FakeEventSource.instances = []
   installLayout()
   sessionStorage.clear()
+  localStorage.clear()
   vi.stubGlobal('EventSource', FakeEventSource)
 })
 

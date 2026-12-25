@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 
-import { fireEvent, screen, waitFor } from '@testing-library/react'
+import { act, fireEvent, screen, waitFor } from '@testing-library/react'
 import { expect, onTestFinished, test, vi } from 'vitest'
 
 import { expectNoViolations } from '../test/axe'
@@ -390,7 +390,7 @@ function progress(page: number, finished = false) {
   return { page, finished, last_read_at: '2026-05-01T00:00:00Z' }
 }
 
-test('page sizes that fail are said where pairs are wanted, and can be asked for again', async () => {
+test('page sizes that fail are said, can be asked for again, and pair nothing until then', async () => {
   const tankobox = withPages()
   const sizes = Array.from({ length: 24 }, (_, index) => ({ index, width: 800, height: 1200 }))
   let up = false
@@ -417,6 +417,18 @@ test('page sizes that fail are said where pairs are wanted, and can be asked for
   await user.click(button('Two pages'))
   await press(user, 'Next')
   await showing('Pages 2 and 3 of 24')
+})
+
+test('someone who reads two pages at a time is told at once that they can’t be paired', async () => {
+  localStorage.setItem('tankobox.reader.comics', JSON.stringify({ mode: 'double' }))
+  const tankobox = withPages()
+  tankobox.server.on('GET', '/api/comics/1/pages', () =>
+    json({ detail: 'Busy.', code: 'file_unavailable' }, 503),
+  )
+
+  renderApp('/comics/1/read')
+
+  expect(await screen.findByText(/sizes of the pages didn’t load/)).toBeInTheDocument()
 })
 
 test('the bottom bar leaves the top one its own height, whatever that is', async () => {
@@ -646,4 +658,515 @@ test('storage that is blocked or holds something else breaks nothing', async () 
   await blocked.user.keyboard('{ArrowRight}')
   await showing('Page 2 of 24')
   vi.restoreAllMocks()
+})
+
+/** The drawn size of the first picture on screen, in pixels. */
+const drawn = () => {
+  const image = document.querySelector<HTMLImageElement>('.spread img')!
+  return [parseInt(image.style.width), parseInt(image.style.height)]
+}
+
+async function zoomTo(user: Awaited<ReturnType<typeof open>>['user'], percent: number) {
+  const level = () => Number(screen.getByTestId('zoom').textContent.replace('%', ''))
+  while (level() < percent) await user.click(button('Zoom in'))
+  while (level() > percent) await user.click(button('Zoom out'))
+}
+
+test('the page can fit the window, its width or its height, or be zoomed from 50% to 400%', async () => {
+  const { user } = await open()
+  // The window is 1024 by 768, and the page two wide to three high.
+  expect(drawn()).toEqual([512, 768])
+  expect(button('Fit page')).toHaveAttribute('aria-pressed', 'true')
+
+  await user.click(button('Fit width'))
+  expect(drawn()).toEqual([1024, 1536])
+  await user.click(button('Fit height'))
+  expect(drawn()).toEqual([512, 768])
+
+  await zoomTo(user, 50)
+  expect(drawn()).toEqual([256, 384])
+  expect(button('Zoom out')).toHaveAttribute('aria-disabled', 'true')
+  await zoomTo(user, 400)
+  expect(drawn()).toEqual([2048, 3072])
+  expect(button('Zoom in')).toHaveAttribute('aria-disabled', 'true')
+  await user.click(button('Fit page'))
+  expect(drawn()).toEqual([512, 768])
+})
+
+test('a sharper screen is asked for more pixels for the same size', async () => {
+  vi.stubGlobal('devicePixelRatio', 2)
+
+  const { server } = await open()
+
+  expect(server.requests.some((r) => r.url.includes('/pages/0?width=1200'))).toBe(true)
+  expect(server.requests.some((r) => r.url.includes('/pages/0?width=800'))).toBe(false)
+})
+
+test('zooming in asks for a larger picture, and keeps the old one until it has come', async () => {
+  const { user, server } = await open()
+  const widths = () =>
+    server.requests
+      .filter((r) => r.url.startsWith('/api/comics/1/pages/0?'))
+      .map((r) => new URLSearchParams(r.url.split('?')[1]).get('width'))
+  const before = document.querySelector('.spread img')
+  server.on('GET', '/api/comics/1/pages/0', () => new Promise<Response>(() => {}))
+
+  await zoomTo(user, 200)
+
+  expect(widths()).toEqual(['800', '1200'])
+  expect(document.querySelector('.spread img')).toBe(before)
+  expect(drawn()).toEqual([1024, 1536])
+
+  // A smaller size asks for nothing: what is held covers it.
+  await zoomTo(user, 100)
+  expect(widths()).toEqual(['800', '1200'])
+})
+
+test('a page wider than the window is panned by the arrows, which then turn nothing', async () => {
+  const { user } = await open()
+  const scrollBy = vi.spyOn(HTMLElement.prototype, 'scrollBy')
+  await zoomTo(user, 300)
+
+  await user.keyboard('{ArrowRight}{ArrowLeft}{ArrowDown}{ArrowUp}')
+
+  expect(scrollBy.mock.calls.map((call) => call[0])).toEqual([
+    { left: 102, top: 0 },
+    { left: -102, top: 0 },
+    { left: 0, top: 77 },
+    { left: 0, top: -77 },
+  ])
+  expect(where()).toBe('Page 1 of 24')
+  await user.keyboard('{PageDown}')
+  await showing('Page 2 of 24')
+  scrollBy.mockRestore()
+})
+
+test('Space reads down a page taller than the window before it turns', async () => {
+  const { user } = await open()
+  await user.click(button('Fit width'))
+  const scrollBy = vi.spyOn(HTMLElement.prototype, 'scrollBy')
+  let top = 0
+  Object.defineProperties(stage(), {
+    scrollHeight: { get: () => 1536 },
+    clientHeight: { get: () => 768 },
+    scrollTop: { get: () => top },
+  })
+  stage().focus()
+
+  await user.keyboard(' ')
+  expect(scrollBy).toHaveBeenLastCalledWith({ left: 0, top: 691 })
+  top = 768
+  await user.keyboard(' ')
+  await showing('Page 2 of 24')
+  top = 300
+  await user.keyboard('{PageUp}')
+  expect(scrollBy).toHaveBeenLastCalledWith({ left: 0, top: -691 })
+  expect(where()).toBe('Page 2 of 24')
+  scrollBy.mockRestore()
+})
+
+test('a finger or mouse moves a page wider than the window, and turns nothing by it', async () => {
+  const { user } = await open()
+  await zoomTo(user, 300)
+  const scrollBy = vi.spyOn(HTMLElement.prototype, 'scrollBy')
+
+  swipe(0.7, 0.3)
+  const point = (clientX: number, buttons: number) => ({
+    pointerId: 1,
+    isPrimary: true,
+    pointerType: 'mouse',
+    clientX,
+    clientY: 300,
+    buttons,
+  })
+  fireEvent.pointerDown(stage(), point(900, 1))
+  fireEvent.pointerMove(stage(), point(860, 1))
+  fireEvent.pointerMove(stage(), point(850, 1))
+  fireEvent.pointerUp(stage(), point(850, 0))
+  fireEvent.click(stage(), point(850, 0))
+  fireEvent.pointerMove(stage(), point(700, 0))
+
+  expect(scrollBy.mock.calls).toEqual([
+    [40, 0],
+    [10, 0],
+  ])
+  expect(where()).toBe('Page 1 of 24')
+  // The browser moves the page under a finger.
+  expect(stage()).toHaveAttribute('data-touch', 'pan')
+  scrollBy.mockRestore()
+})
+
+test('a page zoomed with the browser’s own pinch is left to the browser', async () => {
+  const viewport = Object.assign(new EventTarget(), { scale: 1 })
+  vi.stubGlobal('visualViewport', viewport)
+  await open()
+  expect(stage()).toHaveAttribute('data-touch', 'turn')
+
+  viewport.scale = 2
+  act(() => void viewport.dispatchEvent(new Event('resize')))
+
+  expect(stage()).toHaveAttribute('data-touch', 'browser')
+  swipe(0.7, 0.3)
+  expect(where()).toBe('Page 1 of 24')
+})
+
+test('how pages are shown is remembered for each type of library', async () => {
+  const first = await open()
+  await first.user.click(button('Two pages'))
+  await first.user.click(button('Fit width'))
+  first.unmount()
+
+  const again = await open()
+  expect(button('Two pages')).toHaveAttribute('aria-pressed', 'true')
+  expect(button('Fit width')).toHaveAttribute('aria-pressed', 'true')
+  again.unmount()
+
+  await open({ type: 'manga' })
+  expect(button('Two pages')).toHaveAttribute('aria-pressed', 'false')
+  expect(button('Fit page')).toHaveAttribute('aria-pressed', 'true')
+})
+
+test('a switched direction is remembered for that comic alone', async () => {
+  const first = await open({ type: 'manga' })
+  await first.user.click(button('Right to left'))
+  first.unmount()
+
+  const again = await open({ type: 'manga' })
+  expect(button('Right to left')).toHaveAttribute('aria-pressed', 'false')
+  await again.user.click(button('Right to left'))
+  again.unmount()
+  expect(localStorage.getItem('tankobox.directions')).toBe('[]')
+
+  localStorage.setItem('tankobox.directions', '[["2","ltr"]]')
+  await open({ type: 'manga' })
+  expect(button('Right to left')).toHaveAttribute('aria-pressed', 'true')
+})
+
+/** A browser that can fill the screen with the page. */
+function withFullscreen() {
+  let element: Element | null = null
+  const set = (next: Element | null) => {
+    element = next
+    act(() => void document.dispatchEvent(new Event('fullscreenchange')))
+    return Promise.resolve()
+  }
+  const request = vi.fn(() => set(document.documentElement))
+  const exit = vi.fn(() => set(null))
+  const properties = {
+    fullscreenEnabled: { configurable: true, get: () => true },
+    fullscreenElement: { configurable: true, get: () => element },
+    exitFullscreen: { configurable: true, value: exit },
+  }
+  Object.defineProperties(document, properties)
+  document.documentElement.requestFullscreen = request
+  onTestFinished(() => {
+    for (const name of Object.keys(properties)) Reflect.deleteProperty(document, name)
+    Reflect.deleteProperty(document.documentElement, 'requestFullscreen')
+  })
+  return { request, exit, browserLeaves: () => set(null) }
+}
+
+test('F fills the screen, and Escape leaves that before it leaves the reader', async () => {
+  const screens = withFullscreen()
+  const { user, history } = await open()
+
+  await user.keyboard('f')
+  expect(screens.request).toHaveBeenCalled()
+  expect(button('Full screen')).toHaveAttribute('aria-pressed', 'true')
+  await user.keyboard('{Escape}')
+  expect(screens.exit).toHaveBeenCalled()
+  expect(history.location.pathname).toBe('/comics/1/read')
+
+  // Some browsers leave full screen themselves and then pass the key on.
+  await user.click(button('Full screen'))
+  await screens.browserLeaves()
+  await user.keyboard('{Escape}')
+  expect(history.location.pathname).toBe('/comics/1/read')
+
+  await pause(600)
+  await user.keyboard('{Escape}')
+  await waitFor(() => expect(history.location.pathname).toBe('/comics/1'))
+})
+
+test('closing the reader leaves full screen', async () => {
+  const screens = withFullscreen()
+  const { user } = await open()
+
+  await user.click(button('Full screen'))
+  await user.click(screen.getByRole('link', { name: 'Close' }))
+
+  await waitFor(() => expect(screens.exit).toHaveBeenCalled())
+})
+
+test('there is no full screen button where the browser has no full screen', async () => {
+  const { user } = await open()
+
+  expect(screen.queryByRole('button', { name: 'Full screen' })).not.toBeInTheDocument()
+  await user.keyboard('f')
+  expect(where()).toBe('Page 1 of 24')
+})
+
+test('the keys are listed, and Escape in the list closes only the list', async () => {
+  const { user, history } = await open()
+
+  await user.click(button('Keys'))
+
+  const dialog = screen.getByRole('dialog', { name: 'Keys' })
+  expect(dialog).toHaveTextContent('Page Down')
+  expect(dialog).toHaveTextContent('Escape')
+  // At the top, not scrolled down to its button, where the window is small.
+  expect(screen.getByRole('heading', { name: 'Keys' })).toHaveFocus()
+  await expectNoViolations()
+  fireEvent.keyDown(button('Done'), { key: 'Escape' })
+  expect(history.location.pathname).toBe('/comics/1/read')
+  await user.click(button('Done'))
+  expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+})
+
+const controls = () => [...document.querySelectorAll('.reader-bar')]
+const away = () => controls().every((bar) => bar.hasAttribute('data-away'))
+const shown_ = () => controls().every((bar) => !bar.hasAttribute('data-away'))
+const after = (ms: number) => act(() => vi.advanceTimersByTimeAsync(ms))
+
+test('the controls go after a while, and come back by the middle of the page or a mouse', async () => {
+  vi.useFakeTimers({ shouldAdvanceTime: true })
+  await open()
+  expect(shown_()).toBe(true)
+
+  await after(3500)
+  expect(away()).toBe(true)
+  tap(0.5)
+  expect(shown_()).toBe(true)
+  tap(0.5)
+  expect(away()).toBe(true)
+  fireEvent.pointerMove(stage(), { pointerId: 9, pointerType: 'mouse', clientX: 5, clientY: 5 })
+  expect(shown_()).toBe(true)
+  await after(2000)
+  fireEvent.pointerMove(stage(), { pointerId: 9, pointerType: 'mouse', clientX: 9, clientY: 5 })
+  await after(2000)
+  expect(shown_()).toBe(true)
+  await after(1500)
+  expect(away()).toBe(true)
+  expect(where()).toBe('Page 1 of 24')
+})
+
+test('the controls stay while one of them has the focus, and come back to take it', async () => {
+  vi.useFakeTimers({ shouldAdvanceTime: true })
+  const { user } = await open()
+
+  act(() => button('Next page').focus())
+  await after(10_000)
+  expect(shown_()).toBe(true)
+  act(() => stage().focus())
+  await after(3500)
+  expect(away()).toBe(true)
+
+  await user.tab()
+  expect(document.activeElement?.closest('.reader-bar')).not.toBeNull()
+  expect(shown_()).toBe(true)
+})
+
+/** As a browser does once something is under the pointer, which jsdom never says. */
+function underPointer() {
+  const matches = Element.prototype.matches
+  return vi.spyOn(Element.prototype, 'matches').mockImplementation(function (this: Element, selector) {
+    return selector === ':hover' || matches.call(this, selector)
+  })
+}
+
+test.each([
+  ['mouse', false],
+  ['touch', true],
+])('under a %s the controls go: %s', async (pointerType, goes) => {
+  vi.useFakeTimers({ shouldAdvanceTime: true })
+  await open()
+  const hovered = underPointer()
+
+  // A finger that tapped a button leaves it looking hovered for good.
+  fireEvent.pointerDown(button('Two pages'), { pointerId: 1, pointerType })
+  await after(10_000)
+
+  expect(away()).toBe(goes)
+  hovered.mockRestore()
+})
+
+test('the controls stay while View is open', async () => {
+  vi.useFakeTimers({ shouldAdvanceTime: true })
+  const { user } = await open()
+
+  await user.click(button('View'))
+  await after(10_000)
+
+  expect(shown_()).toBe(true)
+})
+
+test('a click on a control leaves the focus on the page, so the control can go', async () => {
+  const { user } = await open()
+
+  await user.click(button('Next page'))
+
+  expect(stage()).toHaveFocus()
+  await showing('Page 2 of 24')
+})
+
+/** Gives the stage the size of the window, and what is in it a place to be scrolled to. */
+function laidOut() {
+  const element = stage()
+  const across = (images: Iterable<HTMLImageElement>) =>
+    [...images].reduce((sum, image) => sum + parseFloat(image.style.width), 0)
+  const wide = () => Math.max(1024, across(element.querySelectorAll('img')))
+  const tall = () => Math.max(768, parseFloat(element.querySelector('img')!.style.height))
+  const at = { left: 0, top: 0 }
+  const within = (to: number, most: number) => Math.max(0, Math.min(to, most))
+  Object.defineProperties(element, {
+    clientWidth: { get: () => 1024 },
+    clientHeight: { get: () => 768 },
+    scrollWidth: { get: wide },
+    scrollHeight: { get: tall },
+    scrollLeft: {
+      get: () => within(at.left, wide() - 1024),
+      set: (to: number) => void (at.left = within(to, wide() - 1024)),
+    },
+    scrollTop: {
+      get: () => within(at.top, tall() - 768),
+      set: (to: number) => void (at.top = within(to, tall() - 768)),
+    },
+  })
+  const move = (left: number, top: number) => {
+    element.scrollLeft = left
+    element.scrollTop = top
+    fireEvent.scroll(element)
+  }
+  /** The middle of the window, as shares of what is in it. */
+  const middle = () => [
+    (element.scrollLeft + 512) / wide(),
+    (element.scrollTop + 384) / tall(),
+  ]
+  // Each page stands to the right of the ones before it.
+  const rects = vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect')
+  rects.mockImplementation(function (this: HTMLElement) {
+    const slots = [...element.querySelectorAll<HTMLElement>('[data-page]')]
+    const before = slots.slice(0, Math.max(0, slots.indexOf(this)))
+    const left = slots.includes(this)
+      ? across(before.map((slot) => slot.querySelector('img')!)) - element.scrollLeft
+      : 0
+    const width = slots.includes(this) ? across(this.querySelectorAll('img')) : 1024
+    return { left, right: left + width, width } as DOMRect
+  })
+  onTestFinished(() => rects.mockRestore())
+  return { move, middle, element }
+}
+
+test('zooming out and in again, and stepping the zoom, keep the region being read', async () => {
+  const { user } = await open()
+  const { move, middle, element } = laidOut()
+  const step = async (name: string) => {
+    await user.click(button(name))
+    // As a browser does, once it has clamped what no longer fits.
+    fireEvent.scroll(element)
+  }
+  for (let n = 0; n < 10; n++) await step('Zoom in')
+  expect(screen.getByTestId('zoom')).toHaveTextContent('400%')
+  move(500, 1200)
+  const [x, y] = middle()
+
+  await step('Zoom out')
+  expect(middle()[0]).toBeCloseTo(x!, 2)
+  expect(middle()[1]).toBeCloseTo(y!, 2)
+
+  await step('Zoom in')
+  await step('Fit page')
+  expect([element.scrollLeft, element.scrollTop]).toEqual([0, 0])
+  await step('Zoom in')
+  while (screen.getByTestId('zoom').textContent !== '400%') await step('Zoom in')
+
+  expect(middle()[0]).toBeCloseTo(x!, 2)
+  expect(middle()[1]).toBeCloseTo(y!, 2)
+})
+
+test.each([
+  ['comics', 'left'],
+  ['manga', 'right'],
+] as const)('a page not moved about stays at its start when zoomed (%s)', async (type, side) => {
+  const { user } = await open({ type })
+  const { element } = laidOut()
+
+  for (let n = 0; n < 6; n++) await user.click(button('Zoom in'))
+
+  const most = element.scrollWidth - 1024
+  expect(most).toBeGreaterThan(0)
+  expect(element.scrollLeft).toBe(side === 'left' ? 0 : most)
+  expect(element.scrollTop).toBe(0)
+})
+
+test.each([
+  // Where the third page starts, in two pages at 400%: it is 2048 wide, as alone.
+  ['comics', 2048],
+  ['manga', 0],
+] as const)(
+  'Two pages, switched while zoomed, keeps the page being read (%s)',
+  async (type, third) => {
+    const { user } = await open({ type })
+    await user.click(button('Two pages'))
+    await press(user, 'Next')
+    await showing('Pages 2 and 3 of 24')
+    await waitFor(() => expect(onScreen()).toHaveLength(2))
+    const { move, element } = laidOut()
+    const step = async (name: string) => {
+      await user.click(button(name))
+      fireEvent.scroll(element)
+    }
+    while (screen.getByTestId('zoom').textContent !== '400%') await step('Zoom in')
+    // The middle of the window at the middle of the third page.
+    move(third + 1024 - 512, 0)
+
+    await step('Two pages')
+    await showing('Page 3 of 24')
+    await waitFor(() => expect(onScreen()).toEqual(['Page 3']))
+    expect(element.scrollLeft).toBe(1024 - 512)
+
+    await step('Two pages')
+    await showing('Pages 2 and 3 of 24')
+    await waitFor(() => expect(onScreen()).toHaveLength(2))
+    expect(element.scrollLeft).toBe(third + 1024 - 512)
+  },
+)
+
+test('Two pages at the start of a zoomed manga pair keeps the page on the right', async () => {
+  const { user } = await open({ type: 'manga' })
+  await user.click(button('Two pages'))
+  await press(user, 'Next')
+  await waitFor(() => expect(onScreen()).toHaveLength(2))
+  const { element } = laidOut()
+  while (screen.getByTestId('zoom').textContent !== '400%') {
+    await user.click(button('Zoom in'))
+    fireEvent.scroll(element)
+  }
+  // Untouched: at its right side, three quarters across the second page.
+  expect(element.scrollLeft).toBe(4096 - 1024)
+
+  await user.click(button('Two pages'))
+
+  await showing('Page 2 of 24')
+  await waitFor(() => expect(element.scrollLeft).toBe(0.75 * 2048 - 512))
+})
+
+test('a smaller zoom that has no room for the place does not forget it', async () => {
+  const { user } = await open()
+  const { move, middle, element } = laidOut()
+  const step = async (name: string) => {
+    await user.click(button(name))
+    fireEvent.scroll(element)
+  }
+  for (let n = 0; n < 10; n++) await step('Zoom in')
+  move(1000, 2200)
+  const [x, y] = middle()
+
+  // As far out as the whole page, and back through every step between.
+  for (let n = 0; n < 10; n++) await step('Zoom out')
+  for (let n = 0; n < 10; n++) await step('Zoom in')
+
+  expect(screen.getByTestId('zoom')).toHaveTextContent('400%')
+  expect(middle()[0]).toBeCloseTo(x!, 2)
+  expect(middle()[1]).toBeCloseTo(y!, 2)
 })

@@ -1,5 +1,67 @@
 # Summary
 
+## [2026-12-25 01:33] Commit Summary
+
+**Change Type:** Fix
+**Scope:** web reader
+
+**Summary:**
+Switching Two pages while zoomed finds the page in the middle of the window again, at the same place across it, and keeps it as the current page.
+
+**Rationale:**
+A share of the spread's width means another page once the spread changes.
+
+**Bug Fix Context (if applicable):**
+Right-to-left readers were sent back to the start, and others to another page.
+
+**References:**
+- TODO.md: Review comments on the pull requests
+
+## [2026-12-25 01:32] Commit Summary
+
+**Change Type:** Fix
+**Scope:** web reader
+
+**Summary:**
+A change of fit, zoom or window keeps the middle of what was being read in sight, and a side left where such a change clamped it is not taken for where the person moved.
+
+**Rationale:**
+The place is kept as shares of what is drawn, so it survives a trip through sizes with no room for it.
+
+**Bug Fix Context (if applicable):**
+The scroll position was left alone while the page changed size under it.
+
+**References:**
+- TODO.md: Review comments on the pull requests
+
+## [2026-12-23 03:46] Commit Summary
+
+**Change Type:** Feature
+**Scope:** reader
+
+**Summary:**
+F and a button fill the screen where the browser can, and Escape leaves full screen before it leaves the reader. A dialog lists the keys. The controls go after three seconds without the mouse or a finger, never while one has the focus, and the middle of the page shows or hides them.
+
+**Rationale:**
+A button tapped with a finger stays hovered, so only a mouse keeps the controls up by being over them; they also stay while View is open. The list of keys starts at its title, not scrolled to its button. A click on a control leaves the focus on the page, so that the control can go and the arrows keep turning. The full screen button is left out where the browser has none, as on an iPhone.
+
+**References:**
+- TODO.md: Feature, Part B first usable version (plan Task 16)
+
+## [2026-12-23 03:44] Commit Summary
+
+**Change Type:** Feature
+**Scope:** reader
+
+**Summary:**
+Fit page, fit width, fit height and zoom from 50% to 400%, with panning by drag, wheel and arrow keys where the page is larger than the window; Space and Page Down read down a tall page before turning. A sharper picture is asked for on zooming in and replaces the old one once decoded. Mode, fit and zoom are remembered per library type, a switched direction per comic.
+
+**Rationale:**
+While a page is wider than the window the left and right arrows and a finger only pan, so that neither ever turns by accident; Page keys, buttons and clicks still turn. A direction is switched because one comic's details are wrong or missing, so it is kept for that comic alone.
+
+**References:**
+- TODO.md: Feature, Part B first usable version (plan Task 16)
+
 ## [2026-12-25 01:36] Commit Summary
 
 **Change Type:** Fix

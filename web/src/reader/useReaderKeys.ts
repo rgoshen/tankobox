@@ -2,7 +2,16 @@
 import { useEffect } from 'react'
 
 export type Action =
-  'left' | 'right' | 'up' | 'down' | 'forward' | 'back' | 'first' | 'last' | 'escape'
+  | 'left'
+  | 'right'
+  | 'up'
+  | 'down'
+  | 'forward'
+  | 'back'
+  | 'first'
+  | 'last'
+  | 'fullscreen'
+  | 'escape'
 
 const ACTIONS: Record<string, Action> = {
   ArrowLeft: 'left',
@@ -15,6 +24,8 @@ const ACTIONS: Record<string, Action> = {
   Home: 'first',
   End: 'last',
   Escape: 'escape',
+  f: 'fullscreen',
+  F: 'fullscreen',
 }
 
 export function actionOf(event: KeyboardEvent): Action | undefined {
