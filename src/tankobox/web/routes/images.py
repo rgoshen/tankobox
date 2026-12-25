@@ -17,7 +17,7 @@ from tankobox.application.comic_files import ComicRef
 from tankobox.application.image_drawing import Served
 from tankobox.application.image_errors import ImageError
 from tankobox.application.images import ImageService
-from tankobox.web.deps import ErrorResponse, require_admin
+from tankobox.web.deps import coded_errors, require_admin
 
 router = APIRouter(prefix="/api/comics", tags=["images"], dependencies=[Depends(require_admin)])
 
@@ -40,20 +40,13 @@ _REVALIDATE = "private, no-cache"
 _NEVER = "no-store"
 
 
-class ImageErrorResponse(ErrorResponse):
-    # Stable, for the web app to translate.
-    code: str
-
-
 class PageSize(BaseModel):
     index: int
     width: int
     height: int
 
 
-_ERRORS: dict[int | str, dict[str, Any]] = {
-    status: {"model": ImageErrorResponse} for status in (401, 404, 409, 422, 503, 507)
-}
+_ERRORS = coded_errors(401, 404, 409, 422, 503, 507)
 _IMAGE: dict[str, Any] = {"content": {"image/*": {}}}
 
 

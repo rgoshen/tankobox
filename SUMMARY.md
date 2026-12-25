@@ -1,5 +1,19 @@
 # Summary
 
+## [2026-12-25 09:00] Commit Summary
+
+**Change Type:** Refactor
+**Scope:** web images
+
+**Summary:**
+The image routes describe their errors with coded_errors, as the other routes do.
+
+**Rationale:**
+ImageErrorResponse was a second name for the same two fields.
+
+**References:**
+- TODO.md: Review comments on the pull requests
+
 ## [2026-12-22 20:38] Commit Summary
 
 **Change Type:** Fix

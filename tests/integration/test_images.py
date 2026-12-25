@@ -1321,3 +1321,15 @@ def test_large_pages_do_not_hold_up_small_ones(
         finally:
             release.set()
         assert [r.result(30).status_code for r in large] == [200] * 6
+
+
+def test_image_errors_are_described_by_the_one_coded_error_schema(
+    settings: Settings,
+) -> None:
+    document = create_app(settings).openapi()
+
+    assert "ImageErrorResponse" not in document["components"]["schemas"]
+    answers = document["paths"]["/api/comics/{comic_id}/cover"]["get"]["responses"]
+    for status in ("401", "404", "409", "422", "503", "507"):
+        schema = answers[status]["content"]["application/json"]["schema"]
+        assert schema["$ref"].endswith("/CodedErrorResponse"), status
