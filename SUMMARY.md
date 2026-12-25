@@ -3,6 +3,20 @@
 ## [2026-12-25 00:12] Commit Summary
 
 **Change Type:** Docs
+**Scope:** plan, RAR
+
+**Summary:**
+Review Focus 2 names the one cut RAR that opens as a shorter comic.
+
+**Rationale:**
+RAR 2.x writes no end marker, so no rule can tell such a cut from a whole archive.
+
+**References:**
+- TODO.md: Review comments on the pull requests
+
+## [2026-12-25 00:12] Commit Summary
+
+**Change Type:** Docs
 **Scope:** spec and spike findings
 
 **Summary:**

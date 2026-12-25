@@ -44,7 +44,7 @@ This plan covers the spikes and step 1 of spec section 14. The other five steps 
 ## Review Focus
 
 1. **macOS and Japanese filenames.** The same name can arrive as NFC or NFD. A person expects one comic, not a "missing" one plus a new one. Pinned in Task 11.
-2. **A file still being copied during a scan.** It should show as unreadable, then fix itself on the next scan. Pinned in Task 11.
+2. **A file still being copied during a scan.** It should show as unreadable, then fix itself on the next scan. Pinned in Task 11. One exception: a RAR cut exactly between files shows as a shorter comic when every file left needs less than RAR 2.9 (RAR 1.5 and 2.x, and some uncompressed files from newer tools), as such an archive need not have an end marker (`docs/spikes/kcc-and-cbr.md`). A scan after the copy has finished reads it whole.
 3. **A share dropping out halfway through a scan.** Nothing should be marked missing. Pinned in Task 11.
 4. **RAR5 files with no stored CRC, and solid RARs.** They should still get a fingerprint and open at normal speed. Pinned in Task 7.
 5. **One broken image inside a good comic.** The reader should show a placeholder for that page and carry on. Pinned in Task 12.
