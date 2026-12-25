@@ -82,8 +82,10 @@ export function LibraryCard({ library, job, onRemoved }: Props) {
             <button
               type="button"
               aria-describedby={`${id}-mark`}
-              disabled={confirm.isPending}
-              onClick={() => confirm.mutate(job?.id, { onSuccess: keepFocus })}
+              aria-disabled={confirm.isPending}
+              onClick={() => {
+                if (!confirm.isPending) confirm.mutate(job?.id, { onSuccess: keepFocus })
+              }}
             >
               {text.markMissing}
             </button>
@@ -93,8 +95,10 @@ export function LibraryCard({ library, job, onRemoved }: Props) {
             <button
               type="button"
               aria-describedby={`${id}-check`}
-              disabled={scan.isPending || scanning}
-              onClick={() => scan.mutate(job?.id, { onSuccess: keepFocus })}
+              aria-disabled={scan.isPending || scanning}
+              onClick={() => {
+                if (!scan.isPending && !scanning) scan.mutate(job?.id, { onSuccess: keepFocus })
+              }}
             >
               {text.checkAgain}
             </button>
@@ -190,6 +194,7 @@ function EditDialog({ library, scanOwedRef, onClose, onSaved }: EditProps) {
           noValidate
           onSubmit={(event: FormEvent) => {
             event.preventDefault()
+            if (save.isPending) return
             setUnnamed(!name.trim())
             if (name.trim()) save.mutate(undefined, { onSuccess: close })
             else nameField.current?.focus()
@@ -214,7 +219,7 @@ function EditDialog({ library, scanOwedRef, onClose, onSaved }: EditProps) {
             </p>
           )}
           <div className="actions">
-            <button type="submit" className="primary" disabled={save.isPending}>
+            <button type="submit" className="primary" aria-disabled={save.isPending}>
               {text.save}
             </button>
             <button type="button" onClick={close}>
@@ -257,8 +262,9 @@ function RemoveDialog({ library, onClose, onRemoved }: RemoveProps) {
             <button
               type="button"
               className="danger"
-              disabled={remove.isPending}
-              onClick={() =>
+              aria-disabled={remove.isPending}
+              onClick={() => {
+                if (remove.isPending) return
                 remove.mutate(undefined, {
                   onSuccess: () => {
                     close()
@@ -267,7 +273,7 @@ function RemoveDialog({ library, onClose, onRemoved }: RemoveProps) {
                     void queryClient.invalidateQueries({ queryKey: librariesQuery.queryKey })
                   },
                 })
-              }
+              }}
             >
               {text.removeConfirm}
             </button>

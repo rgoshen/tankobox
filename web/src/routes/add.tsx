@@ -62,6 +62,7 @@ function Details({ folder, onBack }: { folder: { path: string; name: string }; o
 
   const submit = (event: FormEvent) => {
     event.preventDefault()
+    if (add.isPending) return
     setUnnamed(!name.trim())
     if (name.trim()) add.mutate()
     else nameField.current?.focus()
@@ -92,7 +93,7 @@ function Details({ folder, onBack }: { folder: { path: string; name: string }; o
           {errorText(add.error)}
         </p>
       )}
-      <button type="submit" className="primary" disabled={add.isPending}>
+      <button type="submit" className="primary" aria-disabled={add.isPending}>
         {add.isPending ? text.submitting : text.submit}
       </button>
     </form>

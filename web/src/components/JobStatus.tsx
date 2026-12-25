@@ -51,7 +51,13 @@ export function JobStatus({ library, job, asked, onCancel }: Props) {
               <p className="hint">{text.count(job.done, job.total)}</p>
             </>
           )}
-          <button type="button" onClick={() => cancel.mutate(job.id, { onSuccess: onCancel })} disabled={cancel.isPending}>
+          <button
+            type="button"
+            aria-disabled={cancel.isPending}
+            onClick={() => {
+              if (!cancel.isPending) cancel.mutate(job.id, { onSuccess: onCancel })
+            }}
+          >
             {text.cancel}
           </button>
         </div>

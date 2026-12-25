@@ -1,5 +1,22 @@
 # Summary
 
+## [2026-12-25 00:16] Commit Summary
+
+**Change Type:** Fix
+**Scope:** library forms and card
+
+**Summary:**
+Buttons that wait for an answer are marked aria-disabled and ignore a second press. busy.test.tsx presses each twice.
+
+**Rationale:**
+As Scan now already does.
+
+**Bug Fix Context (if applicable):**
+A disabled button loses the focus in a browser, and nothing put it back after a failure.
+
+**References:**
+- TODO.md: Review comments on the pull requests
+
 ## [2026-12-25 00:15] Commit Summary
 
 **Change Type:** Fix
