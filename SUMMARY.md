@@ -3,6 +3,23 @@
 ## [2026-12-25 00:14] Commit Summary
 
 **Change Type:** Fix
+**Scope:** remembered places
+
+**Summary:**
+A stored place needs whole, nonnegative indexes and a finite distance, under a text key. A bad record is dropped alone.
+
+**Rationale:**
+Checked where storage is read, the one way in.
+
+**Bug Fix Context (if applicable):**
+Anything in a list was taken as a place, so a bad one put NaN into the grid's rows.
+
+**References:**
+- TODO.md: Review comments on the pull requests
+
+## [2026-12-25 00:14] Commit Summary
+
+**Change Type:** Fix
 **Scope:** search box
 
 **Summary:**

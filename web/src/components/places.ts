@@ -15,13 +15,23 @@ export interface Place {
 const STORE = 'tankobox.places'
 const KEPT = 50
 
+const isIndex = (value: unknown) => Number.isSafeInteger(value) && (value as number) >= 0
+
+// A number gone wrong would put the list nowhere, and draw nothing, or leave it no tab stop.
+function isEntry(entry: unknown): entry is [string, Place] {
+  if (!Array.isArray(entry) || typeof entry[0] !== 'string') return false
+  const place = entry[1] as Partial<Place> | null
+  return isIndex(place?.anchor) && isIndex(place?.active) && Number.isFinite(place?.delta)
+}
+
 // The oldest first. Read once, as only this page writes them while it is open.
 let places: Map<string, Place> | undefined
 
 function load(): Map<string, Place> {
   if (places) return places
   try {
-    places = new Map(JSON.parse(sessionStorage.getItem(STORE) ?? '[]') as [string, Place][])
+    const stored = JSON.parse(sessionStorage.getItem(STORE) ?? '[]') as unknown[]
+    places = new Map(stored.filter(isEntry))
   } catch {
     places = new Map()
   }

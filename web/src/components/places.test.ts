@@ -54,3 +54,34 @@ test('something else stored under its name is ignored', async () => {
 
   expect(places.recall('entry')).toBeUndefined()
 })
+
+test('a stored entry of the wrong shape is dropped, and the others kept', async () => {
+  const good = place(3)
+  sessionStorage.setItem(
+    'tankobox.places',
+    JSON.stringify([
+      ['text', { ...good, anchor: '3' }],
+      ['missing', { anchor: 1, delta: 2 }],
+      ['null', null],
+      ['infinite', { ...good, delta: null }],
+      ['half an index', { ...good, active: 0.5 }],
+      ['negative index', { ...good, anchor: -1 }],
+      ['half an anchor', { ...good, anchor: 1.5 }],
+      ['unsafe', { ...good, active: 2 ** 53 }],
+      // Not entries at all, which must not take the good one with them.
+      null,
+      7,
+      'ab',
+      [],
+      [5, good],
+      ['good', good],
+    ]),
+  )
+
+  const places = await reloaded()
+
+  const bad = ['text', 'missing', 'null', 'infinite']
+  bad.push('half an index', 'negative index', 'half an anchor', 'unsafe')
+  for (const key of bad) expect(places.recall(key)).toBeUndefined()
+  expect(places.recall('good')).toEqual(good)
+})
