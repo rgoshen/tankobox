@@ -1,0 +1,56 @@
+"""Invented comics for the browser tests, made inside the image from ``tests/factories.py``.
+
+Run as ``python make_comics.py <tests folder> <output folder> <set>``.
+"""
+
+import sys
+from io import BytesIO
+from pathlib import Path
+
+tests, out, wanted = Path(sys.argv[1]), Path(sys.argv[2]), sys.argv[3]
+sys.path.insert(0, str(tests))
+
+from PIL import Image, ImageDraw  # noqa: E402
+
+from factories import make_cbz, page_image, page_name  # noqa: E402
+
+SCALE_SERIES = 200
+SCALE_ISSUES = 100
+
+
+def comic(name: str, pages: int, first: int = 0) -> None:
+    """A comic of ``pages`` pages. ``first`` makes its pages, and so its fingerprint, its own."""
+    path = out / name
+    path.parent.mkdir(parents=True, exist_ok=True)
+    files = [(page_name(n), page_image(first + n)) for n in range(pages)]
+    make_cbz(path, files=files)
+
+
+def scanned_page(number: int) -> bytes:
+    """A page as large as a scanned one, grainy so that it takes time to decode."""
+    image = Image.effect_noise((1600, 2400), 24).convert("RGB")
+    ImageDraw.Draw(image).rectangle((100, 100, 500, 500), fill=(number * 30, 80, 160))
+    buffer = BytesIO()
+    image.save(buffer, "JPEG", quality=85)
+    return buffer.getvalue()
+
+
+if wanted == "first-run":
+    comic("Invented Comic 001.cbz", pages=3)
+elif wanted == "manga":
+    comic("Invented Manga v01.cbz", pages=6)
+elif wanted == "move":
+    comic("Series A/Invented 001.cbz", pages=5)
+    comic("Series A/Invented 002.cbz", pages=3, first=100)
+elif wanted == "scale":
+    # 20,000 comics, one of which has large pages for the reader. It sorts first.
+    out.joinpath("Aardvark").mkdir(parents=True)
+    make_cbz(
+        out / "Aardvark/Aardvark 001.cbz",
+        files=[(page_name(n), scanned_page(n)) for n in range(8)],
+    )
+    for number in range(SCALE_SERIES * SCALE_ISSUES - 1):
+        series, issue = divmod(number, SCALE_ISSUES)
+        comic(f"Series {series:03}/Series {series:03} {issue + 1:03}.cbz", pages=1, first=number)
+else:
+    sys.exit(f"no such set of comics: {wanted}")

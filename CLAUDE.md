@@ -58,8 +58,10 @@ pnpm --dir web dev                                          # proxies /api to po
 bash tests/e2e/test_container.sh                            # builds the image and checks it, as CI does
 TANKOBOX_PLATFORM=linux/amd64 bash tests/e2e/test_container.sh   # or TANKOBOX_IMAGE=... to reuse one
 
-# End-to-end (planned, from Task 18)
-pnpm --dir web e2e                                          # Playwright, against the real container
+# End-to-end: Playwright in tests/e2e, run from web/, against the real container. Needs Docker.
+pnpm --dir web exec playwright install chromium firefox webkit   # once
+pnpm --dir web e2e                                          # builds the image; TANKOBOX_IMAGE=... to reuse one
+pnpm --dir web e2e --grep-invert @scale                     # without the 20,000-comic timings
 ```
 
 RAR tests need `unar` installed, and JPEG XL tests need `djxl` and `jxlinfo` (libjxl). Both skip locally without them but must run in CI. `tests/factories.py` makes small comics of every format, including stored RARs; the compressed, solid and Blake2 RARs in `tests/data/` were made once with `rar`, and the `.jxl` files there with `cjxl`.
