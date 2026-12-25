@@ -1929,3 +1929,19 @@ def test_a_scan_keeps_no_search_text_once_it_is_written(
 
     assert len(env.comics()) == 5
     assert max(len(documents._made) for documents in made) <= 2
+
+
+@pytest.mark.skipif(os.geteuid() == 0, reason="root may read it all the same")
+def test_a_scan_draws_again_a_cover_it_may_not_read(env: Env) -> None:
+    book(env.root / "a.cbz", 1)
+    env.scan()
+    fingerprint = env.comics()["a.cbz"].fingerprint
+    assert fingerprint is not None
+    cover = image_drawing.cover_path(env.settings.config_dir, fingerprint)
+    cover.chmod(0o000)
+    # Another time, so that the file is read again.
+    os.utime(env.root / "a.cbz", (1, 1))
+
+    env.scan()
+
+    assert cover.read_bytes()

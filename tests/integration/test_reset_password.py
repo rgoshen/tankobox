@@ -1,7 +1,9 @@
+import errno
 import getpass
+import os
 import sqlite3
 import sys
-from collections.abc import Iterator
+from collections.abc import Callable, Iterator
 from pathlib import Path
 
 import pytest
@@ -171,3 +173,92 @@ def test_the_password_cannot_be_given_as_an_argument(
         cli.main(["reset-password", NEW])
 
     assert exit_info.value.code == 2
+
+
+# ``docker exec`` runs as root, whose files the server could not write.
+
+
+def as_root(monkeypatch: pytest.MonkeyPatch, refused: bool = False) -> list[tuple[str, object]]:
+    """Makes the command think it is root, and notes what it gives up instead of doing so."""
+    given_up: list[tuple[str, object]] = []
+
+    def note(name: str) -> Callable[[object], None]:
+        def call(value: object) -> None:
+            if refused:
+                raise PermissionError(errno.EPERM, "Operation not permitted")
+            given_up.append((name, value))
+
+        return call
+
+    monkeypatch.setattr(os, "geteuid", lambda: 0)
+    for name in ("setgroups", "setgid", "setuid"):
+        monkeypatch.setattr(os, name, note(name))
+    return given_up
+
+
+@pytest.mark.skipif(os.geteuid() == 0, reason="the database must belong to someone else")
+def test_as_root_it_first_becomes_the_owner_of_the_database(
+    admin: AuthService, monkeypatch: pytest.MonkeyPatch, config_dir: Path
+) -> None:
+    owner = (config_dir / "tankobox.db").stat()
+    given_up = as_root(monkeypatch)
+
+    def ask(prompt: str) -> str:
+        assert given_up, "the owner is taken on before the database is opened or changed"
+        return NEW
+
+    monkeypatch.setattr(getpass, "getpass", ask)
+
+    assert cli.main(["reset-password"]) == 0
+
+    # The groups go first, as only root may change them.
+    assert given_up == [("setgroups", []), ("setgid", owner.st_gid), ("setuid", owner.st_uid)]
+
+
+@pytest.mark.skipif(os.geteuid() == 0, reason="the database must belong to someone else")
+def test_root_that_may_not_change_user_changes_nothing(
+    admin: AuthService,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    config_dir: Path,
+) -> None:
+    as_root(monkeypatch, refused=True)
+
+    assert cli.main(["reset-password"]) == 1
+
+    database = (config_dir / "tankobox.db").stat()
+    command = f"docker exec -it --user {database.st_uid}:{database.st_gid} tankobox"
+    assert capsys.readouterr().err.endswith(f": {command} tankobox reset-password\n")
+    assert admin.log_in("rick", OLD)
+
+
+@pytest.mark.skipif(os.geteuid() == 0, reason="root may do it all the same")
+@pytest.mark.parametrize(
+    "closed, mode",
+    [(".", 0o000), (".", 0o500), ("tankobox.db", 0o400)],
+    ids=["a folder it may not enter", "a folder it may not write", "a database it may not write"],
+)
+def test_a_user_who_may_not_change_the_database_is_told_whom_to_run_it_as(
+    admin: AuthService,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    config_dir: Path,
+    closed: str,
+    mode: int,
+) -> None:
+    answer(monkeypatch, NEW, NEW)
+    path = config_dir / closed
+    # Of the database, or of its folder where the database can't be looked at. Docker would
+    # give a user named without a group the root group, and SQLite's own files with it.
+    found = path.stat()
+    owner, before = found.st_uid, found.st_mode
+    path.chmod(mode)
+    try:
+        assert cli.main(["reset-password"]) == 1
+    finally:
+        path.chmod(before)
+
+    # The whole command, with nothing after it that would be copied along.
+    command = f"docker exec -it --user {owner}:{found.st_gid} tankobox tankobox reset-password"
+    assert capsys.readouterr().err.endswith(f": {command}\n")
+    assert admin.log_in("rick", OLD)

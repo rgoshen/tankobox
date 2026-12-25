@@ -54,8 +54,11 @@ pnpm --dir web build                                        # to web/dist, which
 pnpm --dir web gen:api                                      # after changing the API; check:api in CI
 pnpm --dir web dev                                          # proxies /api to port 8080
 
-# Container and end-to-end (planned, from Tasks 17 and 18)
-bash tests/e2e/test_container.sh
+# Container
+bash tests/e2e/test_container.sh                            # builds the image and checks it
+TANKOBOX_PLATFORM=linux/amd64 bash tests/e2e/test_container.sh   # or TANKOBOX_IMAGE=... to reuse one
+
+# End-to-end (planned, from Task 18)
 pnpm --dir web e2e                                          # Playwright, against the real container
 ```
 
@@ -86,6 +89,10 @@ Two interfaces keep the rest of the code independent of where and how comics are
 
 - **`Storage`** (`application/ports/storage.py`): `storage_for(library, libraries_dir)` (`infrastructure/storage.py`) is the only way other code reaches library files; the edges pass it to the application as `Storages`, with the folder bound. A library's `root_path` is relative to the libraries folder (`""` is all of it). Local folders come first; rclone-backed cloud storage is added in plan 2 and must pass the same contract tests. The libraries use case asks about folders through `LibraryFolders` (`application/ports/folders.py`).
 - **`open_comic`** (`infrastructure/archives/`): one `ComicReader` (`application/ports/comics.py`) for every format. Callers handle what that module names: `UnreadableComic` for a bad file, `ToolError` for a fault of ours, and `OSError`, which means the storage failed, not that the comic is damaged. Format is detected from file contents, not the extension. ZIP, 7Z and PDF readers must use only the seekable stream, so cloud files don't need a full download. A CB7 is read only if it uses COPY, LZMA, LZMA2 or BZip2 (with delta or BCJ filters), because `py7zr` cannot bound the other decoders.
+
+## The container
+
+`Dockerfile` builds the web app, then the Python environment, then an image with neither Node nor uv. `entrypoint.sh` starts as root only to give `/config` to `PUID:PGID` (never `/libraries` or `/output`), then becomes that user with no capabilities before starting `tini`, so nothing keeps running as root and no capability is needed to stop it. With `--user` it does neither. `.dockerignore` leaves out everything it does not name: a new file the image needs must be added there. Raise a base image's version and digest together, and pnpm's version with `web/package.json`.
 
 ## Rules that are easy to break
 

@@ -2,6 +2,8 @@
 
 import json
 import logging
+import os
+import tempfile
 import time
 from collections.abc import Callable
 from pathlib import Path
@@ -110,7 +112,15 @@ def _note_failure(
     }
     try:
         path.parent.mkdir(parents=True, exist_ok=True)
-        path.write_text(json.dumps(note))
+        # Replaced rather than written over, as a note of another user can't be written to.
+        descriptor, name = tempfile.mkstemp(dir=path.parent, suffix=".tmp")
+        part = Path(name)
+        try:
+            with os.fdopen(descriptor, "w") as file:
+                file.write(json.dumps(note))
+            part.replace(path)
+        finally:
+            part.unlink(missing_ok=True)
     except OSError:
         log.warning("a failed cover could not be noted", exc_info=True)
 
@@ -136,7 +146,7 @@ def make_missing_cover(
     fingerprint = payload["fingerprint"]
     if ref is None or ref.fingerprint != fingerprint or ref.status is not FileStatus.PRESENT:
         return
-    if covers.path(fingerprint).exists():
+    if covers.read(fingerprint) is not None:
         return
     failure: ImageError
     stopped = False

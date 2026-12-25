@@ -80,7 +80,7 @@ def _cover(
     stopped: Callable[[], bool],
 ) -> None:
     try:
-        if not covers.path(fingerprint).exists():
+        if covers.read(fingerprint) is None:
             covers.save(fingerprint, drawing.make_cover(comic, stopped))
     except AbortedError:
         # The scan is ending, which is no fault of the comic's.

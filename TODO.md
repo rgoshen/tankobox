@@ -35,9 +35,11 @@ For Task 18's README: don't mount host folders that overlap (one inside another,
 
 The compressed, solid and Blake2 RAR test files were made once with the `rar` program and are in `tests/data/`; changing them needs `rar` again. Part A was measured on one fast Mac, so speed on a home server is still unproven.
 
-For Task 17's Dockerfile: build `web/` and set `TANKOBOX_WEB_DIR` to the built folder (the default is only right in a source checkout). The web app assumes it is served at the root of its address.
+The web app assumes it is served at the root of its address.
 
-For Task 17's Dockerfile: install `libjxl-tools` (BSD-3-Clause; `djxl` and `jxlinfo`) beside `unar`, or JPEG XL pages are placeholders. `prlimit` (util-linux) is already in the base image. Debian trixie's 0.11.2-0.1~deb13u3 leaves CVE-2026-82522 (container box parser, fixed upstream in 0.12) open as a minor issue with no advisory: check it again before a release.
+Check again before a release (last checked 2026-12-23): Debian trixie's `libjxl` 0.11.2-0.1~deb13u3 leaves CVE-2026-82522 (container box parser, fixed upstream in 0.12) open as a minor issue with no advisory. Pillow 13.0.0, the latest, bundles Brotli 1.2.0, which has CVE-2026-111497; only its bundled FreeType uses it, for web fonts, which Tankobox does not open. PDFium has a Brotli decoder of its own for PDFs: `pypdfium2` 5.16.0 bundles PDFium 161.0.8216.0, whose Brotli has the fix, and the decoder is off, as `pypdfium2` starts PDFium with config version 2 and it takes version 6 to turn it on. Debian's `libbrotli` and the `brotli` package are fixed.
+
+Debian's `unar` depends on GNUstep, which brings in graphviz, `dpkg-dev`, binutils and perl: most of what the image adds to its base. The base images are named by digest and nothing raises them, as the repository has no Dependabot; add `docker` updates if it gets it.
 
 ## [2026-12-22] Refactor: Application ports
 

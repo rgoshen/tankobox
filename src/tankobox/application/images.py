@@ -30,6 +30,7 @@ from tankobox.application.image_errors import (
     ComicMissingError,
     ComicNotFoundError,
     ComicUnreadableError,
+    CoverFailedError,
     DiskFullError,
     FileChangedError,
     FileUnavailableError,
@@ -526,10 +527,9 @@ class ImageService:
     def cover(self, ref: ComicRef) -> Served | None:
         """The cover, or None once a job has been queued to make it. Blocks."""
         if ref.fingerprint is not None:
-            try:
-                return Served(self._covers.path(ref.fingerprint).read_bytes(), "image/webp")
-            except FileNotFoundError:
-                pass
+            made = self._covers.read(ref.fingerprint)
+            if made is not None:
+                return Served(made, "image/webp")
         if ref.status is FileStatus.MISSING:
             raise ComicMissingError
         if ref.status is FileStatus.UNREADABLE or ref.fingerprint is None:
@@ -541,6 +541,9 @@ class ImageService:
             raise PASSING.get(code, FileUnavailableError)()
         if ref.offline:
             raise LibraryOfflineError
+        # A job could not save it, nor note that, so one would be queued for every request.
+        if not self._covers.can_save(ref.fingerprint):
+            raise CoverFailedError
         try:
             self._queue.enqueue(
                 "cover",

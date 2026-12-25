@@ -2,6 +2,84 @@
 
 ## [2026-12-25 00:13] Commit Summary
 
+**Change Type:** Docs
+**Scope:** container
+
+**Summary:**
+The entrypoint says why single files with another owner are not looked for.
+
+**Rationale:**
+Leaving it out is a choice, to keep starting quick on slow disks.
+
+**References:**
+- TODO.md: Review comments on the pull requests
+
+## [2026-12-25 00:13] Commit Summary
+
+**Change Type:** Fix
+**Scope:** reset-password
+
+**Summary:**
+The command it says to run is printed whole, with the database's group as well as its owner, and the container test runs it.
+
+**Rationale:**
+Both numbers come from the database, or from its folder where the database cannot be looked at.
+
+**Bug Fix Context (if applicable):**
+docker exec gives a user number it knows nothing of the root group, so SQLite's files could be made for that group.
+
+**References:**
+- TODO.md: Review comments on the pull requests
+
+## [2026-12-25 09:00] Commit Summary
+
+**Change Type:** Fix
+**Scope:** images
+
+**Summary:**
+A cover or cached page that may not be read is made again, and no cover job is queued where it could not be saved.
+
+**Rationale:**
+A file copied into Tankobox's folders by another user can be replaced, as the folder is ours.
+
+**Bug Fix Context (if applicable):**
+Such a file was answered with an error for good, or taken to be a cover that was there.
+
+**References:**
+- TODO.md: Review comments on the pull requests
+
+## [2026-12-23 07:04] Commit Summary
+
+**Change Type:** Feature
+**Scope:** container
+
+**Summary:**
+A Docker image for amd64 and arm64 that runs `tankobox serve` as `PUID:PGID`, with a health check, and `tests/e2e/test_container.sh`, which builds it and checks what is in the build context and the image, that comics of every kind are scanned and served, that nothing runs as root or keeps a group or capability of root's, and that no file or folder in a library changes.
+
+**Rationale:**
+The entrypoint runs as root only to fix the ownership of `/config`, then drops to the user before starting `tini`: a root `tini` would need the capability to signal a process of another user. Only what has the wrong owner is changed, and the cover and page folders are gone through only when the folder, or one that files are made in, has the wrong owner, contents first so that an interrupted change is finished later. `.dockerignore` excludes everything and names what is needed. Publishing an image is left for later.
+
+**References:**
+- TODO.md: Feature, Part B first usable version (plan Task 17)
+
+## [2026-12-23 07:01] Commit Summary
+
+**Change Type:** Feature
+**Scope:** cli
+
+**Summary:**
+`reset-password` run as root first becomes the owner of the database, and says how to run it as that user if it may not.
+
+**Rationale:**
+`docker exec` runs as root by default, which could leave database files the server can't write. The command looks after it, so that nobody has to know to pass `--user`.
+
+Another user who may not change the database, or may not enter its folder, gets the same message rather than a traceback or being told that setup has not been done.
+
+**References:**
+- TODO.md: Feature, Part B first usable version (plan Task 17)
+
+## [2026-12-25 00:13] Commit Summary
+
 **Change Type:** Fix
 **Scope:** supervisor
 
