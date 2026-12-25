@@ -41,8 +41,9 @@ _HEAD = 1024
 def open_comic(source: Path | ComicSource, limits: Limits | None = None) -> ComicReader:
     """Open a comic for reading. A ``Path`` is a local file or folder of images.
 
-    Raises ``UnreadableComic`` for a file that is not a usable comic, and ``OSError`` when the
-    storage fails (see ``base``). The reader must be closed, which using it in ``with`` does.
+    Raises ``UnreadableComic`` for a file that is not a usable comic, ``OSError`` when the storage
+    fails, and ``ToolError`` for a fault of ours, such as ``MissingToolError`` for a program that
+    is not installed (see ``base``). The reader must be closed, which using it in ``with`` does.
     """
     if isinstance(source, Path):
         source = ComicSource.local(source)

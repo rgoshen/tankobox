@@ -208,8 +208,9 @@ def _comicinfo_entry(entries: Iterable[Entry]) -> Entry | None:
 class ComicReader(ABC):
     """An open comic. Use as a context manager. ``pages`` names the pages in reading order.
 
-    Every method raises ``UnreadableComic`` for a bad file and passes on ``OSError`` for a storage
-    failure (see the module docstring).
+    Every method raises ``UnreadableComic`` for a bad file, passes on ``OSError`` for a storage
+    failure (see the module docstring), and raises ``ToolError`` for a fault of ours,
+    ``MissingToolError`` among them.
     """
 
     format: ComicFormat

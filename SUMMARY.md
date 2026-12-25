@@ -1,5 +1,19 @@
 # Summary
 
+## [2026-12-25 09:00] Commit Summary
+
+**Change Type:** Docs
+**Scope:** archive reader docs
+
+**Summary:**
+Says that open_comic and the reader can raise ToolError and MissingToolError.
+
+**Rationale:**
+A caller has to tell a fault of ours from a damaged comic.
+
+**References:**
+- TODO.md: Review comments on the pull requests
+
 ## [2026-12-22 18:52] Commit Summary
 
 **Change Type:** Fix
