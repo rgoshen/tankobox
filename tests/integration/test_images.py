@@ -1371,3 +1371,132 @@ def test_image_errors_are_described_by_the_one_coded_error_schema(
     for status in ("401", "404", "409", "422", "503", "507"):
         schema = answers[status]["content"]["application/json"]["schema"]
         assert schema["$ref"].endswith("/CodedErrorResponse"), status
+
+
+# Files of another owner in folders of ours, as copied in by root: see entrypoint.sh
+
+
+not_as_root = pytest.mark.skipif(os.geteuid() == 0, reason="root may read it all the same")
+
+
+@not_as_root
+@pytest.mark.parametrize("noted", [False, True], ids=["cover", "cover and note"])
+def test_a_cover_that_may_not_be_read_is_drawn_again(
+    admin_client: TestClient, comic: Comic, scan: Scanned, settings: Settings, noted: bool
+) -> None:
+    cover = cover_path(settings.config_dir, comic.fingerprint)
+    drawn = cover.read_bytes()
+    cover.chmod(0o000)
+    if noted:
+        cover.with_suffix(".failed").write_text("root's")
+        cover.with_suffix(".failed").chmod(0o000)
+
+    assert admin_client.get(cover_url(comic)).status_code == 202
+    run_cover_job(scan)
+
+    assert admin_client.get(cover_url(comic)).content == drawn
+
+
+@not_as_root
+def test_a_note_that_may_not_be_read_is_replaced(
+    admin_client: TestClient,
+    comic: Comic,
+    scan: Scanned,
+    folder: Path,
+    settings: Settings,
+) -> None:
+    cover = cover_path(settings.config_dir, comic.fingerprint)
+    cover.unlink()
+    note = cover.with_suffix(".failed")
+    note.write_text("root's")
+    note.chmod(0o000)
+    path = folder / "a.cbz"
+    status = path.stat()
+    path.write_bytes(bytes(status.st_size))
+    os.utime(path, ns=(status.st_atime_ns, status.st_mtime_ns))
+
+    assert admin_client.get(cover_url(comic)).status_code == 202
+    run_cover_job(scan)
+
+    response = admin_client.get(cover_url(comic))
+    assert response.headers["x-page-error"] == "1"
+    assert scan.queue.claim(Lane.INTERACTIVE, "test") is None
+
+
+@not_as_root
+@pytest.mark.parametrize("mode", [0o000, 0o500], ids=["closed", "read only"])
+@pytest.mark.parametrize("cover_there", [False, True], ids=["missing", "unreadable"])
+def test_a_cover_folder_that_is_not_ours_queues_no_job(
+    admin_client: TestClient,
+    comic: Comic,
+    scan: Scanned,
+    settings: Settings,
+    mode: int,
+    cover_there: bool,
+) -> None:
+    cover = cover_path(settings.config_dir, comic.fingerprint)
+    if cover_there:
+        cover.chmod(0o000)
+    else:
+        cover.unlink()
+    cover.parent.chmod(mode)
+
+    try:
+        response = admin_client.get(cover_url(comic))
+    finally:
+        cover.parent.chmod(0o755)
+
+    assert error_of(response) == (503, "cover_failed")
+    assert scan.queue.claim(Lane.INTERACTIVE, "test") is None
+
+
+def test_a_cover_the_disk_fails_to_give_is_not_drawn_over(
+    admin_client: TestClient,
+    comic: Comic,
+    scan: Scanned,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    def failing(path: Path) -> bytes:
+        raise OSError(errno.EIO, "I/O error")
+
+    with monkeypatch.context() as patch:
+        patch.setattr(Path, "read_bytes", failing)
+        response = admin_client.get(cover_url(comic))
+
+    assert response.status_code == 500
+    assert scan.queue.claim(Lane.INTERACTIVE, "test") is None
+
+
+@not_as_root
+def test_cached_files_that_may_not_be_read_are_made_again(
+    admin_client: TestClient, comic: Comic, settings: Settings
+) -> None:
+    urls = [url(comic, 1), url(comic, 2, width=800), f"/api/comics/{comic.id}/pages"]
+    before = [admin_client.get(each).content for each in urls]
+    cached = cached_files(settings)
+    for path in cached:
+        path.chmod(0o000)
+
+    for each, content in zip(urls, before, strict=True):
+        response = admin_client.get(each)
+        assert (response.status_code, response.content) == (200, content), each
+
+    # Replaced by files of ours, which are then used.
+    assert all(os.access(path, os.R_OK) for path in cached_files(settings))
+
+
+@not_as_root
+def test_a_page_is_still_served_from_a_cache_folder_that_is_not_ours(
+    admin_client: TestClient, comic: Comic, settings: Settings
+) -> None:
+    content = admin_client.get(url(comic, 1)).content
+    [page] = [path for path in cached_files(settings) if path.name == "1"]
+    page.chmod(0o000)
+    page.parent.chmod(0o500)
+
+    try:
+        for _ in range(2):
+            response = admin_client.get(url(comic, 1))
+            assert (response.status_code, response.content) == (200, content)
+    finally:
+        page.parent.chmod(0o755)

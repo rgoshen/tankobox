@@ -106,7 +106,11 @@ class PageCache:
                     del self._pins[key]
 
     def has(self, key: str, name: str) -> bool:
-        return (self.root / key / name).is_file()
+        """Whether the file is there and may be read. One that may not, copied in by another
+        user, say, is made again and replaced.
+        """
+        path = self.root / key / name
+        return path.is_file() and os.access(path, os.R_OK)
 
     def get(self, key: str, name: str) -> bytes | None:
         with self.pinned(key):

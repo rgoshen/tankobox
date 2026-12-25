@@ -1,5 +1,22 @@
 # Summary
 
+## [2026-12-25 09:00] Commit Summary
+
+**Change Type:** Fix
+**Scope:** images
+
+**Summary:**
+A cover or cached page that may not be read is made again, and no cover job is queued where it could not be saved.
+
+**Rationale:**
+A file copied into Tankobox's folders by another user can be replaced, as the folder is ours.
+
+**Bug Fix Context (if applicable):**
+Such a file was answered with an error for good, or taken to be a cover that was there.
+
+**References:**
+- TODO.md: Review comments on the pull requests
+
 ## [2026-12-23 07:04] Commit Summary
 
 **Change Type:** Feature

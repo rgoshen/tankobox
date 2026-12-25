@@ -95,6 +95,15 @@ class CoverStore(Protocol):
     def save(self, fingerprint: str, webp: bytes) -> Path:
         """Writes the cover in one step, so that it is never seen half written."""
 
+    def read(self, fingerprint: str) -> bytes | None:
+        """The cover. None if there is none, or one that may not be read, such as a file copied
+        in by another user: drawing it again replaces it. Raises ``OSError`` for any other
+        failure of the disk.
+        """
+
+    def can_save(self, fingerprint: str) -> bool:
+        """Whether the folder the cover goes in can be written to."""
+
 
 class PixelLimit(Protocol):
     @property

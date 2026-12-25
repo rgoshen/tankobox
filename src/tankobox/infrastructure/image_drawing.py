@@ -267,6 +267,19 @@ class CoverFiles:
     def save(self, fingerprint: str, webp: bytes) -> Path:
         return save_cover(self._config_dir, fingerprint, webp)
 
+    def read(self, fingerprint: str) -> bytes | None:
+        try:
+            return self.path(fingerprint).read_bytes()
+        except FileNotFoundError, PermissionError:
+            return None
+
+    def can_save(self, fingerprint: str) -> bool:
+        folder = self.path(fingerprint).parent
+        # The nearest there is, which the rest would be made in.
+        while not folder.exists() and folder != folder.parent:
+            folder = folder.parent
+        return os.access(folder, os.W_OK | os.X_OK)
+
 
 class PillowDrawing:
     """``jxl`` reads the headers of JPEG XL images, which Pillow can't."""
