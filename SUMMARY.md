@@ -3,6 +3,20 @@
 ## [2026-12-25 00:12] Commit Summary
 
 **Change Type:** Docs
+**Scope:** spec
+
+**Summary:**
+The spec says that the files in tests/data cover reading solid and RAR5 archives, not their speed.
+
+**Rationale:**
+They were added after the spike.
+
+**References:**
+- TODO.md: Review comments on the pull requests
+
+## [2026-12-25 00:12] Commit Summary
+
+**Change Type:** Docs
 **Scope:** archives, RAR
 
 **Summary:**
