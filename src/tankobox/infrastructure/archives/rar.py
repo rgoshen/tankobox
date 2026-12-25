@@ -9,11 +9,12 @@ import functools
 import os
 import selectors
 import subprocess
+import threading
 import time
 import zlib
 from collections import Counter
 from collections.abc import Generator, Iterator
-from contextlib import suppress
+from contextlib import contextmanager, suppress
 from dataclasses import dataclass
 from pathlib import Path
 from types import TracebackType
@@ -24,11 +25,13 @@ import rarfile  # type: ignore[import-untyped]
 from tankobox.domain.comic import ComicFormat
 from tankobox.infrastructure.archives.base import (
     CHUNK,
+    AbortedError,
     ComicReader,
     Entry,
     Limits,
     MissingToolError,
     ToolError,
+    UnpackTimeoutError,
     UnreadableComic,
 )
 
@@ -58,11 +61,6 @@ def _use_only_unar() -> None:
         rarfile.tool_setup(
             unrar=False, unar=True, bsdtar=False, sevenzip=False, sevenzip2=False, force=True
         )
-
-
-class _TimedOutError(UnreadableComic):
-    def __init__(self) -> None:
-        super().__init__("unpacking it took too long")
 
 
 class _MismatchError(UnreadableComic):
@@ -112,7 +110,7 @@ class _Unar:
                     if self._deadline is not None:
                         wait = min(wait, self._deadline - time.monotonic())
                     if wait <= 0 or not selector.select(wait):
-                        raise _TimedOutError
+                        raise UnpackTimeoutError
                     chunk = os.read(descriptor, min(size, CHUNK))
                     if not chunk:
                         return
@@ -120,6 +118,9 @@ class _Unar:
                     yield chunk
         except ValueError as error:
             raise ToolError("unar's output could not be read") from error
+
+    def kill(self) -> None:
+        self._process.kill()
 
     def __enter__(self) -> Self:
         return self
@@ -172,6 +173,9 @@ class RarReader(ComicReader):
 
     def __init__(self, path: Path, limits: Limits) -> None:
         super().__init__(limits)
+        self._lock = threading.Lock()
+        self._unars: set[_Unar] = set()
+        self._aborted = False
         _use_only_unar()
         self._path = path
         with self._translated():
@@ -193,6 +197,36 @@ class RarReader(ComicReader):
                     if member.info.is_file() and not getattr(member.info, "file_version", None)
                 ]
             )
+
+    def abort(self) -> None:
+        with self._lock:
+            self._aborted = True
+            for unar in self._unars:
+                unar.kill()
+
+    def _check_aborted(self) -> None:
+        if self._aborted:
+            raise AbortedError("unpacking was stopped")
+
+    @contextmanager
+    def _unar(
+        self, *options: str, members: tuple[str, ...] = (), deadline: float | None = None
+    ) -> Iterator[_Unar]:
+        """A run of ``unar`` that ``abort`` can stop. What it gave is then not to be trusted."""
+        with self._lock:
+            self._check_aborted()
+            unar = _Unar(self._path, *options, members=members, deadline=deadline)
+            self._unars.add(unar)
+        try:
+            with unar:
+                yield unar
+        except Exception:
+            self._check_aborted()
+            raise
+        finally:
+            with self._lock:
+                self._unars.discard(unar)
+        self._check_aborted()
 
     def _index(self) -> tuple[Any, list[Any]]:
         """The archive and every header in it."""
@@ -273,7 +307,7 @@ class RarReader(ComicReader):
                 data = self._join(iter(lambda: file.read(CHUNK), b""), limit)
         else:
             number = str(member.number)
-            with _Unar(self._path, "-indexes", members=(number,), deadline=deadline) as unar:
+            with self._unar("-indexes", members=(number,), deadline=deadline) as unar:
                 data = self._join(unar.chunks(info.file_size + 1), limit + 1)
         if not _matches(info, data):
             raise _MismatchError
@@ -297,7 +331,7 @@ class RarReader(ComicReader):
         )
         kept: dict[int, bytes] = {}
         held = 0
-        with _Unar(self._path) as unar:
+        with self._unar() as unar:
             for member in self._members:
                 info, number = member.info, member.number
                 if _is_repeat(info):
@@ -343,7 +377,8 @@ class RarReader(ComicReader):
                 for index, data in self._unpack(pages):
                     wanted.remove(index)
                     yield index, data
-        except _TimedOutError:
+        except UnpackTimeoutError:
+            self._timed_out = True
             yield from ((index, None) for index in sorted(wanted))
             return
         except UnreadableComic:
@@ -380,9 +415,10 @@ class RarReader(ComicReader):
                             self.limits.max_page_bytes,
                             deadline=started + FALLBACK_TIMEOUT - spent,
                         )
-                except _TimedOutError:
+                except UnpackTimeoutError:
                     # One hang is enough: waiting it out for every page could take hours.
                     gave_up = True
+                    self._timed_out = True
                 except UnreadableComic:
                     gave_up = self._archive.is_solid()
                 spent += time.monotonic() - started

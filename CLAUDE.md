@@ -4,7 +4,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## Status
 
-Tankobox is a self-hosted web app, shipped as one Docker image, for organizing, tagging, converting and reading comics and manga. Part A was approved on 2026-12-22; Part B is under way on `feature/libraries-and-reader`. Tasks 5 to 11 are done: the project setup, settings, core enums, database schema, CI, the domain rules for filenames, page order and metadata ranking, the archive and `ComicInfo.xml` readers, the job queue and worker, the web app's setup, login, health, library and folder picker routes, and the library scanner with its covers and scheduled scans exist. The `tankobox` command only has `reset-password` so far, so nothing starts the server or the worker yet. The rest of the commands and code layout below come from the plan and don't exist until the task that creates them is done. Update this file as they land.
+Tankobox is a self-hosted web app, shipped as one Docker image, for organizing, tagging, converting and reading comics and manga. Part A was approved on 2026-12-22; Part B is under way on `feature/libraries-and-reader`. Tasks 5 to 12 are done: the project setup, settings, core enums, database schema, CI, the domain rules for filenames, page order and metadata ranking, the archive and `ComicInfo.xml` readers, the job queue and worker, the web app's setup, login, health, library and folder picker routes, the library scanner with its covers and scheduled scans, and the cover and page routes with their page cache exist. The `tankobox` command only has `reset-password` so far, so nothing starts the server or the worker yet. The rest of the commands and code layout below come from the plan and don't exist until the task that creates them is done. Update this file as they land.
 
 - **Design spec** (what and why; approved): `docs/superpowers/specs/2026-12-22-tankobox-design.md`. Items marked **(call)** were the document author's choices, not Rick's.
 - **Current plan** (how, task by task): `docs/superpowers/plans/2026-12-22-libraries-and-reader.md`. It covers the spikes and the first usable version. Cloud storage, metadata editing and file changes, plugins, Comic Vine and smart lists each get a later plan, so don't build them early.
@@ -54,7 +54,7 @@ bash tests/e2e/test_container.sh
 pnpm --dir web e2e                                          # Playwright, against the real container
 ```
 
-RAR tests need `unar` installed. They skip locally without it but must run in CI. `tests/factories.py` makes small comics of every format, including stored RARs; the compressed, solid and Blake2 RARs in `tests/data/` were made once with `rar`.
+RAR tests need `unar` installed, and JPEG XL tests need `djxl` and `jxlinfo` (libjxl). Both skip locally without them but must run in CI. `tests/factories.py` makes small comics of every format, including stored RARs; the compressed, solid and Blake2 RARs in `tests/data/` were made once with `rar`, and the `.jxl` files there with `cjxl`.
 
 Database changes go in a new migration under `migrations/versions/`, and `infrastructure/tables.py` must match it (`test_models_match_migrations` checks). The schema is only ever changed through `upgrade()`, which runs all pending migrations in one transaction. The `comic_search` FTS5 table has no model.
 
@@ -85,6 +85,12 @@ Two interfaces keep the rest of the code independent of where and how comics are
 - A comic's identity across moves is its **fingerprint**: a hash of page sizes and CRCs in reading order. It must not change with filename or `ComicInfo.xml`. A new file counts as a move only if exactly one comic with its fingerprint left its path in this scan (including one waiting to be confirmed as missing), or, if none did, exactly one already missing comic has it. Two new files with the same fingerprint are never a move.
 - Paths are stored twice: `relative_path` (NFC, for comparing) and `disk_path` (the exact name, for opening). macOS can return the same Japanese filename in either form.
 
+**Page images**
+
+- Cache pages and covers by fingerprint, never by comic id (SQLite reuses ids). Never store or serve a page before the opened file's fingerprint has matched the database.
+- Only a URL whose `v` is the current fingerprint is `immutable`. Placeholders, 202s and errors are `no-store`. Image errors carry a `code` for the web app to translate.
+- Only the web process may own the page cache (`/config/cache/pages`). JXL pages are decoded by libjxl's `djxl` and `jxlinfo` (`infrastructure/jxl.py`), never by Pillow; without them they are placeholders. Only still images are decoded (an animated or layered one is a placeholder), and one `djxl` runs at a time in each process, as each can take over 1 GiB.
+
 **Metadata**
 
 - Sources rank user edit > applied plugin result > file > filename. A lower source never replaces a higher one, and a field missing from a file never clears a stored value.
@@ -92,7 +98,7 @@ Two interfaces keep the rest of the code independent of where and how comics are
 
 **Security and licensing**
 
-- Archives are untrusted input. Enforce limits on bytes actually read, not declared sizes, and never extract using an archive's own paths. Covers have their own, much lower pixel limit (`application/images.py`), and large ones are decoded one at a time.
+- Archives are untrusted input. Enforce limits on bytes actually read, not declared sizes, and never extract using an archive's own paths. Covers have their own, much lower pixel limit (`application/image_drawing.py`), and large ones are decoded one at a time.
 - Every `/api` route requires login except those in `PUBLIC` (`web/app.py`): setup, login and health. Middleware enforces it, so new routes are protected by default; take the `Admin` dependency from `web/deps.py` for the username. State-changing requests need the `X-Tankobox: 1` header.
 - Request bodies are capped at 64 KiB. A route that needs more uses `@allow_body(size)` under its route decorator, not FastAPI's `max_body_size`, which answers outside our headers and logs a traceback.
 - Only `web/deps.py` reads `X-Forwarded-*`, and only from `trusted_proxies`. Uvicorn runs with `proxy_headers=False`.

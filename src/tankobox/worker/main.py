@@ -11,6 +11,7 @@ from types import FrameType
 from typing import Any
 from uuid import uuid4
 
+from tankobox.application.cover_job import make_missing_cover
 from tankobox.application.jobs import (
     Job,
     JobContext,
@@ -198,7 +199,10 @@ def run(handlers: Mapping[str, Handler] | None = None, settings: Settings | None
         sessions = session_factory(engine)
         queue = JobQueue(sessions)
         if handlers is None:
-            handlers = {"scan": partial(scan_library, sessions=sessions, settings=settings)}
+            handlers = {
+                "scan": partial(scan_library, sessions=sessions, settings=settings),
+                "cover": partial(make_missing_cover, sessions=sessions, settings=settings),
+            }
         worker = Worker(
             queue,
             handlers,

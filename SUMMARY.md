@@ -3,6 +3,205 @@
 ## [2026-12-25 09:00] Commit Summary
 
 **Change Type:** Fix
+**Scope:** images
+
+**Summary:**
+A file found to have changed loses its cached pages and remembered page sizes.
+
+**Rationale:**
+Cached pages are keyed by the fingerprint on record, which the changed file may no longer have.
+
+**Bug Fix Context (if applicable):**
+Only an edit noticed partway through a read dropped the cache, so later requests were served the old pages as the file.
+
+**References:**
+- TODO.md: Review comments on the pull requests
+
+## [2026-12-22 19:31] Commit Summary
+
+**Change Type:** Fix
+**Scope:** images
+
+**Summary:**
+A djxl killed from outside, or stopped for want of temporary room, is a passing failure with the usual increasing waits, given up after five times. The djxl version is noted with a failed cover.
+
+**Rationale:**
+Neither says anything about the comic, yet both marked its cover unreadable for good.
+
+**References:**
+- TODO.md: Part B first usable version, plan Task 12
+
+## [2026-12-22 19:29] Commit Summary
+
+**Change Type:** Fix
+**Scope:** images
+
+**Summary:**
+Animated and layered JPEG XL files are refused from jxlinfo's header, one djxl runs at a time per process, its address space limit is 1.5 GiB, and a scan waiting for it can be cancelled.
+
+**Rationale:**
+djxl holds every frame: a 61 KB file took 1.4 GB and three together 4.2 GB. Comic pages are stills.
+
+**References:**
+- TODO.md: Part B first usable version, plan Task 12
+
+## [2026-12-22 19:28] Commit Summary
+
+**Change Type:** Fix
+**Scope:** web
+
+**Summary:**
+uvicorn gives open requests three seconds at shutdown before cancelling them, then closes the image service, which stops the programs.
+
+**Rationale:**
+It waits for requests before calling close(), so SIGTERM with a hung program took as long as the program did, past Docker's ten seconds. A response still being sent after three seconds is cut off.
+
+**References:**
+- TODO.md: Part B first usable version, plan Task 12
+
+## [2026-12-22 18:52] Commit Summary
+
+**Change Type:** Feature
+**Scope:** images
+
+**Summary:**
+JPEG XL pages and covers are decoded with libjxl's djxl (BSD-3-Clause). The size is read with jxlinfo and checked against the conversion limit first; both run without a shell on a temporary file, with a timeout and, on Linux, address space, CPU and output limits, and are killed on close. Without them the pages stay placeholders. CI installs libjxl-tools.
+
+**Rationale:**
+Pillow can't read JPEG XL and the Python decoders are GPL, need NumPy, or lack an arm64 wheel. Debian ships libjxl-tools for both our architectures, the route already used for unar.
+
+**References:**
+- TODO.md: Part B first usable version, plan Task 12
+
+## [2026-12-22 18:34] Commit Summary
+
+**Change Type:** Fix
+**Scope:** images
+
+**Summary:**
+close() kills a running unar, so shutdown does not wait for a hung one, and is safe to call again. An unpack nobody waits for gives way when another with a request can't start. Large pages are drawn on a thread of their own.
+
+**Rationale:**
+Shutdown took 59 s with a hung unar, two unwatched CB7 unpacks delayed a third comic by 8 s, and large pages held every drawing thread while waiting their turn.
+
+**References:**
+- TODO.md: Part B first usable version, plan Task 12
+
+## [2026-12-22 18:30] Commit Summary
+
+**Change Type:** Fix
+**Scope:** images
+
+**Summary:**
+PageCache.put says whether there was no room or the write failed. A failure is forgotten after 60 s or the next stored file. A cache folder that can't be read is skipped at start. Bad pages are remembered for 200 comics rather than 200 pages. A docstring named PAGE_WIDTHS, which does not exist.
+
+**Rationale:**
+After one ENOSPC a comic was read a page at a time until restart, and a comic with over 200 bad pages kept rereading them.
+
+**References:**
+- TODO.md: Part B first usable version, plan Task 12
+
+## [2026-12-22 18:29] Commit Summary
+
+**Change Type:** Fix
+**Scope:** images
+
+**Summary:**
+Out of memory, a locked database, a failing or slow unar and unknown errors are noted as passing (cover_failed) and retried after 60 s, doubling up to an hour. The note of a damaged cover names the decoder, so an upgrade retries it. MemoryError is no longer reported as a damaged comic.
+
+**Rationale:**
+Each of these wrote the permanent comic_unreadable note and lost the cover for good.
+
+**References:**
+- TODO.md: Part B first usable version, plan Task 12
+
+## [2026-12-22 18:27] Commit Summary
+
+**Change Type:** Fix
+**Scope:** images
+
+**Summary:**
+Pages over 40 MP are not resized (the original is served) or converted (placeholder). A strip too tall for a JPEG is served as it is.
+
+**Rationale:**
+A 65 KB CBZ holding a 200 MP BMP cost 2.2 GB in the web process. Measured peaks at 40 MP are now 270 to 450 MB, one large image at a time.
+
+**References:**
+- TODO.md: Part B first usable version, plan Task 12
+
+## [2026-12-22 18:27] Commit Summary
+
+**Change Type:** Fix
+**Scope:** images
+
+**Summary:**
+A page with no checksum in the index (folders, some RARs) is compared with what the fingerprint was made from, for pages and for the cover job.
+
+**Rationale:**
+A folder file edited in place keeps the folder's size and mtime, so new bytes were served as immutable under the old fingerprint.
+
+**References:**
+- TODO.md: Part B first usable version, plan Task 12
+
+## [2026-12-22 18:25] Commit Summary
+
+**Change Type:** Refactor
+**Scope:** images
+
+**Summary:**
+Split application/images.py into drawing (image_drawing), errors (image_errors), the file behind a comic (comic_files), the cover job (cover_job) and the service (images). No behaviour change.
+
+**Rationale:**
+The module had grown to 865 lines covering both processes; review asked for the split before further fixes.
+
+**References:**
+- TODO.md: Part B first usable version, plan Task 12
+
+## [2026-12-22 18:08] Commit Summary
+
+**Change Type:** Feature
+**Scope:** images
+
+**Summary:**
+Cover, page list and page routes; one shared unpack per comic; resizing to fixed widths; a shipped placeholder; a worker job for missing covers.
+
+**Rationale:**
+Pages unpack once on two threads and each request waits only for its own page. JPEG q90 4:4:4 with Lanczos for resized pages. JXL pages are placeholders: no suitable licensed decoder.
+
+**References:**
+- TODO.md: Part B first usable version, plan Task 12
+
+## [2026-12-22 18:08] Commit Summary
+
+**Change Type:** Feature
+**Scope:** page cache
+
+**Summary:**
+A size-limited, least-recently-used cache of pages on disk, one folder per comic.
+
+**Rationale:**
+The files are the index, so it survives restarts. Comics in use are never removed; a full disk or a too-large page means nothing is stored rather than an error.
+
+**References:**
+- TODO.md: Part B first usable version, plan Task 12
+
+## [2026-12-22 18:08] Commit Summary
+
+**Change Type:** Feature
+**Scope:** jobs
+
+**Summary:**
+enqueue can keep only the newest N queued jobs of a kind.
+
+**Rationale:**
+Cover jobs asked for by fast scrolling must not pile up; a dropped one is asked for again if still on screen.
+
+**References:**
+- TODO.md: Part B first usable version, plan Task 12
+
+## [2026-12-25 09:00] Commit Summary
+
+**Change Type:** Fix
 **Scope:** scan
 
 **Summary:**

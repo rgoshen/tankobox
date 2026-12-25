@@ -24,6 +24,8 @@ from starlette.responses import JSONResponse, Response
 from starlette.types import ASGIApp, Message, Receive, Scope, Send
 
 from tankobox.application.auth import AuthService, RateLimiter
+from tankobox.application.image_errors import ImageError
+from tankobox.application.images import ImageService
 from tankobox.application.jobs import JobQueue
 from tankobox.application.libraries import LibraryError, LibraryService
 from tankobox.config import Settings
@@ -36,7 +38,7 @@ from tankobox.web.deps import (
     Proxies,
     set_session_cookie,
 )
-from tankobox.web.routes import auth, health, libraries, setup
+from tankobox.web.routes import auth, health, images, libraries, setup
 
 log = logging.getLogger(__name__)
 
@@ -263,6 +265,8 @@ async def _lifespan(app: FastAPI) -> AsyncIterator[None]:
     try:
         yield
     finally:
+        images_service: ImageService = app.state.images
+        await run_in_threadpool(images_service.close)
         app.state.engine.dispose()
 
 
@@ -284,6 +288,7 @@ def create_app(settings: Settings) -> FastAPI:
     app.state.libraries = LibraryService(
         app.state.sessions, JobQueue(app.state.sessions), settings.libraries_dir
     )
+    app.state.images = ImageService(app.state.sessions, settings, JobQueue(app.state.sessions))
     app.state.limiter = RateLimiter()
     app.state.hashing = HashingSlots()
     app.state.origin_log = _Throttle()
@@ -291,12 +296,16 @@ def create_app(settings: Settings) -> FastAPI:
     app.state.proxies = Proxies(settings.trusted_proxies)
     app.add_exception_handler(RequestValidationError, _invalid_request)
     app.add_exception_handler(LibraryError, libraries.library_error)
+    app.add_exception_handler(ImageError, images.image_error)
     # The last one added is the outermost.
     app.add_middleware(_Guard)
     app.add_middleware(_Shell)
-    for module in (setup, auth, libraries, health):
+    for module in (setup, auth, libraries, images, health):
         app.include_router(module.router)
     return app
+
+
+SHUTDOWN_SECONDS = 3
 
 
 def run(settings: Settings | None = None, host: str = "0.0.0.0") -> None:
@@ -311,4 +320,7 @@ def run(settings: Settings | None = None, host: str = "0.0.0.0") -> None:
         # Uvicorn would otherwise believe forwarded headers from this machine by itself.
         proxy_headers=False,
         server_header=False,
+        # Uvicorn waits for open requests before the app is closed, which is what stops the
+        # programs they wait on. Docker kills a container ten seconds after asking it to stop.
+        timeout_graceful_shutdown=SHUTDOWN_SECONDS,
     )

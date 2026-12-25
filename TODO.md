@@ -35,6 +35,8 @@ For Task 18's README: don't mount host folders that overlap (one inside another,
 
 The compressed, solid and Blake2 RAR test files were made once with the `rar` program and are in `tests/data/`; changing them needs `rar` again. Part A was measured on one fast Mac, so speed on a home server is still unproven.
 
+For Task 17's Dockerfile: install `libjxl-tools` (BSD-3-Clause; `djxl` and `jxlinfo`) beside `unar`, or JPEG XL pages are placeholders. `prlimit` (util-linux) is already in the base image. Debian trixie's 0.11.2-0.1~deb13u3 leaves CVE-2026-82522 (container box parser, fixed upstream in 0.12) open as a minor issue with no advisory: check it again before a release.
+
 ## [2026-12-22] Fix: Remove the Pillow advisory exception
 
 **Objective:**

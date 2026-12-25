@@ -136,6 +136,7 @@ class JobQueue:
         dedupe_key: str | None = None,
         *,
         session: Session | None = None,
+        keep_newest: int | None = None,
     ) -> int:
         """Adds a job, or returns the oldest one with the same key that has not started yet.
 
@@ -143,10 +144,14 @@ class JobQueue:
         another was added. That is harmless, as handlers are safe to repeat.
 
         With ``session``, which must be a write transaction, the job is added as part of it.
+        With ``keep_newest``, only that many jobs of this kind stay queued, and older ones are
+        removed: for work that is asked for again if it is still wanted.
         """
         if session is None:
             with write_transaction(self._sessions) as own:
-                return self.enqueue(kind, payload, lane, dedupe_key, session=own)
+                return self.enqueue(
+                    kind, payload, lane, dedupe_key, session=own, keep_newest=keep_newest
+                )
         if dedupe_key is not None:
             waiting = session.scalar(
                 select(JobRow.id)
@@ -165,6 +170,10 @@ class JobQueue:
         )
         session.add(row)
         session.flush()
+        if keep_newest is not None:
+            queued = (JobRow.kind == kind, JobRow.state == JobState.QUEUED)
+            newest = select(JobRow.id).where(*queued).order_by(JobRow.id.desc()).limit(keep_newest)
+            session.execute(delete(JobRow).where(*queued, JobRow.id.not_in(newest)))
         return row.id
 
     def get(self, job_id: int) -> Job | None:

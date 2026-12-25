@@ -6,13 +6,16 @@
 from pathlib import Path
 
 from tankobox.infrastructure.archives.base import (
+    AbortedError,
     ComicReader,
     ComicSource,
+    DecoderStoppedError,
     GuardedStream,
     Limits,
     MissingToolError,
     NeedsLocalFile,
     ToolError,
+    UnpackTimeoutError,
     UnreadableComic,
     translated,
 )
@@ -23,12 +26,15 @@ from tankobox.infrastructure.archives.sevenzip import SevenZipReader
 from tankobox.infrastructure.archives.zip import ZipReader, open_index
 
 __all__ = [
+    "AbortedError",
     "ComicReader",
     "ComicSource",
+    "DecoderStoppedError",
     "Limits",
     "MissingToolError",
     "NeedsLocalFile",
     "ToolError",
+    "UnpackTimeoutError",
     "UnreadableComic",
     "open_comic",
 ]

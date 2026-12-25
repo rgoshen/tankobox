@@ -70,8 +70,10 @@ jobs:
         with:
           version: ${{ env.UV_VERSION }}
           python-version: ${{ env.PYTHON_VERSION }}
-      # RAR tests skip without unar, and they must run here.
-      - run: sudo apt-get update && sudo apt-get install --yes --no-install-recommends unar
+      # RAR and JPEG XL tests skip without these programs, and they must run here.
+      - run: >-
+          sudo apt-get update &&
+          sudo apt-get install --yes --no-install-recommends unar libjxl-tools
       - run: uv sync --locked
       - run: uv run pytest --cov=tankobox --cov-fail-under=80
 

@@ -13,6 +13,7 @@ it would write however the rest turns out.
 
 import logging
 import re
+import threading
 import time
 from collections import defaultdict
 from collections.abc import Callable, Iterator, Sequence
@@ -26,7 +27,7 @@ from typing import Any
 from sqlalchemy import or_, select, update
 from sqlalchemy.orm import Session, sessionmaker
 
-from tankobox.application.images import cover_path, make_cover, save_cover
+from tankobox.application.image_drawing import cover_path, make_cover, save_cover
 from tankobox.application.jobs import JobContext, JobQueue
 from tankobox.application.libraries import queue_scan
 from tankobox.application.listing import FORMATS, extension, find_comics, nfc
@@ -60,6 +61,8 @@ log = logging.getLogger(__name__)
 # Comics written at a time, so that they appear while the scan runs.
 BATCH = 50
 # Comics read at once, and how many more may be waiting for a reader or for the database.
+# How often a scan that is waiting on its readers looks whether to stop.
+_CHECK_SECONDS = 0.5
 READERS = 4
 _IN_FLIGHT = 2 * READERS
 # Rows to a query, well under SQLite's limit on parameters.
@@ -124,10 +127,16 @@ def _comicinfo(comic: ComicReader) -> tuple[dict[str, str], str | None]:
         return {}, f"Its ComicInfo.xml was not used: {error.reason}."
 
 
-def _cover(comic: ComicReader, config_dir: Path, fingerprint: str, path: str) -> None:
+def _cover(
+    comic: ComicReader,
+    config_dir: Path,
+    fingerprint: str,
+    path: str,
+    stopped: Callable[[], bool],
+) -> None:
     try:
         if not cover_path(config_dir, fingerprint).exists():
-            save_cover(config_dir, fingerprint, make_cover(comic))
+            save_cover(config_dir, fingerprint, make_cover(comic, stopped))
     except Exception:
         # It is made again when it is first asked for.
         log.warning("a cover could not be made for %s", path, exc_info=True)
@@ -148,14 +157,16 @@ def _system_words(error: OSError) -> str:
     return f"It can't be read: {error.strerror or 'unknown error'}."
 
 
-def _read_comic(storage: Storage, file: DiskFile, config_dir: Path) -> _Read | _Failed:
+def _read_comic(
+    storage: Storage, file: DiskFile, config_dir: Path, stopped: Callable[[], bool]
+) -> _Read | _Failed:
     by_name = FORMATS.get(extension(file.disk_path), ComicFormat.FOLDER)
     try:
         try:
             with open_comic(storage.source(file.disk_path)) as comic:
                 fingerprint = comic.fingerprint()
                 metadata, note = _comicinfo(comic)
-                _cover(comic, config_dir, fingerprint, file.relative_path)
+                _cover(comic, config_dir, fingerprint, file.relative_path, stopped)
                 return _Read(file, comic.format, fingerprint, len(comic.pages), metadata, note)
         except NeedsLocalFile as error:
             return _Failed(file, f"Not read: {error.reason}.")
@@ -177,21 +188,27 @@ def _read_comic(storage: Storage, file: DiskFile, config_dir: Path) -> _Read | _
 
 
 def _read_all(
-    storage: Storage, files: Sequence[DiskFile], config_dir: Path
+    storage: Storage, files: Sequence[DiskFile], config_dir: Path, check: Callable[[], None]
 ) -> Iterator[_Read | _Failed]:
+    """Reads the files, a few at a time. ``check`` raises if the job should not carry on, which
+    is asked while nothing finishes too."""
+    stopped = threading.Event()
     pool = ThreadPoolExecutor(READERS, thread_name_prefix="scan-read")
     try:
         waiting = iter(files)
         running: set[Future[_Read | _Failed]] = set()
         while True:
             for file in islice(waiting, _IN_FLIGHT - len(running)):
-                running.add(pool.submit(_read_comic, storage, file, config_dir))
+                running.add(pool.submit(_read_comic, storage, file, config_dir, stopped.is_set))
             if not running:
                 return
-            done, running = wait(running, return_when=FIRST_COMPLETED)
+            done, running = wait(running, _CHECK_SECONDS, return_when=FIRST_COMPLETED)
+            if not done:
+                check()
             for future in done:
                 yield future.result()
     finally:
+        stopped.set()
         pool.shutdown(cancel_futures=True)
 
 
@@ -469,7 +486,9 @@ class _Scan:
 
     def _read(self, files: list[DiskFile]) -> None:
         total = len(files)
-        with closing(_read_all(self.storage, files, self.config_dir)) as results:  # type: ignore[type-var]
+        with closing(
+            _read_all(self.storage, files, self.config_dir, self.ctx.raise_if_cancelled)
+        ) as results:  # type: ignore[type-var]
             for done, result in enumerate(results, 1):
                 self._sort(result)
                 if len(self.batch) >= BATCH:
