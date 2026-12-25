@@ -161,8 +161,12 @@ export function VirtualGrid<T extends { href: string }>(props: GridProps<T>) {
       setMargin(gridTop(element))
       const next = element.clientWidth
       if (!next || next === widthRef.current) return
-      // Cells move to other rows and are made again, which loses the focus.
-      refocus.current ||= element.contains(document.activeElement)
+      // Cells move to other rows and are made again, which loses the focus of a link. A
+      // header's button keeps it, or hands it to another header.
+      const focused = document.activeElement
+      if (focused !== document.body) {
+        refocus.current = !!focused?.matches('a') && element.contains(focused)
+      }
       widthRef.current = next
       setWidth(next)
     }

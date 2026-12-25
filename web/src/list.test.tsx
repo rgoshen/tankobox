@@ -872,6 +872,34 @@ test('two presses before anything is drawn again both count', async () => {
   expect(search(history).get('sort')).toBe('added')
 })
 
+test.each(['Title', 'Date added'])(
+  'on two lines the focus on the header %s stays with the headers',
+  async (name) => {
+    setGridWidth(1400)
+    shelf()
+    await screen.findByRole('link', { name: /Comic 2/ })
+    act(() => sortButton(name).focus())
+
+    setGridWidth(358)
+
+    expect(sortButton('Title')).toHaveFocus()
+  },
+)
+
+test('a width that changed no row leaves no focus to take later', async () => {
+  setGridWidth(1400)
+  shelf()
+  await screen.findByRole('link', { name: /Comic 2/ })
+  act(() => screen.getByRole('link', { name: /Comic 2/ }).focus())
+  // Wide both times, so no row changes its height.
+  setGridWidth(1200)
+  act(() => sortButton('Title').focus())
+
+  setGridWidth(358)
+
+  expect(sortButton('Title')).toHaveFocus()
+})
+
 test('where a resize takes away the header with the focus, the title header has it', async () => {
   setGridWidth(1400)
   shelf()

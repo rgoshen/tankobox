@@ -1,5 +1,22 @@
 # Summary
 
+## [2026-12-25 00:29] Commit Summary
+
+**Change Type:** Fix
+**Scope:** virtual grid
+
+**Summary:**
+Only a comic's link is given the focus again after the rows are made anew; a header keeps its own.
+
+**Rationale:**
+A header is not among the rows that are made again.
+
+**Bug Fix Context (if applicable):**
+Any focus inside the grid was moved to the comic with the tab stop when the width changed the rows' height.
+
+**References:**
+- TODO.md: Review comments on the pull requests
+
 ## [2026-12-24 12:50] Commit Summary
 
 **Change Type:** Fix
