@@ -1,5 +1,22 @@
 # Summary
 
+## [2026-12-25 00:13] Commit Summary
+
+**Change Type:** Fix
+**Scope:** virtual grid
+
+**Summary:**
+An arrow key at the edge of a grid is no longer swallowed, so the page scrolls. Home, End and the page keys still are.
+
+**Rationale:**
+Natively those would take the page far from the item with the focus.
+
+**Bug Fix Context (if applicable):**
+The default was prevented before it was known whether the focus would move.
+
+**References:**
+- TODO.md: Review comments on the pull requests
+
 ## [2026-12-23 03:08] Commit Summary
 
 **Change Type:** Feature

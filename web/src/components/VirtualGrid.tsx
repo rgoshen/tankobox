@@ -235,8 +235,11 @@ export function VirtualGrid<T extends { href: string }>(props: GridProps<T>) {
           return
       }
     }
-    event.preventDefault()
     next = clamp(next, end)
+    // An arrow with nowhere to go scrolls the page, as anywhere else. The other keys would
+    // take the page far from the item with the focus.
+    if (next === active && event.key.startsWith('Arrow')) return
+    event.preventDefault()
     if (next === active) return
     wanted.current = true
     setChosen(next)

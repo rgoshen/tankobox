@@ -112,6 +112,26 @@ test('down from above a short last row goes to the last comic', async () => {
   expect(link(COLUMNS + 1)).toHaveFocus()
 })
 
+test('an arrow key with nowhere to go is left to the page', () => {
+  show(COLUMNS + 2)
+  /** Whether the key was left for the browser to scroll with. */
+  const left = (index: number, key: string) => {
+    act(() => link(index).focus())
+    return fireEvent.keyDown(link(index), { key })
+  }
+
+  expect(left(0, 'ArrowLeft')).toBe(true)
+  expect(left(0, 'ArrowUp')).toBe(true)
+  expect(left(COLUMNS - 1, 'ArrowUp')).toBe(true)
+  expect(left(COLUMNS + 1, 'ArrowRight')).toBe(true)
+  expect(left(COLUMNS, 'ArrowDown')).toBe(true)
+  expect(left(0, 'ArrowRight')).toBe(false)
+  // The other keys would take the page far from the comic that has the focus.
+  expect(left(0, 'Home')).toBe(false)
+  expect(left(COLUMNS + 1, 'End')).toBe(false)
+  expect(left(0, 'PageUp')).toBe(false)
+})
+
 test('the grid is one tab stop', async () => {
   const { user } = show(100)
 
