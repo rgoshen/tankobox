@@ -22,6 +22,7 @@ from tankobox.application.jobs import (
 )
 from tankobox.config import Settings
 from tankobox.infrastructure.db import make_engine, session_factory
+from tankobox.logs import configure_logging
 
 log = logging.getLogger(__name__)
 
@@ -165,7 +166,7 @@ class Worker:
 def run(handlers: Mapping[str, Handler], settings: Settings | None = None) -> None:
     """The worker process: runs jobs until SIGTERM or Ctrl+C. The schema must be up to date."""
     settings = settings or Settings()
-    logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s %(message)s")
+    configure_logging()
     received: list[int] = []
 
     def note(signum: int, frame: FrameType | None) -> None:

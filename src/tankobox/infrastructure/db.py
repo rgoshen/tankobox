@@ -1,5 +1,7 @@
 """The SQLite database: connections, sessions and schema upgrades."""
 
+from collections.abc import Iterator
+from contextlib import contextmanager
 from pathlib import Path
 
 from alembic import command
@@ -11,7 +13,8 @@ from sqlalchemy.pool import ConnectionPoolEntry
 
 
 def make_engine(path: Path) -> Engine:
-    engine = create_engine(URL.create("sqlite", database=str(path)))
+    # Values in a statement can be secrets, and errors that quote them end up in the log.
+    engine = create_engine(URL.create("sqlite", database=str(path)), hide_parameters=True)
     event.listen(engine, "connect", _set_pragmas)
     return engine
 
@@ -26,6 +29,18 @@ def _set_pragmas(connection: DBAPIConnection, record: ConnectionPoolEntry) -> No
 
 def session_factory(engine: Engine) -> sessionmaker[Session]:
     return sessionmaker(engine)
+
+
+@contextmanager
+def write_transaction(sessions: sessionmaker[Session]) -> Iterator[Session]:
+    """A short transaction that holds the write lock from its first statement.
+
+    What it reads therefore can't be changed by another process before it writes.
+    """
+    with sessions() as session:
+        session.connection().exec_driver_sql("BEGIN IMMEDIATE")
+        yield session
+        session.commit()
 
 
 def migrations_dir() -> Path:

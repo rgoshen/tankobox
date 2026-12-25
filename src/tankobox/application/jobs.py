@@ -6,8 +6,7 @@ The web process adds and reads jobs. The worker process claims and runs them.
 import logging
 import threading
 import time
-from collections.abc import Callable, Iterator, Sequence
-from contextlib import contextmanager
+from collections.abc import Callable, Sequence
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 from enum import StrEnum
@@ -17,6 +16,7 @@ from sqlalchemy import ColumnElement, and_, delete, or_, select, update
 from sqlalchemy.exc import OperationalError
 from sqlalchemy.orm import Session, sessionmaker
 
+from tankobox.infrastructure.db import write_transaction
 from tankobox.infrastructure.tables import Job as JobRow
 from tankobox.infrastructure.tables import JobItem, Setting
 
@@ -111,17 +111,6 @@ class JobQueue:
         self._sessions = sessions
         self._clock = clock
 
-    @contextmanager
-    def _write(self) -> Iterator[Session]:
-        """A short transaction that holds the write lock from its first statement.
-
-        What it reads therefore can't be changed by another process before it writes.
-        """
-        with self._sessions() as session:
-            session.connection().exec_driver_sql("BEGIN IMMEDIATE")
-            yield session
-            session.commit()
-
     def enqueue(
         self, kind: str, payload: dict[str, Any], lane: Lane, dedupe_key: str | None = None
     ) -> int:
@@ -130,7 +119,7 @@ class JobQueue:
         Two unstarted jobs can still share a key, when a running one is queued again after
         another was added. That is harmless, as handlers are safe to repeat.
         """
-        with self._write() as session:
+        with write_transaction(self._sessions) as session:
             if dedupe_key is not None:
                 waiting = session.scalar(
                     select(JobRow.id)
@@ -174,7 +163,7 @@ class JobQueue:
             .limit(1)
             .scalar_subquery()
         )
-        with self._write() as session:
+        with write_transaction(self._sessions) as session:
             row = session.scalar(
                 update(JobRow)
                 .where(JobRow.id == oldest)
@@ -189,7 +178,7 @@ class JobQueue:
             return None if row is None else _snapshot(row)
 
     def _set(self, *where: ColumnElement[bool], **values: Any) -> None:
-        with self._write() as session:
+        with write_transaction(self._sessions) as session:
             session.execute(update(JobRow).where(*where).values(**values))
 
     def is_running(self, job: Job) -> bool:
@@ -212,14 +201,14 @@ class JobQueue:
     def item_failed(self, job: Job, item: str, reason: str) -> None:
         """Records a failure. A repeated job reporting an item again replaces the reason."""
         item, reason = _storable(item), _storable(reason)
-        with self._write() as session:
+        with write_transaction(self._sessions) as session:
             if session.scalar(select(JobRow.id).where(*_claimed_by(job))) is None:
                 return
             session.execute(delete(JobItem).where(JobItem.job_id == job.id, JobItem.item == item))
             session.add(JobItem(job_id=job.id, item=item, reason=reason))
 
     def finish(self, job: Job) -> None:
-        with self._write() as session:
+        with write_transaction(self._sessions) as session:
             failed = session.scalar(select(JobItem.id).where(JobItem.job_id == job.id).limit(1))
             state = JobState.DONE if failed is None else JobState.DONE_WITH_ERRORS
             session.execute(update(JobRow).where(*_running(job)).values(state=state))
@@ -249,7 +238,7 @@ class JobQueue:
 
     def retry_failed(self, job_id: int) -> None:
         """Queues a job that finished with failures to run again from the start."""
-        with self._write() as session:
+        with write_transaction(self._sessions) as session:
             row = session.get(JobRow, job_id)
             if row is None or row.state not in (JobState.FAILED, JobState.DONE_WITH_ERRORS):
                 return
@@ -265,7 +254,7 @@ class JobQueue:
         A heartbeat that far in the future is stale too: the clock has been moved back.
         ``own`` are the claims the caller is still running, which are left alone.
         """
-        with self._write() as session:
+        with write_transaction(self._sessions) as session:
             now = self._clock()
             stale = session.scalars(
                 select(JobRow).where(
@@ -293,7 +282,7 @@ class JobQueue:
             return len(stale)
 
     def worker_heartbeat(self) -> None:
-        with self._write() as session:
+        with write_transaction(self._sessions) as session:
             session.merge(Setting(key=HEARTBEAT_KEY, value=self._clock().isoformat()))
 
 

@@ -1,5 +1,92 @@
 # Summary
 
+## [2026-12-22 16:31] Commit Summary
+
+**Change Type:** Fix
+**Scope:** auth, web
+
+**Summary:**
+Fixes from review: oversized bodies are answered quietly as JSON with the security headers; an untrusted proxy, a block and a refused origin are logged, within bounds; a root path can't get around sign-in; a renewal that fails no longer fails the request; HEAD works on health; login trims the username as setup does; a broken database is logged once; and too many waiting hashes get a 503 that doesn't count as an attempt.
+
+**Rationale:**
+The body limit is our own because FastAPI's sits outside user middleware. The guard uses the router's own path function so the two can't disagree. Logs that strangers can trigger are bounded.
+
+**Bug Fix Context:**
+FastAPI installs its body limiter outside user middleware, so its 413 had no headers and was logged as an error. The guard removed a root path as a string prefix while the router removes whole segments, so with root_path `/a` the path `/api/zz` skipped sign-in.
+
+**References:**
+- TODO.md: Part B first usable version, plan Task 9
+
+## [2026-12-22 16:23] Commit Summary
+
+**Change Type:** Feature
+**Scope:** cli, auth
+
+**Summary:**
+`tankobox reset-password` reads a new password twice from the terminal, changes it and ends every session, and says so if setup hasn't been done. CLAUDE.md is brought up to date.
+
+**Rationale:**
+The password is never an argument, which would show in the process list and shell history, and without a terminal it is refused rather than echoed. One write transaction makes it safe while the server runs.
+
+**References:**
+- TODO.md: Part B first usable version, plan Task 9
+
+## [2026-12-22 16:23] Commit Summary
+
+**Change Type:** Feature
+**Scope:** auth, web
+
+**Summary:**
+The first web code: `create_app`, first-run setup with a code from the log, login and logout with server-side sessions, a health check, and `web.app.run` to serve it with uvicorn. Everything under `/api` needs a session unless listed as public. Adds FastAPI, uvicorn and argon2-cffi, and httpx2 for tests.
+
+**Rationale:**
+Protection is middleware rather than a dependency on each route, so a route or mounted app added later is protected by default. Attempts are counted before the password is checked, so simultaneous requests can't pass the limit; the counters are in memory because there is one web process. Forwarded headers are read by Tankobox only, from trusted proxies; uvicorn is told to ignore them.
+
+**References:**
+- TODO.md: Part B first usable version, plan Task 9
+
+## [2026-12-22 16:18] Commit Summary
+
+**Change Type:** Refactor
+**Scope:** db, jobs
+
+**Summary:**
+The write transaction the job queue used is now `write_transaction` in the database module.
+
+**Rationale:**
+Setting up the admin account needs the same guarantee: what a transaction reads can't change before it writes.
+
+**References:**
+- TODO.md: Part B first usable version, plan Task 9
+
+## [2026-12-22 16:18] Commit Summary
+
+**Change Type:** Feature
+**Scope:** logging, worker
+
+**Summary:**
+One setup function writes each log record, uvicorn's included, as a JSON line on standard output. The worker uses it, and database errors no longer quote the values of a statement.
+
+**Rationale:**
+JSON escaping stops text from outside forging log lines, with only the standard library. Statement values can include password hashes and session hashes.
+
+**References:**
+- TODO.md: Part B first usable version, plan Task 9
+
+## [2026-12-22 16:17] Commit Summary
+
+**Change Type:** Feature
+**Scope:** settings
+
+**Summary:**
+`TANKOBOX_TRUSTED_PROXIES` takes addresses or networks separated by commas, as well as a JSON list, and refuses anything else.
+
+**Rationale:**
+Writing JSON in a compose file is error-prone, and a host name or `*` would silently never match.
+
+**References:**
+- TODO.md: Part B first usable version, plan Task 9
+
 ## [2026-12-25 00:12] Commit Summary
 
 **Change Type:** Docs

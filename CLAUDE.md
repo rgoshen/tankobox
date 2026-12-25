@@ -4,7 +4,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## Status
 
-Tankobox is a self-hosted web app, shipped as one Docker image, for organizing, tagging, converting and reading comics and manga. Part A was approved on 2026-12-22; Part B is under way on `feature/libraries-and-reader`. Tasks 5 to 8 are done: the project setup, settings, core enums, database schema, CI, the domain rules for filenames, page order and metadata ranking, the archive and `ComicInfo.xml` readers, and the job queue and worker exist. The `tankobox` command only prints help. The rest of the commands and code layout below come from the plan and don't exist until the task that creates them is done. Update this file as they land.
+Tankobox is a self-hosted web app, shipped as one Docker image, for organizing, tagging, converting and reading comics and manga. Part A was approved on 2026-12-22; Part B is under way on `feature/libraries-and-reader`. Tasks 5 to 9 are done: the project setup, settings, core enums, database schema, CI, the domain rules for filenames, page order and metadata ranking, the archive and `ComicInfo.xml` readers, the job queue and worker, and the web app's setup, login and health routes exist. The `tankobox` command only has `reset-password` so far. The rest of the commands and code layout below come from the plan and don't exist until the task that creates them is done. Update this file as they land.
 
 - **Design spec** (what and why; approved): `docs/superpowers/specs/2026-12-22-tankobox-design.md`. Items marked **(call)** were the document author's choices, not Rick's.
 - **Current plan** (how, task by task): `docs/superpowers/plans/2026-12-22-libraries-and-reader.md`. It covers the spikes and the first usable version. Cloud storage, metadata editing and file changes, plugins, Comic Vine and smart lists each get a later plan, so don't build them early.
@@ -30,6 +30,7 @@ Each plan task lists its files, interfaces, decisions and first failing tests. R
 
 ```bash
 # Python
+uv run tankobox reset-password                              # new admin password; signs everyone out
 uv sync --locked                                            # set up .venv
 uv run pytest                                               # all tests
 uv run pytest tests/unit/test_config.py -v                  # one file
@@ -89,7 +90,10 @@ Two interfaces keep the rest of the code independent of where and how comics are
 **Security and licensing**
 
 - Archives are untrusted input. Enforce limits on bytes actually read, not declared sizes, and never extract using an archive's own paths.
-- Every `/api` route requires login except setup, login and health. State-changing requests need the `X-Tankobox: 1` header.
+- Every `/api` route requires login except those in `PUBLIC` (`web/app.py`): setup, login and health. Middleware enforces it, so new routes are protected by default; take the `Admin` dependency from `web/deps.py` for the username. State-changing requests need the `X-Tankobox: 1` header.
+- Request bodies are capped at 64 KiB. A route that needs more uses `@allow_body(size)` under its route decorator, not FastAPI's `max_body_size`, which answers outside our headers and logs a traceback.
+- Only `web/deps.py` reads `X-Forwarded-*`, and only from `trusted_proxies`. Uvicorn runs with `proxy_headers=False`.
+- Both processes set up logging with `configure_logging()` (`logs.py`): one JSON object per line. The setup code is the only secret ever logged.
 - Don't copy code from ComicRackCE, which was decompiled from a closed-source app. Don't use ComicTagger's built-in Comic Vine key.
 
 **Web app**

@@ -1,9 +1,16 @@
 """Settings read from ``TANKOBOX_*`` environment variables."""
 
+import ipaddress
+import json
 from pathlib import Path
+from typing import Annotated
 
-from pydantic import Field
-from pydantic_settings import BaseSettings, SettingsConfigDict
+from pydantic import Field, field_validator
+from pydantic_settings import BaseSettings, NoDecode, SettingsConfigDict
+
+_PROXIES_EXPECTED = (
+    "expected IP addresses or networks separated by commas, such as 10.0.0.1, 172.16.0.0/12"
+)
 
 
 class Settings(BaseSettings):
@@ -15,8 +22,30 @@ class Settings(BaseSettings):
     output_dir: Path = Path("/output")
     port: int = Field(default=8080, ge=1, le=65535)
     scan_interval_minutes: int = Field(default=60, ge=1)
-    # Given as a JSON list, for example ["10.0.0.1"].
-    trusted_proxies: list[str] = Field(default_factory=list)
+    # Addresses or networks separated by commas, or a JSON list.
+    trusted_proxies: Annotated[list[str], NoDecode] = Field(default_factory=list)
+
+    @field_validator("trusted_proxies", mode="before")
+    @classmethod
+    def _addresses(cls, value: object) -> list[str]:
+        if isinstance(value, str):
+            if value.strip().startswith("["):
+                try:
+                    value = json.loads(value)
+                except json.JSONDecodeError:
+                    raise ValueError(_PROXIES_EXPECTED) from None
+            else:
+                value = [part.strip() for part in value.split(",") if part.strip()]
+        if not isinstance(value, list):
+            raise ValueError(_PROXIES_EXPECTED)
+        for entry in value:
+            try:
+                if not isinstance(entry, str):
+                    raise ValueError
+                ipaddress.ip_network(entry, strict=False)
+            except ValueError:
+                raise ValueError(_PROXIES_EXPECTED) from None
+        return value
 
     @property
     def database_path(self) -> Path:

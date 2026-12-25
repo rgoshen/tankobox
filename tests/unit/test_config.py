@@ -58,3 +58,28 @@ def test_impossible_values_are_refused(
 def test_empty_variable_keeps_the_default(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setenv("TANKOBOX_CONFIG_DIR", "")
     assert Settings().config_dir == Path("/config")
+
+
+@pytest.mark.parametrize(
+    "value, expected",
+    [
+        ("10.0.0.1, 172.16.0.0/12", ["10.0.0.1", "172.16.0.0/12"]),
+        ("10.0.0.1", ["10.0.0.1"]),
+        ("fd00::1,::ffff:10.0.0.1,", ["fd00::1", "::ffff:10.0.0.1"]),
+        ('["10.0.0.0/8"]', ["10.0.0.0/8"]),
+    ],
+)
+def test_trusted_proxies_may_be_separated_by_commas(
+    monkeypatch: pytest.MonkeyPatch, value: str, expected: list[str]
+) -> None:
+    monkeypatch.setenv("TANKOBOX_TRUSTED_PROXIES", value)
+    assert Settings().trusted_proxies == expected
+
+
+@pytest.mark.parametrize("value", ["proxy.local", "*", "10.0.0.1 10.0.0.2", "[10.0.0.1", "[1]"])
+def test_a_proxy_that_is_not_an_address_is_refused(
+    monkeypatch: pytest.MonkeyPatch, value: str
+) -> None:
+    monkeypatch.setenv("TANKOBOX_TRUSTED_PROXIES", value)
+    with pytest.raises(ValidationError, match="IP addresses or networks"):
+        Settings()
