@@ -157,8 +157,7 @@ class JobQueue:
         """Records a failure. A repeated job reporting an item again replaces the reason."""
         item, reason = _storable(item), _storable(reason)
         with self._uow.write() as repos:
-            if repos.jobs.holds_claim(job):
-                repos.job_items.record(job.id, item, reason)
+            repos.job_items.record(job, item, reason)
 
     def finish(self, job: Job) -> None:
         with self._uow.write() as repos:

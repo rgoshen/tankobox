@@ -146,9 +146,6 @@ class SqliteJobs:
         )
         return None if row is None else _snapshot(row)
 
-    def holds_claim(self, job: Job) -> bool:
-        return self._session.scalar(select(JobRow.id).where(*_claimed_by(job))) is not None
-
     def is_running(self, job: Job) -> bool:
         return self._session.scalar(select(JobRow.id).where(*_running(job))) is not None
 

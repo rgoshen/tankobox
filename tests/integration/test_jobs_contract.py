@@ -121,9 +121,7 @@ def test_only_the_latest_claim_is_held(uow: Uow) -> None:
     new = claim(uow, worker_id="other")
 
     with uow.read() as repos:
-        assert not repos.jobs.holds_claim(old)
         assert not repos.jobs.is_running(old)
-        assert repos.jobs.holds_claim(new)
         assert repos.jobs.is_running(new)
 
 
@@ -168,7 +166,8 @@ def test_a_cancelled_job_still_records_progress_but_does_not_end(uow: Uow) -> No
         repos.jobs.record_progress(job, 1, 2, "half")
         repos.jobs.end(job, JobState.DONE)
         repos.jobs.release(job)
-        assert repos.jobs.holds_claim(job)
+        # The claim is still the job's, so it may still say what it could not do.
+        repos.job_items.record(job, "a.cbz", "damaged")
         assert not repos.jobs.is_running(job)
 
     cancelled = find(uow, job_id)

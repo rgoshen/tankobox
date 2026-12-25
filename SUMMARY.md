@@ -1,5 +1,19 @@
 # Summary
 
+## [2026-12-25 00:13] Commit Summary
+
+**Change Type:** Refactor
+**Scope:** job queue
+
+**Summary:**
+The service records a failed item with one call, and holds_claim is gone.
+
+**Rationale:**
+record() checks the claim itself.
+
+**References:**
+- TODO.md: Review comments on the pull requests
+
 ## [2026-12-22 22:41] Commit Summary
 
 **Change Type:** Docs
