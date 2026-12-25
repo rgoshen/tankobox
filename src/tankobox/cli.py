@@ -45,9 +45,13 @@ def _ask_new_password() -> str:
     return password
 
 
-def _run_as(owner: int) -> _RefusedError:
+def _run_as(owner: os.stat_result) -> _RefusedError:
+    # The group too: without it Docker takes the root group for a user it knows nothing of.
+    # The command ends the message, so that nothing else is copied with it.
     return _RefusedError(
-        f"Run this as the owner of the database, with docker exec -it --user {owner}."
+        "Run this as the owner of the database, using your container's name if it isn't"
+        f" tankobox: docker exec -it --user {owner.st_uid}:{owner.st_gid}"
+        " tankobox tankobox reset-password"
     )
 
 
@@ -64,7 +68,7 @@ def _take_on_the_database(database: Path) -> None:
         raise _RefusedError(not_set_up) from None
     except PermissionError:
         # Its folder is closed to this user, and so belongs to the one to run this as.
-        raise _run_as(database.parent.stat().st_uid) from None
+        raise _run_as(database.parent.stat()) from None
     if not stat.S_ISREG(found.st_mode):
         raise _RefusedError(not_set_up)
     if os.geteuid() != 0:
@@ -72,7 +76,7 @@ def _take_on_the_database(database: Path) -> None:
         if not (
             os.access(database, os.R_OK | os.W_OK) and os.access(database.parent, os.W_OK | os.X_OK)
         ):
-            raise _run_as(found.st_uid)
+            raise _run_as(found)
     elif found.st_uid != 0:
         try:
             # The groups first, as only root may change them.
@@ -80,7 +84,7 @@ def _take_on_the_database(database: Path) -> None:
             os.setgid(found.st_gid)
             os.setuid(found.st_uid)
         except OSError:
-            raise _run_as(found.st_uid) from None
+            raise _run_as(found) from None
 
 
 def _reset_password(settings: Settings) -> str:

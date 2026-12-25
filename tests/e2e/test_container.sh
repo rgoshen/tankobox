@@ -146,10 +146,12 @@ owned_by() {
 }
 
 # ``reset-password`` asks on a terminal, so it is given one inside the container.
+# reset_password <container> [options of docker exec]
 reset_password() {
-  local new
+  local new container=$1
+  shift
   new=$(python3 -c 'import secrets; print(secrets.token_hex(12))')
-  docker exec -i -e NEW_PASSWORD="$new" "$1" python - <<'PY'
+  docker exec -i -e NEW_PASSWORD="$new" "$@" "$container" python - <<'PY'
 import os, pty, sys
 pid, terminal = pty.fork()
 if pid == 0:
@@ -290,10 +292,14 @@ for mode in 700 755; do
   if said=$(docker exec --user 999 "$RUN-main" tankobox reset-password 2>&1); then
     fail "user 999 was let reset the password"
   fi
-  echo "$said" | grep -F -- "--user 1234." >/dev/null || fail "user 999, /config $mode: $said"
+  echo "$said" | grep -- ': docker exec -it --user 1234:2345 tankobox tankobox reset-password$' \
+    >/dev/null || fail "user 999, /config $mode: $said"
   if echo "$said" | grep Traceback >/dev/null; then fail "user 999 got a traceback"; fi
 done
-echo "another user is told to run it as 1234"
+echo "another user is told to run it as 1234:2345"
+# And what it says to type works, and leaves the files as they were.
+reset_password "$RUN-main" --user 1234:2345
+owned_by "$RUN-main" 1234 2345
 
 say "covers and pages copied into /config as root are given back"
 docker rm -f "$RUN-main" >/dev/null

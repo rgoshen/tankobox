@@ -1,5 +1,22 @@
 # Summary
 
+## [2026-12-25 00:13] Commit Summary
+
+**Change Type:** Fix
+**Scope:** reset-password
+
+**Summary:**
+The command it says to run is printed whole, with the database's group as well as its owner, and the container test runs it.
+
+**Rationale:**
+Both numbers come from the database, or from its folder where the database cannot be looked at.
+
+**Bug Fix Context (if applicable):**
+docker exec gives a user number it knows nothing of the root group, so SQLite's files could be made for that group.
+
+**References:**
+- TODO.md: Review comments on the pull requests
+
 ## [2026-12-25 09:00] Commit Summary
 
 **Change Type:** Fix

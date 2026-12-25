@@ -226,7 +226,9 @@ def test_root_that_may_not_change_user_changes_nothing(
 
     assert cli.main(["reset-password"]) == 1
 
-    assert f"--user {(config_dir / 'tankobox.db').stat().st_uid}" in capsys.readouterr().err
+    database = (config_dir / "tankobox.db").stat()
+    command = f"docker exec -it --user {database.st_uid}:{database.st_gid} tankobox"
+    assert capsys.readouterr().err.endswith(f": {command} tankobox reset-password\n")
     assert admin.log_in("rick", OLD)
 
 
@@ -246,12 +248,17 @@ def test_a_user_who_may_not_change_the_database_is_told_whom_to_run_it_as(
 ) -> None:
     answer(monkeypatch, NEW, NEW)
     path = config_dir / closed
-    owner, before = path.stat().st_uid, path.stat().st_mode
+    # Of the database, or of its folder where the database can't be looked at. Docker would
+    # give a user named without a group the root group, and SQLite's own files with it.
+    found = path.stat()
+    owner, before = found.st_uid, found.st_mode
     path.chmod(mode)
     try:
         assert cli.main(["reset-password"]) == 1
     finally:
         path.chmod(before)
 
-    assert f"docker exec -it --user {owner}." in capsys.readouterr().err
+    # The whole command, with nothing after it that would be copied along.
+    command = f"docker exec -it --user {owner}:{found.st_gid} tankobox tankobox reset-password"
+    assert capsys.readouterr().err.endswith(f": {command}\n")
     assert admin.log_in("rick", OLD)
