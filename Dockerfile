@@ -34,7 +34,9 @@ RUN --mount=type=cache,target=/root/.cache/uv \
     uv sync --locked --no-dev --no-editable
 
 FROM python AS image
-ARG VERSION=unknown
+# The version in pyproject.toml, which a test holds this to: `docker compose up --build` passes
+# no arguments.
+ARG VERSION=0.1.0
 ARG REVISION=unknown
 LABEL org.opencontainers.image.title="Tankobox" \
       org.opencontainers.image.source="https://github.com/rgoshen/tankobox" \

@@ -2,6 +2,20 @@
 
 ## [2026-12-25 13:50] Commit Summary
 
+**Change Type:** Refactor
+**Scope:** version
+
+**Summary:**
+The version is written for `pyproject.toml`, `uv.lock` and the Dockerfile's default only, and a test keeps them equal. `web/package.json` has none. The container test checks the image's label, and CI, the container test and the browser tests no longer pass the version to the build.
+
+**Rationale:**
+`docker compose up --build` passes no build arguments, so its images were labelled `unknown`. With nothing passed in CI either, what is tested is the image as people build it.
+
+**References:**
+- TODO.md: Version numbers and releases
+
+## [2026-12-25 13:50] Commit Summary
+
 **Change Type:** Feature
 **Scope:** version
 
