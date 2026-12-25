@@ -6,7 +6,7 @@ What changed in Tankobox, for people who run it. The format follows [Keep a Chan
 
 ## [0.1.0] - Unreleased
 
-The first version. It scans, browses, searches and reads. You build the image on your own machine with Docker Compose, as the [README](https://github.com/rgoshen/tankobox#install) says.
+The first version. It scans, browses, searches and reads. The image is `ghcr.io/rgoshen/tankobox:0.1.0`, for Intel, AMD and ARM, and the [README](https://github.com/rgoshen/tankobox#install) says how to install it.
 
 ### Added
 

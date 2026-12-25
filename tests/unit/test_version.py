@@ -20,7 +20,7 @@ def test_the_lock_file_has_the_same_version() -> None:
 
 
 def test_an_image_built_without_a_version_is_labelled_with_it() -> None:
-    """As ``docker compose up --build``, which passes no arguments, builds it."""
+    """As a plain ``docker build``, which passes no arguments, builds it."""
     dockerfile = (ROOT / "Dockerfile").read_text()
 
     assert re.findall(r"^ARG VERSION=(.*)$", dockerfile, re.MULTILINE) == [VERSION]
