@@ -1,5 +1,22 @@
 # Summary
 
+## [2026-12-25 00:13] Commit Summary
+
+**Change Type:** Fix
+**Scope:** supervisor
+
+**Summary:**
+On Linux a process group that may not be signalled is looked at, and counts as there while anything in it runs.
+
+**Rationale:**
+macOS refuses a group of ended processes only, so it keeps counting as gone there. Where nothing of the group can be seen, it counts as gone, or the replacement would wait for good.
+
+**Bug Fix Context (if applicable):**
+PermissionError was taken as nothing left, so a replacement could start beside a running process.
+
+**References:**
+- TODO.md: Review comments on the pull requests
+
 ## [2026-12-23 07:01] Commit Summary
 
 **Change Type:** Fix

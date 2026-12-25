@@ -56,9 +56,16 @@ def _kill_group(group: int) -> bool:
     """
     try:
         os.killpg(group, signal.SIGKILL)
-    except ProcessLookupError, PermissionError:
-        # macOS refuses to signal a group that holds only ended processes.
+    except ProcessLookupError:
         return False
+    except PermissionError:
+        # macOS refuses to signal a group that holds only ended processes. Linux refuses one
+        # in which nothing may be signalled by us, though it may well be running.
+        if sys.platform != "linux":
+            return False
+        # Where nothing of the group can be seen either, as with /proc mounted hidepid=2, it
+        # counts as gone: it could not be told from an empty one, and waiting would keep the
+        # replacement away for good.
     return sys.platform != "linux" or any(state not in (b"Z", b"X") for state in _states(group))
 
 

@@ -265,6 +265,59 @@ def test_a_leftover_that_cannot_be_killed_is_reported_once_while_the_replacement
     ]
 
 
+def refuse_to_signal(group: int, number: int) -> None:
+    raise PermissionError
+
+
+@pytest.mark.parametrize(
+    ("platform", "states", "gone"),
+    [
+        ("linux", [b"S"], False),
+        ("linux", [b"Z"], True),
+        ("linux", [], True),
+        # macOS refuses a group that holds only ended processes.
+        ("darwin", [], True),
+    ],
+)
+def test_a_group_that_may_not_be_signalled_is_gone_only_once_nothing_in_it_runs(
+    monkeypatch: pytest.MonkeyPatch, platform: str, states: list[bytes], gone: bool
+) -> None:
+    monkeypatch.setattr(supervisor.os, "killpg", refuse_to_signal)
+    monkeypatch.setattr(supervisor.sys, "platform", platform)
+    monkeypatch.setattr(supervisor, "_states", lambda group: iter(states))
+
+    assert supervisor._kill_group(12345) is not gone
+
+
+def test_no_replacement_starts_while_what_is_left_may_not_be_signalled(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    looks: list[int] = []
+
+    def states(group: int) -> Iterator[bytes]:
+        # Of the first run only: the replacement is looked at when the supervisor stops.
+        if group != pids(tmp_path, "worker")[0]:
+            return
+        assert len(pids(tmp_path, "worker")) == 1, "a replacement was started too soon"
+        looks.append(group)
+        # Running for a few looks, then ended.
+        yield b"S" if len(looks) < 5 else b"Z"
+
+    monkeypatch.setattr(supervisor.os, "killpg", refuse_to_signal)
+    monkeypatch.setattr(supervisor.sys, "platform", "linux")
+    monkeypatch.setattr(supervisor, "_states", states)
+    body = """
+        if run == 1:
+            sys.exit(1)
+        stop_supervisor()
+        """
+
+    assert supervise({"worker": command(tmp_path, "worker", body)}, first_delay=0.01) == 0
+
+    assert len(looks) >= 5
+    assert len(pids(tmp_path, "worker")) == 2
+
+
 def test_what_a_stopped_process_leaves_running_is_killed(tmp_path: Path) -> None:
     body = "grandchild(ignore=True)\ntime.sleep(0.2)\nstop_supervisor()"
 
