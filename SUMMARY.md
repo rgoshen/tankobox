@@ -2,6 +2,20 @@
 
 ## [2026-12-25 00:13] Commit Summary
 
+**Change Type:** Docs
+**Scope:** container
+
+**Summary:**
+The entrypoint says why single files with another owner are not looked for.
+
+**Rationale:**
+Leaving it out is a choice, to keep starting quick on slow disks.
+
+**References:**
+- TODO.md: Review comments on the pull requests
+
+## [2026-12-25 00:13] Commit Summary
+
 **Change Type:** Fix
 **Scope:** reset-password
 

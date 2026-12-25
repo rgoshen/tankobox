@@ -38,7 +38,9 @@ mkdir -p /config 2>/dev/null || true
 # The covers and the page cache can hold very many files, so each is only gone through when
 # the folder itself, or a folder that files are made in, has another owner: one copied in from a
 # backup, say. Contents go first and the folder last, so that a change that was interrupted is
-# finished at the next start.
+# finished at the next start. A single file with another owner, in folders that have the right
+# one, is not looked for: checking every file's owner at each start is left out by choice, to
+# keep starting quick on slow disks. README.md says what to do.
 give_large() {
   # $2 is how deep those folders are: thumbnails/ab, and cache/pages/<comic>.
   if [ -d "$1" ] && [ -n "$(find "$1" -xdev -maxdepth "$2" -type d \
