@@ -1,5 +1,53 @@
 # Summary
 
+## [2026-12-25 01:30] Commit Summary
+
+**Change Type:** Fix
+**Scope:** web reader
+
+**Summary:**
+The bottom bar's height stops at the measured height of the top bar.
+
+**Rationale:**
+A fixed 4rem was too little at large text sizes and with a notch.
+
+**Bug Fix Context (if applicable):**
+The bottom bar could lie over Close.
+
+**References:**
+- TODO.md: Review comments on the pull requests
+
+## [2026-12-25 01:29] Commit Summary
+
+**Change Type:** Fix
+**Scope:** web reader
+
+**Summary:**
+When the page sizes don't load, Two pages is unavailable, and someone who asks for two is told why, with a button to try again.
+
+**Rationale:**
+Read one at a time, nothing is missing without the sizes, so nothing is laid over the page.
+
+**Bug Fix Context (if applicable):**
+The failed request was ignored.
+
+**References:**
+- TODO.md: Review comments on the pull requests
+
+## [2026-12-23 03:39] Commit Summary
+
+**Change Type:** Feature
+**Scope:** reader
+
+**Summary:**
+A reader at /comics/{id}/read, a page of its own without the app's header: single or two pages, either direction, turned by buttons, with the next two spreads fetched ahead and the one before kept. The picture on screen stays until the next is decoded. Page changes are announced. On a small window one row holds the place, Previous and Next, the other controls are behind a View button, and the bottom bar never reaches the top one.
+
+**Rationale:**
+The page is kept as the anchor, not the spread, so that changing single or double keeps it. Before the sizes of the pages are known the current one is shown alone, not held back. The pictures on screen are the very elements decoded ahead, so that nothing flashes between them. Two rows of controls covered a third of a phone, and at 400% zoom the bars covered each other and Close.
+
+**References:**
+- TODO.md: Feature, Part B first usable version (plan Task 16)
+
 ## [2026-12-23 03:36] Commit Summary
 
 **Change Type:** Feature

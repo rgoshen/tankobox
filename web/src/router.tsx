@@ -17,6 +17,7 @@ import { AddLibrary } from './routes/add'
 import { Comic } from './routes/comic'
 import { Libraries, LibraryPage } from './routes/library'
 import { Login } from './routes/login'
+import { Reader } from './routes/reader'
 import { Setup } from './routes/setup'
 
 const rootRoute = createRootRouteWithContext<{ queryClient: QueryClient }>()({
@@ -46,7 +47,7 @@ export const loginRoute = createRoute({
   component: Login,
 })
 
-/** Every page that needs a session, with the header and the live updates. */
+/** Every page that needs a session. */
 const appRoute = createRoute({
   getParentRoute: () => rootRoute,
   id: 'app',
@@ -59,30 +60,44 @@ const appRoute = createRoute({
       throw redirect({ to: '/login', search: { from: location.href } })
     }
   },
+  component: Outlet,
+})
+
+/** Those with the header and the live updates. */
+const shellRoute = createRoute({
+  getParentRoute: () => appRoute,
+  id: 'shell',
   component: Shell,
 })
 
-const librariesRoute = createRoute({
+/** A page of its own, without the header. */
+const readerRoute = createRoute({
   getParentRoute: () => appRoute,
+  path: '/comics/$comicId/read',
+  component: Reader,
+})
+
+const librariesRoute = createRoute({
+  getParentRoute: () => shellRoute,
   path: '/',
   component: Libraries,
 })
 
 const addRoute = createRoute({
-  getParentRoute: () => appRoute,
+  getParentRoute: () => shellRoute,
   path: '/add',
   component: AddLibrary,
 })
 
 const libraryRoute = createRoute({
-  getParentRoute: () => appRoute,
+  getParentRoute: () => shellRoute,
   path: '/libraries/$libraryId',
   validateSearch: readSearch,
   component: LibraryPage,
 })
 
 const comicRoute = createRoute({
-  getParentRoute: () => appRoute,
+  getParentRoute: () => shellRoute,
   path: '/comics/$comicId',
   component: Comic,
 })
@@ -90,7 +105,10 @@ const comicRoute = createRoute({
 const routeTree = rootRoute.addChildren([
   setupRoute,
   loginRoute,
-  appRoute.addChildren([librariesRoute, addRoute, libraryRoute, comicRoute]),
+  appRoute.addChildren([
+    shellRoute.addChildren([librariesRoute, addRoute, libraryRoute, comicRoute]),
+    readerRoute,
+  ]),
 ])
 
 export function createAppRouter(queryClient: QueryClient, history?: RouterHistory) {
@@ -111,6 +129,8 @@ declare module '@tanstack/react-router' {
   interface HistoryState {
     /** Set on a comic opened from its library, so that going back there can be just that. */
     fromLibrary?: boolean
+    /** Set on the reader opened from a comic's page, so that closing it can be just going back. */
+    fromComic?: boolean
   }
   interface Register {
     router: ReturnType<typeof createAppRouter>
