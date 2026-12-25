@@ -1,0 +1,213 @@
+"""The database schema. Migrations in ``migrations/`` must match it."""
+
+from collections.abc import Mapping
+from datetime import UTC, datetime
+from enum import StrEnum
+from typing import Any, ClassVar
+
+from sqlalchemy import (
+    JSON,
+    BigInteger,
+    DateTime,
+    Dialect,
+    Enum,
+    ForeignKey,
+    Integer,
+    MetaData,
+    Text,
+    TypeDecorator,
+    UniqueConstraint,
+)
+from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column
+
+from tankobox.domain.comic import (
+    ComicFormat,
+    FileStatus,
+    LibraryStatus,
+    LibraryType,
+    Source,
+)
+
+# FTS5 virtual table, created by a migration. It and its shadow tables have no model.
+SEARCH_TABLE = "comic_search"
+
+
+def include_name(name: str | None, type_: str, parent_names: Mapping[str, str | None]) -> bool:
+    """Alembic filter that leaves the search tables out of schema comparisons."""
+    return not (type_ == "table" and name is not None and name.startswith(SEARCH_TABLE))
+
+
+class UTCDateTime(TypeDecorator[datetime]):
+    """SQLite keeps no time zone, so times are stored as UTC and read back as UTC."""
+
+    impl = DateTime
+    cache_ok = True
+
+    def process_bind_param(self, value: datetime | None, dialect: Dialect) -> datetime | None:
+        if value is None:
+            return None
+        if value.utcoffset() is None:
+            raise ValueError("a time zone is required")
+        return value.astimezone(UTC).replace(tzinfo=None)
+
+    def process_result_value(self, value: datetime | None, dialect: Dialect) -> datetime | None:
+        return None if value is None else value.replace(tzinfo=UTC)
+
+
+class SourceType(TypeDecorator[Source]):
+    """Stores a ``Source`` as its rank, so SQL can compare ranks too."""
+
+    impl = Integer
+    cache_ok = True
+
+    def process_bind_param(self, value: Source | None, dialect: Dialect) -> int | None:
+        return None if value is None else int(value)
+
+    def process_result_value(self, value: int | None, dialect: Dialect) -> Source | None:
+        return None if value is None else Source(value)
+
+
+def _enum(enum: type[StrEnum]) -> Enum:
+    """Stores an enum's value as text, with no database constraint to migrate later."""
+    return Enum(
+        enum,
+        native_enum=False,
+        length=16,
+        values_callable=lambda members: [member.value for member in members],
+    )
+
+
+def _now() -> datetime:
+    return datetime.now(UTC)
+
+
+class Base(DeclarativeBase):
+    # Named constraints let later SQLite batch migrations refer to them.
+    metadata = MetaData(
+        naming_convention={
+            "ix": "ix_%(table_name)s_%(column_0_name)s",
+            "uq": "uq_%(table_name)s_%(column_0_N_name)s",
+            "fk": "fk_%(table_name)s_%(column_0_name)s_%(referred_table_name)s",
+            "pk": "pk_%(table_name)s",
+        }
+    )
+    type_annotation_map: ClassVar[dict[Any, Any]] = {
+        LibraryType: _enum(LibraryType),
+        LibraryStatus: _enum(LibraryStatus),
+        FileStatus: _enum(FileStatus),
+        ComicFormat: _enum(ComicFormat),
+        Source: SourceType,
+        datetime: UTCDateTime,
+    }
+
+
+class Library(Base):
+    __tablename__ = "library"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    name: Mapped[str]
+    type: Mapped[LibraryType]
+    location: Mapped[str] = mapped_column(default="local")
+    # Set for cloud libraries, which arrive with the cloud connection table.
+    connection_id: Mapped[int | None]
+    root_path: Mapped[str]
+    status: Mapped[LibraryStatus] = mapped_column(default=LibraryStatus.ONLINE)
+
+
+class Comic(Base):
+    __tablename__ = "comic"
+    __table_args__ = (UniqueConstraint("library_id", "relative_path"),)
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    library_id: Mapped[int] = mapped_column(ForeignKey("library.id", ondelete="CASCADE"))
+    # NFC form, for comparing. ``disk_path`` is the exact name on disk, for opening.
+    relative_path: Mapped[str]
+    disk_path: Mapped[str]
+    format: Mapped[ComicFormat]
+    size: Mapped[int] = mapped_column(BigInteger)
+    mtime_ns: Mapped[int] = mapped_column(BigInteger)
+    # Both stay empty until the file has been read.
+    page_count: Mapped[int | None]
+    fingerprint: Mapped[str | None] = mapped_column(index=True)
+    file_status: Mapped[FileStatus] = mapped_column(default=FileStatus.PRESENT)
+    status_reason: Mapped[str | None]
+    added_at: Mapped[datetime] = mapped_column(default=_now)
+    series_sort: Mapped[str | None]
+    volume_sort: Mapped[float | None]
+    number_sort: Mapped[float | None]
+
+
+class ComicField(Base):
+    __tablename__ = "comic_field"
+
+    comic_id: Mapped[int] = mapped_column(
+        ForeignKey("comic.id", ondelete="CASCADE"), primary_key=True
+    )
+    name: Mapped[str] = mapped_column(primary_key=True)
+    value: Mapped[str] = mapped_column(Text)
+    source: Mapped[Source]
+    locked: Mapped[bool] = mapped_column(default=False)
+
+
+class ReadingProgress(Base):
+    __tablename__ = "reading_progress"
+
+    comic_id: Mapped[int] = mapped_column(
+        ForeignKey("comic.id", ondelete="CASCADE"), primary_key=True
+    )
+    last_page: Mapped[int] = mapped_column(default=0)
+    finished: Mapped[bool] = mapped_column(default=False)
+    last_read_at: Mapped[datetime]
+
+
+class Job(Base):
+    __tablename__ = "job"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    kind: Mapped[str]
+    payload: Mapped[dict[str, Any]] = mapped_column(JSON)
+    lane: Mapped[str]
+    state: Mapped[str] = mapped_column(default="queued")
+    dedupe_key: Mapped[str | None]
+    worker_id: Mapped[str | None]
+    heartbeat_at: Mapped[datetime | None]
+    attempts: Mapped[int] = mapped_column(default=0)
+    done: Mapped[int] = mapped_column(default=0)
+    total: Mapped[int] = mapped_column(default=0)
+    message: Mapped[str] = mapped_column(default="")
+    created_at: Mapped[datetime] = mapped_column(default=_now)
+
+
+class JobItem(Base):
+    """One thing a job could not do, and why."""
+
+    __tablename__ = "job_item"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    job_id: Mapped[int] = mapped_column(ForeignKey("job.id", ondelete="CASCADE"))
+    item: Mapped[str]
+    reason: Mapped[str]
+
+
+class Admin(Base):
+    __tablename__ = "admin"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    username: Mapped[str] = mapped_column(unique=True)
+    password_hash: Mapped[str]
+
+
+class LoginSession(Base):
+    """A signed-in browser. Only a hash of its token is kept."""
+
+    __tablename__ = "session"
+
+    token_hash: Mapped[str] = mapped_column(primary_key=True)
+    expires_at: Mapped[datetime]
+
+
+class Setting(Base):
+    __tablename__ = "setting"
+
+    key: Mapped[str] = mapped_column(primary_key=True)
+    value: Mapped[str] = mapped_column(Text)

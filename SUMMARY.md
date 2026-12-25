@@ -1,5 +1,103 @@
 # Summary
 
+## [2026-12-22 15:01] Commit Summary
+
+**Change Type:** Docs
+**Scope:** .gitignore, CLAUDE.md
+
+**Summary:**
+Ignore `/data/`, which holds private sample comics and the kit for making RAR test files, and say how to treat it.
+
+**Rationale:**
+Keeps working files beside the project without risking them in a public repository. The rule is anchored to the root so `tests/data/` stays tracked.
+
+**References:**
+- TODO.md: Part B first usable version
+
+## [2026-12-22 15:00] Commit Summary
+
+**Change Type:** Docs
+**Scope:** CLAUDE.md
+
+**Summary:**
+Describe the commands that now exist and how database changes are made.
+
+**Rationale:**
+Later tasks start from this file, so it has to separate what exists from what is planned.
+
+**References:**
+- TODO.md: Part B first usable version, plan Task 5
+
+## [2026-12-22 15:00] Commit Summary
+
+**Change Type:** Feature
+**Scope:** CI
+
+**Summary:**
+Add separate jobs for ruff check, ruff format, mypy, pytest with coverage and pip-audit, on pull requests and on pushes to main and develop.
+
+**Rationale:**
+Actions are pinned by commit and the token can only read. The audit checks the hashed export of uv.lock, so it covers exactly what is installed. The test job installs unar so RAR tests run.
+
+**References:**
+- TODO.md: Part B first usable version, plan Task 5
+
+## [2026-12-22 15:00] Commit Summary
+
+**Change Type:** Fix
+**Scope:** build
+
+**Summary:**
+Keep ruff and pytest out of the data/ folder at the top of the repository.
+
+**Rationale:**
+It holds private comics and test kits. tests/data/ stays included.
+
+**References:**
+- TODO.md: Part B first usable version, plan Task 5
+
+## [2026-12-22 14:59] Commit Summary
+
+**Change Type:** Feature
+**Scope:** domain, infrastructure, migrations
+
+**Summary:**
+Add the core enums, the SQLite engine (WAL, foreign keys, 5 s busy timeout), the schema with its first migration and the FTS5 search table, and a test that keeps domain/ free of outside imports.
+
+**Rationale:**
+upgrade() runs in one BEGIN IMMEDIATE transaction with foreign keys off and checked afterwards: sqlite3 would otherwise commit each schema change on its own, and a later table rebuild would delete the rows that reference the table. Times go through a type that requires a zone and stores UTC. The wheel carries migrations/ inside the package.
+
+**References:**
+- TODO.md: Part B first usable version, plan Task 5
+
+## [2026-12-22 14:57] Commit Summary
+
+**Change Type:** Feature
+**Scope:** config
+
+**Summary:**
+Add Settings, read from TANKOBOX_* variables, with the container paths, port 8080 and hourly scans as defaults. Empty variables are ignored and impossible ports or intervals are refused.
+
+**Rationale:**
+pydantic-settings gives typed, validated values. TANKOBOX_TRUSTED_PROXIES is a JSON list, which is the library's own format for lists.
+
+**References:**
+- TODO.md: Part B first usable version, plan Task 5
+
+## [2026-12-22 14:56] Commit Summary
+
+**Change Type:** Feature
+**Scope:** build, cli
+
+**Summary:**
+Set up the Python project: uv with a locked dependency set, the src layout, the tankobox entry point, and ruff, mypy, pytest and coverage settings.
+
+**Rationale:**
+Hatchling builds the package because a later commit has to place the migrations, which live outside src, inside the wheel. The entry point only prints help until later tasks add commands.
+
+**References:**
+- TODO.md: Part B first usable version, plan Task 5
+
 ## [2026-12-25 09:00] Commit Summary
 
 **Change Type:** Docs
