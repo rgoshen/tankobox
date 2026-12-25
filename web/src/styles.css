@@ -499,6 +499,50 @@ legend {
   border-radius: 0.35rem;
 }
 
+.covers a {
+  position: relative;
+}
+
+/* How far a comic has been read, in the cover's top corner. The ink edge and the ring of
+ * surface round it keep it apart from a light cover and a dark one. */
+.badge {
+  position: absolute;
+  top: 0.25rem;
+  right: 0.25rem;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.15rem;
+  min-width: 1.5rem;
+  height: 1.5rem;
+  padding: 0 0.2rem;
+  color: var(--ink);
+  background: var(--surface);
+  border: 2px solid var(--ink);
+  border-radius: 0.75rem;
+  box-shadow: 0 0 0 1.5px var(--surface);
+  font-size: 0.75rem;
+  font-weight: 700;
+  line-height: 1;
+}
+
+.badge svg {
+  width: 0.875rem;
+  height: 0.875rem;
+  fill: none;
+  stroke: currentcolor;
+  stroke-width: 2.5;
+}
+
+.badge .dot {
+  fill: currentcolor;
+  stroke: none;
+}
+
+.badge .track {
+  opacity: 0.3;
+}
+
 /* The box is a cover's usual shape; one of another shape is shown whole within it. */
 .cover {
   position: relative;

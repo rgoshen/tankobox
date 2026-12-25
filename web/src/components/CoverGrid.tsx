@@ -1,5 +1,6 @@
 /** Comics, or series, as a wall of covers. */
 import { Cover } from './Cover'
+import { type Badge, StatusBadge } from './StatusBadge'
 import { type Layout, type Props, VirtualGrid } from './VirtualGrid'
 
 export interface CoverItem {
@@ -15,6 +16,8 @@ export interface CoverItem {
   problem?: boolean
   /** Unset where no cover will come later. */
   retry?: boolean
+  /** A series has none. */
+  badge?: Badge
 }
 
 const NARROWEST = 150
@@ -51,7 +54,9 @@ export function CoverGrid(props: Props<CoverItem>) {
             <span className={item.problem ? 'cell-status problem' : 'cell-status'}>
               {item.status}
             </span>
-          )}
+          )}{' '}
+          {/* Drawn over the cover's corner, and read out after what is under it. */}
+          {item.badge && <StatusBadge {...item.badge} />}
         </>
       )}
     </VirtualGrid>

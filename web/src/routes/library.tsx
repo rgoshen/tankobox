@@ -99,18 +99,33 @@ function itemOf(comic: ComicItem, manga: boolean): ListItem {
         ? browse.unreadable
         : undefined
   const { progress } = comic
-  const read =
-    progress?.status === 'read'
-      ? browse.read
-      : progress?.status === 'in_progress'
-        ? browse.onPage(progress.page + 1, comic.page_count)
-        : undefined
+  const status = progress?.status ?? 'unread'
+  // Where the person left off, which a cover says in words as well as by its icon.
+  const at =
+    status === 'in_progress' && progress
+      ? browse.onPage(progress.page + 1, comic.page_count)
+      : undefined
+  const read = status === 'read' ? browse.read : at
+  const badge = {
+    status,
+    words:
+      at ??
+      (status === 'unread'
+        ? browse.statuses.unread
+        : comic.read_count
+          ? strings.comic.readTimes(comic.read_count)
+          : browse.read),
+    count: status === 'read' ? comic.read_count : undefined,
+    part: progress && comic.page_count ? (progress.page + 1) / comic.page_count : undefined,
+    quiet: !!at && !problem,
+  }
   return {
     href: `/comics/${comic.id}`,
     title,
     detail,
     pages: comic.page_count === null ? undefined : browse.pages(comic.page_count),
-    status: problem ?? read,
+    status: problem ?? at,
+    badge,
     state: problem ?? read ?? browse.statuses.unread,
     statusChanged: progress?.status_changed_at ?? null,
     lastRead: progress?.last_read_at || null,

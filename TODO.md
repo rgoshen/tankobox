@@ -179,6 +179,20 @@ Headers, cells, sorting, focus and keys in the unit tests; the sticky header, sc
 **Risks & Tradeoffs:**
 The row's link covers the row, so a date has its own press handling to keep its tooltip.
 
+## [2026-12-23] Feature: status on the covers
+
+**Objective:**
+Each cover shows at a glance whether its comic is unread, being read or read, and how often.
+
+**Approach:**
+One icon in the cover's top corner: a dot, a ring filled as far as the comic has been read, or a tick with the read count. The shapes differ, so colour carries nothing. "Page 12 of 24" stays under the cover; the word "Read" goes.
+
+**Tests:**
+Icon, words and accessible name for each status in the unit tests; where the icon sits, at two widths, in real browsers.
+
+**Risks & Tradeoffs:**
+The icon hides a small corner of the cover.
+
 ## [2026-12-25] Fix: Review comments on the pull requests
 
 **Objective:**

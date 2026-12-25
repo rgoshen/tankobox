@@ -360,6 +360,7 @@ def test_an_item_has_what_a_grid_cell_needs_from_a_fixed_number_of_queries(api: 
             "status": "in_progress",
         },
         "added_at": item["added_at"],
+        "read_count": 0,
     }
     for time in (item["added_at"], item["progress"]["status_changed_at"]):
         assert datetime.fromisoformat(time).utcoffset() == timedelta(0)
@@ -485,6 +486,18 @@ def test_reading_again_puts_a_comic_in_progress_and_the_end_counts_it_again(api:
     assert len(reads) == 2 and reads == sorted(reads, reverse=True)
     for time in reads:
         assert datetime.fromisoformat(time).utcoffset() == timedelta(0)
+
+
+def test_each_listed_comic_says_how_often_it_was_read(api: Catalog) -> None:
+    api.add("a.cbz")
+    api.add("b.cbz")
+    api.scan()
+    for finished in (True, False, True):
+        api.progress("a.cbz", 0, finished=finished)
+
+    items = api.get("/api/comics")["items"]
+
+    assert {item["file_name"]: item["read_count"] for item in items} == {"a.cbz": 2, "b.cbz": 0}
 
 
 def test_marks_count_a_read_once_and_keep_the_history(api: Catalog) -> None:

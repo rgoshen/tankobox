@@ -21,6 +21,7 @@ Put together, it means one box for both. It fits because Tankobox is mainly abou
 - Keeps comics and manga in separate libraries. Manga opens right to left.
 - Takes details from `ComicInfo.xml` files, and from file names where there are none.
 - Shows covers, series, or a list with column headers that sort it, with search and filters.
+- Marks each cover as unread, part read (with a ring that fills) or read (with how many times).
 - Remembers where you stopped in each comic, and keeps the date of each time you finished it. Turning a page of a finished comic puts it back in progress.
 - Works on a phone and with a keyboard, in a light or dark theme that follows your system.
 - Notices a file that was moved or renamed within a library, and keeps its reading progress. A comic moved to another library starts unread there.

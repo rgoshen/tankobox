@@ -488,6 +488,8 @@ export interface components {
              * Format: date-time
              */
             added_at: string;
+            /** Read Count */
+            read_count: number;
         };
         /** ComicList */
         ComicList: {

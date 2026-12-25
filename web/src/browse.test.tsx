@@ -46,7 +46,7 @@ test('a library with no comics offers no browsing', async () => {
 test('asks for this library’s comics, 200 at a time, as they come into view', async () => {
   const server = shelf(many(20_000))
   const { user } = renderApp('/libraries/1')
-  await link(/Comic 1$/)
+  await link(/Comic 1 Unread$/)
   expect(offsets(server)).toEqual(['0'])
   expect(server.asked('/api/comics')[0]!.get('limit')).toBe('200')
   expect(server.asked('/api/comics')[0]!.get('library')).toBe('1')
@@ -73,21 +73,21 @@ test('a comic listed on two pages is shown once', async () => {
     return json({ total: 300, items: server.comics.slice(from, from + 200) })
   })
   renderApp('/libraries/1')
-  await link(/Comic 1$/)
+  await link(/Comic 1 Unread$/)
 
   setGridWidth(161)
   await act(() => Promise.resolve())
   const rowHeight = parseFloat(screen.getAllByRole('row')[0]!.style.height)
   await scrollWindow(199 * rowHeight)
 
-  await link(/Comic 201$/)
-  expect(screen.getAllByRole('link', { name: /Comic 200$/ })).toHaveLength(1)
+  await link(/Comic 201 Unread$/)
+  expect(screen.getAllByRole('link', { name: /Comic 200 Unread$/ })).toHaveLength(1)
 })
 
 test('search waits 250 ms and ignores older replies', async () => {
   const server = shelf([comic({ id: 1, title: 'Alpha' }), comic({ id: 2, title: 'Beta' })])
   const { user } = renderApp('/libraries/1')
-  await link('Alpha')
+  await link('Alpha Unread')
   let answerSlow = () => {}
   server.on('GET', '/api/comics', (request) => {
     const q = new URLSearchParams(request.url.split('?')[1]).get('q')
@@ -104,19 +104,19 @@ test('search waits 250 ms and ignores older replies', async () => {
   expect(asked()).toEqual([])
   await waitFor(() => expect(asked()).toEqual(['a']))
   await user.type(box, 'b')
-  await link('Beta')
+  await link('Beta Unread')
   expect(asked()).toEqual(['a', 'ab'])
   act(() => answerSlow())
   await act(() => Promise.resolve())
 
-  expect(screen.getByRole('link', { name: 'Beta' })).toBeInTheDocument()
-  expect(screen.queryByRole('link', { name: 'Alpha' })).not.toBeInTheDocument()
+  expect(screen.getByRole('link', { name: 'Beta Unread' })).toBeInTheDocument()
+  expect(screen.queryByRole('link', { name: /Alpha/ })).not.toBeInTheDocument()
 })
 
 test('the number of results is announced after a search, not at every key', async () => {
   shelf()
   const { user } = renderApp('/libraries/1')
-  await link(/Comic 1$/)
+  await link(/Comic 1 Unread$/)
   const status = screen.getByTestId('results')
   expect(status).toHaveAttribute('role', 'status')
   expect(status).toBeEmptyDOMElement()
@@ -130,7 +130,7 @@ test('the number of results is announced after a search, not at every key', asyn
 test('view, sort and search are kept in the URL', async () => {
   const server = shelf()
   const { user, history } = renderApp('/libraries/1')
-  await link(/Comic 1$/)
+  await link(/Comic 1 Unread$/)
   const search = () => new URLSearchParams(history.location.search)
   const last = () => server.asked('/api/comics').at(-1)!
 
@@ -175,7 +175,7 @@ test('a URL with words the server would refuse is read without them', async () =
   const server = shelf()
   renderApp('/libraries/1?sort=size&status=lost&view=wall')
 
-  await link(/Comic 1$/)
+  await link(/Comic 1 Unread$/)
 
   expect(server.asked('/api/comics')[0]!.get('sort')).toBe('series')
   expect(server.asked('/api/comics')[0]!.has('status')).toBe(false)
@@ -184,9 +184,9 @@ test('a URL with words the server would refuse is read without them', async () =
 test('going back restores the scroll position', async () => {
   shelf(many(2000))
   const { history, user } = renderApp('/libraries/1')
-  await link(/Comic 1$/)
+  await link(/Comic 1 Unread$/)
   await scrollWindow(20_000)
-  const seen = await link(/Comic 370$/)
+  const seen = await link(/Comic 370 Unread$/)
 
   await user.click(seen)
   await waitFor(() => expect(history.location.pathname).toBe('/comics/370'))
@@ -196,14 +196,14 @@ test('going back restores the scroll position', async () => {
   await grid()
   await waitFor(() => expect(window.scrollY).toBe(20_000))
   // The tab stop is where it was left, and the heading has the focus.
-  expect(await link(/Comic 370$/)).toHaveAttribute('tabindex', '0')
+  expect(await link(/Comic 370 Unread$/)).toHaveAttribute('tabindex', '0')
   expect(screen.getByRole('heading', { level: 1 })).toHaveFocus()
 })
 
 test('a list opened anew starts at the top', async () => {
   shelf(many(2000))
   const { user } = renderApp('/libraries/1')
-  await link(/Comic 1$/)
+  await link(/Comic 1 Unread$/)
   await scrollWindow(20_000)
 
   await user.selectOptions(screen.getByLabelText('Sort by'), 'Title')
@@ -214,7 +214,7 @@ test('a list opened anew starts at the top', async () => {
 test('comics can be sorted by when their status changed, newest first', async () => {
   const server = shelf(many(3))
   const { user, history } = renderApp('/libraries/1')
-  await link(/Comic 1$/)
+  await link(/Comic 1 Unread$/)
 
   await user.selectOptions(screen.getByLabelText('Sort by'), 'Status changed')
 
@@ -268,9 +268,9 @@ test('comics are named by what is known of them', async () => {
   )
   renderApp('/libraries/1')
 
-  expect(await link('Saga #5')).toBeInTheDocument()
-  expect(await link('Night Saga Vol. 2 #6')).toBeInTheDocument()
-  expect(await link('comic-3.cbz')).toBeInTheDocument()
+  expect(await link('Saga #5 Unread')).toBeInTheDocument()
+  expect(await link('Night Saga Vol. 2 #6 Unread')).toBeInTheDocument()
+  expect(await link('comic-3.cbz Unread')).toBeInTheDocument()
 })
 
 test('manga is named by volume and chapter', async () => {
@@ -279,7 +279,7 @@ test('manga is named by volume and chapter', async () => {
   })
   renderApp('/libraries/1')
 
-  expect(await link('漫画 Vol. 3 Ch. 12')).toBeInTheDocument()
+  expect(await link('漫画 Vol. 3 Ch. 12 Unread')).toBeInTheDocument()
 })
 
 test.each(['', '&view=list'])(
@@ -313,7 +313,7 @@ test('empty library and no search results have different messages', async () => 
   expect(screen.queryByText('This library has no comics yet.')).not.toBeInTheDocument()
   await user.click(screen.getByRole('button', { name: 'Clear search and filter' }))
 
-  await link(/Comic 1$/)
+  await link(/Comic 1 Unread$/)
   expect(screen.getByRole('searchbox')).toHaveValue('')
   expect(screen.getByRole('searchbox')).toHaveFocus()
 })
@@ -322,7 +322,7 @@ test('an offline library says so, and still shows its comics', async () => {
   shelf(many(3), { status: 'offline' })
   renderApp('/libraries/1')
 
-  await link(/Comic 1$/)
+  await link(/Comic 1 Unread$/)
 
   expect(screen.getByText(/This library is offline/)).toBeInTheDocument()
 })
@@ -346,13 +346,13 @@ test('a failure to list the comics is said', async () => {
 test('a scan refreshes what is on screen, at most every 2 s, and moves nothing', async () => {
   const server = shelf(many(2000))
   renderApp('/libraries/1')
-  await link(/Comic 1$/)
+  await link(/Comic 1 Unread$/)
   await waitFor(() => expect(FakeEventSource.open).toHaveLength(1))
   const source = FakeEventSource.open[0]!
   act(() => source.onopen?.())
   await act(() => new Promise((resolve) => setTimeout(resolve, 50)))
   await scrollWindow(20_000)
-  const focused = await link(/Comic 370$/)
+  const focused = await link(/Comic 370 Unread$/)
   act(() => focused.focus())
   await act(() => new Promise((resolve) => setTimeout(resolve, 50)))
   vi.useFakeTimers()
@@ -384,7 +384,7 @@ test('a scan refreshes what is on screen, at most every 2 s, and moves nothing',
 test('another library’s scan refreshes nothing', async () => {
   const server = shelf()
   renderApp('/libraries/1')
-  await link(/Comic 1$/)
+  await link(/Comic 1 Unread$/)
   await waitFor(() => expect(FakeEventSource.open).toHaveLength(1))
   const source = FakeEventSource.open[0]!
 
@@ -399,7 +399,7 @@ test('another library’s scan refreshes nothing', async () => {
 test('the grid stays within the page at a phone’s width', async () => {
   shelf()
   renderApp('/libraries/1')
-  await link(/Comic 1$/)
+  await link(/Comic 1 Unread$/)
 
   setGridWidth(358)
 
@@ -515,7 +515,7 @@ test('a page that could not be fetched can be tried again from where the person 
     return offset && fail ? json({ detail: 'Broken.' }, 500) : json(listed(offset))
   })
   const { user } = renderApp('/libraries/1')
-  await link(/Comic 1$/)
+  await link(/Comic 1 Unread$/)
   await scrollWindow(20_000)
 
   const again = await screen.findByRole('button', { name: 'Try again' })
@@ -569,6 +569,8 @@ test('the series view has one cell for each series, with its counts', async () =
   expect(saga).toHaveAccessibleName('Saga 2 comics 1 unread')
   expect(await link(/No series/)).toHaveAccessibleName('No series 1 comic 1 unread')
   expect(screen.getByRole('grid', { name: 'Series' })).toBeInTheDocument()
+  // It counts what is unread, and has no icon of its own.
+  expect(document.querySelector('.badge')).not.toBeInTheDocument()
   expect(screen.getByText('3 series')).toBeInTheDocument()
   expect(server.asked('/api/series')[0]!.get('library')).toBe('1')
   // The series list has no order or filter of its own.
@@ -584,8 +586,8 @@ test('choosing a series shows its comics, with a way back', async () => {
   await user.click(await link(/Saga/))
 
   await heading('Saga')
-  await link('Saga #2')
-  expect(screen.queryByRole('link', { name: 'Loose' })).not.toBeInTheDocument()
+  await link('Saga #2 Unread')
+  expect(screen.queryByRole('link', { name: /Loose/ })).not.toBeInTheDocument()
   expect(server.asked('/api/comics').at(-1)!.get('series')).toBe('Saga')
   expect(history.location.search).toContain('series=Saga')
   await expectNoViolations()
@@ -621,7 +623,7 @@ test.each([
 test('the view is chosen from the page and kept in the URL', async () => {
   shelf(inSeries())
   const { user, history } = renderApp('/libraries/1')
-  await link('Loose')
+  await link('Loose Unread')
   const view = screen.getByLabelText('View')
 
   await user.selectOptions(view, 'List')
@@ -632,7 +634,7 @@ test('the view is chosen from the page and kept in the URL', async () => {
   await user.selectOptions(view, 'Series')
   await screen.findByRole('grid', { name: 'Series' })
   await user.selectOptions(view, 'Covers')
-  await link('Loose')
+  await link('Loose Unread')
   expect(history.location.search).not.toContain('view')
 })
 
@@ -652,4 +654,82 @@ test('“All series” is big enough to touch', async () => {
   renderApp('/libraries/1?view=series&series=Saga')
 
   expect(await screen.findByRole('link', { name: 'All series' })).toHaveClass('tap')
+})
+
+const atPage = (page: number, status: 'read' | 'in_progress') => ({
+  page,
+  finished: status === 'read',
+  status,
+  status_changed_at: null,
+  last_read_at: '2026-01-01T00:00:00Z',
+})
+
+/** The icon in the corner of a comic's cover, and what its cell says in words under it. */
+async function badged(changes: Parameters<typeof comic>[0]) {
+  shelf([comic({ id: 1, ...changes })])
+  renderApp('/libraries/1')
+  const cell = await link(/Comic 1/)
+  return {
+    cell,
+    badge: cell.querySelector<HTMLElement>('.badge')!,
+    under: [...cell.querySelectorAll('.cell-status')].map((line) => line.textContent),
+  }
+}
+
+test('an unread comic has its icon, which says so', async () => {
+  const { cell, badge, under } = await badged({})
+
+  expect(badge).toHaveAttribute('data-status', 'unread')
+  expect(badge).toHaveAttribute('title', 'Unread')
+  expect(badge).toHaveTextContent('Unread')
+  expect(cell).toHaveAccessibleName('Comic 1 Unread')
+  expect(under).toEqual([])
+  await expectNoViolations()
+})
+
+test.each([
+  [1, 'Read once'],
+  [3, 'Read 3 times'],
+  [120, 'Read 120 times'],
+])('a comic read %i times has a tick and the number, and no word under it', async (count, words) => {
+  const { cell, badge, under } = await badged({
+    read_count: count,
+    progress: atPage(19, 'read'),
+  })
+
+  expect(badge).toHaveAttribute('data-status', 'read')
+  expect(badge).toHaveAttribute('title', words)
+  expect(badge.querySelector('[aria-hidden="true"]:not(svg)')).toHaveTextContent(String(count))
+  expect(cell).toHaveAccessibleName(`Comic 1 ${words}`)
+  expect(under).toEqual([])
+})
+
+test.each([
+  [4, 0.25],
+  [0, 0.1],
+  [19, 0.9],
+])('a comic at page %i has a ring filled to %f, and keeps its page under it', async (page, part) => {
+  const { cell, badge, under } = await badged({
+    read_count: 2,
+    progress: atPage(page, 'in_progress'),
+  })
+
+  expect(badge).toHaveAttribute('data-status', 'in_progress')
+  expect(badge.querySelector('.arc')).toHaveAttribute('stroke-dasharray', `${part * 100} 100`)
+  // Read before, and being read again: no number.
+  expect(badge).toHaveTextContent(/^$/)
+  expect(badge).toHaveAttribute('title', `Page ${page + 1} of 20`)
+  expect(under).toEqual([`Page ${page + 1} of 20`])
+  // Heard once.
+  expect(cell).toHaveAccessibleName(`Comic 1 Page ${page + 1} of 20`)
+})
+
+test('a missing comic keeps its words, and says how far it was read', async () => {
+  const { cell, under } = await badged({
+    file_status: 'missing',
+    progress: atPage(4, 'in_progress'),
+  })
+
+  expect(under).toEqual(['Missing: its file is gone'])
+  expect(cell).toHaveAccessibleName('Comic 1 Missing: its file is gone Page 5 of 20')
 })

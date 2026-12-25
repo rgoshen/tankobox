@@ -1,5 +1,61 @@
 # Summary
 
+## [2026-12-23 21:12] Commit Summary
+
+**Change Type:** Docs
+**Scope:** docs
+
+**Summary:**
+New pictures of the covers, the list and a comic's page, with invented comics.
+
+**Rationale:**
+The old ones showed the word Read under covers and a list without headers.
+
+**References:**
+- TODO.md: Status on the covers
+
+## [2026-12-23 21:12] Commit Summary
+
+**Change Type:** Feature
+**Scope:** e2e
+
+**Summary:**
+All three icons, at a wide and a phone width, in a set of four-page comics.
+
+**Rationale:**
+Only a browser that draws shows where the icon sits.
+
+**References:**
+- TODO.md: Status on the covers
+
+## [2026-12-23 21:12] Commit Summary
+
+**Change Type:** Feature
+**Scope:** web
+
+**Summary:**
+An icon in the cover's corner says unread, how far read, or read and how often. The word Read under the cover goes; the page reached stays.
+
+**Rationale:**
+The owner asked for it. The three shapes differ, so nothing rests on colour, and a screen reader hears each status once.
+
+**References:**
+- TODO.md: Status on the covers
+
+## [2026-12-23 21:01] Commit Summary
+
+**Change Type:** Feature
+**Scope:** browse
+
+**Summary:**
+A listed comic carries its read count.
+
+**Rationale:**
+Covers show it. One grouped query for the whole page of comics, so the number of queries stays fixed.
+
+**References:**
+- TODO.md: The list as a table
+
 ## [2026-12-25 12:05] Commit Summary
 
 **Change Type:** Fix

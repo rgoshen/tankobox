@@ -22,6 +22,8 @@ class ListedComic:
     library_type: LibraryType
     progress: ProgressRecord | None
     added_at: datetime
+    # How many times it was finished.
+    read_count: int
     # Those of the asked-for fields that it has.
     fields: Mapping[str, str]
 
