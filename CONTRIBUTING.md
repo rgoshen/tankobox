@@ -74,12 +74,126 @@ On Linux, add `--with-deps` to the first command.
 
 ## How to work
 
-- Branch from `develop`: `feature/`, `bugfix/` or `spike/`. Nothing is committed straight to `main` or `develop`.
+- Branch from `develop`: `feature/`, `bugfix/` or `spike/`. A release and an urgent fix have branches of their own: see [Make a release](#make-a-release). Nothing is committed straight to `main` or `develop`.
 - Write the failing test first. A bug gets a test that shows it before the fix.
 - Keep commits and pull requests small. Use [Conventional Commits](https://www.conventionalcommits.org/), with no co-author or AI-generation lines.
 - Add an entry at the top of `SUMMARY.md` with every commit.
+- A pull request that changes something for people who run Tankobox adds a line under **Unreleased** in `CHANGELOG.md`, in words for them.
 - A database change is a new migration (`uv run alembic revision -m "..."`), with `infrastructure/tables.py` to match.
 - Web dependencies must be at least a week old and run no install script.
+
+## Make a release
+
+The version is one number, `MAJOR.MINOR.PATCH`. Tankobox is an app, so choose by what a release asks of the people who run it:
+
+- **MAJOR:** they must act, for example change a setting or move folders by hand.
+- **MINOR:** there are new things.
+- **PATCH:** there are only fixes.
+
+Before 1.0.0, a MINOR release may also need action, and the changelog says so. A release that upgrades the database says so in the changelog, as there is no way back without a backup.
+
+In the commands below, put the new number in place of `X.Y.Z`.
+
+**The first release, 0.1.0, differs in three ways:**
+
+- The number is already in place, so leave out steps 2 and 3.
+- In step 4, move anything under **Unreleased** into the section for 0.1.0, and replace the word after that section's heading with the date.
+- Before step 5, change the README, which sends people to `develop`: the first sentence and the `git clone` command in **Install**, and the last sentence of **Update**. Also say there that a copy cloned from `develop` needs `git switch main` once.
+
+**An urgent fix to a release** starts from `main` instead of `develop`. In step 1, use `main` in place of `develop` and `hotfix/X.Y.Z` in place of `release/X.Y.Z`, and make the fix there. Then follow the other steps with that branch name.
+
+1. Branch from `develop`:
+
+   ```bash
+   git switch develop
+   ```
+
+   ```bash
+   git pull --ff-only
+   ```
+
+   ```bash
+   git switch -c release/X.Y.Z
+   ```
+
+2. Set the version in `pyproject.toml` and `uv.lock`:
+
+   ```bash
+   uv version X.Y.Z --no-sync
+   ```
+
+3. In the `Dockerfile`, set the default of `ARG VERSION` to the same number.
+4. In `CHANGELOG.md`, rename **Unreleased** to `## [X.Y.Z] - YYYY-MM-DD`, with today's date, and add an empty `## [Unreleased]` above it.
+5. Run the [checks](#checks), then add the entry to `SUMMARY.md`.
+6. Commit, push and open a pull request to `main`:
+
+   ```bash
+   git commit -am "chore: release X.Y.Z"
+   ```
+
+   ```bash
+   git push -u origin release/X.Y.Z
+   ```
+
+   ```bash
+   gh pr create --base main --title "chore: release X.Y.Z" --body "Release X.Y.Z. See CHANGELOG.md."
+   ```
+
+7. Merge it with **Create a merge commit**, not by squashing or rebasing, or `main` and `develop` no longer share their history. Then tag the merge on `main`:
+
+   ```bash
+   git switch main
+   ```
+
+   ```bash
+   git pull --ff-only
+   ```
+
+   ```bash
+   git tag -a vX.Y.Z -m "Tankobox X.Y.Z"
+   ```
+
+   ```bash
+   git push origin vX.Y.Z
+   ```
+
+8. Publish the release on GitHub, with that version's part of the changelog as its notes:
+
+   ```bash
+   awk '/^## /{found = index($0, "## [X.Y.Z]") == 1; next} found' CHANGELOG.md > /tmp/tankobox-notes.md
+   ```
+
+   ```bash
+   gh release create vX.Y.Z --verify-tag --title "X.Y.Z" --notes-file /tmp/tankobox-notes.md
+   ```
+
+9. Bring `main` back into `develop`, from a branch of its own, as `SUMMARY.md` and `CHANGELOG.md` may conflict with newer work:
+
+   ```bash
+   git switch develop
+   ```
+
+   ```bash
+   git pull --ff-only
+   ```
+
+   ```bash
+   git switch -c bugfix/merge-X.Y.Z
+   ```
+
+   ```bash
+   git merge --no-ff main
+   ```
+
+   If it stops at a conflict, keep both sides, with the newest on top, and run `git commit -a`. Push the branch, open a pull request to `develop`, and merge that with a merge commit too:
+
+   ```bash
+   git push -u origin bugfix/merge-X.Y.Z
+   ```
+
+   ```bash
+   gh pr create --base develop --title "chore: merge release X.Y.Z back to develop" --body "Brings the release back to develop."
+   ```
 
 ## Never commit
 

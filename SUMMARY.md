@@ -1,5 +1,19 @@
 # Summary
 
+## [2026-12-25 13:54] Commit Summary
+
+**Change Type:** Docs
+**Scope:** releases
+
+**Summary:**
+`CHANGELOG.md` for people who run Tankobox, with what 0.1.0 does, the steps of a release in `CONTRIBUTING.md`, and in the README where to see the version. A test checks that the changelog has a section for the current version, after an Unreleased one.
+
+**Rationale:**
+The changelog is written by hand, in words for the people running the app, so each pull request that changes something for them adds its line. The release steps go through pull requests, into `main` and back into `develop`, as nothing is committed to either directly.
+
+**References:**
+- TODO.md: Version numbers and releases
+
 ## [2026-12-25 13:50] Commit Summary
 
 **Change Type:** Refactor

@@ -14,8 +14,9 @@ Each plan task lists its files, interfaces, decisions and first failing tests. R
 ## Repository
 
 - GitHub: `rgoshen/tankobox`, currently **public** with no licence. Never commit keys, sign-in details, comic files, or titles and paths from Rick's own library. Spike findings report counts and sizes only.
-- GitFlow: `main` is protected by convention, `develop` is the integration branch, and work happens on `feature/`, `bugfix/` or `spike/` branches.
+- GitFlow: `main` is protected by a ruleset (a pull request and nine CI checks), `develop` is the integration branch, and work happens on `feature/`, `bugfix/` or `spike/` branches. Releases use `release/` and urgent fixes `hotfix/`.
 - Conventional Commits, with no co-author or AI-generation lines. Prepend an entry to `SUMMARY.md` before every commit.
+- A change that people running Tankobox would notice adds a line under Unreleased in `CHANGELOG.md`. Releases follow "Make a release" in `CONTRIBUTING.md`.
 - Commit locally. Push or open a pull request only when Rick says so.
 - `data/` is ignored by git and private. It holds Rick's sample comics (`data/tankobox-samples`: never change them or print their names) and the script and images used to make RAR test files (`data/tankobox-rar-kit`). `tests/data/` is different: it is committed and holds only generated files.
 

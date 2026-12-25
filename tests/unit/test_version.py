@@ -28,3 +28,12 @@ def test_an_image_built_without_a_version_is_labelled_with_it() -> None:
 
 def test_the_web_app_has_no_version_of_its_own() -> None:
     assert "version" not in json.loads((ROOT / "web" / "package.json").read_text())
+
+
+def test_the_changelog_has_this_version_and_room_for_what_comes_next() -> None:
+    changelog = (ROOT / "CHANGELOG.md").read_text()
+
+    sections = re.findall(r"^## \[(.+?)\]", changelog, re.MULTILINE)
+
+    assert VERSION in sections
+    assert "Unreleased" in sections[: sections.index(VERSION)]

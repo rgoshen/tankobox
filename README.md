@@ -172,7 +172,9 @@ If you have already tried several wrong passwords, even the new one is refused f
 
 ## Update
 
-[Back up](#back-up-and-restore) first. A new version may upgrade the database when it starts, and an older version can't use it afterwards. Also write down the version you have, which this prints:
+The foot of the home page shows the version you are running. [CHANGELOG.md](CHANGELOG.md) says what changed in each version.
+
+[Back up](#back-up-and-restore) first. A new version may upgrade the database when it starts, and an older version can't use it afterwards. Also write down exactly what you have, which this prints:
 
 ```bash
 git rev-parse HEAD
@@ -187,13 +189,13 @@ docker compose up -d --build
 
 If `compose.example.yml` changed, compare it with your `compose.yml`.
 
-If the new version is no good, go back with the backup you made just before. Put what `git rev-parse HEAD` printed in place of `VERSION`:
+If the new version is no good, go back with the backup you made just before. Put what `git rev-parse HEAD` printed in place of `COMMIT`:
 
 ```bash
 docker compose down
 mv config config.bad
 tar -xzf tankobox-backup.tar.gz
-git checkout VERSION
+git checkout COMMIT
 docker compose up -d --build
 ```
 
