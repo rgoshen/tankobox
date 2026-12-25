@@ -13,6 +13,7 @@ from tankobox.application.ports.unit_of_work import (
 )
 from tankobox.infrastructure.db import is_locked, write_transaction
 from tankobox.infrastructure.job_repository import SqliteJobItems, SqliteJobs, SqliteWorker
+from tankobox.infrastructure.library_repository import SqliteLibraries
 from tankobox.infrastructure.login_repositories import (
     SqliteAdmins,
     SqliteLoginSessions,
@@ -30,6 +31,7 @@ class SqliteRepositories:
         self.jobs = SqliteJobs(session)
         self.job_items = SqliteJobItems(session)
         self.worker = SqliteWorker(session)
+        self.libraries = SqliteLibraries(session)
 
 
 @contextmanager

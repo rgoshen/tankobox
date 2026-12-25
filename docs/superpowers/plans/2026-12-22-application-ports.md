@@ -39,5 +39,5 @@
 
 - There is one real implementation, so this adds a layer without adding a database choice. It buys use cases that can be tested alone, and one place for SQL.
 - Search relies on SQLite's full-text index. The interface hides that, but another database would still need its own version of it.
-- In-memory versions can drift from SQLite. The shared contract tests limit that. They can't show locking behaviour, so races are tested on SQLite only.
+- In-memory versions can drift from SQLite. The shared contract tests limit that. They can't show waiting or races, so those are tested on SQLite only.
 - Pillow stays out of `application` too: drawing moves to `infrastructure` in phase 5.

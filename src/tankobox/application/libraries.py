@@ -14,14 +14,13 @@ from sqlalchemy.orm import Session, sessionmaker
 
 from tankobox.application.jobs import JobQueue, Lane, cancel_library_jobs
 from tankobox.domain.comic import FileStatus, LibraryStatus, LibraryType
+from tankobox.domain.names import is_ignored, is_utf8
 from tankobox.infrastructure.db import write_transaction
 from tankobox.infrastructure.safe_path import PathOutsideRoot, resolve_inside
 from tankobox.infrastructure.storage import (
     LocalStorage,
     StorageStatus,
     StorageUnavailable,
-    is_ignored,
-    is_utf8,
     storage_for,
 )
 from tankobox.infrastructure.tables import Comic, Library

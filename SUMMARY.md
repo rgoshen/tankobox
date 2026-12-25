@@ -2,6 +2,51 @@
 
 ## [2026-12-25 00:13] Commit Summary
 
+**Change Type:** Fix
+**Scope:** in-memory unit of work
+
+**Summary:**
+An in-memory library keeps its status, and a shared contract case lists an offline one.
+
+**Rationale:**
+The two versions must answer alike for the same state.
+
+**Bug Fix Context (if applicable):**
+The in-memory version always said online.
+
+**References:**
+- TODO.md: Review comments on the pull requests
+
+## [2026-12-22 22:59] Commit Summary
+
+**Change Type:** Refactor
+**Scope:** application ports, infrastructure
+
+**Summary:**
+The library ports (`application/ports/libraries.py` and `folders.py`) with the SQLite repository, an in-memory one and contract tests run against both. The rules for hidden and unstorable names move to `domain/names.py`, and `WriteAccess` to the ports. `storage_for` asks only for a record's location and root path. The libraries use case does not use the ports yet.
+
+**Rationale:**
+The use case can't build a storage itself, so it needs a small port for folders that stays after the last phase. Moving the `Storage` protocol now would have brought `ComicSource` with it. Conditional writes (approving, removing) are one repository method each.
+
+**References:**
+- TODO.md: Refactor, application ports, phase 3
+
+## [2026-12-22 22:55] Commit Summary
+
+**Change Type:** Fix
+**Scope:** tests, docs
+
+**Summary:**
+The in-memory `record` refuses an unknown job, and `requeue_stale` and `give_up_stale` ignore one, as SQLite does; a contract test pins both. The test of a reader that stops reading waits for its place to be given up instead of expecting it at once. The plan says in-memory versions can't show waiting or races, as the ADR does.
+
+**Rationale:**
+Left over from the review of phase 2.
+
+**References:**
+- TODO.md: Refactor, application ports, phase 3
+
+## [2026-12-25 00:13] Commit Summary
+
 **Change Type:** Docs
 **Scope:** plan, job queue
 

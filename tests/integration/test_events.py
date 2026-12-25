@@ -473,6 +473,9 @@ def test_the_connection_of_a_reader_that_stops_reading_is_closed(
             while server.server_state.connections and time.monotonic() < until:
                 time.sleep(0.05)
             assert not server.server_state.connections
+            # The stream gives up its place just after.
+            while app.state.events.listeners and time.monotonic() < until:
+                time.sleep(0.01)
             assert app.state.events.listeners == 0
     finally:
         app.state.events.stop()

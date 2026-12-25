@@ -11,6 +11,7 @@ from dataclasses import dataclass, field, replace
 from datetime import datetime
 from typing import Any
 
+from tankobox.application.ports.folders import LibraryLocation, WriteAccess
 from tankobox.application.ports.jobs import (
     NOT_STARTED,
     RETRYABLE,
@@ -23,8 +24,15 @@ from tankobox.application.ports.jobs import (
     NewJob,
     StaleJob,
 )
+from tankobox.application.ports.libraries import (
+    LibraryInfo,
+    LibraryRepositories,
+    LocalLibrary,
+    NewLibrary,
+)
 from tankobox.application.ports.login import LoginRepositories, SessionRecord
 from tankobox.application.ports.unit_of_work import DatabaseBusy, UnitOfWork
+from tankobox.domain.comic import FileStatus, LibraryStatus, LibraryType
 
 
 @dataclass(frozen=True)
@@ -35,6 +43,18 @@ class _Job:
     dedupe_key: str | None
     created_at: datetime
     heard_at: datetime | None = None
+
+
+@dataclass
+class _Library:
+    """A library, and what a scan keeps about it. Tests set the latter, as scans are not here."""
+
+    new: NewLibrary
+    status: LibraryStatus = LibraryStatus.ONLINE
+    comics: list[FileStatus] = field(default_factory=list)
+    pending_missing: int = 0
+    waiting_ids: list[int] = field(default_factory=list)
+    approved_ids: list[int] = field(default_factory=list)
 
 
 @dataclass
@@ -49,8 +69,9 @@ class _Data:
     # Each job's failed items and their reasons, in the order reported.
     job_items: dict[int, dict[str, str]] = field(default_factory=dict)
     last_beat: datetime | None = None
-    # The ids of the libraries. They are not behind the ports yet, so tests add them here.
-    libraries: set[int] = field(default_factory=set)
+    # By id, in the order added.
+    libraries: dict[int, _Library] = field(default_factory=dict)
+    last_library_id: int = 0
 
 
 class _Transaction:
@@ -339,10 +360,12 @@ class _Jobs:
         return stale
 
     def requeue_stale(self, job_id: int) -> None:
-        self._set(job_id, state=JobState.QUEUED, done=0, total=0, message="")
+        if self.find(job_id) is not None:
+            self._set(job_id, state=JobState.QUEUED, done=0, total=0, message="")
 
     def give_up_stale(self, job_id: int, message: str) -> None:
-        self._set(job_id, state=JobState.FAILED, message=message)
+        if self.find(job_id) is not None:
+            self._set(job_id, state=JobState.FAILED, message=message)
 
 
 class _JobItems:
@@ -383,6 +406,78 @@ class _Worker:
         return self._transaction.look().last_beat
 
 
+class _Libraries:
+    def __init__(self, transaction: _Transaction) -> None:
+        self._transaction = transaction
+
+    def all(self) -> list[LibraryInfo]:
+        return [self._info(library_id) for library_id in self._transaction.look().libraries]
+
+    def find(self, library_id: int) -> LibraryInfo | None:
+        known = library_id in self._transaction.look().libraries
+        return self._info(library_id) if known else None
+
+    def _info(self, library_id: int) -> LibraryInfo:
+        library = self._transaction.look().libraries[library_id]
+        new = library.new
+        return LibraryInfo(
+            library_id,
+            new.name,
+            new.type,
+            new.root_path,
+            library.status,
+            new.writable,
+            new.writable_reason,
+            sum(status is not FileStatus.MISSING for status in library.comics),
+            library.pending_missing,
+        )
+
+    def location(self, library_id: int) -> LibraryLocation | None:
+        library = self._transaction.look().libraries.get(library_id)
+        return None if library is None else LibraryLocation("local", library.new.root_path)
+
+    def local(self) -> list[LocalLibrary]:
+        libraries = self._transaction.look().libraries.values()
+        return [LocalLibrary(library.new.name, library.new.root_path) for library in libraries]
+
+    def add(self, library: NewLibrary) -> int:
+        data = self._transaction.change()
+        data.last_library_id += 1
+        data.libraries[data.last_library_id] = _Library(library)
+        return data.last_library_id
+
+    def _changing(self, library_id: int) -> _Library | None:
+        return self._transaction.change().libraries.get(library_id)
+
+    def change(self, library_id: int, name: str | None, type: LibraryType | None) -> bool:
+        library = self._changing(library_id)
+        if library is None:
+            return False
+        new = library.new
+        library.new = replace(new, name=name or new.name, type=type or new.type)
+        return True
+
+    def record_access(self, library_id: int, access: WriteAccess | None) -> bool:
+        library = self._changing(library_id)
+        if library is None:
+            return False
+        if access is not None:
+            library.new = replace(
+                library.new, writable=access.writable, writable_reason=access.reason
+            )
+        return True
+
+    def approve_waiting(self, library_id: int) -> bool:
+        library = self._changing(library_id)
+        if library is None or not library.pending_missing:
+            return False
+        library.approved_ids = list(library.waiting_ids)
+        return True
+
+    def remove(self, library_id: int) -> bool:
+        return self._transaction.change().libraries.pop(library_id, None) is not None
+
+
 class _Repositories:
     def __init__(self, transaction: _Transaction) -> None:
         self.admins = _Admins(transaction)
@@ -391,6 +486,7 @@ class _Repositories:
         self.jobs = _Jobs(transaction)
         self.job_items = _JobItems(transaction)
         self.worker = _Worker(transaction)
+        self.libraries = _Libraries(transaction)
 
 
 class MemoryUnitOfWork:
@@ -446,4 +542,8 @@ def _checked_against_the_login_port(uow: MemoryUnitOfWork) -> UnitOfWork[LoginRe
 
 
 def _checked_against_the_job_port(uow: MemoryUnitOfWork) -> UnitOfWork[JobRepositories]:
+    return uow
+
+
+def _checked_against_the_library_port(uow: MemoryUnitOfWork) -> UnitOfWork[LibraryRepositories]:
     return uow
