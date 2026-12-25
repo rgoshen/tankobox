@@ -1,5 +1,22 @@
 # Summary
 
+## [2026-12-25 01:32] Commit Summary
+
+**Change Type:** Fix
+**Scope:** web reader
+
+**Summary:**
+A change of fit, zoom or window keeps the middle of what was being read in sight, and a side left where such a change clamped it is not taken for where the person moved.
+
+**Rationale:**
+The place is kept as shares of what is drawn, so it survives a trip through sizes with no room for it.
+
+**Bug Fix Context (if applicable):**
+The scroll position was left alone while the page changed size under it.
+
+**References:**
+- TODO.md: Review comments on the pull requests
+
 ## [2026-12-23 03:46] Commit Summary
 
 **Change Type:** Feature

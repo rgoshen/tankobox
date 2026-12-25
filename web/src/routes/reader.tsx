@@ -6,6 +6,7 @@ import {
   type MouseEvent,
   type ReactNode,
   useEffect,
+  useLayoutEffect,
   useRef,
   useState,
   useSyncExternalStore,
@@ -125,6 +126,37 @@ const pinchListener = (changed: () => void) => {
 /** Whether the browser's own pinch has zoomed the page, which is then its to move about. */
 const usePinched = () =>
   useSyncExternalStore(pinchListener, () => (window.visualViewport?.scale ?? 1) > 1.01)
+
+/** Where the middle of the window is, as shares of what is drawn. None on a side where the
+ * page is at its start. */
+interface Held {
+  x?: number
+  y?: number
+  /** Where a change of size last put the page, which may be short of where it was. */
+  put?: { left: number; top: number }
+}
+
+/** Notes where the person has moved the page to. A side with nowhere to move, or where it is as
+ * a change of size left it, keeps what it had. */
+function keep(stage: HTMLElement, held: Held, rtl: boolean): void {
+  const { scrollLeft, scrollTop, scrollWidth, scrollHeight, clientWidth, clientHeight } = stage
+  const { put } = held
+  if (scrollWidth > clientWidth + 1 && !(put && Math.abs(scrollLeft - put.left) < 1)) {
+    const atStart = rtl ? scrollLeft >= scrollWidth - clientWidth - 1 : scrollLeft <= 1
+    held.x = atStart ? undefined : (scrollLeft + clientWidth / 2) / scrollWidth
+  }
+  if (scrollHeight > clientHeight + 1 && !(put && Math.abs(scrollTop - put.top) < 1)) {
+    held.y = scrollTop <= 1 ? undefined : (scrollTop + clientHeight / 2) / scrollHeight
+  }
+}
+
+function restore(stage: HTMLElement, held: Held, rtl: boolean): void {
+  const { x, y } = held
+  if (x !== undefined) stage.scrollLeft = x * stage.scrollWidth - stage.clientWidth / 2
+  else stage.scrollLeft = rtl ? stage.scrollWidth : 0
+  stage.scrollTop = y === undefined ? 0 : y * stage.scrollHeight - stage.clientHeight / 2
+  held.put = { left: stage.scrollLeft, top: stage.scrollTop }
+}
 
 /** The size of what the pages are drawn on. */
 function useStageSize(stage: React.RefObject<HTMLDivElement | null>) {
@@ -254,10 +286,20 @@ function Book({ comic, library }: { comic: Comic; library: Library | undefined }
 
   // A new page starts at its top, on the side it is read from.
   const first = shown[0]?.index
+  const held = useRef<Held>({})
   useEffect(() => {
     const element = stage.current!
+    held.current = {}
     element.scrollTo(direction === 'rtl' ? element.scrollWidth : 0, 0)
   }, [first, direction])
+  // A change of fit, zoom or window keeps what was being read in sight.
+  const drawnWidth = shownSizes.reduce((sum, size) => sum + size.width, 0)
+  const drawnHeight = shownSizes[0]?.height ?? 0
+  useLayoutEffect(() => {
+    restore(stage.current!, held.current, direction === 'rtl')
+    // Only a new size moves anything: a new direction is for the effect above.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [drawnWidth, drawnHeight])
 
   useEffect(() => stage.current!.focus({ preventScroll: true }), [])
 
@@ -405,6 +447,7 @@ function Book({ comic, library }: { comic: Comic; library: Library | undefined }
         // What a finger does here: see styles.css.
         data-touch={pinched ? 'browser' : wider ? 'pan' : 'turn'}
         data-grab={wider || taller || undefined}
+        onScroll={(event) => keep(event.currentTarget, held.current, direction === 'rtl')}
         {...gestures}
       >
         {shown.length === 0 && <p className="loading">{strings.loading}</p>}

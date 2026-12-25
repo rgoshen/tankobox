@@ -996,3 +996,79 @@ test('a click on a control leaves the focus on the page, so the control can go',
   expect(stage()).toHaveFocus()
   await showing('Page 2 of 24')
 })
+
+/** Gives the stage the size of the window, and what is in it a place to be scrolled to. */
+function laidOut() {
+  const element = stage()
+  const wide = () => Math.max(1024, parseFloat(element.querySelector('img')!.style.width))
+  const tall = () => Math.max(768, parseFloat(element.querySelector('img')!.style.height))
+  const at = { left: 0, top: 0 }
+  const within = (to: number, most: number) => Math.max(0, Math.min(to, most))
+  Object.defineProperties(element, {
+    clientWidth: { get: () => 1024 },
+    clientHeight: { get: () => 768 },
+    scrollWidth: { get: wide },
+    scrollHeight: { get: tall },
+    scrollLeft: {
+      get: () => within(at.left, wide() - 1024),
+      set: (to: number) => void (at.left = within(to, wide() - 1024)),
+    },
+    scrollTop: {
+      get: () => within(at.top, tall() - 768),
+      set: (to: number) => void (at.top = within(to, tall() - 768)),
+    },
+  })
+  const move = (left: number, top: number) => {
+    element.scrollLeft = left
+    element.scrollTop = top
+    fireEvent.scroll(element)
+  }
+  /** The middle of the window, as shares of what is in it. */
+  const middle = () => [
+    (element.scrollLeft + 512) / wide(),
+    (element.scrollTop + 384) / tall(),
+  ]
+  return { move, middle, element }
+}
+
+test('zooming out and in again, and stepping the zoom, keep the region being read', async () => {
+  const { user } = await open()
+  const { move, middle, element } = laidOut()
+  const step = async (name: string) => {
+    await user.click(button(name))
+    // As a browser does, once it has clamped what no longer fits.
+    fireEvent.scroll(element)
+  }
+  for (let n = 0; n < 10; n++) await step('Zoom in')
+  expect(screen.getByTestId('zoom')).toHaveTextContent('400%')
+  move(500, 1200)
+  const [x, y] = middle()
+
+  await step('Zoom out')
+  expect(middle()[0]).toBeCloseTo(x!, 2)
+  expect(middle()[1]).toBeCloseTo(y!, 2)
+
+  await step('Zoom in')
+  await step('Fit page')
+  expect([element.scrollLeft, element.scrollTop]).toEqual([0, 0])
+  await step('Zoom in')
+  while (screen.getByTestId('zoom').textContent !== '400%') await step('Zoom in')
+
+  expect(middle()[0]).toBeCloseTo(x!, 2)
+  expect(middle()[1]).toBeCloseTo(y!, 2)
+})
+
+test.each([
+  ['comics', 'left'],
+  ['manga', 'right'],
+] as const)('a page not moved about stays at its start when zoomed (%s)', async (type, side) => {
+  const { user } = await open({ type })
+  const { element } = laidOut()
+
+  for (let n = 0; n < 6; n++) await user.click(button('Zoom in'))
+
+  const most = element.scrollWidth - 1024
+  expect(most).toBeGreaterThan(0)
+  expect(element.scrollLeft).toBe(side === 'left' ? 0 : most)
+  expect(element.scrollTop).toBe(0)
+})
