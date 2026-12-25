@@ -91,7 +91,7 @@ const cover = (id: number | null, fingerprint: string | null) =>
   id === null || fingerprint === null ? null : `/api/comics/${id}/cover?v=${fingerprint}`
 
 function itemOf(comic: ComicItem, manga: boolean): ListItem {
-  const { title, detail, series } = names(comic, manga)
+  const { title, detail, series, numbering } = names(comic, manga)
   const problem =
     comic.file_status === 'missing'
       ? browse.missing
@@ -124,6 +124,7 @@ function itemOf(comic: ComicItem, manga: boolean): ListItem {
     title,
     detail,
     series,
+    numbering,
     pages: comic.page_count === null ? undefined : browse.pages(comic.page_count),
     status: problem ?? at,
     badge,

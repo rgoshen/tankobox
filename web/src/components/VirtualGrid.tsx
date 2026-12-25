@@ -43,7 +43,7 @@ export interface Table<T> {
   cells: (
     item: T | undefined,
     index: number,
-    link: (content: ReactNode, describedBy?: string) => ReactNode,
+    link: (content: ReactNode, describedBy?: string, hover?: string) => ReactNode,
     open: (event: MouseEvent) => void,
   ) => ReactNode
 }
@@ -295,7 +295,7 @@ export function VirtualGrid<T extends { href: string }>(props: GridProps<T>) {
     else onOpen(index)
   }
 
-  const link = (index: number, content: ReactNode, describedBy?: string) => {
+  const link = (index: number, content: ReactNode, describedBy?: string, hover?: string) => {
     const item = getItem(index)
     return (
       // The same element before and after the item arrives, so it keeps focus.
@@ -303,6 +303,7 @@ export function VirtualGrid<T extends { href: string }>(props: GridProps<T>) {
         href={item?.href}
         tabIndex={index === active ? 0 : -1}
         aria-describedby={describedBy}
+        title={hover}
         onFocus={() => setChosen(index)}
         onClick={(event) => onClick(event, index)}
       >
@@ -328,7 +329,7 @@ export function VirtualGrid<T extends { href: string }>(props: GridProps<T>) {
         ? table.cells(
             getItem(row),
             row,
-            (content, describedBy) => link(row, content, describedBy),
+            (content, describedBy, hover) => link(row, content, describedBy, hover),
             (event) => open(event, row),
           )
         : Array.from({ length: Math.min(columns, total - row * columns) }, (_, column) => {

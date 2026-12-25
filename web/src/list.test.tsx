@@ -113,9 +113,35 @@ test('the title and the series are told apart, however a comic is named', async 
   expect(cells(/Alone/).slice(0, 2)).toEqual(['Alone', '–No series'])
   expect(cells(/loose/).slice(0, 2)).toEqual(['loose.cbz', '–No series'])
   expect(screen.getByRole('link', { name: 'The Siege' })).toBeVisible()
-  // Each is whole where it may be cut short.
+  // Each is whole where it may be cut short: the title's own span says it, and the link, which
+  // is under the pointer elsewhere in the row, says the series too.
   expect(screen.getByText('The Siege')).toHaveAttribute('title', 'The Siege')
-  expect(screen.getByText('Saga Vol. 2 #7')).toHaveAttribute('title', 'Saga Vol. 2 #7')
+  expect(screen.getByRole('link', { name: 'The Siege' })).toHaveAttribute(
+    'title',
+    'The Siege\nSaga Vol. 2 #7',
+  )
+  await expectNoViolations()
+})
+
+test('a volume and number stay apart from the name, so that only the name is cut', async () => {
+  const server = new Server()
+  server.libraries = [library({ comic_count: 2 })]
+  server.comics = [
+    comic({ id: 1, title: 'The Siege', series: 'Saga', volume: '2', number: '7' }),
+    comic({ id: 2, title: null, series: 'Saga', volume: '2', number: '8' }),
+  ]
+  renderApp('/libraries/1?view=list')
+  await screen.findByRole('link', { name: 'Saga Vol. 2 #8' })
+
+  const parts = (cell: Element) =>
+    ['.name-cut', '.name-keep'].map((part) => cell.querySelector(part)?.textContent)
+  const cell = (title: RegExp, n: number) =>
+    row(title).querySelectorAll('[role="gridcell"]')[n]!
+  expect(parts(cell(/#8/, 0))).toEqual(['Saga', 'Vol. 2 #8'])
+  expect(parts(cell(/Siege/, 1))).toEqual(['Saga', 'Vol. 2 #7'])
+  // Under the title, on two lines.
+  setGridWidth(358)
+  expect(parts(row(/Siege/))).toEqual(['Saga', 'Vol. 2 #7'])
   await expectNoViolations()
 })
 
@@ -158,7 +184,7 @@ test.each([
   setGridWidth(width)
 
   expect(cells(/Comic 1/).slice(0, expected.length)).toEqual(expected)
-  expect(within(row(/Comic 1/) as HTMLElement).getAllByText('Saga #1')).toHaveLength(1)
+  expect(row(/Comic 1/).textContent.split('Saga #1')).toHaveLength(2)
 })
 
 test('on two lines a series that the title says is heard, not seen again', async () => {
@@ -170,7 +196,8 @@ test('on two lines a series that the title says is heard, not seen again', async
 
   setGridWidth(358)
 
-  const series = within(row(/Saga #8/) as HTMLElement).getByText('Saga')
+  const series = row(/Saga #8/).querySelector('.cell-series > span')!
+  expect(series).toHaveTextContent('Saga')
   expect(series).toHaveClass('visually-hidden')
 })
 
@@ -246,8 +273,6 @@ test('the arrows move between comics, and leave the headers be', async () => {
 test.each([
   ['date', 'time', {}, false],
   ['date', 'time', { ctrlKey: true }, true],
-  ['series', '.cell-series [title]', {}, false],
-  ['series', '.cell-series [title]', { ctrlKey: true }, true],
 ])('a press on a %s opens its comic (%s, %o)', async (_, part, keys, elsewhere) => {
   const opened = vi.spyOn(window, 'open').mockImplementation(() => null)
   const { history } = shelf()

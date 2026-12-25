@@ -172,7 +172,9 @@ const indicators = (page: Page) =>
           triangle.dataset.way,
           paint.stroke === text ? 'edged' : paint.stroke,
           paint.fill === 'none' ? 'hollow' : paint.fill === text ? 'solid' : paint.fill,
-          triangle.getBoundingClientRect().width >= 7 ? 'seen' : 'small',
+          triangle.getBoundingClientRect().width >= (paint.fill === 'none' ? 7 : 8.5)
+            ? 'seen'
+            : 'small',
         ].join(' ')
       }),
     })),
@@ -336,5 +338,91 @@ test.describe('where dates are long', () => {
       }
     }
   })
+  }
+})
+
+/** What is under the pointer in the middle of an element: the link it is part of, and the text
+ * shown on hover, which is that of the nearest element that has one. */
+const under = (page: Page, selector: string) =>
+  page.locator(selector).first().evaluate((element) => {
+    // Only what is in the window can be pointed at.
+    element.scrollIntoView({ block: 'center' })
+    const box = element.getBoundingClientRect()
+    const hit = document.elementFromPoint(box.x + box.width / 2, box.y + box.height / 2)!
+    return {
+      link: hit.closest('a')?.getAttribute('href') ?? null,
+      hover: hit.closest('[title]')?.getAttribute('title') ?? null,
+    }
+  })
+
+const LONG = 'A very long invented name '.repeat(5).trim()
+
+test('a long name keeps its numbers, and can be read under the pointer', async ({
+  page,
+  server,
+}) => {
+  await server.start('titled')
+  await setUp(page, server)
+  const library = await addLibrary(page, server, 'comics')
+
+  for (const width of [1280, 1024, 390]) {
+    await page.setViewportSize({ width, height: 720 })
+    await page.goto(`${server.url}/libraries/${library}?view=list`)
+    const grid = page.getByRole('grid')
+    await expect(grid.getByRole('link')).toHaveCount(6)
+    await expect(grid.getByRole('link', { name: `${LONG} Vol. 2 #7`, exact: true })).toBeVisible()
+    // Every number is wholly in its cell, and the long names are what is cut.
+    const numbers = await page.locator('.name-keep').evaluateAll((parts) =>
+      parts.map((part) => {
+        const box = part.getBoundingClientRect()
+        const cell = part.closest('[role="gridcell"]')!.getBoundingClientRect()
+        return part.scrollWidth <= part.clientWidth + 1 && box.right <= cell.right + 1
+      }),
+    )
+    expect(numbers.length, `${width} px`).toBeGreaterThan(2)
+    expect(numbers, `${width} px`).not.toContain(false)
+    expect((await cut(page, '.name-cut')).length, `${width} px`).toBeGreaterThan(0)
+
+    const row = (name: string) => `.virtual-body [role="row"]:has(a[title^="${name}"])`
+    const titled = `${row('The Lantern Road')}`
+    for (const part of ['.line-title', '.cell-series', '.line-detail']) {
+      if ((await page.locator(`${titled} ${part}`).count()) === 0) continue
+      const found = await under(page, `${titled} ${part}`)
+      expect(found.link, `${part} at ${width} px`).toMatch(/^\/comics\/\d+$/)
+      expect(found.hover, `${part} at ${width} px`).toContain(
+        part === '.line-title' ? 'The Lantern Road' : 'Paper Harbour',
+      )
+    }
+  }
+
+  // A press on the series is a press on the comic.
+  await page.setViewportSize({ width: 1280, height: 720 })
+  // Afresh, so that nothing is left scrolled or still being laid out.
+  await page.goto(`${server.url}/libraries/${library}?view=list&sort=title`)
+  await expect(page.getByRole('grid').getByRole('link')).toHaveCount(6)
+  const series = (await page.locator('.cell-series').first().boundingBox())!
+  await page.mouse.click(series.x + series.width / 2, series.y + series.height / 2)
+  await expect(page).toHaveURL(/\/comics\/\d+$/)
+})
+
+test('the solid triangle is large, and in the middle of its box', async ({ page, server }) => {
+  await server.start('titled')
+  await setUp(page, server)
+  const library = await addLibrary(page, server, 'comics')
+
+  for (const order of ['asc', 'desc']) {
+    await page.goto(`${server.url}/libraries/${library}?view=list&sort=title&order=${order}`)
+    const triangle = (await page.locator('.sort-mark .solid').boundingBox())!
+    const box = (await page.locator('.sort-mark:has(.solid)').boundingBox())!
+    expect(triangle.width).toBeGreaterThanOrEqual(8.5)
+    expect(triangle.width).toBeLessThanOrEqual(11)
+    expect(triangle.height).toBeGreaterThanOrEqual(6)
+    expect(triangle.height).toBeLessThanOrEqual(8)
+    for (const [at, size] of [
+      ['x', 'width'],
+      ['y', 'height'],
+    ] as const) {
+      expect(Math.abs(triangle[at] + triangle[size] / 2 - (box[at] + box[size] / 2))).toBeLessThan(1)
+    }
   }
 })

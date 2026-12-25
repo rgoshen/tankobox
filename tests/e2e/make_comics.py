@@ -57,10 +57,11 @@ elif wanted == "titled":
     long = "A very long invented name " * 5
     harbour = "Paper Harbour"
     titled("Invented Comic 001.cbz", 0, Title="The Lantern Road", Series=harbour, Number="4")
-    titled("Invented Comic 002.cbz", 4, Title=long, Series=long, Number="1234")
+    titled("Invented Comic 002.cbz", 4, Title=long, Series=long, Volume="2", Number="1234")
     titled("Invented Comic 003.cbz", 8, Title="Night Ferry", Series=harbour, Number="5")
-    for issue in range(3, 6):
+    for issue in range(3, 5):
         comic(f"Invented Comic {issue + 1:03}.cbz", pages=4, first=issue * 4)
+    titled("Invented Comic 006.cbz", 20, Series=long, Volume="2", Number="7")
 elif wanted == "manga":
     comic("Invented Manga v01.cbz", pages=6)
 elif wanted == "move":

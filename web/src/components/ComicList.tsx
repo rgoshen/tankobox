@@ -23,6 +23,8 @@ const browse = strings.browse
 export interface ListItem extends CoverItem {
   /** What the Series column says of it. */
   series?: string
+  /** The volume and number that end `title`, `detail` or `series`, never to be cut off. */
+  numbering?: string
   pages?: string
   /** What is wrong with it, or else how far it has been read. */
   state: string
@@ -123,7 +125,8 @@ const HEADS: Record<Measured, string> = {
   added: browse.sorts.added,
 }
 
-const isSort = (column: Measured) => column !== 'pages' && column !== 'status'
+const isSort = (column: Measured): column is Measured & Sort =>
+  column !== 'pages' && column !== 'status'
 const isDate = (column: Measured) => isSort(column) && column !== 'title' && column !== 'series'
 const same = (a: Partial<Widths>, b: Partial<Widths>) => MEASURED.every((c) => a[c] === b[c])
 
@@ -205,6 +208,18 @@ function useRuler() {
   return [measures, element] as const
 }
 
+/** A name in a series. Where there is too little room the name is cut, and not the volume and
+ * number after it, which tell one comic of a series from the next. */
+function Name({ text, numbering }: { text?: string; numbering?: string }) {
+  if (!text || !numbering || !text.endsWith(` ${numbering}`)) return text
+  return (
+    <span className="name">
+      <span className="name-cut">{text.slice(0, -numbering.length - 1)}</span>{' '}
+      <span className="name-keep">{numbering}</span>
+    </span>
+  )
+}
+
 /** An empty cell: a dash, and words for it where the dash is not seen. */
 function Nothing({ says }: { says: string }) {
   return (
@@ -277,7 +292,7 @@ function ColumnHeader({
   column: Measured
   list: ListProps
 }) {
-  const sort = column === 'pages' || column === 'status' ? undefined : column
+  const sort = isSort(column) ? column : undefined
   const way = list.order === 'asc' ? 'ascending' : 'descending'
   return (
     <div role="columnheader" aria-colindex={index} aria-sort={list.sort === sort ? way : undefined}>
@@ -337,24 +352,23 @@ export function ComicList(list: ListProps) {
       ),
       cells: (item, index, link, open) => {
         const state = `${ids}${index}`
-        const over = { onClick: open, onAuxClick: open }
+        // Under a title of its own is its place; without one, the title is the place.
+        const numberingOf = {
+          title: item?.detail ? undefined : item?.numbering,
+          place: item?.detail ? item.numbering : undefined,
+        }
         const series = () => {
           if (!item) return null
           // A narrow row has it under the title, and no room to repeat what the title says.
           if (narrow) {
-            return (
-              item.detail ?? (
-                <span className="visually-hidden">{item.series ?? browse.noSeries}</span>
-              )
+            return item.detail ? (
+              <Name text={item.detail} numbering={numberingOf.place} />
+            ) : (
+              <span className="visually-hidden">{item.series ?? browse.noSeries}</span>
             )
           }
           if (!item.series) return <Nothing says={browse.noSeries} />
-          return (
-            // Over the row's link, so that it can say the whole name, as a date does.
-            <span className="whole" title={item.series} {...over}>
-              {item.series}
-            </span>
-          )
+          return <Name text={item.series} numbering={numberingOf.place} />
         }
         const cell = (column: Column) => {
           if (column === 'series') return series()
@@ -386,17 +400,21 @@ export function ComicList(list: ListProps) {
               {link(
                 <>
                   <span className="line-title" title={item?.title}>
-                    {item?.title}
+                    <Name text={item?.title} numbering={numberingOf.title} />
                   </span>
                   {/* Under the title where the series has no column. */}
                   {!columns.includes('series') && (
                     <>
                       {' '}
-                      <span className="line-detail">{item?.detail}</span>
+                      <span className="line-detail" title={item?.detail}>
+                        <Name text={item?.detail} numbering={numberingOf.place} />
+                      </span>
                     </>
                   )}
                 </>,
                 item && state,
+                // Shown wherever in the row the pointer is on the link and no other text.
+                item && [item.title, item.detail].filter(Boolean).join('\n'),
               )}
             </div>
             {columns.map((column, n) => (

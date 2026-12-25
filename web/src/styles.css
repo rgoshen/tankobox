@@ -911,17 +911,32 @@ select {
   font-size: 0.875rem;
 }
 
+/* Over the link's cover of the row, so that each can say in full what it says. The titles are
+ * parts of the link still, and a press or a menu on them is the link's. */
 .cell-fact time,
-.cell-series .whole {
+.list a .line-title,
+.list a .line-detail {
   position: relative;
   z-index: 1;
   cursor: pointer;
 }
 
-.cell-series .whole {
-  display: block;
+/* The series' name gives way, and not the volume and number after it. */
+.name {
+  display: flex;
+  column-gap: 0.25em;
+}
+
+.name-cut {
+  min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.name-keep {
+  flex: none;
+  white-space: nowrap;
 }
 
 /* Why a file has a problem must not be cut off. */
@@ -944,15 +959,12 @@ select {
     flex-wrap: nowrap;
   }
 
-  /* A long label takes two lines, and the two sorts keep theirs. */
-  .virtual-head > div {
-    min-width: min-content;
-    white-space: normal;
-  }
-
-  /* The headers start at their narrowest and share what is spare. */
+  /* The headers start at their narrowest, where a long label takes two lines, and share what
+   * is spare. */
   .virtual-head > div {
     flex: 1 1 min-content;
+    min-width: min-content;
+    white-space: normal;
   }
 
   /* The comic, then its status and date: side by side if both fit, or else one under the other,
