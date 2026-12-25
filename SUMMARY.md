@@ -1,5 +1,84 @@
 # Summary
 
+## [2026-12-25 00:13] Commit Summary
+
+**Change Type:** Fix
+**Scope:** setup, login, sign out
+
+**Summary:**
+Buttons that wait for an answer are marked aria-disabled and ignore a second press. A failed sign-in puts focus in the password field.
+
+**Rationale:**
+A disabled button loses the focus in a browser.
+
+**Bug Fix Context (if applicable):**
+A failed request left the focus on the page.
+
+**References:**
+- TODO.md: Review comments on the pull requests
+
+## [2026-12-25 00:13] Commit Summary
+
+**Change Type:** Fix
+**Scope:** setup, login
+
+**Summary:**
+Both username fields turn autocorrect and spelling checks off.
+
+**Rationale:**
+A username is an identifier, so the keyboard must not rewrite it.
+
+**Bug Fix Context (if applicable):**
+Only capitals were turned off.
+
+**References:**
+- TODO.md: Review comments on the pull requests
+
+## [2026-12-25 00:13] Commit Summary
+
+**Change Type:** Fix
+**Scope:** setup, login
+
+**Summary:**
+The setup and sign-in fields are marked required, and each form says so in one sentence.
+
+**Rationale:**
+Where all fields are required one sentence is enough. The app's own messages still do the checking (noValidate).
+
+**Bug Fix Context (if applicable):**
+Nothing told a screen reader, or the eye, that a field had to be filled.
+
+**References:**
+- TODO.md: Review comments on the pull requests
+
+## [2026-12-22 21:26] Commit Summary
+
+**Change Type:** Fix
+**Scope:** web
+
+**Summary:**
+More room between the Sign in button and the forgotten-password help.
+
+**Rationale:**
+They ran together.
+
+**References:**
+- TODO.md: Part B first usable version, plan Task 14
+
+## [2026-12-22 21:09] Commit Summary
+
+**Change Type:** Feature
+**Scope:** web
+
+**Summary:**
+Setup and login screens, the signed-in shell with sign out, and routing: setup first, then login, then back to the page that was asked for.
+
+**Rationale:**
+Code-based TanStack routes keep Tasks 15 and 16 to adding a route. Return paths are limited to this app's own pages, and a 403 is blamed on the setup code only when the server says so.
+
+**References:**
+- TODO.md: Part B first usable version, plan Task 14
+
 ## [2026-12-25 00:12] Commit Summary
 
 **Change Type:** Fix

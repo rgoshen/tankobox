@@ -2,6 +2,48 @@
 import { ApiError } from './api'
 
 export const strings = {
+  appName: 'Tankobox',
+  loading: 'Loading…',
+  tryAgain: 'Try again',
+  signOut: 'Sign out',
+  allRequired: 'All fields are required.',
+  plainHttp:
+    'This connection is not encrypted, so others on the network could read your password. If Tankobox can be reached from outside your own network, put it behind HTTPS, for example with a reverse proxy.',
+  setup: {
+    title: 'Create your admin account',
+    codeHelp:
+      'Tankobox printed a one-time setup code in its log when it started. To see the log, run this with your container’s name:',
+    logCommand: 'docker logs tankobox',
+    code: 'Setup code',
+    username: 'Username',
+    password: 'Password',
+    passwordHint: 'Use at least 12 characters.',
+    submit: 'Create account',
+    submitting: 'Creating account…',
+    missingCode: 'Enter the setup code from the log.',
+    wrongCode: 'That setup code is not right. The log shows the one from the latest start.',
+    badUsername: 'Enter a username of 1 to 64 characters.',
+    badPassword: 'The password needs at least 12 characters, and at most 1024.',
+  },
+  login: {
+    title: 'Sign in',
+    username: 'Username',
+    password: 'Password',
+    submit: 'Sign in',
+    submitting: 'Signing in…',
+    wrong: 'Wrong username or password.',
+    missingUsername: 'Enter your username.',
+    missingPassword: 'Enter your password.',
+    forgot: 'Forgot the password? Run this in a terminal, with your container’s name:',
+    resetCommand: 'docker exec -it tankobox tankobox reset-password',
+  },
+  libraries: {
+    title: 'Libraries',
+  },
+  notFound: {
+    title: 'Page not found',
+    back: 'Go to your libraries',
+  },
   errors: {
     generic: 'Something went wrong. Try again; if it keeps happening, check the Tankobox log.',
     unreachable: 'Tankobox can’t be reached. Check that it is running, then try again.',

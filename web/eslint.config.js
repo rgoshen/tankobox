@@ -18,6 +18,15 @@ export default tseslint.config(
     },
   },
   {
+    rules: {
+      // TanStack Router redirects by throwing.
+      '@typescript-eslint/only-throw-error': [
+        'error',
+        { allow: [{ from: 'package', package: '@tanstack/router-core', name: 'Redirect' }] },
+      ],
+    },
+  },
+  {
     // Methods are borrowed and replaced here on purpose.
     files: ['src/test/**', 'src/**/*.test.{ts,tsx}'],
     rules: { '@typescript-eslint/unbound-method': 'off' },

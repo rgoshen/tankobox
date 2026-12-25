@@ -43,7 +43,7 @@ export interface Request {
   body: unknown
 }
 
-type Handler = (request: Request) => Response
+type Handler = (request: Request) => Response | Promise<Response>
 
 export function json(body: unknown, status = 200, headers: Record<string, string> = {}): Response {
   return new Response(JSON.stringify(body), {
@@ -77,7 +77,7 @@ export class Server {
     return this.requests.filter((r) => r.method === method && r.url.split('?')[0] === path)
   }
 
-  private answer(url: string, init: RequestInit): Response {
+  private answer(url: string, init: RequestInit): Response | Promise<Response> {
     const request: Request = {
       method: init.method ?? 'GET',
       url,
