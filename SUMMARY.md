@@ -1,5 +1,39 @@
 # Summary
 
+## [2026-12-25 00:27] Commit Summary
+
+**Change Type:** Fix
+**Scope:** list sorting
+
+**Summary:**
+Where a list could not be had, the boxes that sort are shown, so another sort can be chosen; they go once a list is back.
+
+**Rationale:**
+The same boxes as where a header has no room.
+
+**Bug Fix Context (if applicable):**
+The headers went with the list and the boxes were hidden, leaving only the same sort to try again.
+
+**References:**
+- TODO.md: Review comments on the pull requests
+
+## [2026-12-24 11:59] Commit Summary
+
+**Change Type:** Feature
+**Scope:** web
+
+**Summary:**
+In the list, "Sort by" and "Order" are there only while a column that sorts has no header for lack of room. Covers always have them. A box that goes with the focus on it hands it to the View box.
+
+**Rationale:**
+Asked for by the owner. The width that counts is the one where the first such column goes, which depends on the text's size and font, so the page measures it rather than using a fixed breakpoint. The column model and its ruler moved to `components/listColumns.tsx`, so that the toolbar and the list go by one set of measures, known before the first paint.
+
+**Bug Fix Context (if applicable):**
+None.
+
+**References:**
+- TODO.md: Title and Series columns, and sort indicators
+
 ## [2026-12-24 11:53] Commit Summary
 
 **Change Type:** Feature

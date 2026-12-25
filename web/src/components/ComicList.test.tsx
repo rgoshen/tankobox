@@ -4,6 +4,7 @@ import { expect, test, vi } from 'vitest'
 
 import { expectNoViolations } from '../test/axe'
 import { setGridWidth } from '../test/layout'
+import { UNMEASURED } from './listColumns'
 import { ComicList, type ListItem } from './ComicList'
 
 const item = (index: number): ListItem => ({
@@ -33,6 +34,7 @@ function show(total = 20_000) {
         onOpen={onOpen}
         onRangeChange={() => {}}
         sorts={[{ sort: 'series', order: 'asc' }]}
+        measures={UNMEASURED}
         onSort={() => {}}
         pressedRef={{ current: undefined }}
       />

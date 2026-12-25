@@ -707,6 +707,10 @@ legend {
   margin: 0;
 }
 
+.sort-boxes {
+  display: contents;
+}
+
 .choose {
   display: block;
   flex: 1 1 8rem;

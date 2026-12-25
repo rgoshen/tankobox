@@ -1,4 +1,5 @@
-/** jsdom lays nothing out. This gives the virtual grids a width, and the window a scroll. */
+/** jsdom lays nothing out. This gives the virtual grids, and the page round them, a width,
+ * and the window a scroll. */
 import { act } from '@testing-library/react'
 
 let width = 1000
@@ -29,7 +30,7 @@ export function installLayout(): void {
   Object.defineProperty(HTMLElement.prototype, 'clientWidth', {
     configurable: true,
     get(this: HTMLElement) {
-      return this.classList.contains('virtual') ? width : 0
+      return this.matches('.virtual, .browse') ? width : 0
     },
   })
   // The grid starts where it is put, the top unless said, and moves up as the page scrolls.
@@ -51,7 +52,7 @@ export function setGridTop(top: number): void {
   gridTop = top
 }
 
-/** Changes the width of every grid, as turning a phone does. */
+/** Changes the width of every grid and of the page round it, as turning a phone does. */
 export function setGridWidth(next: number): void {
   width = next
   act(() => observers.forEach((notify) => notify()))

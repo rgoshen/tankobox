@@ -662,3 +662,95 @@ test.each([
 
   expect((row(/Comic 2/) as HTMLElement).style.height).toBe(height)
 })
+
+const boxes = () =>
+  ['Sort by', 'Order'].map((label) => screen.queryByLabelText(label) !== null)
+
+// Title 12, series 8, status 8 and three dates of 8.25 rem, with 0.75 between: 904 px.
+test.each([
+  [1000, false],
+  [904, false],
+  [903, true],
+  [358, true],
+])('at %i px the list has the sort boxes only if a column to sort by is gone', async (width, there) => {
+  shelf('/libraries/1?view=list&sort=title')
+  await screen.findByRole('link', { name: /Comic 2/ })
+
+  setGridWidth(width)
+
+  expect(boxes()).toEqual([there, there])
+  expect(SORTABLE.every((name) => headers().includes(name))).toBe(!there)
+  // The others stay at every width.
+  expect(screen.getByLabelText('View')).toBeVisible()
+  expect(screen.getByLabelText('Show')).toBeVisible()
+  await expectNoViolations()
+})
+
+test('covers, which have no headers, always have the sort boxes', async () => {
+  shelf('/libraries/1')
+  await screen.findByRole('link', { name: /Comic 2/ })
+  setGridWidth(1200)
+
+  expect(boxes()).toEqual([true, true])
+})
+
+test('wide text brings the sort boxes back sooner', async () => {
+  measuring({ added: 300 })
+  shelf()
+  await screen.findByRole('link', { name: /Comic 2/ })
+
+  expect(headers()).not.toContain('Date added')
+  expect(boxes()).toEqual([true, true])
+})
+
+test.each(['Sort by', 'Order'])(
+  'where a resize takes away the box %j with the focus, the view box has it',
+  async (label) => {
+    setGridWidth(600)
+    shelf('/libraries/1?view=list&sort=title')
+    await screen.findByRole('link', { name: /Comic 2/ })
+    act(() => screen.getByLabelText(label).focus())
+
+    setGridWidth(1000)
+
+    expect(screen.queryByLabelText(label)).toBeNull()
+    expect(screen.getByLabelText('View')).toHaveFocus()
+  },
+)
+
+test('a resize leaves the focus be where it is elsewhere', async () => {
+  setGridWidth(600)
+  shelf()
+  await screen.findByRole('link', { name: /Comic 2/ })
+  const search = screen.getByRole('searchbox')
+  act(() => search.focus())
+
+  setGridWidth(1000)
+
+  expect(search).toHaveFocus()
+})
+
+test('a sort that keeps failing can be changed by the boxes, which go once a list is back', async () => {
+  const { server, user } = shelf()
+  await screen.findByRole('link', { name: /Comic 2/ })
+  let broken = true
+  // Answered a little later, as over a network: the next list is seen on its way.
+  server.on('GET', '/api/comics', async () => {
+    await new Promise((resolve) => setTimeout(resolve, 20))
+    return broken
+      ? json({ detail: 'Broken.' }, 500)
+      : json({ total: 3, items: server.comics })
+  })
+  expect(screen.queryByLabelText('Sort by')).toBeNull()
+  await user.click(screen.getByRole('button', { name: 'Date added' }))
+
+  const box = await screen.findByLabelText('Sort by')
+  broken = false
+  await user.selectOptions(box, 'Title')
+  // Still there while the next is on its way.
+  expect(screen.getByLabelText('Sort by')).toHaveFocus()
+
+  await grid()
+  await waitFor(() => expect(screen.queryByLabelText('Sort by')).toBeNull())
+  expect(screen.getByLabelText('View')).toHaveFocus()
+})

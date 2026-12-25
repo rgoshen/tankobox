@@ -7,7 +7,7 @@ import {
   useRouter,
   useSearch,
 } from '@tanstack/react-router'
-import { useCallback, useRef, useState } from 'react'
+import { type ReactNode, type Ref, type RefObject, useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
 
 import {
   type BrowseSearch,
@@ -30,6 +30,7 @@ import {
 } from '../browsing'
 import { ComicList, type ListItem } from '../components/ComicList'
 import { CoverGrid, type CoverItem } from '../components/CoverGrid'
+import { allSortsHeaded, type Measures, rem, useRuler } from '../components/listColumns'
 import { LibraryCard } from '../components/LibraryCard'
 import { Heading, Loading, NothingHere } from '../components/Page'
 import { Results } from '../components/Results'
@@ -150,6 +151,44 @@ const address = (values: Record<string, string | number | undefined>) =>
     ),
   ).toString()
 
+/** How wide the page is in rem, and 0 until it is known. Watching its size tells of a change
+ * of text size too, as that changes its height. */
+function useWidth(element: RefObject<HTMLElement | null>) {
+  const [width, setWidth] = useState(0)
+  useLayoutEffect(() => {
+    const measure = () => setWidth(element.current!.clientWidth / rem())
+    measure()
+    const observer = new ResizeObserver(measure)
+    observer.observe(element.current!)
+    return () => observer.disconnect()
+  }, [element])
+  return width
+}
+
+/** The boxes that sort. Should they go while one has the focus, `standIn` takes it. */
+function SortBoxes({
+  standIn,
+  children,
+}: {
+  standIn: RefObject<HTMLElement | null>
+  children: ReactNode
+}) {
+  const boxes = useRef<HTMLDivElement>(null)
+  useLayoutEffect(() => {
+    const here = boxes.current!
+    const beside = standIn.current
+    // Run before the boxes are taken out, while the focus is still where it was.
+    return () => {
+      if (here.contains(document.activeElement)) beside?.focus({ preventScroll: true })
+    }
+  }, [standIn])
+  return (
+    <div ref={boxes} className="sort-boxes">
+      {children}
+    </div>
+  )
+}
+
 /** What is asked of the server. Each sort and its order is a value of its own, and with more
  * than one, how far ahead of UTC this clock is, by which days are told apart. */
 function comicsQuery(shown: Record<string, string | number | undefined>, sorts: SortBy[]) {
@@ -167,6 +206,9 @@ function comicsQuery(shown: Record<string, string | number | undefined>, sorts: 
 interface ComicsProps extends ShownProps {
   /** The press on this sort's header. */
   onSort: (sort: Sort) => void
+  measures: Measures
+  /** Whether the list asked for could not be had, which leaves no header to sort by. */
+  onFailed: (failed: boolean) => void
 }
 
 interface ShownProps {
@@ -181,6 +223,10 @@ function Browse({ library }: { library: Library }) {
   const search: BrowseSearch = useSearch({ strict: false })
   const navigate = useNavigate()
   const searchBox = useRef<HTMLInputElement>(null)
+  const viewBox = useRef<HTMLSelectElement>(null)
+  const page = useRef<HTMLDivElement>(null)
+  const width = useWidth(page)
+  const [measures, ruler] = useRuler()
   // None once the page is left.
   const entry = useLocation({
     select: (at) => (at.pathname.startsWith('/libraries/') ? at.state.__TSR_key : undefined),
@@ -218,6 +264,11 @@ function Browse({ library }: { library: Library }) {
     })
     sortedBy(next)
   }
+  // Set while a list that failed leaves no headers, so that the boxes can ask for another.
+  const [failed, setFailed] = useState(false)
+  // In the list the headers sort, and the boxes are needed only where one of them has no room.
+  // Not until the width is known, which is before anything is painted.
+  const headed = view === 'list' && !failed && allSortsHeaded(width, measures)
   const shown: ShownProps = {
     library,
     search,
@@ -230,7 +281,8 @@ function Browse({ library }: { library: Library }) {
   }
 
   return (
-    <div className="browse">
+    <div ref={page} className="browse">
+      {ruler}
       {series !== undefined && (
         <p>
           <Link
@@ -249,6 +301,7 @@ function Browse({ library }: { library: Library }) {
       <div className="controls">
         <SearchBox ref={searchBox} value={q ?? ''} onSearch={onSearch} />
         <Choice
+          ref={viewBox}
           label={browse.view}
           value={view}
           choices={(['covers', 'list', 'series'] as const).map((v) => [v, browse.views[v]])}
@@ -260,8 +313,8 @@ function Browse({ library }: { library: Library }) {
           }
         />
         {/* The list of series has no order or filter of its own. */}
-        {!groups && (
-          <>
+        {!groups && width > 0 && !headed && (
+          <SortBoxes standIn={viewBox}>
             {/* They show the main sort, and a choice in one leaves only that sort. */}
             <Choice
               label={browse.sort}
@@ -282,6 +335,9 @@ function Browse({ library }: { library: Library }) {
               choices={(['asc', 'desc'] as const).map((value) => [value, orders[value]])}
               onChange={(value) => sortedBy([{ sort: main!.sort, order: value as Order }])}
             />
+          </SortBoxes>
+        )}
+        {!groups && (
             <Choice
               label={browse.status}
               value={status ?? ''}
@@ -291,7 +347,6 @@ function Browse({ library }: { library: Library }) {
               ]}
               onChange={(value) => change({ status: (value || undefined) as Status | undefined })}
             />
-          </>
         )}
       </div>
 
@@ -299,12 +354,17 @@ function Browse({ library }: { library: Library }) {
         {said.of === JSON.stringify(sorts) ? said.text : ''}
       </p>
 
-      {groups ? <SeriesShown {...shown} /> : <ComicsShown {...shown} onSort={onSort} />}
+      {groups ? (
+        <SeriesShown {...shown} />
+      ) : (
+        <ComicsShown {...shown} measures={measures} onSort={onSort} onFailed={setFailed} />
+      )}
     </div>
   )
 }
 
-function ComicsShown({ library, search, entry, onClear, onSort }: ComicsProps) {
+function ComicsShown(props: ComicsProps) {
+  const { library, search, entry, onClear, onSort, measures, onFailed } = props
   const navigate = useNavigate()
   const pressedRef = useRef<Sort>(undefined)
   const { q, status, series, view } = search
@@ -316,6 +376,12 @@ function ComicsShown({ library, search, entry, onClear, onSort }: ComicsProps) {
     (comic) => comic.id,
   )
   const manga = library.type === 'manga'
+  const stuck = paged.total === undefined && !!paged.error
+  const back = paged.total !== undefined
+  // Neither, while the next is on its way: the boxes stay until a list is here.
+  useEffect(() => {
+    if (stuck || back) onFailed(stuck)
+  }, [stuck, back, onFailed])
 
   return (
     <Results
@@ -359,6 +425,7 @@ function ComicsShown({ library, search, entry, onClear, onSort }: ComicsProps) {
             key={key}
             {...shown}
             sorts={sorts}
+            measures={measures}
             onSort={onSort}
             pressedRef={pressedRef}
           />
@@ -421,6 +488,7 @@ function SeriesShown({ library, search, entry, onClear }: ShownProps) {
 }
 
 interface ChoiceProps {
+  ref?: Ref<HTMLSelectElement>
   label: string
   value: string
   choices: [value: string, label: string][]
@@ -428,11 +496,11 @@ interface ChoiceProps {
   onChange: (value: string) => void
 }
 
-function Choice({ label, value, choices, disabled, onChange }: ChoiceProps) {
+function Choice({ ref, label, value, choices, disabled, onChange }: ChoiceProps) {
   return (
     <label className="choose">
       <span>{label}</span>
-      <select value={value} disabled={disabled} onChange={(event) => onChange(event.target.value)}>
+      <select ref={ref} value={value} disabled={disabled} onChange={(event) => onChange(event.target.value)}>
         {choices.map(([choice, words]) => (
           <option key={choice} value={choice}>
             {words}
