@@ -4,6 +4,7 @@ import { ApiError } from './api'
 export const strings = {
   appName: 'Tankobox',
   loading: 'Loading…',
+  notLoaded: 'Not loaded',
   tryAgain: 'Try again',
   signOut: 'Sign out',
   allRequired: 'All fields are required.',

@@ -3,6 +3,7 @@ import { cleanup } from '@testing-library/react'
 import { afterEach, beforeEach, vi } from 'vitest'
 
 import { FakeEventSource } from './events'
+import { installLayout } from './layout'
 
 // jsdom has none of these. Native dialogs are only opened and closed here; the focus trap and
 // Escape are the browser's own.
@@ -15,10 +16,10 @@ HTMLDialogElement.prototype.close ??= function (this: HTMLDialogElement) {
   this.dispatchEvent(new Event('close'))
 }
 HTMLElement.prototype.scrollIntoView ??= () => {}
-window.scrollTo = () => {}
 
 beforeEach(() => {
   FakeEventSource.instances = []
+  installLayout()
   vi.stubGlobal('EventSource', FakeEventSource)
 })
 
