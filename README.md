@@ -165,6 +165,8 @@ This sets a new one and signs out every browser:
 docker compose exec tankobox tankobox reset-password
 ```
 
+The sign-in page shows the same as `docker exec -it tankobox tankobox reset-password`, which works from any folder. It uses the name `compose.example.yml` gives the container: if yours is named differently, or your `compose.yml` is from before it was named, use its name or the command above. `docker ps` lists the names.
+
 If you have already tried several wrong passwords, even the new one is refused for a while. Wait 15 minutes, or run `docker compose restart`.
 
 ## Update

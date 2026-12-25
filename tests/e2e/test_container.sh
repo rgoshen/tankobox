@@ -439,12 +439,15 @@ cp "$ROOT/compose.example.yml" "$WORK/compose/compose.yml"
 published=$(docker compose -f "$WORK/compose/compose.yml" config)
 echo "$published" | grep -A4 'ports:' | grep "host_ip: 127.0.0.1" >/dev/null ||
   fail "it does not bind to 127.0.0.1 only"
-# Only what would collide with something else on this machine is changed: the name of the image
-# and the port.
+echo "$published" | grep -x '    container_name: tankobox' >/dev/null ||
+  fail "the commands the app shows would not work: the container is not named tankobox"
+# Only what would collide with something else on this machine is changed: the name of the image,
+# the name of the container and the port.
 cat >"$WORK/compose/test.yml" <<YAML
 services:
   tankobox:
     image: $IMAGE
+    container_name: $RUN-compose-tankobox-1
     ports: !override
       - "127.0.0.1::8080"
 YAML

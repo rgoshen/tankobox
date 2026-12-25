@@ -103,13 +103,43 @@ button[aria-disabled='true'] {
   opacity: 0.6;
 }
 
-pre {
-  overflow-x: auto;
-  padding: 0.75rem 1rem;
+/* A command, with its copy button in the same box. The text wraps, so that none of it is out of
+   sight, and keeps clear of the button. */
+.command {
+  margin: 1rem 0;
+}
+
+.command-box {
+  display: flex;
+  align-items: flex-start;
   background: var(--surface);
   border: 1px solid var(--line);
   border-radius: 0.5rem;
+}
+
+.command pre {
+  flex: 1;
+  min-width: 0;
+  margin: 0;
+  padding: 0.75rem 0 0.75rem 1rem;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
   font-size: 0.875rem;
+}
+
+.command button {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 2.75rem;
+  margin: 0.125rem;
+  padding: 0;
+  background: none;
+  border-color: transparent;
+}
+
+.command p {
+  margin: 0.25rem 0 0;
 }
 
 summary {

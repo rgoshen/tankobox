@@ -123,6 +123,20 @@ A top entry whose stat fails, for the top and below it; the picker's two hints; 
 **Risks & Tradeoffs:**
 A library of the whole libraries folder can't tell when one of several shared folders has gone away.
 
+## [2026-12-23] Feature: Commands you can read and copy
+
+**Objective:**
+Every command and snippet the app shows is readable at any width and copies with one press, and the commands work as written for someone who followed the README.
+
+**Approach:**
+One component for them all: the text wraps, and a button copies it, with an older way for pages served over plain HTTP, else selecting it. The compose example names the container `tankobox`.
+
+**Tests:**
+The clipboard, the older copy command and neither; the pages that show a command; the example's container name; 320 px and copying in three browsers; the container test.
+
+**Risks & Tradeoffs:**
+The older copy command is deprecated. A fixed container name means one install on a computer unless the line is changed.
+
 ## [2026-12-25] Fix: Review comments on the pull requests
 
 **Objective:**

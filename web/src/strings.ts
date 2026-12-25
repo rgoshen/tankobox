@@ -10,10 +10,18 @@ export const strings = {
   allRequired: 'All fields are required.',
   plainHttp:
     'This connection is not encrypted, so others on the network could read your password. If Tankobox can be reached from outside your own network, put it behind HTTPS, for example with a reverse proxy.',
+  copy: {
+    logs: 'Copy log command',
+    reset: 'Copy reset command',
+    volume: 'Copy volume line',
+    up: 'Copy start command',
+    done: 'Copied',
+    select: 'Selected. Press Ctrl+C or Cmd+C to copy it.',
+  },
   setup: {
     title: 'Create your admin account',
     codeHelp:
-      'Tankobox printed a one-time setup code in its log when it started. To see the log, run this with your container’s name:',
+      'Tankobox printed a one-time setup code in its log when it started. To see the log, run this. If your container isn’t named tankobox, use its name instead.',
     logCommand: 'docker logs tankobox',
     code: 'Setup code',
     username: 'Username',
@@ -35,7 +43,8 @@ export const strings = {
     wrong: 'Wrong username or password.',
     missingUsername: 'Enter your username.',
     missingPassword: 'Enter your password.',
-    forgot: 'Forgot the password? Run this in a terminal, with your container’s name:',
+    forgot: 'Forgot the password? Run this in a terminal.',
+    otherName: 'If your container isn’t named tankobox, use its name instead.',
     resetCommand: 'docker exec -it tankobox tankobox reset-password',
   },
   libraries: {
@@ -114,9 +123,10 @@ export const strings = {
     nothingMounted:
       'Tankobox can’t see any comics yet. If you have already shared a folder with it, put your comics in that folder.',
     notShared:
-      'If not, add lines like these to the Tankobox service in your compose file, with the folder your comics are in before the colon:',
-    compose: 'volumes:\n  - /path/to/your/comics:/libraries/comics',
-    thenRestart: 'Then restart the container.',
+      'If not, add a line like this under volumes: for the Tankobox service in your compose file, with the folder your comics are in before the colon:',
+    compose: '- /path/to/your/comics:/libraries/comics:ro',
+    thenRestart: 'Then, in the folder with your compose file, run:',
+    up: 'docker compose up -d',
     lookAgain: 'Look again',
   },
   scan: {

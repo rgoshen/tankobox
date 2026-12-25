@@ -35,7 +35,16 @@ test('with nothing mounted, shows the compose lines to add', async () => {
 
   const help = await screen.findByRole('region', { name: /can’t see any comics/ })
   // An empty shared folder looks the same as none, so that is said first.
-  expect(help.textContent).toMatch(/put your comics in that folder.*If not.*\/libraries\/comics/s)
+  // Only the line to add: the example file has its `volumes:` already, and a second is refused.
+  expect([...help.querySelectorAll('.command code')].map((c) => c.textContent)).toEqual([
+    '- /path/to/your/comics:/libraries/comics:ro',
+    'docker compose up -d',
+  ])
+  for (const name of ['Copy volume line', 'Copy start command']) {
+    expect(within(help).getByRole('button', { name })).toBeInTheDocument()
+  }
+  expect(help.textContent).toMatch(/under volumes:/)
+  expect(help.textContent).toMatch(/put your comics in that folder.*If not.*\/libraries\/comics.*docker compose up -d/s)
   await expectNoViolations()
 })
 

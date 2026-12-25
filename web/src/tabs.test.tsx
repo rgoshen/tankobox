@@ -203,6 +203,8 @@ test.each([
   focus()
   await act(() => vi.advanceTimersByTimeAsync(CHECK_LIMIT_MS))
   vi.useRealTimers()
+  // The request itself is let go of, not only the wait for it.
+  expect(server.sent('GET', path).at(-1)?.signal?.aborted).toBe(true)
   server.setupNeeded = false
   server.signedIn = true
   server.on('GET', path, () =>
