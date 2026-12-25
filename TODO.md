@@ -308,3 +308,17 @@ The workflow is checked with `actionlint`, and its push, pull, test, join and ta
 
 **Risks & Tradeoffs:**
 The workflow first runs for real when 0.1.0 is tagged. An image that fails its tests gets no tag, and `latest` moves only once the image is signed. The first package is private until it is made public by hand. The signing step can only be tried on GitHub.
+
+## [2026-12-25] Feature: Automate releases and enforce branch names
+
+**Objective:**
+Version numbers, the changelog and the steps after a release are done by GitHub, not by hand. A pull request to `develop` or `main` from a branch with the wrong kind of name can't be merged.
+
+**Approach:**
+Two pull requests, after 0.1.0. `feature/branch-names`: a check of the branch's name on every pull request, which the rulesets of `main` and `develop` require. `feature/automatic-releases`: the version and the changelog are worked out from the commits, and merging the release tags it, publishes it and brings it back to `develop`.
+
+**Tests:**
+Every kind of name that is allowed and refused, for both branches. The release steps on a throwaway copy of the repository.
+
+**Risks & Tradeoffs:**
+A required check that never runs blocks every pull request, so the rulesets change only after the check is on `develop`. A pull request that a workflow opens waits for someone to approve its CI run.

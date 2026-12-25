@@ -14,7 +14,7 @@ Each plan task lists its files, interfaces, decisions and first failing tests. R
 ## Repository
 
 - GitHub: `rgoshen/tankobox`, **public**, under AGPL-3.0-only (Rick's choice, 2026-12-25). A new dependency must be compatible with it. Never commit keys, sign-in details, comic files, or titles and paths from Rick's own library. Spike findings report counts and sizes only.
-- GitFlow: `main` is protected by a ruleset (a pull request and nine CI checks), `develop` is the integration branch, and work happens on `feature/`, `bugfix/` or `spike/` branches. Releases use `release/` and urgent fixes `hotfix/`.
+- GitFlow: `main` is protected by a ruleset (a pull request, nine CI checks and the branch name), and `develop`, the integration branch, by one of its own (a pull request and the branch name). Work happens on `feature/` or `bugfix/` branches, and `spike/` ones that are never merged. Releases use `release/X.Y.Z` and urgent fixes `hotfix/X.Y.Z`. `.github/scripts/check-branch-name.sh` holds the rule. The rulesets name checks by their job name, so a renamed job means changing them.
 - Conventional Commits, with no co-author or AI-generation lines. Prepend an entry to `SUMMARY.md` before every commit.
 - A change that people running Tankobox would notice adds a line under Unreleased in `CHANGELOG.md`. Releases follow "Make a release" in `CONTRIBUTING.md`.
 - Commit locally. Push or open a pull request only when Rick says so.

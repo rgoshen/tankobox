@@ -103,7 +103,16 @@ On Linux, add `--with-deps` to the first command.
 
 ## How to work
 
-- Branch from `develop`: `feature/`, `bugfix/` or `spike/`. A release and an urgent fix have branches of their own: see [Make a release](#make-a-release). Nothing is committed straight to `main` or `develop`.
+- Nothing is committed straight to `main` or `develop`. Branch from `develop`, and name the branch by what it is for. GitHub refuses a pull request from a branch with any other name:
+
+  | Branch | For | Goes to |
+  |---|---|---|
+  | `feature/short-name` | something new, documents and upkeep included | `develop` |
+  | `bugfix/short-name` | a fix that waits for the next release | `develop` |
+  | `release/X.Y.Z` | a [release](#make-a-release) | `main` |
+  | `hotfix/X.Y.Z` | an urgent fix to a release | `main` |
+
+  A short name is lower-case letters, digits, hyphens and dots. A `spike/` branch is for trying something out, and is never merged.
 - Write the failing test first. A bug gets a test that shows it before the fix.
 - Keep commits and pull requests small. Use [Conventional Commits](https://www.conventionalcommits.org/), with no co-author or AI-generation lines.
 - Add an entry at the top of `SUMMARY.md` with every commit.

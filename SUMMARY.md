@@ -1,5 +1,19 @@
 # Summary
 
+## [2026-12-25 16:39] Commit Summary
+
+**Change Type:** Feature
+**Scope:** CI
+
+**Summary:**
+Every pull request gets a check of its branch's name. One to `main` must come from `release/X.Y.Z` or `hotfix/X.Y.Z`. Any other may also come from `feature/` or `bugfix/` and a short name. `CONTRIBUTING.md` lists them.
+
+**Rationale:**
+GitHub's own rules for branch names need a paid organization, so it is a check that the rulesets can require. It is a script with tests, apart from `ci.yml`, because it must also run when only the branch it goes to is changed.
+
+**References:**
+- TODO.md: Automate releases and enforce branch names
+
 ## [2026-12-25 16:30] Commit Summary
 
 **Change Type:** Docs
