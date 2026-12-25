@@ -47,6 +47,8 @@ export interface OpenPage {
   saved: number
   /** When the server had last said the comic was read. */
   seen: string | null
+  /** The name of the reading, while the reader is open on this entry. */
+  reading?: string
 }
 
 /** The page each entry of the history was on, so that a reload stays there while nothing newer

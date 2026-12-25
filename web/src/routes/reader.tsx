@@ -31,7 +31,7 @@ import { useControls } from '../reader/useControls'
 import { useFullscreen } from '../reader/useFullscreen'
 import { useGestures } from '../reader/useGestures'
 import { heldWidth, sameFile, useLoader, usePreload, type Wanted } from '../reader/usePreload'
-import { useProgress } from '../reader/useProgress'
+import { randomName, useProgress } from '../reader/useProgress'
 import { type Action, useReaderKeys } from '../reader/useReaderKeys'
 import { errorText, strings } from '../strings'
 
@@ -276,7 +276,7 @@ function Book({ comic, library, gone, onGone }: BookProps) {
   const router = useRouter()
   const [entry] = useState(() => router.history.location.state.__TSR_key ?? '')
   const { saver, failed, why } = useProgress(comic)
-  const [anchor, setAnchor] = useState(() => {
+  const [opened] = useState(() => {
     const { progress } = comic
     saver.see(progress?.last_read_at ?? null)
     // A place still waiting to be saved; or where this entry of the history was, unless the
@@ -287,8 +287,12 @@ function Book({ comic, library, gone, onGone }: BookProps) {
       kept &&
       (kept.seen === (progress?.last_read_at ?? null) || kept.saved === progress?.page)
     const page = waiting?.page ?? (here ? kept.page : resumeAt(progress, count))
-    return Math.max(0, Math.min(page, count - 1))
+    // A reload is the same reading; anything else that opens the reader is another.
+    const session = (here && kept.reading) || randomName()
+    return { page: Math.max(0, Math.min(page, count - 1)), session }
   })
+  const { session } = opened
+  const [anchor, setAnchor] = useState(opened.page)
   // How many turns the person has made: opening a comic saves nothing.
   const [turns, setTurns] = useState(0)
   const [atEnd, setAtEnd] = useState(false)
@@ -392,8 +396,16 @@ function Book({ comic, library, gone, onGone }: BookProps) {
   const last = spread.includes(count - 1)
   const saved = last ? count - 1 : leftAt
   useEffect(() => {
-    if (turns) openPages.set(entry, { page: leftAt, saved, seen: saver.heard })
-  }, [turns, leftAt, saved, entry, saver])
+    if (turns) openPages.set(entry, { page: leftAt, saved, seen: saver.heard, reading: session })
+  }, [turns, leftAt, saved, entry, saver, session])
+  // Coming back to this place in the history, after closing, is another reading.
+  useEffect(
+    () => () => {
+      const kept = openPages.get(entry)
+      if (kept) openPages.set(entry, { ...kept, reading: undefined })
+    },
+    [entry],
+  )
   // A turn is recorded at once and confirmed by its pictures. Where they say the file has
   // been replaced, the server is asked about it before anything is sent.
   const done = useRef('')
@@ -402,8 +414,8 @@ function Book({ comic, library, gone, onGone }: BookProps) {
     const what = `${fingerprint} ${turns} ${saved} ${last || atEnd}`
     if (!turns || done.current === what) return
     done.current = what
-    saver.save(saved, last || atEnd, fingerprint)
-  }, [turns, saved, last, atEnd, fingerprint, saver])
+    saver.save(saved, last || atEnd, fingerprint, session)
+  }, [turns, saved, last, atEnd, fingerprint, saver, session])
   useEffect(() => {
     if (changed) saver.doubt()
     else if (ready) saver.confirm()

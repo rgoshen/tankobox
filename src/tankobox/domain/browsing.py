@@ -95,6 +95,11 @@ class Taken:
     read: Read | None
 
 
+# How far back a browser's word on the age of a place may date it. A retry waits as long as its
+# tab stays open, which through sleep can be days. A clock changed meanwhile misdates by no more.
+LONGEST_AGO = timedelta(days=30)
+
+
 def status_of(record: ProgressRecord | None) -> Status:
     """How far a comic has been read. Nothing stored is unread."""
     if record is None:
@@ -110,11 +115,6 @@ def reading_key(reading: str | None, reader: str | None, *, mark: bool) -> str |
     """What a reading is told apart by. A web app from before readings were named sends only
     its reader's name, which then has to do."""
     return reading if reading is not None or mark else reader
-
-
-# A retry waits as long as its tab stays open, which through sleep can be days. A browser with a
-# changed clock misdates a place by no more than this.
-LONGEST_AGO = timedelta(days=30)
 
 
 def shown_progress(record: ProgressRecord, page_count: int | None) -> Progress:

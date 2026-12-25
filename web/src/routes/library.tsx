@@ -99,11 +99,12 @@ function itemOf(comic: ComicItem, manga: boolean): ListItem {
         ? browse.unreadable
         : undefined
   const { progress } = comic
-  const read = progress?.finished
-    ? browse.read
-    : progress?.page
-      ? browse.onPage(progress.page + 1, comic.page_count)
-      : undefined
+  const read =
+    progress?.status === 'read'
+      ? browse.read
+      : progress?.status === 'in_progress'
+        ? browse.onPage(progress.page + 1, comic.page_count)
+        : undefined
   return {
     href: `/comics/${comic.id}`,
     title,

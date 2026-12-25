@@ -221,6 +221,9 @@ export const strings = {
       `Your place, page ${page}, isn’t saved yet. Tankobox is still trying.`,
     markRead: 'Mark as read',
     markUnread: 'Mark as unread',
+    history: 'Reading history',
+    readTimes: (count: number) => (count === 1 ? 'Read once' : `Read ${count} times`),
+    earlier: (count: number) => `${count} earlier`,
     remove: 'Remove from Tankobox',
     removeTitle: (name: string) => `Remove “${name}” from Tankobox?`,
     removeWarning:

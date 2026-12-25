@@ -235,9 +235,21 @@ test('missing and unreadable comics show a text label and reason', async () => {
       id: 4,
       progress: { page: 19, finished: true, status: 'read', status_changed_at: null, last_read_at: '2026-01-01T00:00:00Z' },
     }),
+    comic({
+      id: 5,
+      progress: {
+        page: 0,
+        finished: false,
+        status: 'in_progress',
+        status_changed_at: null,
+        last_read_at: '2026-01-01T00:00:00Z',
+      },
+    }),
   ])
   renderApp('/libraries/1')
 
+  // Read before and being read again, which its first page is too.
+  expect(await link(/Comic 5/)).toHaveAccessibleName(/Page 1 of 20/)
   expect(await link(/Comic 1/)).toHaveAccessibleName(/Missing: its file is gone/)
   expect(await link(/Comic 2/)).toHaveAccessibleName(/Unreadable: it can’t be opened/)
   expect(await link(/Comic 3/)).toHaveAccessibleName(/Page 5 of 20/)

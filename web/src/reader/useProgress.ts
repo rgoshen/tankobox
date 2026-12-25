@@ -5,7 +5,14 @@
  * Only the newest is kept, so none is ever queued. Each request carries the saver's name and a
  * rising count, so that the server ignores one that arrives after a later one, and every one goes
  * on if the tab is closed. It also names the file the page is in, and the server stores nothing
- * once it knows of another, which is treated as a changed page is.
+ * once it knows of another, which is treated as a changed page is. It says how long ago its
+ * place was reached, so that the server, which alone judges this, keeps what has been stored
+ * since then by anyone else.
+ *
+ * A save names the reading it is of, one opening of the reader, so that the server can tell
+ * reading a comic again from looking back in it. An end that was never saved, and that a newer
+ * reading, a reading elsewhere or marking as unread takes the place of, is still owed to the
+ * history: it is sent apart, as ``past``, until the server has it.
  */
 import { type QueryClient, useQueryClient } from '@tanstack/react-query'
 import { useEffect, useState, useSyncExternalStore } from 'react'
@@ -34,6 +41,10 @@ export interface Place {
   finished: boolean
   /** The file it is a place in. */
   fingerprint: string
+  /** The reading it is of. */
+  reading: string
+  /** That reading has seen the last page, at this place or before it. */
+  ended: boolean
   /** Its pictures have come from that file. Until then the server is asked which file it has. */
   confirmed: boolean
   /** The reader has been told that the file is another one now, which the server may not
@@ -44,8 +55,17 @@ export interface Place {
   heard: number
 }
 
+const again = (failures: number) => Math.min(AGAIN_MS * 2 ** (failures - 1), LONGEST_MS)
+
+/** An end still owed to the history. */
+interface Debt {
+  place: Place
+  failures: number
+  timer?: ReturnType<typeof setTimeout>
+}
+
 // Not randomUUID, which a browser gives only to a page served over HTTPS.
-const randomName = () =>
+export const randomName = () =>
   Array.from(crypto.getRandomValues(new Uint8Array(16)), (byte) =>
     byte.toString(16).padStart(2, '0'),
   ).join('')
@@ -71,6 +91,9 @@ export class Saver {
   /** When the server last said the comic was read. */
   private stamp: string | null = null
   private readonly listeners = new Set<() => void>()
+  private readonly debts = new Set<Debt>()
+  /** The last reading that saw the last page. */
+  private ended: string | undefined
 
   constructor(
     private readonly comic: Of,
@@ -101,13 +124,18 @@ export class Saver {
     if (!this.unsaved) this.stamp = lastReadAt
   }
 
-  readonly save = (page: number, finished: boolean, fingerprint: string): void => {
-    // What was finished stays so until the server has heard of it.
-    const before = this.unsaved?.fingerprint === fingerprint && this.unsaved.finished
+  readonly save = (page: number, finished: boolean, fingerprint: string, reading: string): void => {
+    const was = this.unsaved
+    if (was?.finished && was.reading !== reading) this.owe(was)
+    // What this reading finished stays so until the server has heard of it.
+    const before = was?.reading === reading && was.fingerprint === fingerprint && was.finished
+    if (finished || before) this.ended = reading
     this.unsaved = {
       page,
       finished: finished || before,
       fingerprint,
+      reading,
+      ended: this.ended === reading,
       confirmed: false,
       doubted: false,
       made: Date.now(),
@@ -139,6 +167,10 @@ export class Saver {
   /** Sends what is unsaved at once, as the reader is going. ``unloading`` where the whole page
    * may be, which leaves no time to ask the server anything first. */
   leave(unloading = false): void {
+    // Whatever is waiting for its next try has no other chance.
+    if (unloading) {
+      for (const debt of this.debts) if (debt.timer !== undefined) void this.pay(debt)
+    }
     const place = this.unsaved
     if (!place || this.held || place === this.sent) return
     // A place still being checked is sent as it stands if the page is going.
@@ -151,10 +183,11 @@ export class Saver {
     void this.send(place, stale || (!unloading && !place.confirmed && !this.failures))
   }
 
-  /** Stops saving while a change made instead of it is on its way. Where anything has been
-   * sent, ``stead`` is the name and count for that change, so that the server ignores a save of
-   * ours still on its way. ``done`` lets go of what was waiting; ``failed`` goes on with it. */
-  hold() {
+  /** Stops saving while a mark, as read if ``finished``, is on its way. ``stead`` goes with the
+   * mark: our name and count, where anything has been sent, so that the server ignores a save
+   * of ours still on its way, and the reading whose unsaved end a mark as read stands for.
+   * ``done`` lets go of what was waiting; ``failed`` goes on with it. */
+  hold(finished: boolean) {
     this.sending?.abort()
     this.sending = undefined
     this.still()
@@ -164,10 +197,15 @@ export class Saver {
     const current = () => this.held && this.unsaved === place
     const number = this.sequence ? ++this.sequence : 0
     return {
-      stead: number ? { reader: this.name, sequence: number } : undefined,
+      stead: {
+        ...(number ? { reader: this.name, sequence: number } : {}),
+        ...(finished && place?.finished ? { reading: place.reading } : {}),
+      },
       done: () => {
         if (number) this.answered = number
-        if (current()) this.settle()
+        if (!current()) return
+        if (!finished && place?.finished) this.owe(place)
+        this.settle()
       },
       failed: () => {
         if (!current()) return
@@ -179,6 +217,8 @@ export class Saver {
 
   /** Lets go of what is unsaved. */
   drop(): void {
+    for (const debt of this.debts) clearTimeout(debt.timer)
+    this.debts.clear()
     this.sending?.abort()
     this.sending = undefined
     this.settle()
@@ -191,7 +231,50 @@ export class Saver {
     this.changed()
     if (this.timer !== undefined) return
     this.retrying = true
-    this.wait(Math.min(AGAIN_MS * 2 ** (this.failures - 1), LONGEST_MS))
+    this.wait(again(this.failures))
+  }
+
+  private owe(place: Place): void {
+    // A page from a doubtful file may only look like its end.
+    if (place.doubted) return
+    const debt = { place, failures: 0 }
+    this.debts.add(debt)
+    this.listen()
+    void this.pay(debt)
+  }
+
+  /** Sends an end for the history, which moves no place and so has none in the count. */
+  private async pay(debt: Debt): Promise<void> {
+    clearTimeout(debt.timer)
+    debt.timer = undefined
+    const { page, fingerprint, reading } = debt.place
+    try {
+      // Under our name, so that a record this makes is known for ours.
+      await api(`/api/comics/${this.comic.id}/progress`, {
+        method: 'PUT',
+        json: { page, finished: true, v: fingerprint, reading, past: true, reader: this.name },
+        keepalive: true,
+      })
+    } catch (error) {
+      if (!this.debts.has(debt)) return
+      // Gone, signed out, or another file now, whose history this end is not.
+      const final =
+        error instanceof ApiError &&
+        (error.status === 404 || error.status === 401 || error.code === 'file_changed')
+      if (!final) {
+        debt.timer = setTimeout(() => void this.pay(debt), again(++debt.failures))
+        return
+      }
+    }
+    this.debts.delete(debt)
+    if (!this.unsaved) this.unlisten()
+    this.stale()
+  }
+
+  /** The comic and its library's lists are out of date. */
+  private stale(): void {
+    void this.client.invalidateQueries({ queryKey: comicQuery(this.comic.id).queryKey })
+    void this.client.invalidateQueries({ queryKey: ['browse', this.comic.library_id] })
   }
 
   private settle(): void {
@@ -199,9 +282,13 @@ export class Saver {
     this.unsaved = this.left = this.sent = undefined
     this.held = false
     this.failures = 0
+    if (!this.debts.size) this.unlisten()
+    this.changed()
+  }
+
+  private unlisten(): void {
     window.removeEventListener('pagehide', this.onHide)
     document.removeEventListener('visibilitychange', this.onVisibility)
-    this.changed()
   }
 
   private listen(): void {
@@ -238,8 +325,6 @@ export class Saver {
   private async check(place: Place, signal: AbortSignal): Promise<Place | undefined> {
     const now = await api<Comic>(`/api/comics/${this.comic.id}`, { signal })
     const replaced = now.fingerprint !== place.fingerprint
-    // What is on show is brought up to date where it is no longer what we thought.
-    if (replaced) this.client.setQueryData(comicQuery(this.comic.id).queryKey, now)
     if (!replaced) {
       // The server may not have read the new file yet. An end waits for it a while, after
       // which the file is evidently the one it was.
@@ -248,6 +333,8 @@ export class Saver {
       }
       return place
     }
+    // What is on show is brought up to date with the file.
+    this.client.setQueryData(comicQuery(this.comic.id).queryKey, now)
     // Another file: its end is not the old one's, so nothing may finish it.
     if (place.page >= (now.page_count ?? 0) - 1) return undefined
     return { ...place, finished: false, fingerprint: now.fingerprint ?? place.fingerprint }
@@ -264,24 +351,27 @@ export class Saver {
       if (!allowed) return this.settle()
       // Shown at once, for the page the person goes back to.
       const was = this.client.getQueryData(key)?.progress
-      const finished = allowed.finished || !!was?.finished
+      // What was read stays so within the reading that finished it.
+      const finished = allowed.finished || (!!was?.finished && allowed.ended)
       show({
         page: allowed.page,
         finished,
-        status: statusOf(allowed.page, finished),
+        status: statusOf(allowed.page, finished, !!was?.finished),
         last_read_at: was?.last_read_at ?? '',
         status_changed_at: was?.status_changed_at ?? null,
       })
       this.sent = place
+      const number = ++this.sequence
       const stored = await api<Schemas['Progress']>(`/api/comics/${this.comic.id}/progress`, {
         method: 'PUT',
         json: {
           page: allowed.page,
           finished: allowed.finished || undefined,
           v: allowed.fingerprint,
+          reading: allowed.reading,
           reader: this.name,
-          sequence: ++this.sequence,
-          // Worked out as each attempt is written out, so that a retried one is older.
+          sequence: number,
+          // Read afresh each time the request is written out, as it is again after a 503.
           get age() {
             return Math.min(Math.max(0, Date.now() - allowed.made), OLDEST_MS)
           },
@@ -291,13 +381,15 @@ export class Saver {
         signal: sending.signal,
       })
       if (sending !== this.sending) return
+      this.answered = number
       this.stamp = stored.last_read_at
-      this.answered = this.sequence
       if (this.unsaved === place) this.settle()
       // An answer from before this may still be on its way.
       await this.client.cancelQueries({ queryKey: key })
       show(stored)
-      void this.client.invalidateQueries({ queryKey: ['browse', this.comic.library_id] })
+      // An end adds to the history, which only asking for the comic tells.
+      if (allowed.finished) this.stale()
+      else void this.client.invalidateQueries({ queryKey: ['browse', this.comic.library_id] })
     } catch (error) {
       if (sending.signal.aborted || sending !== this.sending) return
       // A comic that is gone has no place to keep, and nor has someone signed out.

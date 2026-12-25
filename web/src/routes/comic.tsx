@@ -139,6 +139,40 @@ function fileFacts(comic: Comic): [string, string][] {
   return facts
 }
 
+// The newest reads that are shown without asking.
+const SHOWN = 5
+
+function Dates({ reads }: { reads: string[] }) {
+  return (
+    <ul className="reads">
+      {reads.map((when, index) => (
+        <li key={index}>
+          <time dateTime={when}>{day(when)}</time>
+        </li>
+      ))}
+    </ul>
+  )
+}
+
+/** When the comic was finished, newest first. */
+function History({ reads }: { reads: string[] }) {
+  if (!reads.length) return null
+  const older = reads.slice(SHOWN)
+  return (
+    <section aria-labelledby="history">
+      <h2 id="history">{text.history}</h2>
+      <p>{text.readTimes(reads.length)}</p>
+      <Dates reads={reads.slice(0, SHOWN)} />
+      {older.length > 0 && (
+        <details>
+          <summary className="tap">{text.earlier(older.length)}</summary>
+          <Dates reads={older} />
+        </details>
+      )}
+    </section>
+  )
+}
+
 function Facts({ title, facts }: { title: string; facts: [string, string][] }) {
   if (!facts.length) return null
   return (
@@ -191,6 +225,7 @@ function Page({ comic, library }: { comic: Comic; library: Library | undefined }
         />
         <div>
           <Actions comic={comic} title={title} />
+          <History reads={comic.reads} />
           <Facts title={text.details} facts={details(comic, manga)} />
           <Facts title={text.file} facts={fileFacts(comic)} />
         </div>
@@ -207,23 +242,27 @@ function Actions({ comic, title }: { comic: Comic; title: string }) {
   const url = `/api/comics/${comic.id}`
   // A place the reader could not save yet is where the person is, whatever the server says.
   const waiting = useUnsaved(comic)
+  const before = !!comic.progress?.finished
+  // Within the reading that finished it, a comic stays read.
+  const done = !!waiting && (waiting.finished || (waiting.ended && before))
   const progress = waiting
     ? {
         page: waiting.page,
-        finished: !!comic.progress?.finished || waiting.finished,
-        status: statusOf(waiting.page, !!comic.progress?.finished || waiting.finished),
+        finished: done,
+        status: statusOf(waiting.page, done, before),
         last_read_at: comic.progress?.last_read_at ?? '',
         status_changed_at: comic.progress?.status_changed_at ?? null,
       }
     : comic.progress
-  const finished = !!progress?.finished
-  const started = finished || !!progress?.page
+  const status = progress?.status ?? 'unread'
+  const finished = status === 'read'
+  const started = status !== 'unread'
   const resume = resumeAt(progress, comic.page_count ?? 0)
   const mark = useMutation({
     // A mark takes the place of any save of the reader's that is waiting or on its way, but
     // only once it has been made.
     mutationFn: async (finished: boolean) => {
-      const held = saverFor(comic, queryClient).hold()
+      const held = saverFor(comic, queryClient).hold(finished)
       try {
         const stored = await api<Schemas['Progress']>(`${url}/progress`, {
           method: 'PUT',
@@ -244,7 +283,7 @@ function Actions({ comic, title }: { comic: Comic; title: string }) {
       const { queryKey } = comicQuery(comic.id)
       // Into what is cached now, which may have been read again since this page was drawn.
       queryClient.setQueryData(queryKey, (held) => held && { ...held, progress: stored })
-      // A read on its way was begun before the mark, so it is dropped and asked again.
+      // For the history.
       void queryClient.invalidateQueries({ queryKey })
       void queryClient.invalidateQueries({ queryKey: ['browse', comic.library_id] })
     },
@@ -276,8 +315,8 @@ function Actions({ comic, title }: { comic: Comic; title: string }) {
       <p role="status" data-testid="progress">
         {finished
           ? text.read
-          : progress?.page
-            ? text.onPage(progress.page + 1, comic.page_count)
+          : started
+            ? text.onPage((progress?.page ?? 0) + 1, comic.page_count)
             : text.notRead}
       </p>
       {waiting && (
@@ -294,7 +333,7 @@ function Actions({ comic, title }: { comic: Comic; title: string }) {
             params={{ comicId: String(comic.id) }}
             state={{ fromComic: true }}
           >
-            {resume
+            {resume || status === 'in_progress'
               ? text.continueReading(resume + 1)
               : finished
                 ? text.readAgain

@@ -1,5 +1,61 @@
 # Summary
 
+## [2026-12-25 01:51] Commit Summary
+
+**Change Type:** Docs
+**Scope:** architecture
+
+**Summary:**
+Says that an old place gives way to a newer reading, and how what is stored is dated.
+
+**Rationale:**
+The rule is the server's and is not evident from one request.
+
+**References:**
+- TODO.md: Review comments on the pull requests
+
+## [2026-12-25 01:51] Commit Summary
+
+**Change Type:** Fix
+**Scope:** web reader
+
+**Summary:**
+An end sent for the history carries the reader's name.
+
+**Rationale:**
+A record it makes is then known for this reader's own, so its next save is not turned away as older than someone else's.
+
+**References:**
+- TODO.md: Review comments on the pull requests
+
+## [2026-12-23 20:41] Commit Summary
+
+**Change Type:** Feature
+**Scope:** e2e
+
+**Summary:**
+A browser test finishes a comic, reads it again and leaves by reloading at its end.
+
+**Rationale:**
+Shows in real browsers that the end saved as a page goes is counted once.
+
+**References:**
+- TODO.md: Reading again, and the read count
+
+## [2026-12-23 20:38] Commit Summary
+
+**Change Type:** Feature
+**Scope:** web
+
+**Summary:**
+The reader names each reading, so that turning a page of a finished comic puts it in progress. A comic's page lists each time it was finished, newest first, with older ones folded away. An end that was not saved before something newer took its place is sent for the history. A finished comic is read again from its first page.
+
+**Rationale:**
+A reading lasts from opening the reader to closing it and survives a reload. The owed end goes apart from the saver's count, so it cannot make a newer place look late.
+
+**References:**
+- TODO.md: Reading again, and the read count
+
 ## [2026-12-25 02:05] Commit Summary
 
 **Change Type:** Fix
