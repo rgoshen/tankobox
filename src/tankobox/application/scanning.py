@@ -11,22 +11,18 @@ The job can stop anywhere and be run again. What it writes before the last step 
 it would write however the rest turns out.
 """
 
-import logging
-import threading
 import time
 from collections import defaultdict
-from collections.abc import Callable, Iterator, Mapping, Sequence
-from concurrent.futures import FIRST_COMPLETED, Future, ThreadPoolExecutor, wait
+from collections.abc import Callable, Mapping, Sequence
 from contextlib import closing
-from dataclasses import dataclass, field, replace
-from itertools import islice
+from dataclasses import replace
 from pathlib import Path
 from typing import Any
 
 from tankobox.application.catalog import Documents
 from tankobox.application.jobs import JobContext, JobQueue
 from tankobox.application.libraries import queue_scan
-from tankobox.application.listing import FORMATS, extension, find_comics, nfc
+from tankobox.application.listing import find_comics, nfc
 from tankobox.application.ports.images import CoverStore, Drawing
 from tankobox.application.ports.scanning import (
     FileContent,
@@ -37,20 +33,12 @@ from tankobox.application.ports.scanning import (
     StoredComic,
 )
 from tankobox.application.ports.unit_of_work import UnitOfWork
-from tankobox.domain.comic import ComicFormat, FileStatus, LibraryStatus, LibraryType, Source
+from tankobox.application.scan_reading import Failed, Read, read_all, system_words
+from tankobox.domain.comic import FileStatus, LibraryStatus, LibraryType, Source
 from tankobox.domain.filename import parse_filename
 from tankobox.domain.merge import CHOSEN_SOURCES, FieldValue, merge_scan
 from tankobox.domain.scan_plan import match_moves, may_be_marked, plan_scan
 from tankobox.domain.search import Document, real_path, sort_keys
-from tankobox.infrastructure.archives import (
-    ComicReader,
-    MissingToolError,
-    NeedsLocalFile,
-    UnreadableComic,
-    open_comic,
-)
-from tankobox.infrastructure.comicinfo import parse_comicinfo
-from tankobox.infrastructure.safe_path import PathOutsideRoot
 from tankobox.infrastructure.storage import (
     DiskFile,
     Skipped,
@@ -60,15 +48,8 @@ from tankobox.infrastructure.storage import (
     storage_for,
 )
 
-log = logging.getLogger(__name__)
-
 # Comics written at a time, so that they appear while the scan runs.
 BATCH = 50
-# How often a scan that is waiting on its readers looks whether to stop.
-_CHECK_SECONDS = 0.5
-# Comics read at once, and how many more may be waiting for a reader or for the database.
-READERS = 4
-_IN_FLIGHT = 2 * READERS
 # Comics of another type of library whose names are read again in one transaction.
 _CHUNK = 500
 
@@ -93,136 +74,6 @@ def _reachable(storage: Storage, expect_files: bool) -> bool:
             return next(walk, None) is not None
     except OSError:
         return False
-
-
-# Reading, which happens off the handler's thread and writes nothing but covers
-
-
-@dataclass(frozen=True)
-class _Read:
-    """What a file turned out to hold. ``damaged`` is why it is not a usable comic."""
-
-    file: DiskFile
-    format: ComicFormat
-    fingerprint: str | None = None
-    page_count: int | None = None
-    metadata: dict[str, str] = field(default_factory=dict)
-    note: str | None = None
-    damaged: str | None = None
-
-
-@dataclass(frozen=True)
-class _Failed:
-    """A file that could not be read for a reason that says nothing about it."""
-
-    file: DiskFile
-    reason: str
-    # Whether the whole library may have gone.
-    check_storage: bool = False
-
-
-def _comicinfo(comic: ComicReader) -> tuple[dict[str, str], str | None]:
-    try:
-        xml = comic.comicinfo()
-        return ({} if xml is None else parse_comicinfo(xml)), None
-    except UnreadableComic as error:
-        return {}, f"Its ComicInfo.xml was not used: {error.reason}."
-
-
-def _cover(
-    comic: ComicReader,
-    covers: CoverStore,
-    drawing: Drawing,
-    fingerprint: str,
-    path: str,
-    stopped: Callable[[], bool],
-) -> None:
-    try:
-        if not covers.path(fingerprint).exists():
-            covers.save(fingerprint, drawing.make_cover(comic, stopped))
-    except Exception:
-        # It is made again when it is first asked for.
-        log.warning("a cover could not be made for %s", path, exc_info=True)
-
-
-def _check_still_there(storage: Storage, disk_path: str) -> None:
-    """Raises ``OSError`` if the file can no longer be read at all."""
-    source = storage.source(disk_path)
-    if source.local_path is not None and source.local_path.is_dir():
-        next(source.local_path.iterdir(), None)
-        return
-    with source.open() as stream:
-        stream.read(1)
-
-
-def _system_words(error: OSError) -> str:
-    # The rest of the error names server paths.
-    return f"It can't be read: {error.strerror or 'unknown error'}."
-
-
-def _read_comic(
-    storage: Storage,
-    file: DiskFile,
-    covers: CoverStore,
-    drawing: Drawing,
-    stopped: Callable[[], bool],
-) -> _Read | _Failed:
-    by_name = FORMATS.get(extension(file.disk_path), ComicFormat.FOLDER)
-    try:
-        try:
-            with open_comic(storage.source(file.disk_path)) as comic:
-                fingerprint = comic.fingerprint()
-                metadata, note = _comicinfo(comic)
-                _cover(comic, covers, drawing, fingerprint, file.relative_path, stopped)
-                return _Read(file, comic.format, fingerprint, len(comic.pages), metadata, note)
-        except NeedsLocalFile as error:
-            return _Failed(file, f"Not read: {error.reason}.")
-        except UnreadableComic as error:
-            # A share that drops can make a good file look cut off.
-            _check_still_there(storage, file.disk_path)
-            return _Read(file, by_name, damaged=f"Not a readable comic: {error.reason}.")
-    except PathOutsideRoot:
-        return _Failed(file, "It leads outside the library.")
-    except StorageUnavailable as error:
-        return _Failed(file, error.reason, check_storage=True)
-    except OSError as error:
-        return _Failed(file, _system_words(error), check_storage=True)
-    except MissingToolError:
-        return _Failed(file, "A program Tankobox needs to read it is not installed.")
-    except Exception:
-        log.exception("a comic could not be read: %s", file.relative_path)
-        return _Failed(file, "Something went wrong while reading it. The log has the details.")
-
-
-def _read_all(
-    storage: Storage,
-    files: Sequence[DiskFile],
-    covers: CoverStore,
-    drawing: Drawing,
-    check: Callable[[], None],
-) -> Iterator[_Read | _Failed]:
-    """Reads the files, a few at a time. ``check`` raises if the job should not carry on, which
-    is asked while nothing finishes too."""
-    stopped = threading.Event()
-    pool = ThreadPoolExecutor(READERS, thread_name_prefix="scan-read")
-    try:
-        waiting = iter(files)
-        running: set[Future[_Read | _Failed]] = set()
-        while True:
-            for file in islice(waiting, _IN_FLIGHT - len(running)):
-                running.add(
-                    pool.submit(_read_comic, storage, file, covers, drawing, stopped.is_set)
-                )
-            if not running:
-                return
-            done, running = wait(running, _CHECK_SECONDS, return_when=FIRST_COMPLETED)
-            if not done:
-                check()
-            for future in done:
-                yield future.result()
-    finally:
-        stopped.set()
-        pool.shutdown(cancel_futures=True)
 
 
 # Writing
@@ -275,7 +126,7 @@ def _describe(
     return documents.of(values, comic.relative_path)
 
 
-def _content(read: _Read) -> FileContent:
+def _content(read: Read) -> FileContent:
     return FileContent(
         read.file.relative_path,
         read.file.disk_path,
@@ -293,7 +144,7 @@ def _store(
     repos: ScanRepositories,
     library_id: int,
     library_type: LibraryType,
-    items: Sequence[tuple[int | None, _Read]],
+    items: Sequence[tuple[int | None, Read]],
     documents: Documents,
 ) -> None:
     """Writes what was read to the comic with the id, or to a new comic where there is none."""
@@ -345,9 +196,9 @@ class _Scan:
         self.library_id = library_id
         self.known: dict[str, KnownRecord] = {}
         # Read results that wait for all the others: possible moves, and comics gone bad.
-        self.held: dict[str, _Read] = {}
-        self.damaged: list[tuple[int, _Read]] = []
-        self.batch: list[tuple[int | None, _Read]] = []
+        self.held: dict[str, Read] = {}
+        self.damaged: list[tuple[int, Read]] = []
+        self.batch: list[tuple[int | None, Read]] = []
         # The size and modified time of each file whose content is not known this time, and of
         # each the last time. And what the comics at those paths are thought to hold.
         self.unread: dict[str, list[int]] = {}
@@ -384,7 +235,7 @@ class _Scan:
             found = list(find_comics(self.storage, skipped.append))
         except OSError as error:
             raise _OfflineError(
-                error.reason if isinstance(error, StorageUnavailable) else _system_words(error)
+                error.reason if isinstance(error, StorageUnavailable) else system_words(error)
             ) from error
         self.found_any = bool(found)
         everything = self._load()
@@ -464,7 +315,7 @@ class _Scan:
     def _read(self, files: list[DiskFile]) -> None:
         total = len(files)
         with closing(
-            _read_all(self.storage, files, self.covers, self.drawing, self.ctx.raise_if_cancelled)
+            read_all(self.storage, files, self.covers, self.drawing, self.ctx.raise_if_cancelled)
         ) as results:  # type: ignore[type-var]
             for done, result in enumerate(results, 1):
                 self._sort(result)
@@ -484,15 +335,15 @@ class _Scan:
             raise _OfflineError(_GONE)
         self._seen_at = time.monotonic()
 
-    def _sort(self, result: _Read | _Failed) -> None:
+    def _sort(self, result: Read | Failed) -> None:
         """Decides whether what was read can be written now or must wait."""
         path = result.file.relative_path
         known = self.known.get(path)
         fingerprint = None if known is None else known.fingerprint
         comic_id = None if known is None else known.comic.id
-        if isinstance(result, _Failed) or result.damaged is not None:
+        if isinstance(result, Failed) or result.damaged is not None:
             self.unread[path] = [result.file.size, result.file.mtime_ns]
-        if isinstance(result, _Failed):
+        if isinstance(result, Failed):
             if result.check_storage:
                 self._check_storage()
             self.ctx.item_failed(path, result.reason)
@@ -687,7 +538,7 @@ class _Scan:
         moved = set(moves.values())
 
         displaced: list[int] = []
-        items: list[tuple[int | None, _Read]] = []
+        items: list[tuple[int | None, Read]] = []
         for path, read in self.held.items():
             owner = self.known.get(path)
             mover = moves.get(path)

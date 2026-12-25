@@ -22,7 +22,7 @@ import pytest
 from sqlalchemy import Engine, delete
 from test_scanning import Env, book
 
-from tankobox.application import scanning
+from tankobox.application import scan_reading, scanning
 from tankobox.application.jobs import JobContext, JobStopped
 from tankobox.domain.comic import FileStatus
 from tankobox.infrastructure.archives import MissingToolError, open_comic
@@ -69,7 +69,7 @@ class Faults:
             count()
             check_in(context, repos)
 
-        monkeypatch.setattr(scanning, "open_comic", opened)
+        monkeypatch.setattr(scan_reading, "open_comic", opened)
         monkeypatch.setattr(JobContext, "raise_if_cancelled", stopping)
         monkeypatch.setattr(JobContext, "raise_if_cancelled_in", stopping_in)
 

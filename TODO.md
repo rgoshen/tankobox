@@ -52,6 +52,7 @@ Seven phases after Task 14, each its own pull request (`docs/superpowers/plans/2
 - Phase 3, libraries: done
 - Phase 4, browsing and search: done
 - Phase 5, covers and pages: done
+- Phase 6, scanner: done
 
 **Tests:**
 Existing tests keep their assertions. Contract tests run against SQLite and in-memory versions, and the layer test covers `application`.
