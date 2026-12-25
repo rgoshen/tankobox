@@ -6,6 +6,23 @@
 **Scope:** setup, login
 
 **Summary:**
+Both username fields turn autocorrect and spelling checks off.
+
+**Rationale:**
+A username is an identifier, so the keyboard must not rewrite it.
+
+**Bug Fix Context (if applicable):**
+Only capitals were turned off.
+
+**References:**
+- TODO.md: Review comments on the pull requests
+
+## [2026-12-25 00:13] Commit Summary
+
+**Change Type:** Fix
+**Scope:** setup, login
+
+**Summary:**
 The setup and sign-in fields are marked required, and each form says so in one sentence.
 
 **Rationale:**

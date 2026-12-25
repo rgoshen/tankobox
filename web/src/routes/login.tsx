@@ -59,6 +59,8 @@ export function Login() {
           onChange={(event) => setUsername(event.target.value)}
           autoComplete="username"
           autoCapitalize="none"
+          autoCorrect="off"
+          spellCheck={false}
         />
         <Field
           ref={passwordField}

@@ -93,7 +93,13 @@ export function Setup() {
           autoCapitalize="characters"
           spellCheck={false}
         />
-        <Field {...field('username')} autoComplete="username" autoCapitalize="none" />
+        <Field
+          {...field('username')}
+          autoComplete="username"
+          autoCapitalize="none"
+          autoCorrect="off"
+          spellCheck={false}
+        />
         <Field
           {...field('password')}
           type="password"

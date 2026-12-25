@@ -246,3 +246,16 @@ test.each([
   for (const label of labels) expect(screen.getByLabelText(label)).toBeRequired()
   expect(screen.getByText('All fields are required.')).toBeInTheDocument()
 })
+
+test.each(['/setup', '/login'])('the username on %s is not corrected', async (at) => {
+  const server = new Server()
+  server.setupNeeded = at === '/setup'
+  server.signedIn = false
+  renderApp(at)
+
+  const username = await screen.findByLabelText('Username')
+
+  expect(username).toHaveAttribute('autocapitalize', 'none')
+  expect(username).toHaveAttribute('autocorrect', 'off')
+  expect(username).toHaveAttribute('spellcheck', 'false')
+})
