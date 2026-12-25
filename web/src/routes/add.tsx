@@ -75,9 +75,12 @@ function Details({ folder, onBack }: { folder: { path: string; name: string }; o
       <button type="button" onClick={onBack}>
         {text.changeFolder}
       </button>
+      <p className="hint">{strings.allRequired}</p>
       <TypeChoice ref={chosenType} value={type} onChange={setType} />
       <Field
         ref={nameField}
+        name="name"
+        required
         label={text.name}
         value={name}
         maxLength={100}

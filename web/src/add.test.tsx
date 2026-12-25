@@ -232,3 +232,14 @@ test('choosing another folder starts from where the person was', async () => {
   expect(await screen.findByRole('button', { name: 'Use “done”' })).toBeInTheDocument()
   expect(screen.getByRole('listbox')).toHaveFocus()
 })
+
+test('the name of a new library is a named, required field', async () => {
+  new Server()
+  const { user } = await onThisComputer()
+  await chooseManga(user)
+
+  const name = screen.getByLabelText('Name')
+  expect(name).toBeRequired()
+  expect(name).toHaveAttribute('name', 'name')
+  expect(screen.getByText('All fields are required.')).toBeInTheDocument()
+})

@@ -1,5 +1,22 @@
 # Summary
 
+## [2026-12-25 00:14] Commit Summary
+
+**Change Type:** Fix
+**Scope:** add and edit library
+
+**Summary:**
+The library name fields are marked required and have a name, and each form says in one sentence that all fields are required.
+
+**Rationale:**
+Where all fields are required one sentence is enough.
+
+**Bug Fix Context (if applicable):**
+Nothing told a screen reader, or the eye, that the name had to be filled.
+
+**References:**
+- TODO.md: Review comments on the pull requests
+
 ## [2026-12-22 21:44] Commit Summary
 
 **Change Type:** Docs

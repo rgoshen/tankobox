@@ -473,3 +473,16 @@ test('a change that is refused owes no scan', async () => {
   await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument())
   expect(server.sent('POST', '/api/libraries/1/scan')).toHaveLength(0)
 })
+
+test('the name of an edited library is a named, required field', async () => {
+  withLibrary()
+  const { user } = renderApp('/')
+  await user.click(await screen.findByRole('button', { name: 'Edit' }))
+  const dialog = screen.getByRole('dialog')
+
+  const name = within(dialog).getByLabelText('Name')
+
+  expect(name).toBeRequired()
+  expect(name).toHaveAttribute('name', 'name')
+  expect(within(dialog).getByText('All fields are required.')).toBeInTheDocument()
+})

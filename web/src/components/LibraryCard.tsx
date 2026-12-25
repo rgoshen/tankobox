@@ -193,7 +193,10 @@ function EditDialog({ library, scanOwedRef, onClose, onSaved }: EditProps) {
             if (name.trim()) save.mutate(undefined, { onSuccess: close })
           }}
         >
+          <p className="hint">{strings.allRequired}</p>
           <Field
+            name="name"
+            required
             label={strings.add.name}
             value={name}
             maxLength={100}
