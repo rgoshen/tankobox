@@ -11,7 +11,10 @@ export const strings = {
   plainHttp:
     'This connection is not encrypted, so others on the network could read your password. If Tankobox can be reached from outside your own network, put it behind HTTPS, for example with a reverse proxy.',
   copy: {
-    button: 'Copy',
+    logs: 'Copy log command',
+    reset: 'Copy reset command',
+    volume: 'Copy volume line',
+    up: 'Copy start command',
     done: 'Copied',
     select: 'Selected. Press Ctrl+C or Cmd+C to copy it.',
   },

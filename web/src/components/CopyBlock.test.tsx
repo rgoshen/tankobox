@@ -28,7 +28,7 @@ function copyCommand(copied: string[]) {
 
 const press = () =>
   act(async () => {
-    fireEvent.click(screen.getByRole('button', { name: 'Copy' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Copy it' }))
     await Promise.resolve()
   })
 
@@ -38,7 +38,7 @@ const show = (text: string) => {
   return render(
     <main>
       <h1>A command</h1>
-      <CopyBlock text={text} />
+      <CopyBlock text={text} label="Copy it" />
     </main>,
   )
 }
@@ -52,8 +52,8 @@ test('copies the exact text, says so once, and shows a tick for a moment', async
   const writeText = vi.fn(() => Promise.resolve())
   browser({ clipboard: { writeText } })
   show(LINES)
-  const button = screen.getByRole('button', { name: 'Copy' })
-  expect(button).toHaveAttribute('title', 'Copy')
+  const button = screen.getByRole('button', { name: 'Copy it' })
+  expect(button).toHaveAttribute('title', 'Copy it')
   expect(screen.getByRole('status')).toBeEmptyDOMElement()
   await expectNoViolations()
 

@@ -93,9 +93,9 @@ export function FolderPicker({ start, onChoose }: Props) {
       <section className="mount-help" ref={mountHelp} tabIndex={-1} aria-labelledby={`${id}-nothing`}>
         <p id={`${id}-nothing`}>{text.nothingMounted}</p>
         <p>{text.notShared}</p>
-        <CopyBlock text={text.compose} />
+        <CopyBlock text={text.compose} label={strings.copy.volume} />
         <p>{text.thenRestart}</p>
-        <CopyBlock text={text.up} />
+        <CopyBlock text={text.up} label={strings.copy.up} />
         <button type="button" onClick={() => void listing.refetch()}>
           {text.lookAgain}
         </button>

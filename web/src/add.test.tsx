@@ -40,7 +40,9 @@ test('with nothing mounted, shows the compose lines to add', async () => {
     '- /path/to/your/comics:/libraries/comics:ro',
     'docker compose up -d',
   ])
-  expect(within(help).getAllByRole('button', { name: 'Copy' })).toHaveLength(2)
+  for (const name of ['Copy volume line', 'Copy start command']) {
+    expect(within(help).getByRole('button', { name })).toBeInTheDocument()
+  }
   expect(help.textContent).toMatch(/under volumes:/)
   expect(help.textContent).toMatch(/put your comics in that folder.*If not.*\/libraries\/comics.*docker compose up -d/s)
   await expectNoViolations()

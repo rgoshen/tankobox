@@ -103,7 +103,7 @@ export function Login() {
       </form>
       <details>
         <summary>{text.forgot}</summary>
-        <CopyBlock text={text.resetCommand} />
+        <CopyBlock text={text.resetCommand} label={strings.copy.reset} />
         <p className="hint">{text.otherName}</p>
       </details>
     </Doorway>

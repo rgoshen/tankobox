@@ -1,5 +1,22 @@
 # Summary
 
+## [2026-12-25 00:21] Commit Summary
+
+**Change Type:** Fix
+**Scope:** copy box
+
+**Summary:**
+Each copy button is named: log command, reset command, volume line, start command.
+
+**Rationale:**
+A screen reader lists buttons by name, without what is around them.
+
+**Bug Fix Context (if applicable):**
+The folder picker showed two buttons both named Copy.
+
+**References:**
+- TODO.md: Review comments on the pull requests
+
 ## [2026-12-25 00:20] Commit Summary
 
 **Change Type:** Fix

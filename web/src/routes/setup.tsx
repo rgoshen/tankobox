@@ -99,7 +99,7 @@ export function Setup() {
     <Doorway>
       <Heading>{text.title}</Heading>
       <p>{text.codeHelp}</p>
-      <CopyBlock text={text.logCommand} />
+      <CopyBlock text={text.logCommand} label={strings.copy.logs} />
       <form ref={form} onSubmit={submit} noValidate>
         <p className="hint">{strings.allRequired}</p>
         <Field

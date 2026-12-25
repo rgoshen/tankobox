@@ -35,7 +35,7 @@ test('setup asks for the code from the container log and creates the admin', asy
 
   await heading('Create your admin account')
   expect(screen.getByText(/docker logs/)).toBeInTheDocument()
-  expect(screen.getByRole('button', { name: 'Copy' })).toBeInTheDocument()
+  expect(screen.getByRole('button', { name: 'Copy log command' })).toBeInTheDocument()
   await expectNoViolations()
   await fillSetup(user, 'ABCD2345', PASSWORD)
 
@@ -257,7 +257,7 @@ test('the command for a forgotten password can be copied', async () => {
 
   await heading('Sign in')
   expect(screen.getByText(/container isn’t named tankobox/)).toBeInTheDocument()
-  expect(screen.getByRole('button', { name: 'Copy', hidden: true })).toBeInTheDocument()
+  expect(screen.getByRole('button', { name: 'Copy reset command', hidden: true })).toBeInTheDocument()
 })
 
 test.each([

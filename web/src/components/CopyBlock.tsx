@@ -34,7 +34,13 @@ function copySelected(element: HTMLElement, text: string): boolean {
   return done
 }
 
-export function CopyBlock({ text }: { text: string }) {
+interface Props {
+  text: string
+  /** The button's name, which says what it copies. */
+  label: string
+}
+
+export function CopyBlock({ text, label }: Props) {
   const [result, setResult] = useState<'copied' | 'selected'>()
   const code = useRef<HTMLElement>(null)
   const timer = useRef<ReturnType<typeof setTimeout>>(undefined)
@@ -65,8 +71,8 @@ export function CopyBlock({ text }: { text: string }) {
         </pre>
         <button
           type="button"
-          aria-label={words.button}
-          title={words.button}
+          aria-label={label}
+          title={label}
           onClick={() => void copy()}
         >
           <svg
