@@ -1,5 +1,22 @@
 # Summary
 
+## [2026-12-25 00:32] Commit Summary
+
+**Change Type:** Fix
+**Scope:** library page
+
+**Summary:**
+A new order's list takes a row's focus only where nothing else has it.
+
+**Rationale:**
+As the headers do.
+
+**Bug Fix Context (if applicable):**
+The row left by a failed sort was remembered, so a later search's list took the focus from the search box.
+
+**References:**
+- TODO.md: Review comments on the pull requests
+
 ## [2026-12-25 00:31] Commit Summary
 
 **Change Type:** Fix

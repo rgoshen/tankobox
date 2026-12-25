@@ -444,7 +444,9 @@ function ComicsShown(props: ComicsProps) {
           arrive: () => {
             if (focusRef.current !== 'row') return false
             focusRef.current = undefined
-            return true
+            // As a header's button does: not from someone who has since gone elsewhere.
+            const at = document.activeElement!
+            return at === document.body || at.matches('main h1')
           },
         }
         const key = `${view} ${last.order}`

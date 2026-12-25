@@ -831,6 +831,25 @@ test('a sort that fails leaves the focus be where it is elsewhere', async () => 
   expect(box).toHaveFocus()
 })
 
+test('a row left by a sort that failed does not take the focus from a later search', async () => {
+  const { server, user } = shelf()
+  await screen.findByRole('link', { name: /Comic 2/ })
+  const held = holding(server)
+  await user.click(sortButton('Date added'))
+  await waitFor(() => expect(held).toHaveLength(1))
+  act(() => screen.getByRole('link', { name: /Comic 1/ }).focus())
+  held[0]!.fail()
+  await screen.findByRole('button', { name: 'Try again' })
+
+  const box = screen.getByRole('searchbox')
+  await user.type(box, 'comic{Enter}')
+  await waitFor(() => expect(held).toHaveLength(2))
+  held[1]!.answer('Comic 1', 'Comic 2', 'Comic 3')
+
+  await grid()
+  expect(box).toHaveFocus()
+})
+
 test('a sort that keeps failing can be changed by the boxes, which go once a list is back', async () => {
   const { server, user } = shelf()
   await screen.findByRole('link', { name: /Comic 2/ })
