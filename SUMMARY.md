@@ -1,5 +1,22 @@
 # Summary
 
+## [2026-12-25 09:00] Commit Summary
+
+**Change Type:** Fix
+**Scope:** covers
+
+**Summary:**
+Unused covers are removed through folders opened without following a link.
+
+**Rationale:**
+A check followed by a removal by path leaves a moment for a link to be put in the folder's place.
+
+**Bug Fix Context (if applicable):**
+A folder of covers swapped for a link after listing could lead the tidy-up to remove files elsewhere.
+
+**References:**
+- TODO.md: Review comments on the pull requests
+
 ## [2026-12-23 09:59] Commit Summary
 
 **Change Type:** Fix

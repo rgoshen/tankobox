@@ -155,6 +155,37 @@ def test_a_thumbnails_folder_that_is_a_link_is_left_alone(env: Env, tmp_path: Pa
     assert stray.exists()
 
 
+@pytest.mark.parametrize("swapped", ["thumbnails", "its folder"])
+def test_a_folder_swapped_for_a_link_after_listing_loses_no_file(
+    env: Env, tmp_path: Path, swapped: str
+) -> None:
+    store = covers(env)
+    fingerprint = f"v1:{'a' * 64}"
+    cover = store.save(fingerprint, b"ours")
+    cover.with_suffix(".failed").write_bytes(b"note")
+    assert store.stored() == [fingerprint]
+    folder = cover.parent if swapped == "its folder" else cover.parent.parent
+    elsewhere = tmp_path / "elsewhere"
+    folder.rename(elsewhere)
+    folder.symlink_to(elsewhere, target_is_directory=True)
+    kept = sorted(path for path in elsewhere.rglob("*") if path.is_file())
+
+    with pytest.raises(OSError):
+        store.remove(fingerprint)
+
+    assert sorted(path for path in elsewhere.rglob("*") if path.is_file()) == kept
+    assert len(kept) == 2
+
+
+def test_removing_a_cover_that_is_not_there_is_no_fault(env: Env) -> None:
+    covers(env).remove(f"v1:{'a' * 64}")
+    covers(env).save(f"v1:{'b' * 64}", b"one")
+
+    covers(env).remove(f"v1:{'a' * 64}")
+
+    assert covers(env).stored() == [f"v1:{'b' * 64}"]
+
+
 @pytest.mark.skipif(os.geteuid() == 0, reason="root may read it all the same")
 def test_a_folder_of_covers_that_cannot_be_read_is_warned_of_and_the_rest_are_swept(
     env: Env, caplog: pytest.LogCaptureFixture

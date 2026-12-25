@@ -10,7 +10,7 @@ import re
 import tempfile
 import threading
 from collections.abc import Callable, Iterator
-from contextlib import nullcontext
+from contextlib import nullcontext, suppress
 from io import BytesIO
 from pathlib import Path
 from typing import Any
@@ -318,9 +318,26 @@ class CoverFiles:
         return sorted(found)
 
     def remove(self, fingerprint: str) -> None:
+        """Removes from the very folders that were opened without following a link, so that one
+        put in their place meanwhile can't lead the removal outside the covers. Raises
+        ``OSError`` if either is now a link.
+        """
         cover = self.path(fingerprint)
-        for path in (cover, cover.with_suffix(".failed")):
-            path.unlink(missing_ok=True)
+        no_link = os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW
+        try:
+            thumbnails = os.open(cover.parent.parent, no_link)
+            try:
+                folder = os.open(cover.parent.name, no_link, dir_fd=thumbnails)
+            finally:
+                os.close(thumbnails)
+        except FileNotFoundError:
+            return
+        try:
+            for name in (cover.name, cover.with_suffix(".failed").name):
+                with suppress(FileNotFoundError):
+                    os.unlink(name, dir_fd=folder)
+        finally:
+            os.close(folder)
 
 
 class PillowDrawing:
