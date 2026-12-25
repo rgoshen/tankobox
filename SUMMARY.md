@@ -1,5 +1,19 @@
 # Summary
 
+## [2026-12-25 09:00] Commit Summary
+
+**Change Type:** Docs
+**Scope:** TODO, review comments
+
+**Summary:**
+TODO.md gets one entry for the answers to the review comments on the pull requests.
+
+**Rationale:**
+Each fix goes into the pull request it answers, so no pull request of their own holds the plan.
+
+**References:**
+- TODO.md: Review comments on the pull requests
+
 ## [2026-12-25 00:12] Commit Summary
 
 **Change Type:** Docs

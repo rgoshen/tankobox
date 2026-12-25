@@ -32,3 +32,17 @@ As listed in each plan task, with at least 80% coverage on changed code.
 
 **Risks & Tradeoffs:**
 Compressed, solid and Blake2 RAR test files must be made once with the `rar` program (plan Task 7). Part A was measured on one fast Mac, so speed on a home server is still unproven.
+
+## [2026-12-25] Fix: Review comments on the pull requests
+
+**Objective:**
+Answer the review comments on the pull requests, each fix in the pull request whose comment it answers.
+
+**Approach:**
+Check each comment against the newest code. Where it holds, a failing test and then the smallest fix, written for the code of its own pull request and carried up through the ones above.
+
+**Tests:**
+A test for each fix that needs one; every pull request's lint, type checks and web tests; the full Python suite at the heads where the parts of the stack end.
+
+**Risks & Tradeoffs:**
+A fix carried up can be lost or changed where a later pull request rewrites the same code, so the top is compared with the fixes made there and reviewed.
