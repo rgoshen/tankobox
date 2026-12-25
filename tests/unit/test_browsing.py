@@ -63,7 +63,15 @@ def report(
     reader: str | None = None,
     sequence: int | None = None,
 ) -> ProgressRecord | None:
-    return next_progress(stored, page, finished, page_count, reader, sequence, NOW)
+    return next_progress(
+        stored,
+        page_count,
+        page=page,
+        finished=finished,
+        reader=reader,
+        sequence=sequence,
+        now=NOW,
+    )
 
 
 @pytest.mark.parametrize("sequence", [4, 5])

@@ -27,7 +27,6 @@ DATABASE_MODULES = frozenset({"dbm", "sqlite3"})
 # last one deletes it (docs/superpowers/plans/2026-12-22-application-ports.md).
 NOT_CONVERTED = frozenset(
     {
-        "tankobox.application.catalog",
         "tankobox.application.comic_files",
         "tankobox.application.cover_job",
         "tankobox.application.image_drawing",
@@ -190,11 +189,11 @@ def test_the_ports_are_never_excused() -> None:
 @pytest.mark.parametrize(
     "code",
     [
-        "from tankobox.application.catalog import CatalogService",
-        "from tankobox.application import catalog",
-        "from .catalog import CatalogService",
-        "from . import catalog",
-        "def later():\n    import tankobox.application.catalog",
+        "from tankobox.application.listing import find_comics",
+        "from tankobox.application import listing",
+        "from .listing import find_comics",
+        "from . import listing",
+        "def later():\n    import tankobox.application.listing",
     ],
 )
 def test_a_converted_module_may_not_import_an_unconverted_one(code: str) -> None:

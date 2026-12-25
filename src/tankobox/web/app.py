@@ -354,7 +354,7 @@ def create_app(settings: Settings) -> FastAPI:
     app.state.queue = JobQueue(uow)
     folders = LocalLibraryFolders(settings.libraries_dir)
     app.state.libraries = LibraryService(uow, app.state.queue, folders)
-    app.state.catalog = CatalogService(app.state.sessions)
+    app.state.catalog = CatalogService(uow)
     app.state.events = EventHub(
         partial(jobs.read_events, app.state.queue, app.state.libraries, app.state.auth)
     )

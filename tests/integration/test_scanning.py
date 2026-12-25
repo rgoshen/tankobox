@@ -1640,7 +1640,7 @@ def test_a_never_read_record_removed_during_the_scan_does_not_fail_it(
 
     def remove_by_hand(scan: Any, **kwargs: Any) -> None:
         real(scan, **kwargs)
-        catalog.CatalogService(env.sessions).remove_missing(never_read.id)
+        catalog.CatalogService(SqliteUnitOfWork(env.sessions)).remove_missing(never_read.id)
 
     monkeypatch.setattr(scanning._Scan, "_check_before_finishing", remove_by_hand)
 
@@ -1671,7 +1671,7 @@ def test_a_comic_removed_during_the_scan_that_finds_its_file_is_new_again(
 
     def load_then_remove(scan: Any) -> Any:
         known = real(scan)
-        catalog.CatalogService(env.sessions).remove_missing(old.id)
+        catalog.CatalogService(SqliteUnitOfWork(env.sessions)).remove_missing(old.id)
         return known
 
     monkeypatch.setattr(scanning._Scan, "_load", load_then_remove)

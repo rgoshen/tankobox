@@ -11,6 +11,7 @@ from tankobox.application.ports.unit_of_work import (
     DatabaseFull,
     DatabaseUnavailable,
 )
+from tankobox.infrastructure.catalog_repository import SqliteCatalog
 from tankobox.infrastructure.db import is_locked, write_transaction
 from tankobox.infrastructure.job_repository import SqliteJobItems, SqliteJobs, SqliteWorker
 from tankobox.infrastructure.library_repository import SqliteLibraries
@@ -33,6 +34,7 @@ class SqliteRepositories:
         self.job_items = SqliteJobItems(session)
         self.worker = SqliteWorker(session)
         self.libraries = SqliteLibraries(session)
+        self.catalog = SqliteCatalog(session)
         self.search_index = SqliteSearchIndex(session)
 
 

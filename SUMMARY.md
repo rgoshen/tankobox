@@ -1,5 +1,47 @@
 # Summary
 
+## [2026-12-22 23:22] Commit Summary
+
+**Change Type:** Docs
+**Scope:** docs
+
+**Summary:**
+CLAUDE.md lists the catalogue as converted and says how search rows are written, and TODO.md marks phase 4 done.
+
+**Rationale:**
+Keeps the status true for the next phase.
+
+**References:**
+- TODO.md: Refactor, application ports, phase 4
+
+## [2026-12-22 23:20] Commit Summary
+
+**Change Type:** Refactor
+**Scope:** catalog
+
+**Summary:**
+The catalogue takes a unit of work and imports no database library or infrastructure. It turns the port's records into what the API shows, and leaves `NOT_CONVERTED`. A locked database now reaches the web layer as `DatabaseBusy`, which gives the same 503.
+
+**Rationale:**
+Each use case keeps the one transaction it had. Existing tests change only in how they build the service, and the layer test uses `listing` as its example of an unconverted module.
+
+**References:**
+- TODO.md: Refactor, application ports, phase 4
+
+## [2026-12-22 23:17] Commit Summary
+
+**Change Type:** Refactor
+**Scope:** catalog
+
+**Summary:**
+Adds the catalogue port, with plain records and one method for each thing browsing and reading need, and its SQLite implementation. The application doesn't use it yet.
+
+**Rationale:**
+A progress report is judged by a rule the application hands in, so the read, the decision and the write stay one repository method under the write lock. Removing a comic is one method too, and says which of the three things happened without a further query.
+
+**References:**
+- TODO.md: Refactor, application ports, phase 4
+
 ## [2026-12-22 23:16] Commit Summary
 
 **Change Type:** Refactor

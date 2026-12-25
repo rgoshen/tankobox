@@ -78,9 +78,10 @@ def shown_progress(record: ProgressRecord, page_count: int | None) -> Progress:
 
 def next_progress(
     stored: ProgressRecord | None,
+    page_count: int | None,
+    *,
     page: int,
     finished: bool | None,
-    page_count: int | None,
     reader: str | None,
     sequence: int | None,
     now: datetime,
