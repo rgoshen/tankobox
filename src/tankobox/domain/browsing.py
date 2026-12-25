@@ -154,18 +154,20 @@ def next_progress(
     - Turning a page of a finished comic in a new reading puts it in progress again. In the
       reading that finished it, or one that isn't named, it stays read.
 
-    A report is late if the same ``reader`` has been heard with a ``sequence`` no lower. It, and
-    a ``past`` one, of a place the reader has since left, moves nothing: the most it does is add
-    the read it tells of. None if there is nothing to store.
+    A report is late if the same ``reader`` has been heard with a ``sequence`` no lower. It is
+    overtaken if its place was reached ``age`` ago, and since then another reading has been
+    stored: any that is not under this reader's name, or is but for a count no higher than
+    ``after``, that of its last report answered when the place was reached. A mark naming no
+    reader takes the record's name away; a record with a name and no count was made by that
+    reader's ``past`` report. A time after ``now``, from a clock since set back, says nothing of
+    what is newer.
 
-    Nothing is stored either for a report that was overtaken: its place was reached ``age`` ago,
-    and since then a report has been stored that is not under this reader's name, or is but for a
-    count no higher than ``after``, that of its last report answered when the place was reached.
-    A time after ``now``, from a clock since set back, says nothing of what is newer.
+    A late report, an overtaken one and a ``past`` one, of a place the reader has since left, move
+    nothing: the most they do is add the read they tell of. None if there is nothing to store.
 
-    A record is dated when its place was reached, so that a retry which arrives late does not pass
-    for newer than a place reached after it: ``age`` ago, ``LONGEST_AGO`` at most, and a record's
-    date never goes back.
+    What is stored and read is dated when its place was reached, so that a retry which arrives
+    late does not pass for newer than a place reached after it: ``age`` ago, ``LONGEST_AGO`` at
+    most, and a record's date never goes back.
     """
     late = (
         stored is not None
@@ -175,18 +177,16 @@ def next_progress(
         and stored.sequence is not None
         and sequence <= stored.sequence
     )
-    if (
+    overtaken = (
         stored is not None
         and age is not None
         and now - age < stored.last_read_at <= now
         and not (
             reader is not None
             and reader == stored.reader
-            and stored.sequence is not None
-            and stored.sequence > after
+            and (stored.sequence is None or stored.sequence > after)
         )
-    ):
-        return None
+    )
     last = False
     # A count that is not known must not move the page.
     if page_count:
@@ -194,9 +194,10 @@ def next_progress(
         last = page == page_count - 1
     ends = finished is True or (finished is None and last)
     key = reading_key(reading, reader, mark=mark)
-    read = Read(now, None if counted else key)
+    reached = now if age is None else now - min(age, LONGEST_AGO)
+    read = Read(reached, None if counted else key)
 
-    if stored is not None and (late or past):
+    if stored is not None and (late or past or overtaken):
         if mark or not ends or counted or key is None:
             return None
         # It was finished, and since then the person has gone on.
@@ -209,8 +210,17 @@ def next_progress(
         finished = False
     elif ends:
         if stored is not None and not stored.finished and counted and not mark:
-            # This reading was counted, and something newer has happened since.
-            return None
+            # This reading was counted, and something has undone that since. A later report from
+            # the reader heard from last is known to have reached the end since; any other may be
+            # an old report said again.
+            newer = (
+                reader is not None
+                and reader == stored.reader
+                and sequence is not None
+                and stored.sequence is not None
+            )
+            if not newer:
+                return None
         if stored is None or not stored.finished:
             added = read if mark or not counted else None
         elif reading is not None and not mark and not counted:
@@ -223,11 +233,10 @@ def next_progress(
         finished = False
         again = stored is not None and (stored.again or stored.finished)
     # A report that says nothing of its order leaves the last one's to be compared with.
-    if reader is None and mark:
+    if mark and reader is None:
         sequence = None  # said elsewhere, so the record is no reader's now
     elif reader is None or sequence is None:
-        reader, sequence = (None, None) if stored is None else (stored.reader, stored.sequence)
-    reached = now if age is None else now - min(age, LONGEST_AGO)
+        reader, sequence = (reader, None) if stored is None else (stored.reader, stored.sequence)
     if stored is not None and reached < stored.last_read_at <= now:
         reached = stored.last_read_at
     new = ProgressRecord(page, finished, reached, reader, sequence, None, again)

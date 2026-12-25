@@ -2,13 +2,13 @@
 
 from dataclasses import dataclass, field, replace
 from datetime import UTC, datetime, timedelta
+from typing import Any
 
 import pytest
 from hypothesis import given
 from hypothesis import strategies as st
 
 from tankobox.domain.browsing import (
-    LONGEST_AGO,
     Order,
     Progress,
     ProgressRecord,
@@ -109,10 +109,8 @@ def report(
     page_count: int | None = 10,
     reader: str | None = None,
     sequence: int | None = None,
-    age: timedelta | None = None,
-    after: int = 0,
 ) -> ProgressRecord | None:
-    taken = take(stored, page, finished, page_count, reader, sequence, age=age, after=after)
+    taken = take(stored, page, finished, page_count, reader, sequence)
     return None if taken is None else taken.record
 
 
@@ -240,6 +238,26 @@ def test_reaching_the_end_counts_each_reading_once(counted: bool) -> None:
         assert taken.read == (None if counted else Read(NOW, "mine"))
 
 
+def test_a_counted_reading_ending_again_after_it_was_undone_is_finished_without_a_read() -> None:
+    # Marked unread elsewhere, and then the same reader, further on, reaches the end once more.
+    unread = ProgressRecord(0, False, BEFORE, "tab", 5, BEFORE)
+
+    taken = take(unread, 9, True, reader="tab", sequence=8, reading="mine", counted=True)
+
+    assert taken is not None and taken.read is None
+    assert taken.record == ProgressRecord(9, True, NOW, "tab", 8, NOW)
+
+
+@pytest.mark.parametrize(("reader", "sequence"), [("other", 8), (None, None), ("tab", None)])
+def test_an_end_that_may_be_an_old_repeat_undoes_nothing(
+    reader: str | None, sequence: int | None
+) -> None:
+    # Another tab has been heard since, or the report says nothing of its order.
+    newer = ProgressRecord(0, False, BEFORE, "tab", 5, BEFORE)
+
+    assert take(newer, 9, True, reader=reader, sequence=sequence, reading="r", counted=True) is None
+
+
 def test_a_comic_that_is_read_is_not_counted_again_by_a_mark_or_a_report_of_no_reading() -> None:
     for taken in [
         take(READ_AT_ONCE, 9, True, mark=True),
@@ -307,6 +325,129 @@ def test_an_older_reader_is_one_reading_by_its_name() -> None:
     assert reading_key(None, "tab", mark=False) == "tab"
     assert reading_key(None, "tab", mark=True) is None
     assert reading_key("mine", None, mark=True) == "mine"
+
+
+# Longer ago than BEFORE, when the records here were written, and not as long.
+OLD = NOW - BEFORE + timedelta(seconds=1)
+NEW = NOW - BEFORE - timedelta(seconds=1)
+
+
+@pytest.mark.parametrize("reader", ["mine", None])
+def test_a_place_older_than_another_readers_record_moves_nothing(reader: str | None) -> None:
+    theirs = ProgressRecord(3, False, BEFORE, "tab", 5, BEFORE)
+
+    assert take(theirs, 2, reader=reader, sequence=9, reading="r", age=OLD) is None
+
+
+def test_an_old_end_overtaken_by_another_reader_is_kept_in_the_history_only() -> None:
+    theirs = ProgressRecord(3, False, BEFORE, "tab", 5, BEFORE)
+
+    taken = take(theirs, 9, True, reader="mine", sequence=9, reading="r", age=OLD)
+
+    assert taken is not None and taken.read is not None and taken.read.reading == "r"
+    assert taken.record == replace(theirs, again=True)
+
+
+@pytest.mark.parametrize(
+    ("stored", "sent"),
+    [
+        # Made after the record was written.
+        (record(), {"reader": "mine", "age": NEW}),
+        # Our own report, which had not been answered when the place was made.
+        (record(), {"reader": "tab", "age": OLD, "after": 4}),
+        # A record that no reader wrote says nothing of another reading.
+    ],
+)
+def test_an_old_place_is_stored_where_nothing_newer_is_known(
+    stored: ProgressRecord, sent: dict[str, Any]
+) -> None:
+    taken = take(stored, 3, sequence=9, **sent)
+
+    assert taken is not None and taken.record.last_page == 3
+
+
+def test_a_record_dated_after_now_is_not_newer_than_anything() -> None:
+    # The server's clock has gone back since it was written.
+    later = ProgressRecord(3, False, NOW + timedelta(hours=1), "tab", 5, BEFORE)
+
+    taken = take(later, 2, reader="mine", sequence=9, reading="r", age=OLD)
+
+    assert taken is not None and taken.record.last_page == 2
+
+
+@pytest.mark.parametrize("kept", [record(), record(reader=None, sequence=None)])
+def test_a_mark_that_names_no_reader_leaves_the_record_to_none(kept: ProgressRecord) -> None:
+    marked = take(kept, 0, False, reader=None, sequence=None, mark=True)
+
+    assert marked is not None
+    assert (marked.record.reader, marked.record.sequence) == (None, None)
+    # So a place older than the mark gives way to it, whatever was heard from us before: here a
+    # report after ``after``, whose answer was lost.
+    assert take(marked.record, 3, reader="tab", sequence=8, age=OLD, after=4) is None
+
+
+def test_an_end_owed_that_makes_the_first_record_leaves_it_under_its_readers_name() -> None:
+    owed = take(None, 9, True, reader="tab", sequence=None, reading="old", past=True)
+
+    assert owed is not None and (owed.record.reader, owed.record.sequence) == ("tab", None)
+    # Ours, though it has no count, so the newer place that made the end owed is stored.
+    taken = take(owed.record, 3, reader="tab", sequence=1, reading="new", age=OLD)
+    assert taken is not None and taken.record.last_page == 3
+    # And anyone else's older place is not.
+    assert take(owed.record, 3, reader="other", sequence=1, reading="r", age=OLD) is None
+
+
+def test_a_place_is_dated_when_it_was_reached_not_when_it_arrived() -> None:
+    hour = timedelta(hours=1)
+
+    taken = take(None, 9, True, reader="tab", sequence=1, reading="r", age=hour)
+
+    assert taken is not None and taken.read == Read(NOW - hour, "r")
+    assert (taken.record.last_read_at, taken.record.status_changed_at) == (NOW - hour, NOW - hour)
+
+
+def test_a_late_retry_does_not_beat_a_place_reached_after_it() -> None:
+    # One reader turns and fails to save, another turns two seconds later, and the retry of the
+    # first arrives before the second's save.
+    first = take(record(), 3, reader="one", sequence=1, age=timedelta(seconds=5))
+    assert first is not None
+
+    second = take(first.record, 7, reader="two", sequence=1, age=timedelta(seconds=3))
+
+    assert second is not None and second.record.last_page == 7
+
+
+def test_a_record_is_never_dated_back_past_what_it_held() -> None:
+    at = NOW - timedelta(seconds=1)
+    # Ours, unanswered, and stored after the place now sent was reached.
+    held = ProgressRecord(2, False, at, "tab", 5, BEFORE)
+
+    taken = take(held, 3, reader="tab", sequence=6, age=timedelta(seconds=5), after=4)
+
+    assert taken is not None and taken.record.last_read_at == at
+
+
+def test_a_record_dated_after_now_does_not_hold_the_date_up() -> None:
+    later = ProgressRecord(2, False, NOW + timedelta(hours=1), "tab", 5, BEFORE)
+
+    taken = take(later, 3, reader="tab", sequence=6, age=timedelta(seconds=5))
+
+    assert taken is not None and taken.record.last_read_at == NOW - timedelta(seconds=5)
+
+
+def test_a_browser_clock_gone_wrong_dates_a_place_a_month_back_at_most() -> None:
+    taken = take(None, 3, reader="tab", sequence=1, age=timedelta(days=3650))
+
+    assert taken is not None and taken.record.last_read_at == NOW - timedelta(days=30)
+
+
+def test_an_end_the_history_alone_takes_is_dated_when_it_was_reached() -> None:
+    hour = timedelta(hours=1)
+    theirs = ProgressRecord(3, False, NOW - timedelta(minutes=1), "tab", 5, BEFORE)
+
+    taken = take(theirs, 9, True, reader="mine", sequence=9, reading="r", age=hour)
+
+    assert taken is not None and taken.read == Read(NOW - hour, "r")
 
 
 @dataclass
@@ -399,45 +540,3 @@ def test_saves_that_arrive_in_order_leave_the_status_of_the_newest_reading(
         assert status_of(shelf.record) is Status.IN_PROGRESS
     else:
         assert status_of(shelf.record) is not Status.READ
-
-
-HOUR = timedelta(hours=1)
-# Older than BEFORE, so that whatever is stored was stored since.
-OLD = NOW - BEFORE + HOUR
-
-
-def test_a_place_reached_before_the_stored_one_changes_nothing() -> None:
-    for reader in ("other", None):
-        assert report(record(), 3, reader=reader, sequence=9, age=OLD) is None
-    assert report(record(), 3, reader="tab", sequence=9, age=OLD, after=4) is not None
-    assert report(record(), 3, reader="tab", sequence=9, age=OLD, after=5) is None
-
-
-def test_a_clock_set_back_since_says_nothing_of_what_is_newer() -> None:
-    ahead = ProgressRecord(2, False, NOW + HOUR, "tab", 5)
-
-    taken = report(ahead, 3, reader="other", sequence=0, age=HOUR)
-
-    assert taken is not None and taken.last_read_at == NOW - HOUR
-
-
-def test_a_record_is_dated_when_its_place_was_reached() -> None:
-    taken = report(None, 3, age=HOUR)
-    assert taken is not None and taken.last_read_at == NOW - HOUR
-    long = report(None, 3, age=timedelta(days=400))
-    assert long is not None and long.last_read_at == NOW - LONGEST_AGO
-    just = ProgressRecord(2, False, NOW - HOUR, "tab", 5)
-    newer = report(just, 3, reader="tab", sequence=9, age=2 * HOUR, after=4)
-    assert newer is not None and newer.last_read_at == NOW - HOUR
-
-
-def test_a_mark_that_names_no_reader_takes_the_name_away() -> None:
-    taken = take(record(), 0, False, mark=True)
-
-    assert taken is not None and (taken.record.reader, taken.record.sequence) == (None, None)
-
-
-def test_a_status_is_dated_when_its_place_was_reached() -> None:
-    taken = report(None, 3, age=HOUR)
-
-    assert taken is not None and taken.status_changed_at == NOW - HOUR

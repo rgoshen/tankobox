@@ -1,5 +1,22 @@
 # Summary
 
+## [2026-12-25 01:45] Commit Summary
+
+**Change Type:** Fix
+**Scope:** reading progress
+
+**Summary:**
+An end that was overtaken still adds its read; a record a past report made stays under its reader's name; a read is dated when its end was reached.
+
+**Rationale:**
+An old place moves nothing, but what it says was finished happened.
+
+**Bug Fix Context (if applicable):**
+A refused old place took the read it told of with it.
+
+**References:**
+- TODO.md: Review comments on the pull requests
+
 ## [2026-12-23 20:31] Commit Summary
 
 **Change Type:** Feature
