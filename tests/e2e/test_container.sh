@@ -206,9 +206,15 @@ PY
 if [ -z "${TANKOBOX_IMAGE:-}" ]; then
   say "build the image"
   docker buildx build --load ${PLATFORM_ARGS[@]+"${PLATFORM_ARGS[@]}"} -t "$IMAGE" \
-    --build-arg VERSION="$(sed -n 's/^version = "\(.*\)"/\1/p' "$ROOT/pyproject.toml")" \
     --build-arg REVISION="$(git -C "$ROOT" rev-parse HEAD)" "$ROOT"
 fi
+
+say "the image is labelled with the project's version"
+version=$(sed -n 's/^version = "\(.*\)"/\1/p' "$ROOT/pyproject.toml")
+labelled=$(docker image inspect \
+  -f '{{index .Config.Labels "org.opencontainers.image.version"}}' "$IMAGE")
+[ "$labelled" = "$version" ] || fail "the image says version $labelled, the project $version"
+echo "$labelled"
 
 # What reaches the builder, listed by copying all of it out again.
 context() {

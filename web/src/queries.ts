@@ -29,6 +29,11 @@ export async function isSignedIn(queryClient: QueryClient): Promise<boolean> {
   }
 }
 
+export const aboutQuery = queryOptions({
+  queryKey: ['about'],
+  queryFn: ({ signal }) => api<Schemas['About']>('/api/about', { signal }),
+})
+
 export type Library = Schemas['Library']
 export type Job = Schemas['JobWithFailures']
 /** A job as events carry it. */

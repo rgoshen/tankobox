@@ -1,5 +1,33 @@
 # Summary
 
+## [2026-12-25 13:50] Commit Summary
+
+**Change Type:** Refactor
+**Scope:** version
+
+**Summary:**
+The version is written for `pyproject.toml`, `uv.lock` and the Dockerfile's default only, and a test keeps them equal. `web/package.json` has none. The container test checks the image's label, and CI, the container test and the browser tests no longer pass the version to the build.
+
+**Rationale:**
+`docker compose up --build` passes no build arguments, so its images were labelled `unknown`. With nothing passed in CI either, what is tested is the image as people build it.
+
+**References:**
+- TODO.md: Version numbers and releases
+
+## [2026-12-25 13:50] Commit Summary
+
+**Change Type:** Feature
+**Scope:** version
+
+**Summary:**
+A signed-in `GET /api/about` gives the version, and the foot of the home page shows it. It shows nothing while it loads or if the request fails.
+
+**Rationale:**
+The number is the one the app is already built with, from `pyproject.toml`. The route needs sign-in, so a visitor does not learn the version. There is no settings page, so the home page is where it goes.
+
+**References:**
+- TODO.md: Version numbers and releases
+
 ## [2026-12-25 12:58] Commit Summary
 
 **Change Type:** Fix

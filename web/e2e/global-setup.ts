@@ -1,7 +1,5 @@
 /** Builds the image, unless TANKOBOX_IMAGE names one, and removes everything afterwards. */
 import { execFileSync, spawnSync } from 'node:child_process'
-import { readFileSync } from 'node:fs'
-import path from 'node:path'
 
 import { docker, LABEL, ROOT, sweep } from './docker.ts'
 
@@ -23,14 +21,11 @@ export default function setup(): () => void {
   const image = given || `${id}:test`
   if (!given) {
     // As tests/e2e/test_container.sh builds it.
-    const project = readFileSync(path.join(ROOT, 'pyproject.toml'), 'utf8')
-    const version = /^version = "(.*)"/m.exec(project)?.[1] ?? 'unknown'
     try {
       execFileSync(
         'docker',
         [
           'buildx', 'build', '--load', '-t', image,
-          '--build-arg', `VERSION=${version}`,
           '--build-arg', `REVISION=${revision()}`,
           ROOT,
         ],

@@ -55,7 +55,7 @@ from tankobox.web.deps import (
     set_session_cookie,
 )
 from tankobox.web.events import EventHub
-from tankobox.web.routes import auth, comics, health, images, jobs, libraries, setup
+from tankobox.web.routes import about, auth, comics, health, images, jobs, libraries, setup
 
 log = logging.getLogger(__name__)
 
@@ -388,7 +388,7 @@ def create_app(settings: Settings) -> FastAPI:
     # The last one added is the outermost.
     app.add_middleware(_Guard)
     app.add_middleware(_Shell)
-    for module in (setup, auth, libraries, comics, images, jobs, health):
+    for module in (setup, auth, libraries, comics, images, jobs, about, health):
         app.include_router(module.router)
     app.state.web_missing = None
     if (settings.web_dir / "index.html").is_file():

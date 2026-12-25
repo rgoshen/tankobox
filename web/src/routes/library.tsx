@@ -37,7 +37,7 @@ import { Heading, Loading, NothingHere } from '../components/Page'
 import { Results } from '../components/Results'
 import { SearchBox } from '../components/SearchBox'
 import { names } from '../names'
-import { scansQuery, librariesQuery, type Library } from '../queries'
+import { aboutQuery, librariesQuery, scansQuery, type Library } from '../queries'
 import { errorText, strings } from '../strings'
 
 const text = strings.libraries
@@ -46,6 +46,8 @@ const browse = strings.browse
 export function Libraries() {
   const libraries = useQuery(librariesQuery)
   const scans = useQuery(scansQuery)
+  // Only of interest once it is there, so nothing is said while it loads or if it fails.
+  const about = useQuery(aboutQuery)
   const error = libraries.error ?? scans.error
   const focusHeading = () => document.querySelector<HTMLElement>('main h1')?.focus()
 
@@ -74,6 +76,7 @@ export function Libraries() {
           </Link>
         </p>
       )}
+      {about.data && <p className="hint about">{strings.about(about.data.version)}</p>}
     </>
   )
 }
