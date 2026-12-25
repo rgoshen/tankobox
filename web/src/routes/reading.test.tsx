@@ -115,9 +115,10 @@ test('an end not yet saved is sent for the history when a new reading takes its 
   expect(owed(server)).toEqual([
     expect.objectContaining({ page: 23, finished: true, reading: first }),
   ])
-  // Without a place in the count, so that it makes no newer save look late.
+  // Without a place in the count, so that it makes no newer save look late, but under the
+  // reader's name, so that a record it makes is known for ours.
   expect(owed(server)[0]!.sequence).toBeUndefined()
-  expect(owed(server)[0]!.reader).toBeUndefined()
+  expect(owed(server)[0]!.reader).toBe(saves(server)[0]!.reader)
   const newer = saves(server).at(-1)!
   expect(newer).toMatchObject({ page: 22 })
   expect(newer.reading).not.toBe(first)

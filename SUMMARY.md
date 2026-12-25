@@ -1,5 +1,19 @@
 # Summary
 
+## [2026-12-25 01:51] Commit Summary
+
+**Change Type:** Fix
+**Scope:** web reader
+
+**Summary:**
+An end sent for the history carries the reader's name.
+
+**Rationale:**
+A record it makes is then known for this reader's own, so its next save is not turned away as older than someone else's.
+
+**References:**
+- TODO.md: Review comments on the pull requests
+
 ## [2026-12-23 20:41] Commit Summary
 
 **Change Type:** Feature

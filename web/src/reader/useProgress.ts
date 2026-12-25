@@ -249,9 +249,10 @@ export class Saver {
     debt.timer = undefined
     const { page, fingerprint, reading } = debt.place
     try {
+      // Under our name, so that a record this makes is known for ours.
       await api(`/api/comics/${this.comic.id}/progress`, {
         method: 'PUT',
-        json: { page, finished: true, v: fingerprint, reading, past: true },
+        json: { page, finished: true, v: fingerprint, reading, past: true, reader: this.name },
         keepalive: true,
       })
     } catch (error) {
