@@ -243,3 +243,37 @@ test('the name of a new library is a named, required field', async () => {
   expect(name).toHaveAttribute('name', 'name')
   expect(screen.getByText('All fields are required.')).toBeInTheDocument()
 })
+
+test('a folder that can’t be listed leaves focus on the way out, and then in the list', async () => {
+  const server = new Server()
+  server.folders = { '': ['gone'] }
+  const { user } = await onThisComputer()
+  await screen.findByRole('option', { name: 'gone' })
+
+  await user.keyboard('{Enter}')
+
+  const back = await screen.findByRole('button', { name: 'Back to the top folder' })
+  await waitFor(() => expect(back).toHaveFocus())
+  await user.keyboard('{Enter}')
+  await waitFor(() => expect(screen.getByRole('listbox')).toHaveFocus())
+})
+
+test('a top folder that can’t be listed leaves focus on trying again, each time', async () => {
+  const server = new Server()
+  let failures = 2
+  server.on('GET', '/api/folders', () =>
+    failures-- > 0
+      ? json({ detail: 'Broken.' }, 500)
+      : json({ path: '', folders: [{ name: 'comics', path: 'comics' }], mounted: true }),
+  )
+  const { user } = await onThisComputer()
+
+  for (const tries of [1, 2]) {
+    const again = await screen.findByRole('button', { name: 'Try again' })
+    await waitFor(() => expect(again, `try ${tries}`).toHaveFocus())
+    await user.keyboard('{Enter}')
+  }
+
+  await screen.findByRole('option', { name: 'comics' })
+  expect(screen.getByRole('listbox')).toHaveFocus()
+})

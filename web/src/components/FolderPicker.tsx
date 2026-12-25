@@ -26,6 +26,7 @@ export function FolderPicker({ start, onChoose }: Props) {
   const [filter, setFilter] = useState('')
   const list = useRef<HTMLUListElement>(null)
   const mountHelp = useRef<HTMLElement>(null)
+  const retry = useRef<HTMLButtonElement>(null)
   const id = useId()
   const listing = useQuery(foldersQuery(path))
 
@@ -40,10 +41,11 @@ export function FolderPicker({ start, onChoose }: Props) {
   const nothingMounted = !!listing.data && !path && !listing.data.mounted
 
   // When the picker opens, when the list comes back, and when it gives way to the
-  // instructions, so that focus is never left on something that has gone.
+  // instructions or to an error, so that focus is never left on something that has gone.
   useEffect(() => {
     if (nothingMounted) mountHelp.current?.focus()
-    else if (!listing.isError) list.current?.focus()
+    else if (listing.isError) retry.current?.focus()
+    else list.current?.focus()
   }, [nothingMounted, listing.isError])
 
   useEffect(() => {
@@ -131,6 +133,7 @@ export function FolderPicker({ start, onChoose }: Props) {
             {errorText(listing.error)}
           </p>
           <button
+            ref={retry}
             type="button"
             onClick={() => {
               if (path) go('')

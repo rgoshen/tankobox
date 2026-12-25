@@ -3,6 +3,23 @@
 ## [2026-12-25 00:15] Commit Summary
 
 **Change Type:** Fix
+**Scope:** folder picker
+
+**Summary:**
+When a folder can't be listed, focus goes to the button that tries again or goes back to the top.
+
+**Rationale:**
+The button is what a keyboard user does next; the error is an alert, so it is read out anyway.
+
+**Bug Fix Context (if applicable):**
+The list had focus and was replaced, which dropped focus to the page.
+
+**References:**
+- TODO.md: Review comments on the pull requests
+
+## [2026-12-25 00:15] Commit Summary
+
+**Change Type:** Fix
 **Scope:** edit library dialog
 
 **Summary:**
