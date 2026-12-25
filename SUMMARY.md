@@ -1,5 +1,47 @@
 # Summary
 
+## [2026-12-22 23:42] Commit Summary
+
+**Change Type:** Refactor
+**Scope:** images
+
+**Summary:**
+`image_drawing` moves to `infrastructure`, where Pillow is allowed, and leaves `NOT_CONVERTED`. The placeholder image is read by `images`, and `PageChangedError` sits with the other errors of reading a comic.
+
+**Rationale:**
+The whole module moves, so no function is split. Its logger keeps its old name, so log lines read as they did. The application still calls it directly until the ports are added.
+
+**References:**
+- TODO.md: Refactor, application ports, phase 5
+
+## [2026-12-22 23:40] Commit Summary
+
+**Change Type:** Refactor
+**Scope:** images
+
+**Summary:**
+The size limits, the formats that are converted or sent as they are, `PageImage`, `Served` and `showable` move from the drawing module to `domain/image_rules.py`, with unit tests.
+
+**Rationale:**
+None of them needs Pillow, and the application keeps to them once drawing is in `infrastructure`. Existing tests change only in which module names a limit.
+
+**References:**
+- TODO.md: Refactor, application ports, phase 5
+
+## [2026-12-22 23:37] Commit Summary
+
+**Change Type:** Docs
+**Scope:** catalog
+
+**Summary:**
+The catalogue's docstring names both writers of search rows, and `change_progress` says its rule must only compute and that nothing is stored if it raises, with a test for the second.
+
+**Rationale:**
+Carried over from the review of phase 4. The rule runs under the write lock.
+
+**References:**
+- TODO.md: Refactor, application ports, phase 5
+
 ## [2026-12-22 23:22] Commit Summary
 
 **Change Type:** Docs

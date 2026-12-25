@@ -10,33 +10,30 @@ import tempfile
 import threading
 from collections.abc import Callable
 from contextlib import nullcontext
-from dataclasses import dataclass
 from io import BytesIO
 from pathlib import Path
 from typing import Any
 
 from PIL import Image, ImageFile, ImageOps
 
+from tankobox.domain import image_rules
+from tankobox.domain.image_rules import PageImage, Served
 from tankobox.infrastructure.archives import (
     AbortedError,
     ComicReader,
     Limits,
     MissingToolError,
+    PageChangedError,
     UnreadableComic,
 )
 from tankobox.infrastructure.jxl import Jxl, is_jxl
 
-log = logging.getLogger(__name__)
+# The name it had before it moved here, so that its log lines read as they did.
+log = logging.getLogger("tankobox.application.image_drawing")
 # Said once, rather than for every page of every JPEG XL comic.
 _missing_logged = False
 
-COVER_SIZE = (300, 450)
 _QUALITY = 80
-# The most that is decoded for a cover, far below what a page may be: several readers can be
-# at work, and each pixel costs a number of bytes while it is drawn.
-COVER_MAX_PIXELS = 40_000_000
-# Above this an image is decoded only while no other large one is.
-LARGE_PIXELS = 16_000_000
 _large = threading.Lock()
 # Named, so that Pillow never tries one of its other parsers, some of which run programs.
 _FORMATS = ("JPEG", "PNG", "WEBP", "GIF", "AVIF", "BMP")
@@ -45,10 +42,6 @@ _TRANSPARENT = ("RGBA", "RGBa", "LA", "La", "PA")
 # Pillow's own guard against huge images, set to ours: below it, it would warn about pages
 # that are allowed.
 Image.MAX_IMAGE_PIXELS = Limits().max_pixels
-
-
-class PageChangedError(UnreadableComic):
-    """The page is not the one the comic's fingerprint was made from."""
 
 
 def make_cover(reader: ComicReader, stopped: Callable[[], bool] = lambda: False) -> bytes:
@@ -60,13 +53,13 @@ def make_cover(reader: ComicReader, stopped: Callable[[], bool] = lambda: False)
     if not reader.unchanged(0, data):
         raise PageChangedError("the cover's page changed while it was being read")
     if is_jxl(data):
-        data = Jxl(stopped).to_png(data, COVER_MAX_PIXELS)
+        data = Jxl(stopped).to_png(data, image_rules.COVER_MAX_PIXELS)
     try:
         with Image.open(BytesIO(data), formats=_FORMATS) as image:
             pixels = image.width * image.height
             if pixels > reader.limits.max_pixels:
                 raise UnreadableComic("the cover is too large to draw")
-            with _large if pixels > LARGE_PIXELS else nullcontext():
+            with _large if pixels > image_rules.LARGE_PIXELS else nullcontext():
                 cover = _draw(image)
     except OSError, MemoryError, UnreadableComic:
         raise
@@ -80,10 +73,10 @@ def make_cover(reader: ComicReader, stopped: Callable[[], bool] = lambda: False)
 
 def _draw(image: ImageFile.ImageFile) -> Image.Image:
     # Square, as it may yet be turned.
-    square = (max(COVER_SIZE), max(COVER_SIZE))
+    square = (max(image_rules.COVER_SIZE), max(image_rules.COVER_SIZE))
     # A JPEG can be decoded smaller from the start, which changes its size.
     image.draft(None, square)
-    if image.width * image.height > COVER_MAX_PIXELS:
+    if image.width * image.height > image_rules.COVER_MAX_PIXELS:
         raise UnreadableComic("the cover is too large to draw")
     # Shrunk before it is converted or turned, each of which makes another copy.
     small = _resizable(image)
@@ -91,7 +84,7 @@ def _draw(image: ImageFile.ImageFile) -> Image.Image:
     # ``djxl`` has turned its image and yet says how it was turned, which would do it twice.
     small.info.pop("Raw profile type exif", None)
     cover = _flatten(ImageOps.exif_transpose(small))
-    cover.thumbnail(COVER_SIZE)
+    cover.thumbnail(image_rules.COVER_SIZE)
     return cover
 
 
@@ -145,28 +138,11 @@ def save_cover(config_dir: Path, fingerprint: str, webp: bytes) -> Path:
 
 # Pages
 
-# A page of more pixels than this is served as it is rather than resized here. Each costs
-# about ten bytes while it is worked on, and several can be at work.
-MAX_RESIZE_PIXELS = COVER_MAX_PIXELS
-# The same for formats that are converted to be shown, which past this are a placeholder.
-MAX_CONVERT_PIXELS = COVER_MAX_PIXELS
 _PAGE_QUALITY = 90
 # The most a WebP can be on a side.
 _WEBP_SIDE = 16383
 # The most libjpeg writes on a side.
 _JPEG_SIDE = 65500
-# The formats that are changed into another before they are sent.
-CONVERTED = ("BMP", "JXL")
-
-MEDIA_TYPES = {
-    "JPEG": "image/jpeg",
-    # A JPEG with more pictures after the first, which browsers show as a JPEG.
-    "MPO": "image/jpeg",
-    "PNG": "image/png",
-    "WEBP": "image/webp",
-    "GIF": "image/gif",
-    "AVIF": "image/avif",
-}
 _ORIENTATION = 0x0112
 _TURNS = {
     2: Image.Transpose.FLIP_LEFT_RIGHT,
@@ -179,29 +155,6 @@ _TURNS = {
 }
 # The orientations that swap width and height.
 _SIDEWAYS = (5, 6, 7, 8)
-
-# Made once, so that nothing has to draw text with a font while running.
-PLACEHOLDER = (Path(__file__).with_name("placeholder.webp")).read_bytes()
-PLACEHOLDER_SIZE = (800, 1200)
-
-
-@dataclass(frozen=True)
-class Served:
-    data: bytes
-    media_type: str
-    # Set when this is the placeholder rather than the page or cover.
-    broken: bool = False
-
-
-@dataclass(frozen=True)
-class PageImage:
-    """What an image's header says. The size is as shown, after its EXIF orientation."""
-
-    format: str
-    width: int
-    height: int
-    orientation: int
-    animated: bool
 
 
 def probe(data: bytes, jxl: Jxl) -> PageImage | None:
@@ -248,12 +201,6 @@ def _encode(image: Image.Image, format: str, **options: Any) -> bytes:
     return buffer.getvalue()
 
 
-def showable(info: PageImage, max_pixels: int) -> bool:
-    """Whether a page is within what may be sent, converted first if it has to be."""
-    pixels = info.width * info.height
-    return pixels <= max_pixels and (info.format not in CONVERTED or pixels <= MAX_CONVERT_PIXELS)
-
-
 def resize(data: bytes, info: PageImage, width: int) -> bytes | None:
     """The image as a JPEG ``width`` wide, which must be narrower than it is.
 
@@ -272,9 +219,9 @@ def resize(data: bytes, info: PageImage, width: int) -> bytes | None:
     with Image.open(BytesIO(data), formats=_FORMATS) as image:
         image.draft(None, stored)
         pixels = image.width * image.height
-        if pixels > MAX_RESIZE_PIXELS:
+        if pixels > image_rules.MAX_RESIZE_PIXELS:
             return None
-        with _large if pixels > LARGE_PIXELS else nullcontext():
+        with _large if pixels > image_rules.LARGE_PIXELS else nullcontext():
             profile = image.info.get("icc_profile") if image.mode in ("RGB", "L") else None
             small = _resizable(image).resize(stored, Image.Resampling.LANCZOS, reducing_gap=3.0)
             if info.orientation in _TURNS:
@@ -288,7 +235,7 @@ def convert(data: bytes) -> Served:
     """A format browsers may not show, losslessly in one they do."""
     with (
         Image.open(BytesIO(data), formats=_FORMATS) as image,
-        _large if image.width * image.height > LARGE_PIXELS else nullcontext(),
+        _large if image.width * image.height > image_rules.LARGE_PIXELS else nullcontext(),
     ):
         image.load()
         # WebP has no sixteen bits of grey, and would clip them.

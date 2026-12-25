@@ -29,7 +29,6 @@ NOT_CONVERTED = frozenset(
     {
         "tankobox.application.comic_files",
         "tankobox.application.cover_job",
-        "tankobox.application.image_drawing",
         "tankobox.application.images",
         "tankobox.application.listing",
         "tankobox.application.scanning",

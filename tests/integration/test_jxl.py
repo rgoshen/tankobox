@@ -46,14 +46,14 @@ from test_images import (  # noqa: F401
 
 from archive_support import DATA, require_djxl
 from factories import make_cbz
-from tankobox.application import cover_job, image_drawing
-from tankobox.application.image_drawing import cover_path, make_cover
+from tankobox.application import cover_job
 from tankobox.application.images import ImageService
 from tankobox.application.jobs import JobContext, JobStopped, Lane
 from tankobox.application.scanning import scan_library
 from tankobox.config import Settings
+from tankobox.domain import image_rules
 from tankobox.domain.comic import LibraryType
-from tankobox.infrastructure import jxl
+from tankobox.infrastructure import image_drawing, jxl
 from tankobox.infrastructure.archives import (
     AbortedError,
     DecoderStoppedError,
@@ -62,6 +62,7 @@ from tankobox.infrastructure.archives import (
     UnreadableComic,
     open_comic,
 )
+from tankobox.infrastructure.image_drawing import cover_path, make_cover
 from tankobox.infrastructure.tables import Comic, Library
 
 PAGE = (DATA / "page.jxl").read_bytes()  # 900x1400
@@ -202,7 +203,7 @@ def test_a_jxl_over_the_limit_is_never_decoded(
     fake_tools(monkeypatch, tmp_path, f"touch '{ran}'", size="20000x20000")
 
     with pytest.raises(UnreadableComic):
-        jxl.Jxl().to_png(PAGE, image_drawing.MAX_CONVERT_PIXELS)
+        jxl.Jxl().to_png(PAGE, image_rules.MAX_CONVERT_PIXELS)
 
     assert not ran.exists()
 
@@ -227,7 +228,7 @@ def test_without_djxl_a_jxl_page_is_a_placeholder_and_the_log_says_why(
         assert_placeholder(admin_client.get(url(comic, 0, width=800)))
 
     said = [r for r in caplog.records if "JPEG XL" in r.getMessage()]
-    assert len([r for r in said if r.name == image_drawing.__name__]) == 1
+    assert len([r for r in said if r.name == "tankobox.application.image_drawing"]) == 1
     cover = admin_client.get(cover_url(comic))
     assert cover.status_code == 202
     run_cover_job(scan)

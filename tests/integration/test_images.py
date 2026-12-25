@@ -19,14 +19,14 @@ from sqlalchemy.exc import OperationalError
 
 from archive_support import DATA, MAKERS, RAR_MAKERS, require_unar
 from factories import comic_files, make_cb7, make_cbz, make_folder, make_pdf, page_image
-from tankobox.application import cover_job, image_drawing, images
+from tankobox.application import cover_job, images
 from tankobox.application.cover_job import make_missing_cover
-from tankobox.application.image_drawing import cover_path
 from tankobox.application.images import ImageService
 from tankobox.application.jobs import JobContext, JobQueue, Lane
 from tankobox.application.ports.unit_of_work import DatabaseFull
 from tankobox.application.scanning import scan_library
 from tankobox.config import Settings
+from tankobox.domain import image_rules
 from tankobox.domain.comic import FileStatus, LibraryStatus, LibraryType
 from tankobox.infrastructure.archives import (
     Limits,
@@ -39,6 +39,7 @@ from tankobox.infrastructure.archives.folder import FolderReader
 from tankobox.infrastructure.archives.rar import RarReader
 from tankobox.infrastructure.archives.zip import ZipReader
 from tankobox.infrastructure.db import session_factory, upgrade
+from tankobox.infrastructure.image_drawing import cover_path
 from tankobox.infrastructure.tables import Comic, Job, Library
 from tankobox.infrastructure.unit_of_work import SqliteUnitOfWork
 from tankobox.web.app import create_app
@@ -285,7 +286,7 @@ def test_oversized_image_is_a_placeholder(
 def test_a_page_too_large_to_resize_is_served_as_it_is(
     admin_client: TestClient, comic: Comic, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    monkeypatch.setattr(image_drawing, "MAX_RESIZE_PIXELS", 1000)
+    monkeypatch.setattr(image_rules, "MAX_RESIZE_PIXELS", 1000)
 
     response = admin_client.get(url(comic, 0, width=800))
 
@@ -1072,8 +1073,8 @@ def test_a_cover_is_not_saved_from_a_page_that_was_replaced(
 
 
 def test_no_page_is_resized_or_converted_beyond_what_a_cover_may_be() -> None:
-    assert image_drawing.MAX_RESIZE_PIXELS <= image_drawing.COVER_MAX_PIXELS
-    assert image_drawing.MAX_CONVERT_PIXELS <= image_drawing.COVER_MAX_PIXELS
+    assert image_rules.MAX_RESIZE_PIXELS <= image_rules.COVER_MAX_PIXELS
+    assert image_rules.MAX_CONVERT_PIXELS <= image_rules.COVER_MAX_PIXELS
 
 
 @pytest.mark.parametrize("width", [None, 800])
@@ -1085,8 +1086,8 @@ def test_a_page_too_large_to_convert_is_a_placeholder(
     width: int | None,
 ) -> None:
     comic = one_page(folder, scan, "p1.bmp", image_bytes((1000, 1500), "BMP"))
-    monkeypatch.setattr(image_drawing, "MAX_CONVERT_PIXELS", 1000)
-    monkeypatch.setattr(image_drawing, "MAX_RESIZE_PIXELS", 1000)
+    monkeypatch.setattr(image_rules, "MAX_CONVERT_PIXELS", 1000)
+    monkeypatch.setattr(image_rules, "MAX_RESIZE_PIXELS", 1000)
 
     assert_placeholder(admin_client.get(url(comic, 0, **({"width": width} if width else {}))))
 
@@ -1102,7 +1103,7 @@ def test_a_strip_too_tall_for_a_jpeg_is_served_as_it_is(
     data = image_bytes((1000, 90_000), mode="1")
     comic = one_page(folder, scan, "p1.png", data)
     if limit:
-        monkeypatch.setattr(image_drawing, "MAX_RESIZE_PIXELS", limit)
+        monkeypatch.setattr(image_rules, "MAX_RESIZE_PIXELS", limit)
 
     response = admin_client.get(url(comic, 0, width=800))
 
@@ -1301,11 +1302,11 @@ def test_large_pages_do_not_hold_up_small_ones(
     make_cbz(folder / "large.cbz", pages=6, size=(1000, 1500))
     make_cbz(folder / "small.cbz", pages=1, size=(900, 100))
     comics = scan()
-    monkeypatch.setattr(image_drawing, "LARGE_PIXELS", 1_000_000)
+    monkeypatch.setattr(image_rules, "LARGE_PIXELS", 1_000_000)
     release = threading.Event()
     real = images.resize
 
-    def held(data: bytes, info: image_drawing.PageImage, width: int) -> bytes | None:
+    def held(data: bytes, info: image_rules.PageImage, width: int) -> bytes | None:
         if info.width == 1000:
             assert release.wait(30)
         return real(data, info, width)

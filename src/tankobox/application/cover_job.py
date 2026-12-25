@@ -15,12 +15,6 @@ from tankobox.application.comic_files import (
     find_comic,
     storage_error,
 )
-from tankobox.application.image_drawing import (
-    PageChangedError,
-    cover_path,
-    make_cover,
-    save_cover,
-)
 from tankobox.application.image_errors import (
     ComicUnreadableError,
     CoverFailedError,
@@ -37,11 +31,13 @@ from tankobox.infrastructure import jxl
 from tankobox.infrastructure.archives import (
     DecoderStoppedError,
     MissingToolError,
+    PageChangedError,
     UnpackTimeoutError,
     UnreadableComic,
     open_comic,
 )
 from tankobox.infrastructure.db import write_transaction
+from tankobox.infrastructure.image_drawing import cover_path, make_cover, save_cover
 from tankobox.infrastructure.safe_path import PathOutsideRoot
 from tankobox.infrastructure.unit_of_work import SqliteRepositories, SqliteUnitOfWork
 

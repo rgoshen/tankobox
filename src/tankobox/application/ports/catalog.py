@@ -110,7 +110,8 @@ class CatalogRepository(Protocol):
     def change_progress(self, comic_id: int, rule: ProgressRule) -> ReadingState | None:
         """Stores what ``rule`` makes of the progress. None if there is no such comic.
 
-        Use it in a write transaction, so that nothing changes between the two.
+        Use it in a write transaction, so that nothing changes between the two. ``rule`` must
+        only compute, as it runs while the write lock is held. If it raises, nothing is stored.
         """
 
     def remove_if_missing(self, comic_id: int) -> Removal:

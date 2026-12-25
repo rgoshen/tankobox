@@ -14,9 +14,9 @@ from starlette.concurrency import run_in_threadpool
 from starlette.responses import JSONResponse, Response
 
 from tankobox.application.comic_files import ComicRef
-from tankobox.application.image_drawing import Served
 from tankobox.application.image_errors import ImageError
 from tankobox.application.images import ImageService
+from tankobox.domain.image_rules import Served
 from tankobox.web.deps import coded_errors, require_admin
 
 router = APIRouter(prefix="/api/comics", tags=["images"], dependencies=[Depends(require_admin)])

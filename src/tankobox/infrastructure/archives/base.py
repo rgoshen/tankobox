@@ -44,6 +44,10 @@ class NeedsLocalFile(UnreadableComic):
     """This kind of comic can't be read from a stream. It says nothing about the file."""
 
 
+class PageChangedError(UnreadableComic):
+    """The page is not the one the comic's fingerprint was made from."""
+
+
 class UnpackTimeoutError(UnreadableComic):
     """Unpacking took too long, which a slow or busy machine can do to a good comic."""
 
