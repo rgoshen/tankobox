@@ -406,7 +406,6 @@ class ImageService:
                         # An edit in place may leave a folder's size and time as they were.
                         replaced = data is not None and not comic.unchanged(index, data)
                         if replaced or _file_stamp(source.local_path) != before:
-                            self.cache.discard(ref.key)
                             self._changed(ref)
                         info = None if data is None else probe(data, self._jxl)
                         if info is None or not showable(info, self.limits.max_pixels):
@@ -483,7 +482,12 @@ class ImageService:
             waiting.set_result(data)
 
     def _changed(self, ref: ComicRef) -> None:
-        """Never serve what is there now as the comic that was scanned."""
+        """Never serve what is there now as the comic that was scanned, nor, once that is known,
+        what was kept of the comic before: a next request is to find the change too."""
+        assert ref.fingerprint is not None
+        self.cache.discard(ref.key)
+        with self._lock:
+            self._sizes.pop(ref.fingerprint, None)
         with write_transaction(self._sessions) as session:
             queue_scan(self._queue, session, ref.library_id)
         raise FileChangedError

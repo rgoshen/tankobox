@@ -792,6 +792,27 @@ def test_a_half_copied_replacement_is_a_changed_file_too(
     assert len(scan.jobs("scan")) == before + 1
 
 
+@pytest.mark.parametrize("damage", ["another file", "half copied"])
+def test_no_cached_page_is_served_once_the_file_is_known_to_have_changed(
+    admin_client: TestClient, comic: Comic, folder: Path, settings: Settings, damage: str
+) -> None:
+    assert admin_client.get(url(comic, 0, width=800)).status_code == 200
+    assert admin_client.get(f"/api/comics/{comic.id}/pages").status_code == 200
+    [lost] = [path for path in cached_files(settings) if path.name == "2"]
+    lost.unlink()
+    if damage == "another file":
+        make_cbz(folder / "a.cbz", pages=5, size=(500, 750))
+    else:
+        whole = (folder / "a.cbz").read_bytes()
+        (folder / "a.cbz").write_bytes(whole[: len(whole) // 2])
+
+    assert error_of(admin_client.get(url(comic, 2))) == (409, "file_changed")
+
+    assert cached_files(settings) == []
+    for after in (url(comic, 0), url(comic, 0, width=800), f"/api/comics/{comic.id}/pages"):
+        assert error_of(admin_client.get(after)) == (409, "file_changed"), after
+
+
 def test_a_comic_damaged_without_changing_its_size_or_time_is_unreadable(
     admin_client: TestClient, comic: Comic, folder: Path
 ) -> None:

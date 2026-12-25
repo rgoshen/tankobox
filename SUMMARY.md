@@ -1,5 +1,22 @@
 # Summary
 
+## [2026-12-25 09:00] Commit Summary
+
+**Change Type:** Fix
+**Scope:** images
+
+**Summary:**
+A file found to have changed loses its cached pages and remembered page sizes.
+
+**Rationale:**
+Cached pages are keyed by the fingerprint on record, which the changed file may no longer have.
+
+**Bug Fix Context (if applicable):**
+Only an edit noticed partway through a read dropped the cache, so later requests were served the old pages as the file.
+
+**References:**
+- TODO.md: Review comments on the pull requests
+
 ## [2026-12-22 19:31] Commit Summary
 
 **Change Type:** Fix
