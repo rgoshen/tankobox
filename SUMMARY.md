@@ -1,5 +1,19 @@
 # Summary
 
+## [2026-12-25 15:55] Commit Summary
+
+**Change Type:** Docs
+**Scope:** README, user guide, contributing
+
+**Summary:**
+The README is rewritten for the first official release: badges, contents, features, an install from the published image, settings, limits, a roadmap from the epics, and how to report a security problem. The longer instructions move to `docs/user-guide.md`, with new parts on updating a published image, checking its signature and building it yourself. `CONTRIBUTING.md` says how to report a bug and send a pull request, and `SECURITY.md` how to report a security problem. The compose example names the published image, and a test holds it to the current version.
+
+**Rationale:**
+The README had grown to 261 lines, most of it for people who already run Tankobox. The example names a full version, not `latest`, because a new version may upgrade the database, with no way back but a backup.
+
+**References:**
+- TODO.md: Get ready for the first official release
+
 ## [2026-12-25 15:54] Commit Summary
 
 **Change Type:** Feature

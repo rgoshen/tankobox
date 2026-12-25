@@ -1,5 +1,34 @@
 # Contributing
 
+Thank you for helping. Bug reports, ideas and pull requests are all welcome.
+
+- [Report a bug or suggest something](#report-a-bug-or-suggest-something)
+- [What you need](#what-you-need)
+- [Set up](#set-up)
+- [Run it without Docker](#run-it-without-docker)
+- [Checks](#checks)
+- [Browser tests](#browser-tests)
+- [How to work](#how-to-work)
+- [Send a pull request](#send-a-pull-request)
+- [Make a release](#make-a-release)
+- [Never commit](#never-commit)
+- [Licence](#licence)
+
+[ARCHITECTURE.md](ARCHITECTURE.md) says how the code is laid out, and the [roadmap](README.md#roadmap) what is planned.
+
+## Report a bug or suggest something
+
+[Open an issue](https://github.com/rgoshen/tankobox/issues). Look for one about the same thing first. For a bug, say:
+
+- what you did, what you expected and what happened,
+- the version, from the foot of the home page,
+- what it runs on: the computer or NAS, its processor, and the browser,
+- the lines from `docker compose logs tankobox` around that time.
+
+Issues are public. The log can hold the names of your folders and files, and the setup code of an install that has no account yet, so read it before you paste it.
+
+**A security problem** goes in a private report, not an issue: see [SECURITY.md](SECURITY.md).
+
 ## What you need
 
 - [uv](https://docs.astral.sh/uv/). It installs the Python version the project uses.
@@ -82,6 +111,17 @@ On Linux, add `--with-deps` to the first command.
 - A database change is a new migration (`uv run alembic revision -m "..."`), with `infrastructure/tables.py` to match.
 - Web dependencies must be at least a week old and run no install script.
 
+## Send a pull request
+
+For anything larger than a small fix, open an issue first, so that we agree on it before you do the work.
+
+1. Fork the repository, and branch from `develop`.
+2. Make the change, with its tests and documents, as [above](#how-to-work).
+3. Run the [checks](#checks).
+4. Open the pull request to `develop`. Say what changes, why, and what could go wrong. Add a picture if it changes how something looks.
+
+CI must pass, and the maintainer reviews and merges it.
+
 ## Make a release
 
 The version is one number, `MAJOR.MINOR.PATCH`. Tankobox is an app, so choose by what a release asks of the people who run it:
@@ -98,7 +138,7 @@ In the commands below, put the new number in place of `X.Y.Z`.
 
 - The number is already in place, so leave out steps 2 and 3.
 - In step 4, move anything under **Unreleased** into the section for 0.1.0, and replace the word after that section's heading with the date.
-- Before step 5, change the README, which sends people to `develop`: the first sentence and the `git clone` command in **Install**, and the last sentence of **Update**. Also say there that a copy cloned from `develop` needs `git switch main` once.
+- After step 7, make the published image public, as that step says.
 
 **An urgent fix to a release** starts from `main` instead of `develop`. In step 1, use `main` in place of `develop` and `hotfix/X.Y.Z` in place of `release/X.Y.Z`, and make the fix there, with its line under **Unreleased** in `CHANGELOG.md`. Then follow the other steps with that branch name.
 
@@ -122,7 +162,7 @@ In the commands below, put the new number in place of `X.Y.Z`.
    uv version X.Y.Z --no-sync
    ```
 
-3. In the `Dockerfile`, set the default of `ARG VERSION` to the same number.
+3. Set the same number in two more places: the default of `ARG VERSION` in the `Dockerfile`, and the `image` line of `compose.example.yml`.
 4. In `CHANGELOG.md`, rename **Unreleased** to `## [X.Y.Z] - YYYY-MM-DD`, with today's date, and add an empty `## [Unreleased]` above it.
 5. Run the [checks](#checks). Look again at the known security faults that `TODO.md` lists under "Check again before a release", and update what it says. Bring the status column of the [roadmap](README.md#roadmap) up to date. Then add the entry to `SUMMARY.md`.
 6. Commit, push and open a pull request to `main`:
@@ -238,5 +278,3 @@ The repository is public. Do not commit keys, passwords, comic files, or titles 
 ## Licence
 
 No licence has been chosen yet.
-
-See [ARCHITECTURE.md](ARCHITECTURE.md) for how the code is laid out.

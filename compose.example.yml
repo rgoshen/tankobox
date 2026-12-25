@@ -1,10 +1,10 @@
-# Copy this to compose.yml, change the folders, then: docker compose up -d --build
+# Save this as compose.yml, change the folders, PUID and PGID, then: docker compose up -d
 # The first start prints a setup code, for creating your account: docker compose logs tankobox
 services:
   tankobox:
-    # Built from this checkout. No image is published yet.
-    build: .
-    image: tankobox:local
+    # To update, back up, then change the version here. How to do that, or to build the image
+    # yourself: https://github.com/rgoshen/tankobox/blob/main/docs/user-guide.md
+    image: ghcr.io/rgoshen/tankobox:0.1.0
     # The name the app's own commands use, as in "docker logs tankobox". A second copy on the same
     # computer needs a name of its own.
     container_name: tankobox
