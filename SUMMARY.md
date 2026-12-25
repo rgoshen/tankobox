@@ -1,5 +1,33 @@
 # Summary
 
+## [2026-12-23 10:00] Commit Summary
+
+**Change Type:** Fix
+**Scope:** browser tests
+
+**Summary:**
+The first-run test waits for the comic's page after Close before it reloads.
+
+**Rationale:**
+A reload sent before the page changed would reload the reader, which has no progress line, and fail now and then.
+
+**References:**
+- TODO.md: Feature, Part B first usable version (plan Task 18)
+
+## [2026-12-23 10:00] Commit Summary
+
+**Change Type:** Docs
+**Scope:** README
+
+**Summary:**
+What removing a library does has a section of its own, out of "Scanning". The note on symbolic links says that the log tells how many were skipped.
+
+**Rationale:**
+Removing a library is not part of scanning, and the old sentence said nothing tells of skipped links, though the log does.
+
+**References:**
+- TODO.md: Feature, Part B first usable version (plan Task 18)
+
 ## [2026-12-25 09:00] Commit Summary
 
 **Change Type:** Test
