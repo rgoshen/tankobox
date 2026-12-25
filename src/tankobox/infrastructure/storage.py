@@ -250,6 +250,15 @@ class LocalStorage:
             names.append(entry.name)
         return sorted(names, key=lambda name: (name.casefold(), name))
 
+    def holds_anything(self, path: str) -> bool:
+        """Whether the folder holds a file or a folder that ``walk`` would look at."""
+        entries = _scan(resolve_inside(self._root(), path))
+        try:
+            # One at a time, so that the first one found ends it.
+            return any(_examine((entry,))[0] for entry in entries)
+        except OSError as error:
+            raise _unavailable(error) from error
+
     def walk(self, skipped: Callable[[Skipped], None] | None = None) -> Iterator[DiskFile]:
         report = skipped or _log_skipped
         with self._tree() as tree:

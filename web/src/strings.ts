@@ -47,6 +47,7 @@ export const strings = {
     type: { comics: 'Comics', manga: 'Manga, read right to left' },
     comics: (n: number) => (n === 1 ? '1 comic' : `${n.toLocaleString('en')} comics`),
     in: 'in',
+    wholeFolder: 'the libraries folder',
     offline:
       'This library is offline: Tankobox can’t find its files. Nothing has been removed. Check the drive or share, then scan again.',
     gone: (n: number) =>
@@ -79,6 +80,8 @@ export const strings = {
     local: 'On this computer',
     localHint: 'A folder that was shared with Tankobox when its container was started.',
     chosen: 'Folder:',
+    // The name offered for a library of the whole libraries folder, which has none of its own.
+    wholeName: 'Library',
     changeFolder: 'Choose another folder',
     name: 'Name',
     missingName: 'Enter a name for the library.',
@@ -104,10 +107,12 @@ export const strings = {
     empty: 'No folders inside this one',
     noMatch: 'No folders match',
     use: 'Use',
-    openFirst: 'Open a folder to choose it',
+    useWhole: 'Use the whole libraries folder',
     backToTop: 'Back to the top folder',
     nothingMounted:
-      'Tankobox can’t see any folders yet. Add lines like these to the Tankobox service in your compose file, with the folder your comics are in before the colon:',
+      'Tankobox can’t see any comics yet. If you have already shared a folder with it, put your comics in that folder.',
+    notShared:
+      'If not, add lines like these to the Tankobox service in your compose file, with the folder your comics are in before the colon:',
     compose: 'volumes:\n  - /path/to/your/comics:/libraries/comics',
     thenRestart: 'Then restart the container.',
     lookAgain: 'Look again',

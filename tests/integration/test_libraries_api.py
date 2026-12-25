@@ -135,7 +135,7 @@ def test_nothing_mounted_is_reported(
     admin_client: TestClient, libraries: Path, exists: bool
 ) -> None:
     (libraries / ".hidden").mkdir()
-    (libraries / "file").write_bytes(b"")
+    (libraries / ".DS_Store").write_bytes(b"")
     if not exists:
         libraries.rename(libraries.with_name("away"))
 
@@ -143,6 +143,37 @@ def test_nothing_mounted_is_reported(
 
     assert response.status_code == 200
     assert response.json() == {"path": "", "folders": [], "mounted": False}
+
+
+@pytest.mark.parametrize("beside", [[], ["more"]])
+def test_comics_in_the_libraries_folder_itself_are_something_mounted(
+    admin_client: TestClient, libraries: Path, beside: list[str]
+) -> None:
+    make(libraries, *beside)
+    (libraries / "Invented 001.cbz").write_bytes(b"x")
+
+    assert admin_client.get("/api/folders").json() == {
+        "path": "",
+        "folders": [{"name": name, "path": name} for name in beside],
+        "mounted": True,
+    }
+
+
+def test_the_libraries_folder_itself_can_be_a_library(
+    admin_client: TestClient, libraries: Path
+) -> None:
+    make(libraries, "more")
+    (libraries / "Invented 001.cbz").write_bytes(b"x")
+
+    response = add(admin_client, "", name="Everything")
+
+    assert response.status_code == 201, response.text
+    assert response.json()["path"] == ""
+    inside = add(admin_client, "more", name="Second")
+    assert inside.status_code == 409
+    assert inside.json()["detail"] == (
+        "That folder overlaps the library “Everything”. Libraries can't share folders."
+    )
 
 
 @needs_permissions

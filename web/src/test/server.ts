@@ -112,6 +112,8 @@ export class Server {
   comics: Comic[] = []
   /** The folders in each path. */
   folders: Record<string, string[]> = { '': ['comics', 'manga'], comics: [], manga: [] }
+  /** Whether there are files directly in the libraries folder. */
+  topFiles = false
   requests: Request[] = []
   private routes = new Map<string, Handler>()
 
@@ -192,7 +194,7 @@ export class Server {
       return json({
         path: at,
         folders: names.map((name) => ({ name, path: at ? `${at}/${name}` : name })),
-        mounted: (this.folders['']?.length ?? 0) > 0,
+        mounted: this.topFiles || (this.folders['']?.length ?? 0) > 0,
       })
     }
     return json({ detail: 'Not Found' }, 404)

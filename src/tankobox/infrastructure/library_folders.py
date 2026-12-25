@@ -76,6 +76,14 @@ class LocalLibraryFolders:
         except StorageUnavailable as error:
             raise FolderUnreadable(error.reason) from None
 
+    def holds_anything(self, path: str) -> bool:
+        try:
+            return LocalStorage(self._root).holds_anything(path)
+        except PathOutsideRoot:
+            raise OutsideLibraries from None
+        except StorageUnavailable as error:
+            raise FolderUnreadable(error.reason) from None
+
     def probe_write(self, path: str) -> WriteAccess:
         return LocalStorage(self._root / path, within=self._root).probe_write()
 

@@ -92,7 +92,7 @@ The example mounts your folders **read-only** (`:ro`). This version never change
 
 **Don't mount folders that overlap:** one inside another, or the same one twice. Inside the container they look like two separate folders, so Tankobox can't tell. It would list the same comics twice.
 
-**Keep a library folder's name.** A library is tied to the name of its folder under `/libraries`: the folder's own name, or the part after the colon in `compose.yml`. Change it and the library goes offline. Put the old name back and everything returns, reading progress included. **Don't remove the library to fix it:** that loses the reading progress.
+**Keep a library folder's name.** A library of a folder under `/libraries` is tied to that folder's name: the folder's own name, or the part after the colon in `compose.yml`. Change it and the library goes offline. Put the old name back and everything returns, reading progress included. **Don't remove the library to fix it:** that loses the reading progress.
 
 **Symbolic links are skipped,** both links to files and links to folders, for safety. The app does not list them; the log (`docker compose logs tankobox`) says how many were skipped.
 

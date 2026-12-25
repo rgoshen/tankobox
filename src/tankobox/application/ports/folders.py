@@ -55,6 +55,13 @@ class LibraryFolders(Protocol):
         Raises ``OutsideLibraries`` or ``FolderUnreadable``.
         """
 
+    def holds_anything(self, path: str) -> bool:
+        """Whether ``path`` holds a file or a folder that a scan would look at: hidden and
+        system names, and links, do not count.
+
+        Raises ``OutsideLibraries`` or ``FolderUnreadable``.
+        """
+
     def probe_write(self, path: str) -> WriteAccess:
         """Tests whether files can be created and removed in the folder ``path``."""
 

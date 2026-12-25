@@ -71,7 +71,8 @@ function Details({ folder, onBack }: { folder: { path: string; name: string }; o
   return (
     <form onSubmit={submit} noValidate>
       <p>
-        {text.chosen} <bdi className="path">{folder.path}</bdi>
+        {text.chosen}{' '}
+        {folder.path ? <bdi className="path">{folder.path}</bdi> : strings.folders.root}
       </p>
       <button type="button" onClick={onBack}>
         {text.changeFolder}
