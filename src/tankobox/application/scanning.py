@@ -15,26 +15,32 @@ import logging
 import threading
 import time
 from collections import defaultdict
-from collections.abc import Callable, Iterator, Sequence
+from collections.abc import Callable, Iterator, Mapping, Sequence
 from concurrent.futures import FIRST_COMPLETED, Future, ThreadPoolExecutor, wait
-from contextlib import AbstractContextManager, closing
-from dataclasses import dataclass, field
+from contextlib import closing
+from dataclasses import dataclass, field, replace
 from itertools import islice
 from pathlib import Path
 from typing import Any
-
-from sqlalchemy import or_, select, update
-from sqlalchemy.orm import Session, sessionmaker
 
 from tankobox.application.catalog import Documents
 from tankobox.application.jobs import JobContext, JobQueue
 from tankobox.application.libraries import queue_scan
 from tankobox.application.listing import FORMATS, extension, find_comics, nfc
-from tankobox.config import Settings
+from tankobox.application.ports.images import CoverStore, Drawing
+from tankobox.application.ports.scanning import (
+    FileContent,
+    KnownRecord,
+    Metadata,
+    ScannedLibrary,
+    ScanRepositories,
+    StoredComic,
+)
+from tankobox.application.ports.unit_of_work import UnitOfWork
 from tankobox.domain.comic import ComicFormat, FileStatus, LibraryStatus, LibraryType, Source
 from tankobox.domain.filename import parse_filename
-from tankobox.domain.merge import FieldValue, merge_scan
-from tankobox.domain.scan_plan import KnownComic, match_moves, may_be_marked, plan_scan
+from tankobox.domain.merge import CHOSEN_SOURCES, FieldValue, merge_scan
+from tankobox.domain.scan_plan import match_moves, may_be_marked, plan_scan
 from tankobox.domain.search import Document, real_path, sort_keys
 from tankobox.infrastructure.archives import (
     ComicReader,
@@ -44,8 +50,6 @@ from tankobox.infrastructure.archives import (
     open_comic,
 )
 from tankobox.infrastructure.comicinfo import parse_comicinfo
-from tankobox.infrastructure.db import write_transaction
-from tankobox.infrastructure.image_drawing import cover_path, make_cover, save_cover
 from tankobox.infrastructure.safe_path import PathOutsideRoot
 from tankobox.infrastructure.storage import (
     DiskFile,
@@ -55,8 +59,6 @@ from tankobox.infrastructure.storage import (
     StorageUnavailable,
     storage_for,
 )
-from tankobox.infrastructure.tables import Comic, ComicField, Library, ReadingProgress
-from tankobox.infrastructure.unit_of_work import SqliteRepositories
 
 log = logging.getLogger(__name__)
 
@@ -67,7 +69,7 @@ _CHECK_SECONDS = 0.5
 # Comics read at once, and how many more may be waiting for a reader or for the database.
 READERS = 4
 _IN_FLIGHT = 2 * READERS
-# Rows to a query, well under SQLite's limit on parameters.
+# Comics of another type of library whose names are read again in one transaction.
 _CHUNK = 500
 
 _EMPTY = "No comics were found where there were some before. Is the folder still mounted?"
@@ -129,14 +131,15 @@ def _comicinfo(comic: ComicReader) -> tuple[dict[str, str], str | None]:
 
 def _cover(
     comic: ComicReader,
-    config_dir: Path,
+    covers: CoverStore,
+    drawing: Drawing,
     fingerprint: str,
     path: str,
     stopped: Callable[[], bool],
 ) -> None:
     try:
-        if not cover_path(config_dir, fingerprint).exists():
-            save_cover(config_dir, fingerprint, make_cover(comic, stopped))
+        if not covers.path(fingerprint).exists():
+            covers.save(fingerprint, drawing.make_cover(comic, stopped))
     except Exception:
         # It is made again when it is first asked for.
         log.warning("a cover could not be made for %s", path, exc_info=True)
@@ -158,7 +161,11 @@ def _system_words(error: OSError) -> str:
 
 
 def _read_comic(
-    storage: Storage, file: DiskFile, config_dir: Path, stopped: Callable[[], bool]
+    storage: Storage,
+    file: DiskFile,
+    covers: CoverStore,
+    drawing: Drawing,
+    stopped: Callable[[], bool],
 ) -> _Read | _Failed:
     by_name = FORMATS.get(extension(file.disk_path), ComicFormat.FOLDER)
     try:
@@ -166,7 +173,7 @@ def _read_comic(
             with open_comic(storage.source(file.disk_path)) as comic:
                 fingerprint = comic.fingerprint()
                 metadata, note = _comicinfo(comic)
-                _cover(comic, config_dir, fingerprint, file.relative_path, stopped)
+                _cover(comic, covers, drawing, fingerprint, file.relative_path, stopped)
                 return _Read(file, comic.format, fingerprint, len(comic.pages), metadata, note)
         except NeedsLocalFile as error:
             return _Failed(file, f"Not read: {error.reason}.")
@@ -188,7 +195,11 @@ def _read_comic(
 
 
 def _read_all(
-    storage: Storage, files: Sequence[DiskFile], config_dir: Path, check: Callable[[], None]
+    storage: Storage,
+    files: Sequence[DiskFile],
+    covers: CoverStore,
+    drawing: Drawing,
+    check: Callable[[], None],
 ) -> Iterator[_Read | _Failed]:
     """Reads the files, a few at a time. ``check`` raises if the job should not carry on, which
     is asked while nothing finishes too."""
@@ -199,7 +210,9 @@ def _read_all(
         running: set[Future[_Read | _Failed]] = set()
         while True:
             for file in islice(waiting, _IN_FLIGHT - len(running)):
-                running.add(pool.submit(_read_comic, storage, file, config_dir, stopped.is_set))
+                running.add(
+                    pool.submit(_read_comic, storage, file, covers, drawing, stopped.is_set)
+                )
             if not running:
                 return
             done, running = wait(running, _CHECK_SECONDS, return_when=FIRST_COMPLETED)
@@ -215,20 +228,13 @@ def _read_all(
 # Writing
 
 
-@dataclass(frozen=True)
-class _Known:
-    comic: KnownComic
-    fingerprint: str | None
-    filename_type: LibraryType | None
-
-
 def _no_file(comic_id: int, relative_path: str) -> str:
     """A path for a comic whose own has gone to another. No file can have it."""
     return f"/{comic_id}/{real_path(relative_path)}"
 
 
 def _merged(
-    rows: list[ComicField],
+    stored: Mapping[str, FieldValue],
     metadata: dict[str, str],
     library_type: LibraryType,
     path: str,
@@ -236,21 +242,20 @@ def _merged(
     stale: bool,
 ) -> dict[str, FieldValue]:
     """The fields a comic at ``path`` is to have. ``stale`` if its name or type has changed."""
-    stored = {r.name: FieldValue(r.value, r.source, r.locked) for r in rows}
+    kept = dict(stored)
     # What the old name or the old type gave no longer holds.
     if stale:
-        stored = {n: v for n, v in stored.items() if v.locked or v.source is not Source.FILENAME}
-    return merge_scan(stored, metadata, parse_filename(real_path(path), library_type)).fields
+        kept = {n: v for n, v in kept.items() if v.locked or v.source is not Source.FILENAME}
+    return merge_scan(kept, metadata, parse_filename(real_path(path), library_type)).fields
 
 
 def _values(fields: dict[str, FieldValue]) -> dict[str, str]:
     return {name: field.value for name, field in fields.items()}
 
 
-def _merge_fields(
-    session: Session,
-    comic: Comic,
-    rows: list[ComicField],
+def _describe(
+    repos: ScanRepositories,
+    comic: StoredComic,
     metadata: dict[str, str],
     library_type: LibraryType,
     documents: Documents,
@@ -261,93 +266,61 @@ def _merge_fields(
 
     Returns what is to be indexed for it.
     """
-    by_name = {row.name: row for row in rows}
     stale = renamed or comic.filename_type != library_type
-    merged = _merged(rows, metadata, library_type, comic.relative_path, stale=stale)
-    for field_name, row in by_name.items():
-        if field_name not in merged:
-            session.delete(row)
-    for field_name, value in merged.items():
-        kept = by_name.get(field_name)
-        if kept is None:
-            kept = ComicField(comic_id=comic.id, name=field_name)
-            session.add(kept)
-        kept.value, kept.source, kept.locked = value.value, value.source, value.locked
-    comic.filename_type = library_type
+    merged = _merged(comic.fields, metadata, library_type, comic.relative_path, stale=stale)
     values = _values(merged)
-    comic.series_sort, comic.volume_sort, comic.number_sort, comic.title_sort = sort_keys(
-        values, comic.relative_path
+    repos.scans.describe(
+        comic.id, Metadata(library_type, merged, *sort_keys(values, comic.relative_path))
     )
     return documents.of(values, comic.relative_path)
 
 
-def _fields_of(session: Session, ids: Sequence[int]) -> dict[int, list[ComicField]]:
-    fields: defaultdict[int, list[ComicField]] = defaultdict(list)
-    for start in range(0, len(ids), _CHUNK):
-        query = select(ComicField).where(ComicField.comic_id.in_(ids[start : start + _CHUNK]))
-        for row in session.scalars(query):
-            fields[row.comic_id].append(row)
-    return fields
-
-
-def _comics_of(session: Session, ids: Sequence[int]) -> dict[int, Comic]:
-    comics: dict[int, Comic] = {}
-    for start in range(0, len(ids), _CHUNK):
-        query = select(Comic).where(Comic.id.in_(ids[start : start + _CHUNK]))
-        comics |= {comic.id: comic for comic in session.scalars(query)}
-    return comics
-
-
-def _set_content(comic: Comic, read: _Read) -> None:
-    comic.relative_path = read.file.relative_path
-    comic.disk_path = read.file.disk_path
-    comic.format = read.format
-    comic.size = read.file.size
-    comic.mtime_ns = read.file.mtime_ns
-    comic.page_count = read.page_count
-    comic.fingerprint = read.fingerprint
-    comic.file_status = FileStatus.PRESENT if read.damaged is None else FileStatus.UNREADABLE
-    comic.status_reason = read.damaged
+def _content(read: _Read) -> FileContent:
+    return FileContent(
+        read.file.relative_path,
+        read.file.disk_path,
+        read.format,
+        read.file.size,
+        read.file.mtime_ns,
+        read.page_count,
+        read.fingerprint,
+        FileStatus.PRESENT if read.damaged is None else FileStatus.UNREADABLE,
+        read.damaged,
+    )
 
 
 def _store(
-    session: Session,
-    library: Library,
+    repos: ScanRepositories,
+    library_id: int,
+    library_type: LibraryType,
     items: Sequence[tuple[int | None, _Read]],
     documents: Documents,
 ) -> None:
     """Writes what was read to the comic with the id, or to a new comic where there is none."""
-    ids = [comic_id for comic_id, _ in items if comic_id is not None]
-    comics = _comics_of(session, ids)
-    fields = _fields_of(session, ids)
+    comics = repos.scans.comics([comic_id for comic_id, _ in items if comic_id is not None])
     changed: dict[int, Document] = {}
     for comic_id, read in items:
-        comic = None if comic_id is None else comics.get(comic_id)
+        # Taken out, so that what has been written is not all held until the end.
+        comic = None if comic_id is None else comics.pop(comic_id, None)
+        content = _content(read)
         renamed = False
         if comic is None:
-            comic = Comic(library_id=library.id)
-            _set_content(comic, read)
-            session.add(comic)
-            session.flush()
+            new_id = repos.scans.add(library_id, content)
+            comic = StoredComic(new_id, content.relative_path, content.fingerprint, None, {})
         elif read.damaged is not None and comic.fingerprint is not None:
             # It was a good comic once: everything about it is kept.
-            comic.disk_path = read.file.disk_path
-            comic.size, comic.mtime_ns = read.file.size, read.file.mtime_ns
-            comic.file_status, comic.status_reason = FileStatus.UNREADABLE, read.damaged
+            repos.scans.mark_damaged(
+                comic.id, content.disk_path, content.size, content.mtime_ns, read.damaged
+            )
             continue
         else:
-            renamed = comic.relative_path != read.file.relative_path
-            _set_content(comic, read)
-        changed[comic.id] = _merge_fields(
-            session,
-            comic,
-            fields.get(comic.id, []),
-            read.metadata,
-            library.type,
-            documents,
-            renamed=renamed,
+            renamed = comic.relative_path != content.relative_path
+            repos.scans.replace_content(comic.id, content)
+            comic = replace(comic, relative_path=content.relative_path)
+        changed[comic.id] = _describe(
+            repos, comic, read.metadata, library_type, documents, renamed=renamed
         )
-    SqliteRepositories(session).search_index.write(changed)
+    repos.search_index.write(changed)
 
 
 class _OfflineError(Exception):
@@ -358,17 +331,19 @@ class _Scan:
     def __init__(
         self,
         ctx: JobContext,
-        sessions: sessionmaker[Session],
-        config_dir: Path,
+        uow: UnitOfWork[ScanRepositories],
+        covers: CoverStore,
+        drawing: Drawing,
         storage: Storage,
         library_id: int,
     ) -> None:
         self.ctx = ctx
-        self.sessions = sessions
-        self.config_dir = config_dir
+        self.uow = uow
+        self.covers = covers
+        self.drawing = drawing
         self.storage = storage
         self.library_id = library_id
-        self.known: dict[str, _Known] = {}
+        self.known: dict[str, KnownRecord] = {}
         # Read results that wait for all the others: possible moves, and comics gone bad.
         self.held: dict[str, _Read] = {}
         self.damaged: list[tuple[int, _Read]] = []
@@ -387,14 +362,11 @@ class _Scan:
         # first scan would hold the text of the whole library until it ends.
         self.documents = Documents()
 
-    def write(self) -> AbstractContextManager[Session]:
-        return write_transaction(self.sessions)
-
-    def library(self, session: Session) -> Library:
+    def library(self, repos: ScanRepositories) -> ScannedLibrary:
         """The library, in a write transaction, once it is sure the job should still write."""
         # Removing a library cancels its jobs, so this comes first.
-        self.ctx.raise_if_cancelled_in(SqliteRepositories(session))
-        library = session.get(Library, self.library_id)
+        self.ctx.raise_if_cancelled_in(repos)
+        library = repos.scans.library(self.library_id)
         assert library is not None
         return library
 
@@ -416,9 +388,9 @@ class _Scan:
             ) from error
         self.found_any = bool(found)
         everything = self._load()
-        with self.sessions() as session:
-            row = session.get(Library, self.library_id)
-            self.unread_before = {} if row is None else row.unread_files
+        with self.uow.read() as repos:
+            library = repos.scans.library(self.library_id)
+            self.unread_before = {} if library is None else dict(library.unread_files)
         unlisted = self._unlisted(everything, found, skipped)
         considered = [k for k in everything if k.comic.id not in unlisted]
         self.known = {k.comic.relative_path: k for k in considered}
@@ -440,22 +412,12 @@ class _Scan:
         self._read(plan.to_read)
         self._finish(considered, plan.vanished, listed)
 
-    def _load(self) -> list[_Known]:
-        query = select(
-            Comic.id,
-            Comic.relative_path,
-            Comic.disk_path,
-            Comic.size,
-            Comic.mtime_ns,
-            Comic.file_status,
-            Comic.fingerprint,
-            Comic.filename_type,
-        ).where(Comic.library_id == self.library_id)
-        with self.sessions() as session:
-            return [_Known(KnownComic(*row[:6]), *row[6:]) for row in session.execute(query)]
+    def _load(self) -> list[KnownRecord]:
+        with self.uow.read() as repos:
+            return repos.scans.known(self.library_id)
 
     def _unlisted(
-        self, everything: list[_Known], found: list[DiskFile], skipped: list[Skipped]
+        self, everything: list[KnownRecord], found: list[DiskFile], skipped: list[Skipped]
     ) -> set[int]:
         """Comics that may well be there, but that the listing could not show."""
         if not skipped:
@@ -473,52 +435,36 @@ class _Scan:
     def _tidy(self, found: list[DiskFile], to_read: list[DiskFile]) -> None:
         """What can be brought up to date without opening a file."""
         unread = {file.relative_path for file in to_read}
-        renamed = [
-            {"id": k.comic.id, "disk_path": file.disk_path}
+        renamed = {
+            k.comic.id: file.disk_path
             for file in found
             if file.relative_path not in unread
             and (k := self.known[file.relative_path]).comic.disk_path != file.disk_path
-        ]
-        with self.write() as session:
-            library = self.library(session)
-            library.status = LibraryStatus.ONLINE
-            if renamed:
-                session.execute(update(Comic), renamed)
-            library_type = library.type
+        }
+        with self.uow.write() as repos:
+            library_type = self.library(repos).type
+            repos.scans.set_status(self.library_id, LibraryStatus.ONLINE)
+            repos.scans.record_disk_names(renamed)
         self._rederive(library_type)
 
     def _rederive(self, library_type: LibraryType) -> None:
         """Reads names again for comics whose values were worked out for another library type."""
         # Those about to be read too: a damaged one keeps its values whatever the read gives.
-        query = select(Comic.id).where(
-            Comic.library_id == self.library_id,
-            or_(Comic.filename_type.is_(None), Comic.filename_type != library_type),
-        )
-        with self.sessions() as session:
-            stale = list(session.scalars(query))
+        with self.uow.read() as repos:
+            stale = repos.scans.typed_otherwise(self.library_id, library_type)
         for start in range(0, len(stale), _CHUNK):
-            ids = stale[start : start + _CHUNK]
-            with self.write() as session:
-                self.library(session)
-                fields = _fields_of(session, ids)
+            with self.uow.write() as repos:
+                self.library(repos)
                 changed = {
-                    comic.id: _merge_fields(
-                        session,
-                        comic,
-                        fields.get(comic.id, []),
-                        {},
-                        library_type,
-                        Documents(),
-                        renamed=False,
-                    )
-                    for comic in _comics_of(session, ids).values()
+                    comic.id: _describe(repos, comic, {}, library_type, Documents(), renamed=False)
+                    for comic in repos.scans.comics(stale[start : start + _CHUNK]).values()
                 }
-                SqliteRepositories(session).search_index.write(changed)
+                repos.search_index.write(changed)
 
     def _read(self, files: list[DiskFile]) -> None:
         total = len(files)
         with closing(
-            _read_all(self.storage, files, self.config_dir, self.ctx.raise_if_cancelled)
+            _read_all(self.storage, files, self.covers, self.drawing, self.ctx.raise_if_cancelled)
         ) as results:  # type: ignore[type-var]
             for done, result in enumerate(results, 1):
                 self._sort(result)
@@ -577,11 +523,12 @@ class _Scan:
             return
         # What was read is not written if it may be from another folder than the one listed.
         self._same_root()
-        with self.write() as session:
-            _store(session, self.library(session), self.batch, Documents())
+        with self.uow.write() as repos:
+            library = self.library(repos)
+            _store(repos, self.library_id, library.type, self.batch, Documents())
         self.batch = []
 
-    def _finish(self, considered: list[_Known], vanished: list[int], listed: set[str]) -> None:
+    def _finish(self, considered: list[KnownRecord], vanished: list[int], listed: set[str]) -> None:
         """Moves, then comics that are gone, all in one transaction."""
         # A file that was already like this the last time is not waited for any longer.
         fresh = {path for path, seen in self.unread.items() if self.unread_before.get(path) != seen}
@@ -589,25 +536,18 @@ class _Scan:
         total = sum(k.comic.status is not FileStatus.MISSING for k in considered)
         self._prepare(considered)
         self._check_before_finishing(may_be_missing=bool(vanished) or bool(self.held))
-        with self.write() as session:
-            library = self.library(session)
-            gone = self._apply_moves(session, library, considered, set(vanished), listed)
+        with self.uow.write() as repos:
+            library = self.library(repos)
+            gone = self._apply_moves(repos, library.type, considered, set(vanished), listed)
             approved = set(library.approved_ids)
             marked = may_be_marked(total, set(gone), set(library.waiting_ids), approved)
             asked = [comic_id for comic_id in gone if comic_id not in marked]
             if fresh:
                 marked -= self._still_wanted(considered) - approved
-            for start in range(0, len(gone), _CHUNK):
-                session.execute(
-                    update(Comic)
-                    .where(Comic.id.in_([i for i in gone[start : start + _CHUNK] if i in marked]))
-                    .values(file_status=FileStatus.MISSING, status_reason=None)
-                )
-            library.waiting_ids, library.pending_missing = asked, len(asked)
-            library.approved_ids = []
-            library.unread_files = self.unread
+            repos.scans.mark_missing([comic_id for comic_id in gone if comic_id in marked])
+            repos.scans.record_scan(self.library_id, asked, self.unread)
 
-    def _prepare(self, considered: list[_Known]) -> None:
+    def _prepare(self, considered: list[KnownRecord]) -> None:
         """Folds what the held comics will be searched by, before the write lock is taken.
 
         It guesses which record each will go to. A wrong guess only means that text is folded
@@ -622,16 +562,16 @@ class _Scan:
             owner = self.known.get(path)
             own = None if owner is None else owner.comic.id
             targets[path] = same[0] if len(same) == 1 else own
-        with self.sessions() as session:
-            row = session.get(Library, self.library_id)
-            if row is None:
+        with self.uow.read() as repos:
+            library = repos.scans.library(self.library_id)
+            if library is None:
                 return
-            library_type = row.type
-            fields = _fields_of(session, [i for i in targets.values() if i is not None])
+            library_type = library.type
+            fields = repos.scans.fields([i for i in targets.values() if i is not None])
         for path, target in targets.items():
-            rows = [] if target is None else fields.get(target, [])
+            stored = {} if target is None else fields.get(target, {})
             metadata = self.held[path].metadata
-            merged = _merged(rows, metadata, library_type, path, stale=True)
+            merged = _merged(stored, metadata, library_type, path, stale=True)
             self.documents.of(_values(merged), path)
 
     def _defer(self, fresh: set[str]) -> None:
@@ -672,7 +612,7 @@ class _Scan:
                     self.ctx.item_failed(path, _LATER)
                     doubted.extend(ties[path])
 
-    def _still_wanted(self, considered: list[_Known]) -> set[int]:
+    def _still_wanted(self, considered: list[KnownRecord]) -> set[int]:
         """Comics that are not to be marked missing while some file is still unread.
 
         Once marked, one is no longer preferred over an older missing comic with the same
@@ -703,9 +643,9 @@ class _Scan:
 
     def _apply_moves(
         self,
-        session: Session,
-        library: Library,
-        considered: list[_Known],
+        repos: ScanRepositories,
+        library_type: LibraryType,
+        considered: list[KnownRecord],
         vanished: set[int],
         listed: set[str],
     ) -> list[int]:
@@ -714,7 +654,7 @@ class _Scan:
         Returns the comics that are now gone.
         """
         # A record that was never read, so a moved comic may take its place.
-        spare = self._spare(session, {p for p in self.held if p in self.known})
+        spare = self._spare(repos, {p for p in self.held if p in self.known})
         new = {
             path: read.fingerprint
             for path, read in self.held.items()
@@ -742,8 +682,8 @@ class _Scan:
             (missing if gone_before else left)[k.comic.id] = k.fingerprint
         moves = match_moves(new, left, missing)
         # A comic may have been removed by hand while the files were being read.
-        rows = _comics_of(session, [*left, *missing])
-        moves = {path: comic_id for path, comic_id in moves.items() if comic_id in rows}
+        still = repos.scans.existing([*left, *missing])
+        moves = {path: comic_id for path, comic_id in moves.items() if comic_id in still}
         moved = set(moves.values())
 
         displaced: list[int] = []
@@ -762,23 +702,20 @@ class _Scan:
                 continue
             if owner.fingerprint is None:
                 # It may have been removed by hand since it was looked up.
-                if (never_read := session.get(Comic, owner.comic.id)) is not None:
-                    session.delete(never_read)
+                repos.scans.remove(owner.comic.id)
             else:
                 displaced.append(owner.comic.id)
 
         # Paths are unique, so every comic leaves its old one before any takes a new one.
-        for comic in _comics_of(session, [*moved, *displaced]).values():
-            comic.relative_path = comic.disk_path = _no_file(comic.id, comic.relative_path)
-        session.flush()
+        repos.scans.move_aside([*moved, *displaced], _no_file)
         # A damaged file whose comic is found elsewhere gets a record of its own.
         damaged = [(None if owner in moved else owner, read) for owner, read in self.damaged]
-        _store(session, library, [*items, *damaged], self.documents)
+        _store(repos, self.library_id, library_type, [*items, *damaged], self.documents)
 
         was_there = {k.comic.id for k in considered if k.comic.status is not FileStatus.MISSING}
         return sorted((vanished - moved) | (set(displaced) & was_there))
 
-    def _left(self, known: _Known, listed: set[str], damaged: set[int]) -> bool:
+    def _left(self, known: KnownRecord, listed: set[str], damaged: set[int]) -> bool:
         """Whether what the comic held may now be somewhere else."""
         path = known.comic.relative_path
         if path not in listed or known.comic.id in damaged:
@@ -790,54 +727,40 @@ class _Scan:
         read = self.held.get(path)
         return read is not None and read.fingerprint != known.fingerprint
 
-    def _spare(self, session: Session, paths: set[str]) -> set[int]:
+    def _spare(self, repos: ScanRepositories, paths: set[str]) -> set[int]:
         """Of the comics at these paths that were never read, those with nothing of the user's."""
         ids = [self.known[p].comic.id for p in paths if self.known[p].fingerprint is None]
-        kept: set[int] = set()
-        for start in range(0, len(ids), _CHUNK):
-            chunk = ids[start : start + _CHUNK]
-            kept.update(
-                session.scalars(
-                    select(ReadingProgress.comic_id).where(ReadingProgress.comic_id.in_(chunk))
-                )
-            )
-            kept.update(
-                session.scalars(
-                    select(ComicField.comic_id).where(
-                        ComicField.comic_id.in_(chunk),
-                        ComicField.source.in_((Source.PLUGIN, Source.USER)),
-                    )
-                )
-            )
-        return set(ids) - kept
+        return set(ids) - repos.scans.with_progress_or_values_from(ids, CHOSEN_SOURCES)
 
 
-def queue_all_scans(sessions: sessionmaker[Session], queue: JobQueue) -> None:
+def queue_all_scans(uow: UnitOfWork[ScanRepositories], queue: JobQueue) -> None:
     """Queues a scan of every library, offline ones too, so that they recover by themselves."""
-    with write_transaction(sessions) as session:
-        for library_id in session.scalars(select(Library.id).order_by(Library.id)):
-            queue_scan(queue, SqliteRepositories(session), library_id)
+    with uow.write() as repos:
+        for library_id in repos.scans.library_ids():
+            queue_scan(queue, repos, library_id)
 
 
 def scan_library(
     ctx: JobContext,
     payload: dict[str, Any],
     *,
-    sessions: sessionmaker[Session],
-    settings: Settings,
+    uow: UnitOfWork[ScanRepositories],
+    covers: CoverStore,
+    drawing: Drawing,
+    libraries_dir: Path,
 ) -> None:
     """The ``scan`` job: ``payload`` names the ``library_id``. Changes no library file."""
     library_id = payload["library_id"]
-    with sessions() as session:
-        library = session.get(Library, library_id)
+    with uow.read() as repos:
+        library = repos.scans.library(library_id)
         if library is None:
             return
-        name = library.name
-        storage = storage_for(library, settings.libraries_dir)
-    scan = _Scan(ctx, sessions, settings.config_dir, storage, library_id)
+        storage = storage_for(library.location, libraries_dir)
+    scan = _Scan(ctx, uow, covers, drawing, storage, library_id)
     try:
         scan.run()
     except _OfflineError as offline:
-        with scan.write() as session:
-            scan.library(session).status = LibraryStatus.OFFLINE
-        ctx.item_failed(name, str(offline))
+        with uow.write() as repos:
+            scan.library(repos)
+            repos.scans.set_status(library_id, LibraryStatus.OFFLINE)
+        ctx.item_failed(library.name, str(offline))

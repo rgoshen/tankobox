@@ -5,6 +5,9 @@ from dataclasses import dataclass
 
 from tankobox.domain.comic import Source
 
+# The sources of values that were chosen rather than read, which a scan must not throw away.
+CHOSEN_SOURCES = (Source.PLUGIN, Source.USER)
+
 
 @dataclass(frozen=True)
 class FieldValue:

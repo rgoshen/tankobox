@@ -1,5 +1,19 @@
 # Summary
 
+## [2026-12-23 01:06] Commit Summary
+
+**Change Type:** Refactor
+**Scope:** scanning
+
+**Summary:**
+The scanner reads and writes through `ScanRepositories` and draws covers through `CoverStore` and `Drawing`, so it no longer imports SQLAlchemy, the tables or `infrastructure.db`. `scan_library` and `queue_all_scans` take a `UnitOfWork`, and the worker passes it. `listing` and `scanning` leave `NOT_CONVERTED`, which is now empty and removed with its tests. The tests only change how they build and patch the scanner. A database failure in a scan is now `DatabaseBusy`, `DatabaseFull` or `DatabaseUnavailable`; the job fails as before.
+
+**Rationale:**
+Each transaction keeps what it read and wrote, in the same order. Old and new scanners gave the same tables, job results and log lines on random histories of file changes, and lock time and statement totals match on 20,000 comics. Each comic is taken out of the maps once it is written, or memory grows when everything has moved.
+
+**References:**
+- TODO.md: Refactor, application ports, phase 6
+
 ## [2026-12-23 00:38] Commit Summary
 
 **Change Type:** Refactor
