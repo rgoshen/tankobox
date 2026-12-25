@@ -39,6 +39,7 @@ FROM python AS image
 ARG VERSION=0.1.0
 ARG REVISION=unknown
 LABEL org.opencontainers.image.title="Tankobox" \
+      org.opencontainers.image.description="Self-hosted web app for organizing and reading comics and manga" \
       org.opencontainers.image.source="https://github.com/rgoshen/tankobox" \
       org.opencontainers.image.version="$VERSION" \
       org.opencontainers.image.revision="$REVISION"

@@ -294,3 +294,17 @@ The API signed in and signed out; the home page with the version and with a fail
 
 **Risks & Tradeoffs:**
 The number is written in three files, and a test keeps them equal. The version is not public, so a visitor who has not signed in can't read it.
+
+## [2026-12-25] Feature: Get ready for the first official release
+
+**Objective:**
+Before 0.1.0 goes to `main`, the project has what people expect of a public release: a licence, a complete README with a roadmap, an up-to-date contributing guide, and an image they can pull instead of building one (issues #102 and #103).
+
+**Approach:**
+Three small pull requests. `feature/publish-image`: a workflow that builds, tests and publishes the image to GitHub's container registry when a release is tagged. `feature/readme`: the README rewritten around that image, with the longer instructions moved to a user guide, and a roadmap from the epics. The licence is Rick's choice, and gets its own.
+
+**Tests:**
+The workflow is checked with `actionlint`, and its push, pull, test, join and tag steps were run against a registry on one Mac. The compose example must name the current version. The container test runs against the image that is published, before it gets a tag.
+
+**Risks & Tradeoffs:**
+The workflow first runs for real when 0.1.0 is tagged. An image that fails its tests gets no tag, and `latest` moves only once the image is signed. The first package is private until it is made public by hand. The signing step can only be tried on GitHub.

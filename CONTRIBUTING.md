@@ -100,7 +100,7 @@ In the commands below, put the new number in place of `X.Y.Z`.
 - In step 4, move anything under **Unreleased** into the section for 0.1.0, and replace the word after that section's heading with the date.
 - Before step 5, change the README, which sends people to `develop`: the first sentence and the `git clone` command in **Install**, and the last sentence of **Update**. Also say there that a copy cloned from `develop` needs `git switch main` once.
 
-**An urgent fix to a release** starts from `main` instead of `develop`. In step 1, use `main` in place of `develop` and `hotfix/X.Y.Z` in place of `release/X.Y.Z`, and make the fix there. Then follow the other steps with that branch name.
+**An urgent fix to a release** starts from `main` instead of `develop`. In step 1, use `main` in place of `develop` and `hotfix/X.Y.Z` in place of `release/X.Y.Z`, and make the fix there, with its line under **Unreleased** in `CHANGELOG.md`. Then follow the other steps with that branch name.
 
 1. Branch from `develop`:
 
@@ -124,7 +124,7 @@ In the commands below, put the new number in place of `X.Y.Z`.
 
 3. In the `Dockerfile`, set the default of `ARG VERSION` to the same number.
 4. In `CHANGELOG.md`, rename **Unreleased** to `## [X.Y.Z] - YYYY-MM-DD`, with today's date, and add an empty `## [Unreleased]` above it.
-5. Run the [checks](#checks), then add the entry to `SUMMARY.md`.
+5. Run the [checks](#checks). Look again at the known security faults that `TODO.md` lists under "Check again before a release", and update what it says. Bring the status column of the [roadmap](README.md#roadmap) up to date. Then add the entry to `SUMMARY.md`.
 6. Commit, push and open a pull request to `main`:
 
    ```bash
@@ -139,7 +139,13 @@ In the commands below, put the new number in place of `X.Y.Z`.
    gh pr create --base main --title "chore: release X.Y.Z" --body "Release X.Y.Z. See CHANGELOG.md."
    ```
 
-7. Merge it with **Create a merge commit**, not by squashing or rebasing, or `main` and `develop` no longer share their history. Then tag the merge on `main`:
+7. Merge it with **Create a merge commit**, not by squashing or rebasing, or `main` and `develop` no longer share their history. Before you tag it, scan the image for known faults, as a version that fails the scan later is used up:
+
+   ```bash
+   gh workflow run image-scan.yml --ref main
+   ```
+
+   When that run has passed (`gh run list --workflow image-scan.yml`), tag the merge on `main`:
 
    ```bash
    git switch main
@@ -155,6 +161,36 @@ In the commands below, put the new number in place of `X.Y.Z`.
 
    ```bash
    git push origin vX.Y.Z
+   ```
+
+   The tag starts the **Publish image** workflow. It builds the image for Intel/AMD and ARM, tests and scans both, and only then publishes them as `ghcr.io/rgoshen/tankobox`, with the tags `X.Y.Z`, `X.Y` and `latest`. Wait for it to pass. If the command finds no run yet, try it again after a few seconds:
+
+   ```bash
+   gh run watch --exit-status "$(gh run list --workflow publish.yml --branch vX.Y.Z --limit 1 --json databaseId --jq '.[0].databaseId')"
+   ```
+
+   If it fails because of something that passes, such as a lost connection, or while signing, run only the failed jobs again. `gh run list --workflow publish.yml` shows the run's ID, a long number:
+
+   ```bash
+   gh run rerun RUN_ID --failed
+   ```
+
+   Don't run all of its jobs again: that builds a different image, and the workflow refuses to replace a version that is already published. For a fault in the code, raise PATCH and make a new release. Never move a tag that has been pushed, and don't run an old release's jobs once a newer one is out, as `latest` would go back.
+
+   **After the first release only,** make the image public, or nobody else can pull it: GitHub makes every new package private. Open [the package](https://github.com/users/rgoshen/packages/container/package/tankobox), then **Package settings**, **Change visibility**, **Public**. It can't be made private again.
+
+   Check that it can be pulled without signing in, and that it is signed:
+
+   ```bash
+   docker logout ghcr.io
+   ```
+
+   ```bash
+   docker pull ghcr.io/rgoshen/tankobox:X.Y.Z
+   ```
+
+   ```bash
+   gh attestation verify oci://ghcr.io/rgoshen/tankobox:X.Y.Z --repo rgoshen/tankobox
    ```
 
 8. Publish the release on GitHub, with that version's part of the changelog as its notes:
@@ -185,7 +221,7 @@ In the commands below, put the new number in place of `X.Y.Z`.
    git merge --no-ff main
    ```
 
-   If it stops at a conflict, keep both sides, with the newest on top, and run `git commit -a`. Push the branch, open a pull request to `develop`, and merge that with a merge commit too:
+   If it stops at a conflict, keep both sides, with the newest on top, and run `git commit -a`. Even if it doesn't, open `CHANGELOG.md`: Git can put a line that was added to `develop` since step 1 under the released version. Move any such line back under **Unreleased**, and commit that. Push the branch, open a pull request to `develop`, and merge that with a merge commit too:
 
    ```bash
    git push -u origin bugfix/merge-X.Y.Z
