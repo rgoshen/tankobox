@@ -36,8 +36,10 @@ from tankobox.application.image_errors import ImageError
 from tankobox.application.images import ImageService
 from tankobox.application.jobs import JobQueue
 from tankobox.application.libraries import LibraryError, LibraryService
+from tankobox.application.ports.unit_of_work import DatabaseBusy
 from tankobox.config import Settings
 from tankobox.infrastructure.db import is_locked, make_engine, session_factory
+from tankobox.infrastructure.unit_of_work import SqliteUnitOfWork
 from tankobox.logs import configure_logging
 from tankobox.web.deps import (
     BODY_LIMIT_ATTRIBUTE,
@@ -95,6 +97,14 @@ def _api_path(scope: Scope) -> str | None:
 
 def _refusal(status: int, detail: str) -> JSONResponse:
     return JSONResponse({"detail": detail}, status)
+
+
+def _is_busy(error: Exception) -> bool:
+    """Whether another connection holds the database, so the request can be tried again."""
+    # Modules not yet behind the ports let SQLAlchemy's error through.
+    return isinstance(error, DatabaseBusy) or (
+        isinstance(error, OperationalError) and is_locked(error)
+    )
 
 
 def _busy() -> JSONResponse:
@@ -271,7 +281,7 @@ class _Shell:
             await self._app(scope, _limited(scope, receive), send_with_headers)
         except Exception as error:
             # Here, so that it covers every route and the guard's own queries alike.
-            if not started and isinstance(error, OperationalError) and is_locked(error):
+            if not started and _is_busy(error):
                 log.warning("the database was locked, so a request was turned away")
                 await _busy()(scope, receive, send_with_headers)
                 return
@@ -338,7 +348,7 @@ def create_app(settings: Settings) -> FastAPI:
     )
     app.state.engine = make_engine(settings.database_path)
     app.state.sessions = session_factory(app.state.engine)
-    app.state.auth = AuthService(app.state.sessions)
+    app.state.auth = AuthService(SqliteUnitOfWork(app.state.sessions))
     app.state.queue = JobQueue(app.state.sessions)
     app.state.libraries = LibraryService(
         app.state.sessions, app.state.queue, settings.libraries_dir

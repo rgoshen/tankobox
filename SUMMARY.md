@@ -1,5 +1,33 @@
 # Summary
 
+## [2026-12-22 21:58] Commit Summary
+
+**Change Type:** Refactor
+**Scope:** tests, architecture
+
+**Summary:**
+The layer test covers `application`: only `domain`, itself, the standard library without its database modules, and `argon2`. Modules not converted yet are listed, a listed module that no longer needs to be fails the test, and nothing under `ports/` can be listed.
+
+**Rationale:**
+The list makes the remaining work visible and stops a converted module from slipping back.
+
+**References:**
+- TODO.md: Refactor, application ports, phase 1
+
+## [2026-12-22 21:58] Commit Summary
+
+**Change Type:** Refactor
+**Scope:** login
+
+**Summary:**
+The login use cases reach the database only through the ports. `web` and `cli` build the SQLite unit of work, the web layer answers 503 for `DatabaseBusy` as well as SQLAlchemy's lock error, and the login rules have unit tests that need no database.
+
+**Rationale:**
+Each old transaction is one `read()` or `write()` block, so what was atomic still is. Session renewal tolerates `DatabaseUnavailable`, so any database that can't write puts it off, as before; only a busy one is answered with 503.
+
+**References:**
+- TODO.md: Refactor, application ports, phase 1
+
 ## [2026-12-25 00:12] Commit Summary
 
 **Change Type:** Fix

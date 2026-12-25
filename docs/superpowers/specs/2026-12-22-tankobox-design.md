@@ -81,7 +81,7 @@ Code is layered so the rules can be tested without FastAPI, SQLite or a real dis
 - **Application:** use cases such as "preview organize" and "apply metadata".
 - **Infrastructure:** database, archives, filesystem, plugin runner, HTTP.
 
-The application layer depends only on interfaces it owns: it imports nothing from infrastructure and no database library ([ADR 0001](../../adr/0001-application-ports.md), decided by Rick on 2026-12-22). The web, worker and command-line code build the real implementations. The code is being converted in phases, and `tests/unit/test_layers.py` will list the modules not converted yet.
+The application layer depends only on interfaces it owns: it imports nothing from infrastructure and no database library ([ADR 0001](../../adr/0001-application-ports.md), decided by Rick on 2026-12-22). The web, worker and command-line code build the real implementations. The code is being converted in phases, and `tests/unit/test_layers.py` lists the modules not converted yet.
 
 **Container folders**
 
