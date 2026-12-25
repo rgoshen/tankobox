@@ -444,3 +444,14 @@ def test_the_tidy_up_after_a_scan_stops_without_failing_the_scan(
     )
 
     assert len(store.stored()) == 4
+
+
+def test_an_unused_cover_that_may_not_be_read_is_still_removed(env: Env) -> None:
+    store = stored_covers(env, 1)
+    [fingerprint] = store.stored()
+    store.path(fingerprint).chmod(0o000)
+    book(env.root / "a.cbz", 1)
+
+    env.scan()
+
+    assert not store.path(fingerprint).exists()

@@ -2,6 +2,20 @@
 
 ## [2026-12-25 09:00] Commit Summary
 
+**Change Type:** Test
+**Scope:** cover tests
+
+**Summary:**
+Covers removing an unused cover that may not be read.
+
+**Rationale:**
+Reading and removing a file need different permissions.
+
+**References:**
+- TODO.md: Review comments on the pull requests
+
+## [2026-12-25 09:00] Commit Summary
+
 **Change Type:** Fix
 **Scope:** covers
 
