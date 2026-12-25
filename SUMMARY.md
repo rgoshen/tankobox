@@ -1,5 +1,50 @@
 # Summary
 
+## [2026-12-25 00:12] Commit Summary
+
+**Change Type:** Fix
+**Scope:** in-memory unit of work
+
+**Summary:**
+Renewing a session to a time without a time zone is refused, as SQLite refuses it.
+
+**Rationale:**
+Tests without a database must not accept what the real one rejects.
+
+**Bug Fix Context (if applicable):**
+Only add() checked the time zone, so renew() stored a naive time.
+
+**References:**
+- TODO.md: Review comments on the pull requests
+
+## [2026-12-22 21:53] Commit Summary
+
+**Change Type:** Refactor
+**Scope:** application ports, infrastructure
+
+**Summary:**
+The unit of work, `DatabaseUnavailable` with its subclass `DatabaseBusy`, and the login repositories, with their SQLite implementation, an in-memory one for tests and contract tests run against both. Nothing uses them yet.
+
+**Rationale:**
+Repositories hang off one transaction, so what must be atomic is one `write()` block. The unit of work is generic, so a service sees only the repositories it names. mypy now checks the in-memory version against the ports too, and it locks and refuses as SQLite does. SQLAlchemy's operational errors are translated in one place, around the whole transaction, so entry and commit are covered.
+
+**References:**
+- TODO.md: Refactor, application ports, phase 1
+
+## [2026-12-22 21:52] Commit Summary
+
+**Change Type:** Docs
+**Scope:** architecture
+
+**Summary:**
+Plan and decision record for putting the application layer behind interfaces it owns. The design spec, CLAUDE.md and TODO.md say so.
+
+**Rationale:**
+Rick chose this over keeping SQLAlchemy in the application layer; ADR 0001 weighs both.
+
+**References:**
+- TODO.md: Refactor, application ports, phase 1
+
 ## [2026-12-22 21:44] Commit Summary
 
 **Change Type:** Docs

@@ -39,6 +39,22 @@ For Task 17's Dockerfile: build `web/` and set `TANKOBOX_WEB_DIR` to the built f
 
 For Task 17's Dockerfile: install `libjxl-tools` (BSD-3-Clause; `djxl` and `jxlinfo`) beside `unar`, or JPEG XL pages are placeholders. `prlimit` (util-linux) is already in the base image. Debian trixie's 0.11.2-0.1~deb13u3 leaves CVE-2026-82522 (container box parser, fixed upstream in 0.12) open as a minor issue with no advisory: check it again before a release.
 
+## [2026-12-22] Refactor: Application ports
+
+**Objective:**
+The application layer depends only on interfaces it owns, not on `infrastructure` or SQLAlchemy (ADR 0001). Behaviour, API and schema stay the same.
+
+**Approach:**
+Seven phases after Task 14, each its own pull request (`docs/superpowers/plans/2026-12-22-application-ports.md`): login, jobs, libraries, browsing and search, covers and pages, scanner, finish.
+
+- Phase 1, groundwork and login: in progress
+
+**Tests:**
+Existing tests keep their assertions. Contract tests run against SQLite and in-memory versions, and the layer test covers `application`.
+
+**Risks & Tradeoffs:**
+Moving code must not change which reads and writes share a transaction. In-memory versions can drift from SQLite and can't show locking.
+
 ## [2026-12-22] Fix: Remove the Pillow advisory exception
 
 **Objective:**

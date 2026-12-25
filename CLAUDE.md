@@ -38,7 +38,7 @@ uv run pytest tests/integration/test_scan_fuzz.py           # random scans; run 
 uv run pytest tests/unit/test_config.py::test_empty_variable_keeps_the_default -v   # one test
 uv run pytest --cov=tankobox --cov-fail-under=80            # as CI runs it
 uv run ruff check && uv run ruff format --check
-uv run mypy --strict src
+uv run mypy --strict src tests/memory_uow.py             # the fakes are checked against the ports
 uv run alembic revision -m "add ..."                        # new, empty migration to fill in
 uv export --locked --all-groups --no-emit-project --format requirements-txt -o /tmp/reqs.txt &&
   uv run pip-audit --require-hashes --disable-pip -r /tmp/reqs.txt \
@@ -74,6 +74,8 @@ One Python codebase (`src/tankobox/`) runs as two processes, started by `tankobo
 They communicate only through one SQLite database (WAL mode) in `/config`, which also holds the job queue. There is no Redis or other service.
 
 Layers are `domain` → `application` → `infrastructure`, with `web/` and `worker/` at the edges. `domain/` may import only the standard library and itself; `tests/unit/test_layers.py` enforces this.
+
+`application/` is to depend only on interfaces it owns, in `application/ports/`, and to import nothing from `infrastructure` and no database library (`docs/adr/0001-application-ports.md`). It is being converted in phases (`docs/superpowers/plans/2026-12-22-application-ports.md`), login first. No module is converted yet.
 
 Two interfaces keep the rest of the code independent of where and how comics are stored:
 
