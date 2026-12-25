@@ -1,5 +1,19 @@
 # Summary
 
+## [2026-12-25 00:12] Commit Summary
+
+**Change Type:** Docs
+**Scope:** archives, RAR
+
+**Summary:**
+A test pins that a RAR 2.x cut between files opens as a shorter comic.
+
+**Rationale:**
+It is a known limit of the rule for cut archives, not to change unnoticed.
+
+**References:**
+- TODO.md: Review comments on the pull requests
+
 ## [2026-12-25 09:00] Commit Summary
 
 **Change Type:** Docs

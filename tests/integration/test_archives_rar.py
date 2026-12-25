@@ -615,3 +615,13 @@ def test_repeats_past_the_cap_unpack_each_file_once(
     assert [pages[n] for n in range(22)] == [page_image(n % 2) for n in range(22)]
     # The run over the whole archive, then one for each repeated file.
     assert len(started) == 3
+
+
+def test_an_old_rar_cut_between_files_opens_as_a_shorter_comic(tmp_path: Path) -> None:
+    # A known limit: with no end marker to miss, nothing tells it from a comic of fewer pages.
+    path = make_rar4(tmp_path / "x.cbr", version=20, end_marker=False)
+    second = rar_blocks(path)[2]
+    path.write_bytes(path.read_bytes()[: second.data_offset + second.add_size])
+
+    with open_comic(path) as comic:
+        assert len(comic.pages) == 2
