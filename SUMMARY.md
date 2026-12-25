@@ -1,5 +1,22 @@
 # Summary
 
+## [2026-12-25 00:19] Commit Summary
+
+**Change Type:** Fix
+**Scope:** comic page
+
+**Summary:**
+The button takes the focus whenever the libraries' error is shown.
+
+**Rationale:**
+As the folder picker does.
+
+**Bug Fix Context (if applicable):**
+Trying again replaced the button, so a second failure left focus on the page.
+
+**References:**
+- TODO.md: Review comments on the pull requests
+
 ## [2026-12-25 00:18] Commit Summary
 
 **Change Type:** Fix

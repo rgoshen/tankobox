@@ -1,7 +1,7 @@
 /** Everything Tankobox knows about one comic. */
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { Link, useNavigate, useParams } from '@tanstack/react-router'
-import { useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 
 import { api, ApiError } from '../api'
 import { Cover } from '../components/Cover'
@@ -39,19 +39,26 @@ function Loaded({ id }: { id: number }) {
   if (!comic.data || libraries.isPending) return <Loading />
   // Without its library the page can't know a chapter from an issue, so it says so.
   if (libraries.error && !libraries.data) {
-    return (
-      <>
-        <p className="error" role="alert">
-          {errorText(libraries.error)}
-        </p>
-        <button type="button" onClick={() => void libraries.refetch()}>
-          {strings.tryAgain}
-        </button>
-      </>
-    )
+    return <NoLibraries error={libraries.error} onRetry={() => void libraries.refetch()} />
   }
   const library = libraries.data?.find((l) => l.id === comic.data.library_id)
   return <Page comic={comic.data} manga={library?.type === 'manga'} />
+}
+
+function NoLibraries({ error, onRetry }: { error: Error; onRetry: () => void }) {
+  const retry = useRef<HTMLButtonElement>(null)
+  // Trying again takes the button away. It takes the focus each time it comes back.
+  useEffect(() => retry.current?.focus(), [])
+  return (
+    <>
+      <p className="error" role="alert">
+        {errorText(error)}
+      </p>
+      <button ref={retry} type="button" onClick={onRetry}>
+        {strings.tryAgain}
+      </button>
+    </>
+  )
 }
 
 const pad = (value: string) => value.padStart(2, '0')
