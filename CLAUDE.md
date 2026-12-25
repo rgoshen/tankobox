@@ -75,7 +75,9 @@ They communicate only through one SQLite database (WAL mode) in `/config`, which
 
 Layers are `domain` → `application` → `infrastructure`, with `web/` and `worker/` at the edges. `domain/` may import only the standard library and itself; `tests/unit/test_layers.py` enforces this.
 
-`application/` is to depend only on interfaces it owns, in `application/ports/`, and to import nothing from `infrastructure` and no database library (`docs/adr/0001-application-ports.md`). It is being converted in phases (`docs/superpowers/plans/2026-12-22-application-ports.md`), login, jobs, libraries, and browsing and search first. Only `auth`, `jobs`, `libraries` and `catalog` use the ports so far. `tests/unit/test_layers.py` checks the rule and lists the modules not converted yet; take a module off the list when you convert it.
+`application/` is to depend only on interfaces it owns, in `application/ports/`, and to import nothing from `infrastructure` and no database library (`docs/adr/0001-application-ports.md`). It is being converted in phases (`docs/superpowers/plans/2026-12-22-application-ports.md`), login, jobs, libraries, browsing and search, and covers and pages first. `listing` and `scanning` don't use the ports yet. `tests/unit/test_layers.py` checks the rule and lists the modules not converted yet; take a module off the list when you convert it. It also lists the archive and storage imports that `comic_files`, `cover_job` and `images` keep until phase 7.
+
+Drawing is `infrastructure/image_drawing.py`, behind `Drawing` and `CoverStore` (`application/ports/images.py`); what is drawn (limits, formats) is `domain/image_rules.py`, read as `image_rules.NAME` so that there is one value to change. Its logger keeps the name `tankobox.application.image_drawing`.
 
 Two interfaces keep the rest of the code independent of where and how comics are stored:
 
@@ -106,7 +108,7 @@ Two interfaces keep the rest of the code independent of where and how comics are
 
 **Security and licensing**
 
-- Archives are untrusted input. Enforce limits on bytes actually read, not declared sizes, and never extract using an archive's own paths. Covers have their own, much lower pixel limit (`application/image_drawing.py`), and large ones are decoded one at a time.
+- Archives are untrusted input. Enforce limits on bytes actually read, not declared sizes, and never extract using an archive's own paths. Covers have their own, much lower pixel limit (`domain/image_rules.py`), and large ones are decoded one at a time.
 - Every `/api` route requires login except those in `PUBLIC` (`web/app.py`): setup, login and health. Middleware enforces it, so new routes are protected by default; take the `Admin` dependency from `web/deps.py` for the username. State-changing requests need the `X-Tankobox: 1` header.
 - A locked database is answered with 503, code `database_busy` and `Retry-After`, on any route; clients retry it. Converted code raises `DatabaseBusy` (any other database failure is its base, `DatabaseUnavailable`, and stays a 500); the rest still raises SQLAlchemy's error, so code that tolerates a lock must catch whichever it calls. A write that can hold the lock for long, such as a scan's moves, must stay well under the 5 s busy timeout.
 - Request bodies are capped at 64 KiB. A route that needs more uses `@allow_body(size)` under its route decorator, not FastAPI's `max_body_size`, which answers outside our headers and logs a traceback.

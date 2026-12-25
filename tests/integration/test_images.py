@@ -28,6 +28,7 @@ from tankobox.application.scanning import scan_library
 from tankobox.config import Settings
 from tankobox.domain import image_rules
 from tankobox.domain.comic import FileStatus, LibraryStatus, LibraryType
+from tankobox.infrastructure import image_drawing
 from tankobox.infrastructure.archives import (
     Limits,
     MissingToolError,
@@ -39,7 +40,8 @@ from tankobox.infrastructure.archives.folder import FolderReader
 from tankobox.infrastructure.archives.rar import RarReader
 from tankobox.infrastructure.archives.zip import ZipReader
 from tankobox.infrastructure.db import session_factory, upgrade
-from tankobox.infrastructure.image_drawing import cover_path
+from tankobox.infrastructure.image_drawing import CoverFiles, PillowDrawing, cover_path
+from tankobox.infrastructure.jxl import Jxl
 from tankobox.infrastructure.tables import Comic, Job, Library
 from tankobox.infrastructure.unit_of_work import SqliteUnitOfWork
 from tankobox.web.app import create_app
@@ -218,8 +220,8 @@ def test_a_resized_page_is_made_once(
     admin_client: TestClient, comic: Comic, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     drawn = []
-    real = images.resize
-    monkeypatch.setattr(images, "resize", lambda *a: drawn.append(1) or real(*a))
+    real = image_drawing.resize
+    monkeypatch.setattr(image_drawing, "resize", lambda *a: drawn.append(1) or real(*a))
 
     first = admin_client.get(url(comic, 0, width=800))
     second = admin_client.get(url(comic, 0, width=800))
@@ -882,7 +884,14 @@ def run_cover_job(scan: Scanned) -> None:
     job = scan.queue.claim(Lane.INTERACTIVE, "test")
     assert job is not None and job.kind == "cover"
     context = JobContext(scan.queue, job, threading.Event())
-    make_missing_cover(context, job.payload, sessions=scan.sessions, settings=scan.settings)
+    make_missing_cover(
+        context,
+        job.payload,
+        uow=SqliteUnitOfWork(scan.sessions),
+        covers=CoverFiles(scan.settings.config_dir),
+        drawing=PillowDrawing(Jxl()),
+        libraries_dir=scan.settings.libraries_dir,
+    )
     scan.queue.finish(job)
 
 
@@ -1143,7 +1152,7 @@ def test_a_cover_that_failed_for_no_fault_of_the_comic_is_tried_again(
     def failing(*args: object) -> None:
         raise error
 
-    monkeypatch.setattr(cover_job, "save_cover", failing)
+    monkeypatch.setattr(CoverFiles, "save", failing)
     run_cover_job(scan)
 
     assert error_of(admin_client.get(cover_url(comic))) == (503, "cover_failed")
@@ -1188,7 +1197,7 @@ def test_a_damaged_cover_is_tried_again_after_an_upgrade(
     run_cover_job(scan)
     assert_placeholder(admin_client.get(cover_url(comic)))
 
-    monkeypatch.setattr(cover_job, "decoder", lambda: "a newer one")
+    monkeypatch.setattr(image_drawing, "decoder", lambda: "a newer one")
 
     assert admin_client.get(cover_url(comic)).status_code == 202
 
@@ -1304,14 +1313,14 @@ def test_large_pages_do_not_hold_up_small_ones(
     comics = scan()
     monkeypatch.setattr(image_rules, "LARGE_PIXELS", 1_000_000)
     release = threading.Event()
-    real = images.resize
+    real = image_drawing.resize
 
     def held(data: bytes, info: image_rules.PageImage, width: int) -> bytes | None:
         if info.width == 1000:
             assert release.wait(30)
         return real(data, info, width)
 
-    monkeypatch.setattr(images, "resize", held)
+    monkeypatch.setattr(image_drawing, "resize", held)
 
     with ThreadPoolExecutor(7) as pool:
         large = [

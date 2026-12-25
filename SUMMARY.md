@@ -1,5 +1,61 @@
 # Summary
 
+## [2026-12-22 23:51] Commit Summary
+
+**Change Type:** Docs
+**Scope:** docs
+
+**Summary:**
+CLAUDE.md says where drawing and its limits are now and which imports wait for phase 7, and TODO.md marks phase 5 done.
+
+**Rationale:**
+Keeps the status true for the next phase.
+
+**References:**
+- TODO.md: Refactor, application ports, phase 5
+
+## [2026-12-22 23:51] Commit Summary
+
+**Change Type:** Refactor
+**Scope:** images
+
+**Summary:**
+`ImageService`, the cover job and `find_comic` take a unit of work and the image ports; `web` and `worker` build the real ones. None imports a database library, Pillow or `tankobox.config`, and they leave `NOT_CONVERTED`. A locked or failing database now reaches their callers as the application's own error.
+
+**Rationale:**
+Each write keeps its one transaction. `open_comic`, `storage_for` and their errors stay direct imports until phase 7, listed one by one in the layer test so that everything else is checked: a port for them now would be replaced then. Existing tests change only in how they build and patch.
+
+**References:**
+- TODO.md: Refactor, application ports, phase 5
+
+## [2026-12-22 23:44] Commit Summary
+
+**Change Type:** Refactor
+**Scope:** images
+
+**Summary:**
+Adds `PageCache`, `CoverStore`, `Drawing` and `JxlDecoder` to `application/ports/images.py`, with `Put` moved there from the page cache, and the `CoverFiles` and `PillowDrawing` adapters.
+
+**Rationale:**
+Each has only what serving images and making covers call. The adapters call the existing functions, and the cache and the JPEG XL tool already match their ports.
+
+**References:**
+- TODO.md: Refactor, application ports, phase 5
+
+## [2026-12-22 23:43] Commit Summary
+
+**Change Type:** Refactor
+**Scope:** images
+
+**Summary:**
+Adds `ComicFileRepository` and its SQLite implementation: a comic's file and library as a plain record. Nothing uses it yet.
+
+**Rationale:**
+It runs the same two statements as the current lookup. Scans queued for a changed file use the job repositories of the same transaction, so no other write is needed.
+
+**References:**
+- TODO.md: Refactor, application ports, phase 5
+
 ## [2026-12-22 23:42] Commit Summary
 
 **Change Type:** Refactor
