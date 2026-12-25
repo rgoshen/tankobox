@@ -10,7 +10,11 @@ import pytest
 from sqlalchemy import Engine, event
 from sqlalchemy.exc import IntegrityError, OperationalError
 
-from tankobox.application.ports.unit_of_work import DatabaseBusy, DatabaseUnavailable
+from tankobox.application.ports.unit_of_work import (
+    DatabaseBusy,
+    DatabaseFull,
+    DatabaseUnavailable,
+)
 from tankobox.infrastructure.db import session_factory, upgrade
 from tankobox.infrastructure.unit_of_work import SqliteUnitOfWork
 
@@ -114,3 +118,18 @@ def test_other_exceptions_pass_through(uow: SqliteUnitOfWork, error: Exception) 
         raise error
 
     assert raised.value is error
+
+
+def test_a_database_that_cannot_grow_is_full(uow: SqliteUnitOfWork, engine: Engine) -> None:
+    def no_more_pages(connection: Any, record: Any) -> None:
+        pages = connection.execute("PRAGMA page_count").fetchone()[0]
+        connection.execute(f"PRAGMA max_page_count={pages}")
+
+    event.listen(engine, "connect", no_more_pages)
+    engine.dispose()
+
+    with pytest.raises(DatabaseFull) as raised, uow.write() as repos:
+        repos.setup_code.store("x" * 100_000)
+
+    assert not isinstance(raised.value, DatabaseBusy)
+    assert "full" in str(raised.value.__cause__)

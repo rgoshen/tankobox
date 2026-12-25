@@ -7,15 +7,19 @@ import logging
 import threading
 import time
 from collections.abc import Callable, Collection, Sequence
-from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
-from enum import StrEnum
 from typing import Any
 
 from sqlalchemy import ColumnElement, and_, delete, func, or_, select, update
 from sqlalchemy.exc import OperationalError
 from sqlalchemy.orm import Session, sessionmaker
 
+from tankobox.application.ports.jobs import NOT_STARTED, RETRYABLE
+from tankobox.application.ports.jobs import UNFINISHED as UNFINISHED
+from tankobox.application.ports.jobs import Job as Job
+from tankobox.application.ports.jobs import JobState as JobState
+from tankobox.application.ports.jobs import JobSummary as JobSummary
+from tankobox.application.ports.jobs import Lane as Lane
 from tankobox.infrastructure.db import is_locked, write_transaction
 from tankobox.infrastructure.tables import Job as JobRow
 from tankobox.infrastructure.tables import JobItem, Library, Setting
@@ -25,60 +29,6 @@ log = logging.getLogger(__name__)
 # A job whose worker died this many times is failed rather than run again.
 MAX_ATTEMPTS = 3
 HEARTBEAT_KEY = "worker_heartbeat"
-
-
-class JobState(StrEnum):
-    QUEUED = "queued"
-    RUNNING = "running"
-    WAITING = "waiting"
-    DONE = "done"
-    DONE_WITH_ERRORS = "done_with_errors"
-    FAILED = "failed"
-    CANCELLED = "cancelled"
-
-
-class Lane(StrEnum):
-    """Each lane runs one job at a time, so slow work only holds up its own lane."""
-
-    INTERACTIVE = "interactive"
-    SCAN = "scan"
-    LONG = "long"
-
-
-_NOT_STARTED = (JobState.QUEUED, JobState.WAITING)
-UNFINISHED = (*_NOT_STARTED, JobState.RUNNING)
-_RETRYABLE = (JobState.FAILED, JobState.DONE_WITH_ERRORS)
-
-
-@dataclass(frozen=True)
-class Job:
-    """A job as it was when read. ``worker_id`` and ``attempts`` identify one claim of it."""
-
-    id: int
-    kind: str
-    payload: dict[str, Any]
-    lane: Lane
-    state: JobState
-    worker_id: str | None
-    attempts: int
-    done: int
-    total: int
-    message: str
-
-
-@dataclass(frozen=True)
-class JobSummary:
-    """A job as it may be shown: its payload, which can name server things, is left out."""
-
-    id: int
-    kind: str
-    state: JobState
-    done: int
-    total: int
-    message: str
-    library_id: int | None
-    created_at: datetime
-    failure_count: int
 
 
 def job_summaries(
@@ -198,7 +148,7 @@ def cancel_library_jobs(session: Session, library_id: int) -> None:
         .where(
             JobRow.payload["library_id"].as_integer() == library_id,
             JobRow.state.in_(
-                (*_NOT_STARTED, JobState.RUNNING, JobState.FAILED, JobState.DONE_WITH_ERRORS)
+                (*NOT_STARTED, JobState.RUNNING, JobState.FAILED, JobState.DONE_WITH_ERRORS)
             ),
         )
         .values(state=JobState.CANCELLED)
@@ -243,7 +193,7 @@ class JobQueue:
         if dedupe_key is not None:
             waiting = session.scalar(
                 select(JobRow.id)
-                .where(JobRow.dedupe_key == dedupe_key, JobRow.state.in_(_NOT_STARTED))
+                .where(JobRow.dedupe_key == dedupe_key, JobRow.state.in_(NOT_STARTED))
                 .order_by(JobRow.id)
                 .limit(1)
             )
@@ -375,7 +325,7 @@ class JobQueue:
         """
         with write_transaction(self._sessions) as session:
             row = session.get(JobRow, job_id)
-            if row is None or row.state not in _RETRYABLE:
+            if row is None or row.state not in RETRYABLE:
                 return False
             session.execute(delete(JobItem).where(JobItem.job_id == job_id))
             row.state = JobState.QUEUED
