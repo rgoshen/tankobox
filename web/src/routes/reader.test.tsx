@@ -240,3 +240,32 @@ test('a page that failed while fetched ahead is asked for again on a turn', asyn
 function progress(page: number, finished = false) {
   return { page, finished, last_read_at: '2026-05-01T00:00:00Z' }
 }
+
+test('page sizes that fail are said where pairs are wanted, and can be asked for again', async () => {
+  const tankobox = withPages()
+  const sizes = Array.from({ length: 24 }, (_, index) => ({ index, width: 800, height: 1200 }))
+  let up = false
+  tankobox.server.on('GET', '/api/comics/1/pages', () =>
+    up ? json(sizes) : json({ detail: 'Busy.', code: 'file_unavailable' }, 503),
+  )
+  const { user } = renderApp('/comics/1/read')
+  await waitFor(() => expect(onScreen()).toEqual(['Page 1']))
+
+  await waitFor(() => expect(button('Two pages')).toHaveAttribute('aria-disabled', 'true'))
+  // Nothing is said over the page to someone who reads one at a time, until they ask for two.
+  expect(screen.queryByText(/didn’t load/)).not.toBeInTheDocument()
+  await user.click(button('Two pages'))
+  expect(screen.getByText(/sizes of the pages didn’t load/)).toBeInTheDocument()
+  expect(button('Two pages')).toHaveAttribute('aria-pressed', 'false')
+  await expectNoViolations()
+
+  up = true
+  await user.click(button('Try again'))
+
+  await waitFor(() => expect(screen.queryByText(/didn’t load/)).not.toBeInTheDocument())
+  expect(button('Two pages')).not.toHaveAttribute('aria-disabled', 'true')
+  expect(stage()).toHaveFocus()
+  await user.click(button('Two pages'))
+  await press(user, 'Next')
+  await showing('Pages 2 and 3 of 24')
+})

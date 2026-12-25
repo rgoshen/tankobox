@@ -264,6 +264,7 @@ export const strings = {
     broken: (page: number) => `Page ${page} can’t be shown`,
     failed: (page: number) => `Page ${page} didn’t load.`,
     cannot: 'This comic can’t be opened for reading.',
+    unsized: 'The sizes of the pages didn’t load, so they can’t be shown in pairs.',
     turns: 'Turn pages',
     options: 'How pages are shown',
     first: { short: 'First', full: 'First page' },

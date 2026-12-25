@@ -856,6 +856,29 @@ select {
   color: var(--on-action);
 }
 
+.notices {
+  position: absolute;
+  top: 5rem;
+  left: 50%;
+  translate: -50%;
+  width: max-content;
+  max-width: 90%;
+  pointer-events: none;
+}
+
+.notices p {
+  margin: 0 0 0.5rem;
+  padding: 0.5rem 1rem;
+  background: var(--surface);
+  border: 1px solid var(--edge);
+  border-radius: 0.5rem;
+  text-align: center;
+}
+
+.notices button {
+  pointer-events: auto;
+}
+
 /* Said only if a turn takes a while. */
 .turning {
   position: absolute;

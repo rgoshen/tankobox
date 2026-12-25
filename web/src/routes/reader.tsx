@@ -140,6 +140,9 @@ function Book({ comic, library }: { comic: Comic; library: Library | undefined }
     staleTime: Infinity,
   })
   const pages = sizes.data && everyPage(count, sizes.data)
+  const unsized = sizes.isError
+  // Whether two pages have been asked for where they can't be paired.
+  const [asked, setAsked] = useState(false)
 
   const [mode, setMode] = useState<Mode>('single')
   const [direction, setDirection] = useState<Direction>(comic.reading_direction)
@@ -231,6 +234,22 @@ function Book({ comic, library }: { comic: Comic; library: Library | undefined }
         />
       </div>
       {!ready && shown.length > 0 && <p className="turning">{strings.loading}</p>}
+      <div className="notices" role="status">
+        {unsized && (mode === 'double' || asked) && (
+          <p>
+            {text.unsized}{' '}
+            <button
+              type="button"
+              onClick={() => {
+                stage.current!.focus({ preventScroll: true })
+                void sizes.refetch()
+              }}
+            >
+              {strings.tryAgain}
+            </button>
+          </p>
+        )}
+      </div>
       <div className="reader-bar top">
         <Close id={comic.id} />
         <h1>
@@ -271,7 +290,9 @@ function Book({ comic, library }: { comic: Comic; library: Library | undefined }
           <button
             type="button"
             aria-pressed={mode === 'double'}
-            onClick={() => setMode(mode === 'double' ? 'single' : 'double')}
+            aria-disabled={unsized || undefined}
+            // Where pages can't be paired, asking for two says why.
+            onClick={() => (unsized ? setAsked(true) : setMode(mode === 'double' ? 'single' : 'double'))}
           >
             {text.two}
           </button>

@@ -1,5 +1,22 @@
 # Summary
 
+## [2026-12-25 01:29] Commit Summary
+
+**Change Type:** Fix
+**Scope:** web reader
+
+**Summary:**
+When the page sizes don't load, Two pages is unavailable, and someone who asks for two is told why, with a button to try again.
+
+**Rationale:**
+Read one at a time, nothing is missing without the sizes, so nothing is laid over the page.
+
+**Bug Fix Context (if applicable):**
+The failed request was ignored.
+
+**References:**
+- TODO.md: Review comments on the pull requests
+
 ## [2026-12-23 03:39] Commit Summary
 
 **Change Type:** Feature
