@@ -210,10 +210,10 @@ def next_progress(
         finished = False
     elif ends:
         if stored is not None and not stored.finished and counted and not mark:
-            # This reading was counted, and something has undone that since. A later report from
-            # the reader heard from last is known to have reached the end since; any other may be
-            # an old report said again.
-            newer = (
+            # This reading was counted, and something has undone that since. A report that was
+            # not overtaken, or a later one from the reader heard from last, is known to have
+            # reached the end since; any other may be an old report said again.
+            newer = age is not None or (
                 reader is not None
                 and reader == stored.reader
                 and sequence is not None

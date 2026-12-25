@@ -1,5 +1,22 @@
 # Summary
 
+## [2026-12-25 01:46] Commit Summary
+
+**Change Type:** Fix
+**Scope:** reading progress
+
+**Summary:**
+A comic marked unread while its reader is open is finished again when that reader reaches the end once more, without a second read.
+
+**Rationale:**
+The age of the place says it was reached after the mark; a repeat without one is still refused.
+
+**Bug Fix Context (if applicable):**
+The mark took the reader's name off the record, which the rule had required.
+
+**References:**
+- TODO.md: Review comments on the pull requests
+
 ## [2026-12-25 01:45] Commit Summary
 
 **Change Type:** Fix

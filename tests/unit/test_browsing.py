@@ -248,6 +248,16 @@ def test_a_counted_reading_ending_again_after_it_was_undone_is_finished_without_
     assert taken.record == ProgressRecord(9, True, NOW, "tab", 8, NOW)
 
 
+def test_an_end_reached_after_a_mark_that_names_no_reader_finishes_again() -> None:
+    # Marked unread elsewhere, and then the reader still open goes to the end once more. The age
+    # of its place says that it is newer than the mark, which the record's name no longer can.
+    unread = ProgressRecord(0, False, BEFORE, None, None, BEFORE)
+
+    taken = take(unread, 9, True, reader="tab", sequence=8, reading="r", counted=True, age=NEW)
+
+    assert taken is not None and taken.read is None and taken.record.finished
+
+
 @pytest.mark.parametrize(("reader", "sequence"), [("other", 8), (None, None), ("tab", None)])
 def test_an_end_that_may_be_an_old_repeat_undoes_nothing(
     reader: str | None, sequence: int | None
