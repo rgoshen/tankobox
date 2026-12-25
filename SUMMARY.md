@@ -1,5 +1,19 @@
 # Summary
 
+## [2026-12-25 16:30] Commit Summary
+
+**Change Type:** Docs
+**Scope:** release 0.1.0
+
+**Summary:**
+The changelog gives 0.1.0 its date, and the known security faults were looked at again: none has changed, and none has a fix to take.
+
+**Rationale:**
+The number was already in place, so the release changes no code.
+
+**References:**
+- TODO.md: Version numbers and releases
+
 ## [2026-12-25 15:55] Commit Summary
 
 **Change Type:** Feature
