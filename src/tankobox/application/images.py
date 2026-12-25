@@ -59,11 +59,11 @@ from tankobox.application.ports.images import (
     PageCache,
     Put,
 )
+from tankobox.application.ports.storage import PathOutsideRoot, Storages
 from tankobox.application.ports.unit_of_work import DatabaseFull, UnitOfWork
 from tankobox.domain import image_rules
 from tankobox.domain.comic import ComicFormat, FileStatus
 from tankobox.domain.image_rules import CONVERTED, MEDIA_TYPES, PageImage, Served, showable
-from tankobox.infrastructure.safe_path import PathOutsideRoot
 
 log = logging.getLogger(__name__)
 
@@ -126,7 +126,7 @@ class ImageService:
         drawing: Drawing,
         jxl: JxlDecoder,
         open_comic: OpenComic,
-        libraries_dir: Path,
+        storages: Storages,
     ) -> None:
         """``cache`` is this process's alone, and ``close`` stops ``jxl`` for good."""
         self._uow = uow
@@ -134,7 +134,7 @@ class ImageService:
         self._covers = covers
         self._drawing = drawing
         self._open_comic = open_comic
-        self._libraries_dir = libraries_dir
+        self._storages = storages
         self.limits = Limits()
         self.cache = cache
         # Guards everything below, and the state of each unpack.
@@ -175,7 +175,7 @@ class ImageService:
             self._fail(unpack, ShuttingDownError())
 
     async def find(self, comic_id: int) -> ComicRef:
-        ref = await asyncio.to_thread(find_comic, self._uow, self._libraries_dir, comic_id)
+        ref = await asyncio.to_thread(find_comic, self._uow, self._storages, comic_id)
         if ref is None:
             raise ComicNotFoundError
         return ref

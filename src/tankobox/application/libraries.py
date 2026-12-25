@@ -5,9 +5,7 @@ folder is ``""``. Nothing here changes what is in a library folder, apart from t
 """
 
 import logging
-import unicodedata
 from dataclasses import dataclass
-from pathlib import Path
 
 from tankobox.application.jobs import JobQueue, Lane, cancel_library_jobs
 from tankobox.application.ports.folders import FolderUnreadable, LibraryFolders, OutsideLibraries
@@ -79,28 +77,6 @@ def queue_scan(queue: JobQueue, repos: JobRepositories, library_id: int) -> int:
     )
 
 
-def _folded(path: Path) -> list[str]:
-    return [unicodedata.normalize("NFC", part).casefold() for part in path.parts]
-
-
-def _same_folder(one: Path, other: Path) -> bool:
-    try:
-        return one.samefile(other)
-    except OSError:
-        return False
-
-
-def _contains(outer: Path, inner: Path) -> bool:
-    """True if ``inner`` is ``outer`` or below it. Both are resolved paths.
-
-    The file system is asked whether two spellings are one folder, so this follows its rules on
-    case. A folder that is away can't be asked about, and then case is ignored.
-    """
-    if not (outer.exists() and inner.exists()):
-        return _folded(inner)[: len(outer.parts)] == _folded(outer)
-    return any(part == outer or _same_folder(part, outer) for part in (inner, *inner.parents))
-
-
 def _found(repos: LibraryRepositories, library_id: int) -> LibraryInfo:
     info = repos.libraries.find(library_id)
     if info is None:
@@ -116,13 +92,13 @@ class LibraryService:
         self._queue = queue
         self._folders = folders
 
-    def _resolve(self, path: str) -> tuple[str, Path]:
+    def _resolve(self, path: str) -> tuple[str, str]:
         """The path tidied, and where it really leads."""
         try:
-            target = self._folders.resolve(path)
+            real = self._folders.resolve(path)
         except OutsideLibraries:
             raise UnusableFolder(_OUTSIDE) from None
-        return "/".join(part for part in path.split("/") if part not in ("", ".")), target
+        return "/".join(part for part in path.split("/") if part not in ("", ".")), real
 
     def _subfolders(self, path: str) -> list[str]:
         try:
@@ -134,7 +110,7 @@ class LibraryService:
 
     def folders(self, path: str) -> FolderListing:
         path, _ = self._resolve(path)
-        if not path and not self._folders.root.is_dir():
+        if not path and not self._folders.is_mounted():
             return FolderListing("", [], mounted=False)
         names = self._subfolders(path)
         folders = [Folder(name, f"{path}/{name}" if path else name) for name in names]
@@ -145,20 +121,19 @@ class LibraryService:
             return repos.libraries.all()
 
     def _refuse_overlap(self, libraries: list[LocalLibrary], path: str) -> None:
-        _, target = self._resolve(path)
-        for library in libraries:
-            other = (self._folders.root / library.root_path).resolve()
-            if _contains(other, target) or _contains(target, other):
-                raise OverlappingLibrary(
-                    f"That folder overlaps the library “{library.name}”."
-                    " Libraries can't share folders."
-                )
+        try:
+            found = self._folders.overlapping(path, [library.root_path for library in libraries])
+        except OutsideLibraries:
+            raise UnusableFolder(_OUTSIDE) from None
+        if found is not None:
+            raise OverlappingLibrary(
+                f"That folder overlaps the library “{libraries[found].name}”."
+                " Libraries can't share folders."
+            )
 
     def _checked_folder(self, typed: str) -> str:
         """Where a new library really is, which is what gets checked and stored."""
-        tidied, target = self._resolve(typed)
-        relative = target.relative_to(self._folders.root.resolve()).as_posix()
-        relative = "" if relative == "." else relative
+        tidied, relative = self._resolve(typed)
         if not is_utf8(relative):
             raise UnusableFolder(_NOT_UTF8)
         # As typed, and as it really is: a link can lead into a hidden folder.

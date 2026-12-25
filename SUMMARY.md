@@ -1,5 +1,33 @@
 # Summary
 
+## [2026-12-23 01:56] Commit Summary
+
+**Change Type:** Refactor
+**Scope:** libraries
+
+**Summary:**
+`LibraryFolders` gains `is_mounted` and `overlapping` and loses `root`; `resolve` answers with the folder's path in the libraries folder. The comparison of folders moves to `infrastructure/library_folders.py`, so `application/libraries.py` no longer uses `pathlib`. One test patches the comparison where it now is.
+
+**Rationale:**
+Carried over from phase 3. The same checks run in the same order: the new folder is resolved first, then each library's, stopping at the first overlap, and still outside the write lock where it was before.
+
+**References:**
+- TODO.md: Refactor, application ports, phase 7
+
+## [2026-12-23 01:53] Commit Summary
+
+**Change Type:** Refactor
+**Scope:** storage, layer check
+
+**Summary:**
+Adds `application/ports/storage.py`: `Storage`, its plain types and errors (`StorageStatus`, `StorageUnavailable`, `PathOutsideRoot`, `DiskFile`, `Skipped`) and `Storages`, which gives the storage of a library. `ImageService`, the cover job and the scanner take one where they took the libraries folder; `web` and `worker` pass `storage_for` with the folder bound. `application` now imports nothing from `infrastructure`, so the layer test's list and its tests are gone. The tests change only their imports and setup.
+
+**Rationale:**
+The port says nothing of local folders, so cloud storage can implement it. `storage_for` keeps its signature, so its tests are untouched.
+
+**References:**
+- TODO.md: Refactor, application ports, phase 7
+
 ## [2026-12-23 01:50] Commit Summary
 
 **Change Type:** Refactor

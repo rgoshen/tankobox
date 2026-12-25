@@ -3,8 +3,8 @@
 Paths are relative to the libraries folder, with ``/`` separators; the whole folder is ``""``.
 """
 
+from collections.abc import Sequence
 from dataclasses import dataclass
-from pathlib import Path
 from typing import Protocol
 
 
@@ -35,12 +35,19 @@ class FolderUnreadable(Exception):  # noqa: N818
 
 
 class LibraryFolders(Protocol):
-    @property
-    def root(self) -> Path:
-        """The libraries folder, as configured."""
+    def is_mounted(self) -> bool:
+        """Whether the libraries folder is there."""
 
-    def resolve(self, path: str) -> Path:
-        """Where ``path`` really leads. It need not exist. Raises ``OutsideLibraries``."""
+    def resolve(self, path: str) -> str:
+        """Where ``path`` really leads, as a path in the libraries folder. It need not exist.
+
+        Raises ``OutsideLibraries``.
+        """
+
+    def overlapping(self, path: str, others: Sequence[str]) -> int | None:
+        """The index of the first of ``others`` that is the folder ``path``, holds it or is
+        in it. None if none is. Raises ``OutsideLibraries`` for ``path``.
+        """
 
     def subfolders(self, path: str) -> list[str]:
         """The names of the visible folders in ``path``, sorted.

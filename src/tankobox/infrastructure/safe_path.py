@@ -2,9 +2,7 @@
 
 from pathlib import Path
 
-
-class PathOutsideRoot(ValueError):  # noqa: N818 (the name the design uses)
-    """The path is not, or would not stay, inside its root."""
+from tankobox.application.ports.storage import PathOutsideRoot
 
 
 def resolve_inside(root: Path, relative: str) -> Path:

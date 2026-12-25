@@ -2,7 +2,8 @@ from pathlib import Path
 
 import pytest
 
-from tankobox.infrastructure.safe_path import PathOutsideRoot, resolve_inside
+from tankobox.application.ports.storage import PathOutsideRoot
+from tankobox.infrastructure.safe_path import resolve_inside
 
 
 @pytest.fixture

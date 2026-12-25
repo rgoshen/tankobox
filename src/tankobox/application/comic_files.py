@@ -2,7 +2,6 @@
 
 import errno
 from dataclasses import dataclass
-from pathlib import Path
 
 from tankobox.application.image_errors import (
     DiskFullError,
@@ -11,9 +10,9 @@ from tankobox.application.image_errors import (
     LibraryOfflineError,
 )
 from tankobox.application.ports.images import ImageRepositories
+from tankobox.application.ports.storage import Storage, Storages, StorageStatus
 from tankobox.application.ports.unit_of_work import UnitOfWork
 from tankobox.domain.comic import FileStatus
-from tankobox.infrastructure.storage import Storage, StorageStatus, storage_for
 
 
 @dataclass(frozen=True)
@@ -44,7 +43,7 @@ class ComicRef:
 
 
 def find_comic(
-    uow: UnitOfWork[ImageRepositories], libraries_dir: Path, comic_id: int
+    uow: UnitOfWork[ImageRepositories], storages: Storages, comic_id: int
 ) -> ComicRef | None:
     with uow.read() as repos:
         found = repos.comic_files.find(comic_id)
@@ -60,7 +59,7 @@ def find_comic(
             mtime_ns=found.mtime_ns,
             status=found.status,
             offline=found.offline,
-            storage=storage_for(found.library, libraries_dir),
+            storage=storages(found.library),
         )
 
 

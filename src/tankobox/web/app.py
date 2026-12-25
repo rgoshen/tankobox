@@ -44,6 +44,7 @@ from tankobox.infrastructure.image_drawing import CoverFiles, PillowDrawing
 from tankobox.infrastructure.jxl import Jxl
 from tankobox.infrastructure.library_folders import LocalLibraryFolders
 from tankobox.infrastructure.page_cache import PageCache
+from tankobox.infrastructure.storage import storage_for
 from tankobox.infrastructure.unit_of_work import SqliteUnitOfWork
 from tankobox.logs import configure_logging
 from tankobox.web.deps import (
@@ -371,7 +372,7 @@ def create_app(settings: Settings) -> FastAPI:
         drawing=PillowDrawing(jxl),
         jxl=jxl,
         open_comic=open_comic,
-        libraries_dir=settings.libraries_dir,
+        storages=partial(storage_for, libraries_dir=settings.libraries_dir),
     )
     app.state.limiter = RateLimiter()
     app.state.hashing = HashingSlots()

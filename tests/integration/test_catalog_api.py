@@ -5,6 +5,7 @@ import sqlite3
 import threading
 import unicodedata
 from collections.abc import Iterator
+from functools import partial
 from pathlib import Path
 from typing import Any
 from xml.sax.saxutils import escape
@@ -24,6 +25,7 @@ from tankobox.infrastructure.comicinfo import parse_comicinfo
 from tankobox.infrastructure.db import session_factory, upgrade, write_transaction
 from tankobox.infrastructure.image_drawing import CoverFiles, PillowDrawing
 from tankobox.infrastructure.jxl import Jxl
+from tankobox.infrastructure.storage import storage_for
 from tankobox.infrastructure.tables import Comic, Library, ReadingProgress
 from tankobox.infrastructure.unit_of_work import SqliteUnitOfWork
 from tankobox.web.app import create_app
@@ -87,7 +89,7 @@ class Catalog:
             drawing=PillowDrawing(Jxl()),
             open_comic=archives.open_comic,
             parse_comicinfo=parse_comicinfo,
-            libraries_dir=self.settings.libraries_dir,
+            storages=partial(storage_for, libraries_dir=self.settings.libraries_dir),
         )
         self.queue.finish(job)
 

@@ -315,7 +315,7 @@ def test_the_file_system_is_not_asked_while_the_database_is_locked(
             connection.exec_driver_sql("PRAGMA busy_timeout=5000")
         return False
 
-    monkeypatch.setattr("tankobox.application.libraries._contains", watched)
+    monkeypatch.setattr("tankobox.infrastructure.library_folders._contains", watched)
 
     assert add(admin_client, "b").status_code == 201
     assert locked and not any(locked)

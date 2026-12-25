@@ -12,17 +12,16 @@ from typing import Self
 
 import pytest
 
-from tankobox.domain.comic import LibraryType
-from tankobox.infrastructure.safe_path import PathOutsideRoot
-from tankobox.infrastructure.storage import (
+from tankobox.application.ports.storage import (
     DiskFile,
-    LocalStorage,
+    PathOutsideRoot,
     Skipped,
     Storage,
     StorageStatus,
     StorageUnavailable,
-    storage_for,
 )
+from tankobox.domain.comic import LibraryType
+from tankobox.infrastructure.storage import LocalStorage, storage_for
 from tankobox.infrastructure.tables import Library
 
 needs_permissions = pytest.mark.skipif(

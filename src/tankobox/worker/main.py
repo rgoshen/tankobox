@@ -28,6 +28,7 @@ from tankobox.infrastructure.comicinfo import parse_comicinfo
 from tankobox.infrastructure.db import make_engine, session_factory
 from tankobox.infrastructure.image_drawing import CoverFiles, PillowDrawing
 from tankobox.infrastructure.jxl import Jxl
+from tankobox.infrastructure.storage import storage_for
 from tankobox.infrastructure.unit_of_work import SqliteUnitOfWork
 from tankobox.logs import configure_logging
 
@@ -207,6 +208,7 @@ def run(handlers: Mapping[str, Handler] | None = None, settings: Settings | None
         if handlers is None:
             covers = CoverFiles(settings.config_dir)
             drawing = PillowDrawing(Jxl())
+            storages = partial(storage_for, libraries_dir=settings.libraries_dir)
             handlers = {
                 "scan": partial(
                     scan_library,
@@ -215,7 +217,7 @@ def run(handlers: Mapping[str, Handler] | None = None, settings: Settings | None
                     drawing=drawing,
                     open_comic=open_comic,
                     parse_comicinfo=parse_comicinfo,
-                    libraries_dir=settings.libraries_dir,
+                    storages=storages,
                 ),
                 "cover": partial(
                     make_missing_cover,
@@ -223,7 +225,7 @@ def run(handlers: Mapping[str, Handler] | None = None, settings: Settings | None
                     covers=covers,
                     drawing=drawing,
                     open_comic=open_comic,
-                    libraries_dir=settings.libraries_dir,
+                    storages=storages,
                 ),
             }
         worker = Worker(

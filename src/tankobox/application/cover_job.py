@@ -32,9 +32,9 @@ from tankobox.application.ports.comics import (
     UnreadableComic,
 )
 from tankobox.application.ports.images import CoverStore, Drawing, ImageRepositories
+from tankobox.application.ports.storage import PathOutsideRoot, Storages
 from tankobox.application.ports.unit_of_work import UnitOfWork
 from tankobox.domain.comic import FileStatus
-from tankobox.infrastructure.safe_path import PathOutsideRoot
 
 log = logging.getLogger(__name__)
 
@@ -129,10 +129,10 @@ def make_missing_cover(
     covers: CoverStore,
     drawing: Drawing,
     open_comic: OpenComic,
-    libraries_dir: Path,
+    storages: Storages,
 ) -> None:
     """The ``cover`` job. Does nothing if the comic is gone or is no longer that file."""
-    ref = find_comic(uow, libraries_dir, payload["comic_id"])
+    ref = find_comic(uow, storages, payload["comic_id"])
     fingerprint = payload["fingerprint"]
     if ref is None or ref.fingerprint != fingerprint or ref.status is not FileStatus.PRESENT:
         return
