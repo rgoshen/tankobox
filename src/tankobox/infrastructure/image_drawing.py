@@ -6,10 +6,11 @@ opened, nothing over the limits is decoded, and large ones are decoded one at a 
 
 import logging
 import os
+import re
 import tempfile
 import threading
-from collections.abc import Callable
-from contextlib import nullcontext
+from collections.abc import Callable, Iterator
+from contextlib import nullcontext, suppress
 from io import BytesIO
 from pathlib import Path
 from typing import Any
@@ -120,6 +121,11 @@ def _flatten(image: Image.Image) -> Image.Image:
         paper.paste(rgba, mask=rgba.getchannel("A"))
         return paper
     return image.convert("RGB")
+
+
+# What a cover, or the note of one that failed, can be called, and the folder it is in.
+_COVER_FOLDER = re.compile(r"[0-9a-f]{2}")
+_COVER_NAME = re.compile(r"(?P<version>v[0-9]+)-(?P<digest>[0-9a-f]{64})\.(?:webp|failed)")
 
 
 def cover_path(config_dir: Path, fingerprint: str) -> Path:
@@ -255,6 +261,21 @@ def convert(data: bytes) -> Served:
 # Behind the application's ports. Each method calls the function of the same name.
 
 
+def _covers_in(folder: os.DirEntry[str]) -> Iterator[str]:
+    """The fingerprints of what is kept in one folder of covers."""
+    if not folder.is_dir(follow_symlinks=False):
+        return
+    with os.scandir(folder.path) as files:
+        for file in files:
+            name = _COVER_NAME.fullmatch(file.name)
+            if (
+                name
+                and name["digest"].startswith(folder.name)
+                and file.is_file(follow_symlinks=False)
+            ):
+                yield f"{name['version']}:{name['digest']}"
+
+
 class CoverFiles:
     """The covers kept below ``config_dir``."""
 
@@ -279,6 +300,44 @@ class CoverFiles:
         while not folder.exists() and folder != folder.parent:
             folder = folder.parent
         return os.access(folder, os.W_OK | os.X_OK)
+
+    def stored(self) -> list[str]:
+        thumbnails = self._config_dir / "thumbnails"
+        # A link could lead to files that are not Tankobox's.
+        if thumbnails.is_symlink() or not thumbnails.is_dir():
+            return []
+        found: set[str] = set()
+        with os.scandir(thumbnails) as folders:
+            for folder in folders:
+                if not _COVER_FOLDER.fullmatch(folder.name):
+                    continue
+                try:
+                    found.update(_covers_in(folder))
+                except OSError as error:
+                    log.warning("a folder of covers could not be read: %s", error)
+        return sorted(found)
+
+    def remove(self, fingerprint: str) -> None:
+        """Removes from the very folders that were opened without following a link, so that one
+        put in their place meanwhile can't lead the removal outside the covers. Raises
+        ``OSError`` if either is now a link.
+        """
+        cover = self.path(fingerprint)
+        no_link = os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW
+        try:
+            thumbnails = os.open(cover.parent.parent, no_link)
+            try:
+                folder = os.open(cover.parent.name, no_link, dir_fd=thumbnails)
+            finally:
+                os.close(thumbnails)
+        except FileNotFoundError:
+            return
+        try:
+            for name in (cover.name, cover.with_suffix(".failed").name):
+                with suppress(FileNotFoundError):
+                    os.unlink(name, dir_fd=folder)
+        finally:
+            os.close(folder)
 
 
 class PillowDrawing:

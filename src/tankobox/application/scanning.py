@@ -42,6 +42,7 @@ from tankobox.application.ports.storage import (
 )
 from tankobox.application.ports.unit_of_work import UnitOfWork
 from tankobox.application.scan_reading import Failed, Read, read_all, system_words
+from tankobox.application.tidying import tidy_after_scan
 from tankobox.domain.comic import FileStatus, LibraryStatus, LibraryType, Source
 from tankobox.domain.filename import parse_filename
 from tankobox.domain.merge import CHOSEN_SOURCES, FieldValue, merge_scan
@@ -629,3 +630,4 @@ def scan_library(
             scan.library(repos)
             repos.scans.set_status(library_id, LibraryStatus.OFFLINE)
         ctx.item_failed(library.name, str(offline))
+    tidy_after_scan(ctx, uow, covers)

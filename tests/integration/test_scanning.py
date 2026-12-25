@@ -1831,6 +1831,8 @@ def test_a_removed_library_is_not_written_to(env: Env, monkeypatch: pytest.Monke
 
 def test_a_library_that_no_longer_exists_is_left(env: Env) -> None:
     env.service.delete(env.library_id)
+    tidy = env.queue.claim(Lane.SCAN, "test")
+    assert tidy is not None and tidy.kind == "tidy_covers"
 
     assert env.scan().state is JobState.DONE
 

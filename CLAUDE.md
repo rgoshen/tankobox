@@ -78,6 +78,8 @@ One Python codebase (`src/tankobox/`) runs as two processes, started by `tankobo
 - **web:** FastAPI, serving the API and the built React app from `web/dist` (`TANKOBOX_WEB_DIR`).
 - **worker:** scans, thumbnails and other jobs, with one thread per lane (interactive, scan, long) so slow work never blocks what the user is looking at.
 
+After a scan, finished jobs beyond the newest few of each library and kind are removed (`JobQueue.prune`), never one of the newest 20, which the live updates follow. One scan removes at most 1,000, with a gap between batches so that other writes get in.
+
 `supervisor.py` restarts a process that ends (5 times in a minute, then exits with 1) and kills what is left of its process group first, so that there are never two workers.
 
 They communicate only through one SQLite database (WAL mode) in `/config`, which also holds the job queue. There is no Redis or other service.
@@ -112,6 +114,7 @@ Two interfaces keep the rest of the code independent of where and how comics are
 
 - Cache pages and covers by fingerprint, never by comic id (a comic's file can be replaced). Never store or serve a page before the opened file's fingerprint has matched the database.
 - Only a URL whose `v` is the current fingerprint is `immutable`. Placeholders, 202s and errors are `no-store`. Image errors carry a `code` for the web app to translate.
+- Covers no comic record has (missing comics keep theirs) are removed after each scan and library removal (`application/tidying.py`). This runs only in the scan lane: a scan saves a cover before its record.
 - Only the web process may own the page cache (`/config/cache/pages`). JXL pages are decoded by libjxl's `djxl` and `jxlinfo` (`infrastructure/jxl.py`), never by Pillow; without them they are placeholders. Only still images are decoded (an animated or layered one is a placeholder), and one `djxl` runs at a time in each process, as each can take over 1 GiB.
 
 **Metadata**

@@ -76,6 +76,10 @@ class Catalog:
         for library_id in self.libraries.values():
             self.queue.enqueue("scan", {"library_id": library_id}, Lane.SCAN)
             job = self.queue.claim(Lane.SCAN, "test")
+            # Removing a library queues a tidy-up ahead of it, which these tests leave be.
+            while job is not None and job.kind != "scan":
+                self.queue.finish(job)
+                job = self.queue.claim(Lane.SCAN, "test")
             assert job is not None
             self._run(job)
 

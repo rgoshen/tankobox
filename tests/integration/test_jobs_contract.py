@@ -376,3 +376,92 @@ def test_the_workers_last_heartbeat_is_kept(uow: Uow) -> None:
 
     with uow.read() as repos:
         assert repos.worker.last_beat() == NOW + MINUTE
+
+
+def ended(
+    uow: Uow,
+    state: JobState = JobState.DONE,
+    kind: str = "scan",
+    library_id: int | None = 1,
+) -> int:
+    """A job that has run and ended so."""
+    job_id = add(uow, kind, payload={} if library_id is None else {"library_id": library_id})
+    job = claim(uow)
+    assert job.id == job_id
+    with uow.write() as repos:
+        if state is JobState.CANCELLED:
+            repos.jobs.cancel(job_id)
+        else:
+            repos.jobs.end(job, state)
+    return job_id
+
+
+def drop_finished(uow: Uow, keep: int, spare: int = 0, limit: int = 100) -> int:
+    with uow.write() as repos:
+        return repos.jobs.drop_finished(keep, spare, limit)
+
+
+def kept(uow: Uow) -> list[int]:
+    return sorted(job.id for job in summaries(uow))
+
+
+def test_the_newest_finished_jobs_of_each_library_and_kind_are_kept(uow: Uow) -> None:
+    old = [ended(uow) for _ in range(2)]
+    failed = ended(uow, JobState.FAILED)
+    errors = ended(uow, JobState.DONE_WITH_ERRORS)
+    cancelled = ended(uow, JobState.CANCELLED)
+    other_library = ended(uow, library_id=2)
+    other_kind = ended(uow, kind="other")
+    no_library = [ended(uow, kind="cover", library_id=None) for _ in range(3)]
+
+    dropped = drop_finished(uow, keep=2)
+
+    assert dropped == 4
+    assert kept(uow) == sorted([errors, cancelled, other_library, other_kind, *no_library[1:]])
+    assert not {*old, failed, no_library[0]} & set(kept(uow))
+
+
+def test_a_job_that_has_not_ended_is_never_dropped(uow: Uow) -> None:
+    running = add(uow)
+    claim(uow)
+    queued = add(uow, payload={"library_id": 1})
+    newer = [ended_after(uow) for _ in range(2)]
+
+    drop_finished(uow, keep=0)
+
+    assert kept(uow) == [running, queued]
+    assert not set(newer) & set(kept(uow))
+
+
+def ended_after(uow: Uow) -> int:
+    """A job that ran in another lane, so that those queued before it are still queued."""
+    job_id = add(uow, lane=Lane.LONG, payload={"library_id": 1})
+    job = claim(uow, Lane.LONG)
+    with uow.write() as repos:
+        repos.jobs.end(job, JobState.DONE)
+    return job_id
+
+
+def test_the_newest_jobs_of_all_are_spared(uow: Uow) -> None:
+    jobs = [ended(uow) for _ in range(4)]
+
+    assert drop_finished(uow, keep=0, spare=3) == 1
+    assert kept(uow) == jobs[1:]
+
+
+def test_finished_jobs_are_dropped_a_few_at_a_time_with_their_failures(uow: Uow) -> None:
+    jobs = []
+    for _ in range(5):
+        job_id = add(uow)
+        job = claim(uow)
+        with uow.write() as repos:
+            repos.job_items.record(job, "a.cbz", "damaged")
+            repos.jobs.end(job, JobState.DONE_WITH_ERRORS)
+        jobs.append(job_id)
+
+    assert drop_finished(uow, keep=1, limit=3) == 3
+    assert kept(uow) == jobs[3:]
+    assert drop_finished(uow, keep=1, limit=3) == 1
+    assert drop_finished(uow, keep=1, limit=3) == 0
+    with uow.read() as repos:
+        assert [repos.job_items.of_job(job) != [] for job in jobs] == [False] * 4 + [True]

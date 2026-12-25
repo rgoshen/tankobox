@@ -610,6 +610,7 @@ def test_a_library_added_after_a_removal_gets_an_id_and_scan_of_its_own(
     library_id = added(admin_client, libraries, "a")
     old = scan_job(queue)
     admin_client.delete(f"/api/libraries/{library_id}")
+    assert scan_job(queue).kind == "tidy_covers"
 
     new_id = added(admin_client, libraries, "b")
 

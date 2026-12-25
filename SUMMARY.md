@@ -1,5 +1,87 @@
 # Summary
 
+## [2026-12-25 09:00] Commit Summary
+
+**Change Type:** Test
+**Scope:** cover tests
+
+**Summary:**
+Covers removing an unused cover that may not be read.
+
+**Rationale:**
+Reading and removing a file need different permissions.
+
+**References:**
+- TODO.md: Review comments on the pull requests
+
+## [2026-12-25 09:00] Commit Summary
+
+**Change Type:** Fix
+**Scope:** covers
+
+**Summary:**
+Removing unused covers stops when the worker is stopping; the library-removal job is run again later.
+
+**Rationale:**
+There may be many to remove, and the worker is given little time to stop.
+
+**Bug Fix Context (if applicable):**
+The tidy-up ran to its end however long that took.
+
+**References:**
+- TODO.md: Review comments on the pull requests
+
+## [2026-12-25 09:00] Commit Summary
+
+**Change Type:** Fix
+**Scope:** covers
+
+**Summary:**
+Unused covers are removed through folders opened without following a link.
+
+**Rationale:**
+A check followed by a removal by path leaves a moment for a link to be put in the folder's place.
+
+**Bug Fix Context (if applicable):**
+A folder of covers swapped for a link after listing could lead the tidy-up to remove files elsewhere.
+
+**References:**
+- TODO.md: Review comments on the pull requests
+
+## [2026-12-23 09:59] Commit Summary
+
+**Change Type:** Fix
+**Scope:** covers
+
+**Summary:**
+After a finished scan, and after a library is removed (a `tidy_covers` job), covers and failure notes whose fingerprint no comic record has are deleted. Missing comics keep theirs. Only files named as a cover is, in the folder of their digest, are touched, and no link is followed. A folder of covers that can't be read is skipped with a warning.
+
+**Rationale:**
+Both run in the scan lane, so never beside a scan, which saves a cover before its record. The files are listed before the records are read, so a cover drawn meanwhile is not on the list. One removed too soon is drawn again when asked for. A failure is logged and the scan stands.
+
+**Bug Fix Context:**
+Nothing ever removed a cover, so replaced and removed comics left theirs behind.
+
+**References:**
+- TODO.md: Feature, Part B first usable version (plan Task 18)
+
+## [2026-12-23 09:53] Commit Summary
+
+**Change Type:** Fix
+**Scope:** job queue
+
+**Summary:**
+After a finished scan, an offline one included, finished jobs beyond the newest five of each library and kind are deleted with their failed items, 100 to a transaction and at most 1,000 a scan, with 0.1 s between transactions; the next scan goes on. It stops when the worker is stopping. Queued and running jobs stay, and so do the 20 newest of all, which the live updates follow and among which new ids are counted.
+
+**Rationale:**
+A library's newest scan is always the newest finished job of its group, so "latest scans" never loses it. Pruning runs where jobs are made most often, needs no schedule of its own, and a failure is only logged. Without the gap and the limit, another write waited past the 5 s busy timeout while 50,000 jobs were removed.
+
+**Bug Fix Context:**
+Finished jobs were never removed, so the table grew with every scan and cover.
+
+**References:**
+- TODO.md: Feature, Part B first usable version (plan Task 18)
+
 ## [2026-12-23 09:37] Commit Summary
 
 **Change Type:** Refactor

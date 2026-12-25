@@ -13,6 +13,7 @@ from typing import Any
 
 from tankobox.application.ports.folders import LibraryLocation, WriteAccess
 from tankobox.application.ports.jobs import (
+    FINISHED,
     NOT_STARTED,
     RETRYABLE,
     UNFINISHED,
@@ -224,6 +225,23 @@ class _Jobs:
         for job_id in queued[: max(0, len(queued) - keep)]:
             del data.jobs[job_id]
             data.job_items.pop(job_id, None)
+
+    def drop_finished(self, keep: int, spare: int, limit: int) -> int:
+        data = self._transaction.change()
+        newest = set(sorted(data.jobs, reverse=True)[:spare])
+        seen: dict[tuple[int | None, str], int] = {}
+        doomed: list[int] = []
+        for job_id, row in sorted(data.jobs.items(), reverse=True):
+            if row.job.state not in FINISHED:
+                continue
+            group = (row.job.payload.get("library_id"), row.job.kind)
+            seen[group] = seen.get(group, 0) + 1
+            if seen[group] > keep and job_id not in newest:
+                doomed.append(job_id)
+        for job_id in sorted(doomed)[:limit]:
+            del data.jobs[job_id]
+            data.job_items.pop(job_id, None)
+        return len(sorted(doomed)[:limit])
 
     def newest(self, count: int, also: Collection[int] | None) -> list[JobSummary]:
         jobs = self._transaction.look().jobs

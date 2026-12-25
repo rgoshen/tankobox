@@ -51,7 +51,7 @@ The comics in these pictures are made up.
 - Docker with Docker Compose: Docker Desktop on a Mac, or Docker Engine on Linux.
 - A 64-bit Intel, AMD or ARM processor.
 - Memory: it used about 205 MB when idle and up to about 1.8 GB while scanning very large pages. The example file allows 3 GB.
-- Disk space: the image is about 660 MB. Covers are kept in `config` and are not cleared yet, even for comics that are gone. Up to 2 GB of pages are also kept there, to open them faster.
+- Disk space: the image is about 660 MB. Covers are kept in `config`. One that no comic uses any more is removed after the next scan, or when its library is removed; a comic that is missing keeps its cover. Up to 2 GB of pages are also kept there, to open them faster.
 
 ## Install
 

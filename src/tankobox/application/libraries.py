@@ -178,6 +178,8 @@ class LibraryService:
             if not repos.libraries.remove(library_id):
                 raise LibraryNotFound
             cancel_library_jobs(repos, library_id)
+            # In the scan lane, so that it never runs beside a scan.
+            self._queue.enqueue_in(repos, "tidy_covers", {}, Lane.SCAN, "tidy_covers")
         log.info("library %d was removed", library_id)
 
     def request_scan(self, library_id: int) -> int:

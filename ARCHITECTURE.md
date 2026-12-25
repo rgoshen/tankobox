@@ -37,7 +37,7 @@ A comic is recognised by a **fingerprint** of the sizes and checksums of its pag
 
 ## Pages and covers
 
-Covers are made during and after a scan, and pages when the reader asks. Both are cached by fingerprint, never by database id, and nothing is stored before the opened file has been checked against the fingerprint on record. Only an address that names the fingerprint may be cached by the browser for good. The page cache has a size limit; covers do not.
+Covers are made during and after a scan, and pages when the reader asks. Both are cached by fingerprint, never by database id, and nothing is stored before the opened file has been checked against the fingerprint on record. Only an address that names the fingerprint may be cached by the browser for good. The page cache has a size limit. Covers have none, but those no comic record has are removed after each scan and library removal, in the scan lane, so that it can't run while a scan is adding one.
 
 Each archive format is read through one interface, with the format detected from the file's contents. ZIP, 7z and PDF are read by seeking, not by unpacking the whole file, which cloud storage will need.
 

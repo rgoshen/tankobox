@@ -23,6 +23,18 @@ log = logging.getLogger(__name__)
 # A job whose worker died this many times is failed rather than run again.
 MAX_ATTEMPTS = 3
 
+# Of each library and kind, this many finished jobs are kept.
+KEPT_PER_KIND = 5
+# The live updates follow this many of the newest jobs, so those are kept whatever their kind.
+NEWEST_STREAMED = 20
+# Few enough that removing them holds the write lock only briefly.
+_DROPPED_AT_ONCE = 100
+# One tidy-up stops after this many batches, and the next goes on. Between two it waits, as a
+# writer that finds the database locked only tries again at intervals, and could miss every
+# opening between batches that follow each other at once.
+_BATCHES_AT_ONCE = 10
+_BETWEEN_BATCHES = 0.1
+
 # A job with its failed items, each with its reason.
 ListedJob = tuple[JobSummary, list[tuple[str, str]]]
 
@@ -173,6 +185,23 @@ class JobQueue:
         with self._uow.write() as repos:
             repos.jobs.release(job)
 
+    def prune(self, stopping: threading.Event | None = None) -> int:
+        """Removes old finished jobs, a few in each transaction, and returns how many.
+
+        It does not remove them all at once, and stops early once ``stopping`` is set.
+        """
+        stopping = stopping or threading.Event()
+        total = 0
+        for batch in range(_BATCHES_AT_ONCE):
+            if stopping.wait(_BETWEEN_BATCHES if batch else 0):
+                break
+            with self._uow.write() as repos:
+                dropped = repos.jobs.drop_finished(KEPT_PER_KIND, NEWEST_STREAMED, _DROPPED_AT_ONCE)
+            total += dropped
+            if dropped < _DROPPED_AT_ONCE:
+                break
+        return total
+
     def cancel(self, job_id: int) -> bool:
         """Cancels an unfinished job. A running handler stops at its next check.
 
@@ -294,6 +323,14 @@ class JobContext:
         except Exception:
             log.exception("job %s: its last progress could not be saved", self._job.id)
             self._unwritten = None
+
+    @property
+    def stopping(self) -> bool:
+        """Whether the worker is stopping. Cheap enough to ask between small steps."""
+        return self._stopping.is_set()
+
+    def prune_jobs(self) -> None:
+        self._queue.prune(self._stopping)
 
     def item_failed(self, item: str, reason: str) -> None:
         self._patiently(lambda: self._queue.item_failed(self._job, item, reason))
