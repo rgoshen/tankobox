@@ -1,0 +1,181 @@
+# Publishes the image of a release to GitHub's container registry, when its tag is pushed.
+#
+# Each processor's image is pushed without a tag, then pulled back, tested and scanned. Only when
+# both have passed are they given the release's tags, so what people pull is what was tested.
+name: Publish image
+
+on:
+  push:
+    tags: ["v*"]
+
+permissions:
+  contents: read
+
+# Never two at once, as both would move "latest", and never stopped half way.
+concurrency:
+  group: publish-image
+  cancel-in-progress: false
+
+env:
+  IMAGE: ghcr.io/rgoshen/tankobox
+
+jobs:
+  check:
+    name: check the tag
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    outputs:
+      version: ${{ steps.version.outputs.version }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          # All of it, to see whether the tag is on main.
+          fetch-depth: 0
+      - id: version
+        run: |
+          version=$(python3 -c 'import tomllib; print(tomllib.load(open("pyproject.toml", "rb"))["project"]["version"])')
+          if [ "$GITHUB_REF_NAME" != "v$version" ]; then
+            echo "::error::The tag is $GITHUB_REF_NAME, but pyproject.toml says $version"
+            exit 1
+          fi
+          if ! git merge-base --is-ancestor "$GITHUB_SHA" origin/main; then
+            echo "::error::$GITHUB_REF_NAME is not on main"
+            exit 1
+          fi
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+
+  build:
+    name: build and test (${{ matrix.arch }})
+    needs: check
+    strategy:
+      matrix:
+        include:
+          - arch: amd64
+            runner: ubuntu-24.04
+          - arch: arm64
+            runner: ubuntu-24.04-arm
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 45
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+      - uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      # Without CI's cached layers, so that it has Debian's current packages.
+      - id: build
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        with:
+          context: .
+          no-cache: true
+          pull: true
+          platforms: linux/${{ matrix.arch }}
+          build-args: |
+            REVISION=${{ github.sha }}
+          provenance: mode=max
+          sbom: true
+          outputs: type=image,name=${{ env.IMAGE }},push-by-digest=true,name-canonical=true,push=true
+      - name: Pull it back
+        run: |
+          docker pull "$IMAGE@$DIGEST"
+          docker tag "$IMAGE@$DIGEST" tankobox-e2e:release
+        env:
+          DIGEST: ${{ steps.build.outputs.digest }}
+      - run: bash tests/e2e/test_container.sh
+        env:
+          TANKOBOX_IMAGE: tankobox-e2e:release
+      # Only what has a fix, as in the "Image scan" workflow.
+      - uses: anchore/scan-action@11983a512817154c80a9db660c1a184be7513ed6 # v7.4.3
+        with:
+          image: tankobox-e2e:release
+          grype-version: v0.124.0
+          only-fixed: true
+          severity-cutoff: high
+          output-format: table
+      - run: |
+          mkdir digests
+          touch "digests/${DIGEST#sha256:}"
+        env:
+          DIGEST: ${{ steps.build.outputs.digest }}
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: digest-${{ matrix.arch }}
+          path: digests/*
+          if-no-files-found: error
+          # As long as a failed publish job may be run again. The files are empty.
+          retention-days: 30
+
+  publish:
+    name: publish
+    needs: [check, build]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      packages: write
+      # To sign the statement of where the image was built, and from what.
+      id-token: write
+      attestations: write
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: digest-*
+          path: digests
+          merge-multiple: true
+      - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+      - uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      # "latest" waits until the image is signed. A rerun of this job alone joins the same two images
+      # and so changes nothing that is there; one that built them again is refused.
+      - name: Join both into one image, tagged with its version
+        id: join
+        working-directory: digests
+        run: |
+          images=()
+          for digest in *; do images+=("$IMAGE@sha256:$digest"); done
+          if [ "${#images[@]}" -ne 2 ]; then
+            echo "::error::Expected two images, not ${#images[@]}"
+            exit 1
+          fi
+          joined=$(docker buildx imagetools create --dry-run "${images[@]}")
+          digest=sha256:$(printf '%s' "$joined" | sha256sum | cut -d' ' -f1)
+          # Only "not found" means that it is not published yet.
+          if ! published=$(docker buildx imagetools inspect "$IMAGE:$VERSION" \
+            --format '{{.Manifest.Digest}}' 2> "$RUNNER_TEMP/error"); then
+            cat "$RUNNER_TEMP/error"
+            grep -q "not found" "$RUNNER_TEMP/error"
+            published=
+          fi
+          if [ -n "$published" ] && [ "$published" != "$digest" ]; then
+            echo "::error::$VERSION is already published, as $published. Make a new version instead"
+            exit 1
+          fi
+          docker buildx imagetools create --tag "$IMAGE:$VERSION" "${images[@]}"
+          docker buildx imagetools inspect "$IMAGE@$digest"
+          echo "digest=$digest" >> "$GITHUB_OUTPUT"
+        env:
+          VERSION: ${{ needs.check.outputs.version }}
+      - uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
+        with:
+          subject-name: ${{ env.IMAGE }}
+          subject-digest: ${{ steps.join.outputs.digest }}
+          push-to-registry: true
+          # Only for repositories that belong to an organization.
+          create-storage-record: false
+      - name: Point the minor version and "latest" at it
+        run: |
+          docker buildx imagetools create --tag "$IMAGE:${VERSION%.*}" --tag "$IMAGE:latest" "$IMAGE@$DIGEST"
+        env:
+          VERSION: ${{ needs.check.outputs.version }}
+          DIGEST: ${{ steps.join.outputs.digest }}

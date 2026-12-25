@@ -1,5 +1,19 @@
 # Summary
 
+## [2026-12-25 15:54] Commit Summary
+
+**Change Type:** Feature
+**Scope:** publishing the image
+
+**Summary:**
+Pushing a release's tag builds the image for Intel/AMD and ARM, pushes both without a tag to GitHub's container registry, pulls them back and runs the container test and a security scan on each, then joins them under the tag for the version, signs the result, and points the minor version and `latest` at it. The release steps say how to wait for it, make the first package public and check it.
+
+**Rationale:**
+What people pull is exactly what was tested, and `latest` moves only once it is signed. A version that is published is never replaced: building again gives a different image, as Debian's packages change. It is built without CI's cached layers, so that it has Debian's current packages. The tag must match `pyproject.toml` and be on `main`.
+
+**References:**
+- TODO.md: Get ready for the first official release
+
 ## [2026-12-25 13:54] Commit Summary
 
 **Change Type:** Docs
