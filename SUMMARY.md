@@ -3,6 +3,68 @@
 ## [2026-12-25 00:12] Commit Summary
 
 **Change Type:** Docs
+**Scope:** plan, job queue
+
+**Summary:**
+The plan's interfaces show that heartbeat and finish take the claimed Job, not an id.
+
+**Rationale:**
+The claim's worker and attempt count are what keep a worker that lost a job from writing to it.
+
+**References:**
+- TODO.md: Review comments on the pull requests
+
+## [2026-12-22 16:11] Commit Summary
+
+**Change Type:** Fix
+**Scope:** jobs, worker
+
+**Summary:**
+A worker no longer recovers its own running jobs, heartbeats far in the future count as stale, and a cancelled job that keeps running is logged once. A test now races recovery against finishing in two processes.
+
+**Rationale:**
+After the machine sleeps or the clock moves back, a live job could be taken back, or a dead worker look alive. A hung handler otherwise blocks its lane without a sign.
+
+**Bug Fix Context:**
+Recovery compared heartbeats in one direction only and included the caller's own jobs.
+
+**References:**
+- TODO.md: Part B first usable version, plan Task 8
+
+## [2026-12-22 16:11] Commit Summary
+
+**Change Type:** Fix
+**Scope:** jobs
+
+**Summary:**
+Progress messages, failed items and reasons are escaped so they can always be stored, and a final progress write that fails is dropped instead of stopping the job from ending.
+
+**Rationale:**
+A filename that is not UTF-8 can't be written to SQLite. Escaping at the queue keeps every handler safe.
+
+**Bug Fix Context:**
+The final write raised before the job's end state was set, so the job stayed running, was recovered and ran three times.
+
+**References:**
+- TODO.md: Part B first usable version, plan Task 8
+
+## [2026-12-22 16:04] Commit Summary
+
+**Change Type:** Feature
+**Scope:** jobs, worker
+
+**Summary:**
+A job queue in SQLite and a worker that runs it, one thread per lane: claiming, de-duplication, progress, failed items, cancelling, retrying, recovery of jobs whose worker died, and a clean stop on SIGTERM. A migration adds the queue's indexes.
+
+**Rationale:**
+Writes take the lock with BEGIN IMMEDIATE, so two processes can't claim or queue the same work twice. A claim is identified by job, worker and attempt, so a worker that was given up on can't change the job. Cancelling marks a running job cancelled at once, which needs no extra column. A handler that does not stop in time has its job queued again, without using up an attempt.
+
+**References:**
+- TODO.md: Part B first usable version, plan Task 8
+
+## [2026-12-25 00:12] Commit Summary
+
+**Change Type:** Docs
 **Scope:** spec
 
 **Summary:**

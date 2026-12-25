@@ -17,3 +17,7 @@ class Settings(BaseSettings):
     scan_interval_minutes: int = Field(default=60, ge=1)
     # Given as a JSON list, for example ["10.0.0.1"].
     trusted_proxies: list[str] = Field(default_factory=list)
+
+    @property
+    def database_path(self) -> Path:
+        return self.config_dir / "tankobox.db"
