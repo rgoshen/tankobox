@@ -2,6 +2,7 @@
 
 [![CI](https://github.com/rgoshen/tankobox/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/rgoshen/tankobox/actions/workflows/ci.yml)
 [![Latest release](https://img.shields.io/github/v/release/rgoshen/tankobox)](https://github.com/rgoshen/tankobox/releases/latest)
+[![Licence: AGPL-3.0](https://img.shields.io/badge/licence-AGPL--3.0-blue)](LICENSE)
 [![Container image](https://img.shields.io/badge/image-ghcr.io-blue)](https://github.com/rgoshen/tankobox/pkgs/container/tankobox)
 
 One box for your manga and your comics. Tankobox is a web app you run on your own computer or home server. It lists the comics and manga in your folders, and you browse, search and read them in a browser. It runs in Docker, and it never changes your files.
@@ -174,7 +175,11 @@ Please don't report a security problem in a public issue. [Report it privately](
 
 ## Licence
 
-No licence has been chosen yet, so no rights to copy or reuse the code are granted.
+Tankobox is free software under the [GNU Affero General Public License, version 3](LICENSE) (`AGPL-3.0-only`). Copyright (C) 2026 Richard Goshen.
+
+In short: you may use, study, change and share it, and charge for it. If you share it, changed or not, or let others use a changed version over a network, you must offer them its source under the same licence. It comes with no warranty. The licence is what counts, not this summary.
+
+The image also holds other people's software, such as Python, `unar` and libjxl, each under its own licence. Most of it comes unchanged from Debian, which publishes [its source](https://sources.debian.org/). The web app's are listed at `/licenses/bundled.md` on your own Tankobox.
 
 ## Why "Tankobox"?
 

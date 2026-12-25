@@ -517,10 +517,18 @@ test('the foot of the home page says which version is running', async () => {
   withLibrary()
   renderApp('/')
 
-  const version = await screen.findByText('Tankobox 0.1.0')
+  const version = await screen.findByText(/^Tankobox 0\.1\.0/)
   const add = screen.getByRole('link', { name: 'Add a library' })
   expect(add.compareDocumentPosition(version)).toBe(Node.DOCUMENT_POSITION_FOLLOWING)
   await expectNoViolations()
+})
+
+test('the foot of the home page links to the source code, as the licence asks', async () => {
+  withLibrary()
+  renderApp('/')
+
+  const source = await screen.findByRole('link', { name: 'Source code' })
+  expect(source).toHaveAttribute('href', 'https://github.com/rgoshen/tankobox')
 })
 
 test('a version that cannot be asked for is left out, without an alert', async () => {
@@ -531,5 +539,6 @@ test('a version that cannot be asked for is left out, without an alert', async (
   await card('Shelf')
   await waitFor(() => expect(queryClient.getQueryState(['about'])?.status).toBe('error'))
   expect(screen.queryByText(/^Tankobox ./)).not.toBeInTheDocument()
+  expect(screen.getByRole('link', { name: 'Source code' })).toBeVisible()
   expect(screen.queryByRole('alert')).not.toBeInTheDocument()
 })

@@ -2,6 +2,20 @@
 
 ## [2026-12-25 15:55] Commit Summary
 
+**Change Type:** Feature
+**Scope:** licence
+
+**Summary:**
+Tankobox is under the GNU Affero General Public License, version 3. The licence is in `LICENSE`, the package, the image and its label, the README and the contributing guide, and a test keeps them equal. The foot of the home page links to the source code.
+
+**Rationale:**
+Rick chose it on 2026-12-25 over Apache-2.0 and MIT: a changed version must stay open, even one only run as a service, and the planned converter needs PyMuPDF, which has the same licence. `-only` is what was chosen; allowing later versions can still be added. The licence asks for a link to the source from an app used over a network.
+
+**References:**
+- TODO.md: Get ready for the first official release
+
+## [2026-12-25 15:55] Commit Summary
+
 **Change Type:** Docs
 **Scope:** README, user guide, contributing
 

@@ -53,6 +53,10 @@ export const strings = {
     add: 'Add a library',
   },
   about: (version: string) => `Tankobox ${version}`,
+  source: 'Source code',
+  // The licence (AGPL, section 13) has everyone who uses a changed copy over a network offered its
+  // source. If you run one for others, point this at yours.
+  sourceUrl: 'https://github.com/rgoshen/tankobox',
   library: {
     type: { comics: 'Comics', manga: 'Manga, read right to left' },
     comics: (n: number) => (n === 1 ? '1 comic' : `${n.toLocaleString('en')} comics`),
