@@ -1,5 +1,20 @@
 # Summary
 
+## [2026-12-25 21:08] Commit Summary
+
+**Change Type:** Docs
+**Scope:** dependency updates
+
+**Summary:**
+The plan for dependency updates, in five tasks. The last one, on GitHub, needs Rick at each step.
+
+**Rationale:**
+The scripts decide and the workflows only act, so that every rule has a test. Jobs with the App's key check out no code.
+
+**References:**
+- docs/superpowers/plans/2026-12-25-dependency-updates.md
+- TODO.md: Dependency updates that merge by themselves
+
 ## [2026-12-25 21:04] Commit Summary
 
 **Change Type:** Docs

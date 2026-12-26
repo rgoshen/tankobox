@@ -57,7 +57,7 @@ What to do when `develop` has unreleased work of Rick's: wait for Rick (chosen, 
 
 - A bad version that passes every test after a week in public is published with nobody looking. The tests, the image scan and the week are the protection. To stop it all, uninstall the App.
 - An Actions update can change a step that publishes, or one that holds the App's key. Actions used beside that key therefore wait for Rick **(call)**.
-- Node, pnpm and uv are each named in several files, and Dependabot would not change them all. Those updates wait for Rick **(call)**. Making each one number is later work.
+- Node, pnpm and uv are each named in several files, and Dependabot would not change them all. Those updates wait for Rick **(call)**. Making each one number is later work. A new Python (3.15) is named in even more places and is not proposed for the image at all, as it would hide the new digests of 3.14 **(call)**.
 - A security fix for a web package that is less than a week old may be refused by pnpm's own rule. It then stays open.
 - Before 1.0.0, a minor version of a package may break things. Only the tests guard against it.
 
