@@ -76,6 +76,7 @@ fail_under = 80
 
 [dependency-groups]
 dev = [
+    "git-cliff==2.14.2",
     "httpx2>=2.18.1",
     "hypothesis>=6.177.3",
     "mypy>=2.5.0",

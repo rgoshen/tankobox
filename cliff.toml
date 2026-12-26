@@ -1,0 +1,45 @@
+# How git-cliff works out the next version and its part of CHANGELOG.md, from the titles of the
+# pull requests merged since the last release. CONTRIBUTING.md, "Make a release", says how it is used.
+
+[changelog]
+body = """
+{% if version -%}
+## [{{ version | trim_start_matches(pat="v") }}] - {{ timestamp | date(format="%Y-%m-%d") }}
+{%- else -%}
+## [Unreleased]
+{%- endif %}
+{% for group, commits in commits | group_by(attribute="group") %}
+### {{ group | striptags | trim }}
+
+{% for commit in commits -%}
+- {% if commit.breaking %}**You need to act:** {% endif %}{{ commit.message | upper_first }}.
+{% endfor %}
+{%- endfor %}
+"""
+trim = true
+
+[git]
+conventional_commits = true
+filter_unconventional = true
+tag_pattern = "^v[0-9]+\\.[0-9]+\\.[0-9]+$"
+sort_commits = "oldest"
+# A merge commit holds the title of its pull request, which is written for people. The commits
+# inside it are written for whoever reads the code.
+commit_preprocessors = [
+  { pattern = '^Merge pull request #([0-9]+) from \S+\s+([a-z]+)(\([^)]*\))?(!?): ([^\n]+)[\s\S]*$', replace = "${2}(pr)${4}: ${5} ([#${1}](https://github.com/rgoshen/tankobox/pull/${1}))" },
+]
+# The comments put the groups in this order, and are taken out again above.
+commit_parsers = [
+  { message = '^feat\(pr\)', group = "<!-- 0 -->Added" },
+  { message = '^perf\(pr\)', group = "<!-- 1 -->Changed" },
+  { message = '^fix\(pr\)', group = "<!-- 2 -->Fixed" },
+  { message = '^[a-z]+\(pr\)!', group = "<!-- 1 -->Changed" },
+  { message = ".*", skip = true },
+]
+# Left out by the last rule otherwise, whatever its type.
+protect_breaking_commits = false
+
+[bump]
+features_always_bump_minor = true
+# Before 1.0.0, a change that people must act on raises MINOR, as CONTRIBUTING.md says.
+breaking_always_bump_major = false

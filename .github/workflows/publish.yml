@@ -1,19 +1,21 @@
-# Publishes the image of a release to GitHub's container registry, when its tag is pushed.
+# Publishes a release when its pull request is merged into main: the image, in GitHub's container
+# registry, then the tag and the release on GitHub, then a pull request that brings it to develop.
+# A push to main whose version already has a tag publishes nothing.
 #
 # Each processor's image is pushed without a tag, then pulled back, tested and scanned. Only when
 # both have passed are they given the release's tags, so what people pull is what was tested.
-name: Publish image
+name: Publish release
 
 on:
   push:
-    tags: ["v*"]
+    branches: [main]
 
 permissions:
   contents: read
 
 # Never two at once, as both would move "latest", and never stopped half way.
 concurrency:
-  group: publish-image
+  group: publish-release
   cancel-in-progress: false
 
 env:
@@ -21,33 +23,35 @@ env:
 
 jobs:
   check:
-    name: check the tag
+    name: check the version
+    # Not in a fork, which has no right to publish.
+    if: github.repository == 'rgoshen/tankobox'
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     outputs:
       version: ${{ steps.version.outputs.version }}
+      new: ${{ steps.version.outputs.new }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-          # All of it, to see whether the tag is on main.
+          # All of it, to have the tags.
           fetch-depth: 0
       - id: version
         run: |
           version=$(python3 -c 'import tomllib; print(tomllib.load(open("pyproject.toml", "rb"))["project"]["version"])')
-          if [ "$GITHUB_REF_NAME" != "v$version" ]; then
-            echo "::error::The tag is $GITHUB_REF_NAME, but pyproject.toml says $version"
-            exit 1
-          fi
-          if ! git merge-base --is-ancestor "$GITHUB_SHA" origin/main; then
-            echo "::error::$GITHUB_REF_NAME is not on main"
-            exit 1
+          if git rev-parse --quiet --verify "refs/tags/v$version" > /dev/null; then
+            echo "$version is already released."
+            echo "new=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "new=true" >> "$GITHUB_OUTPUT"
           fi
           echo "version=$version" >> "$GITHUB_OUTPUT"
 
   build:
     name: build and test (${{ matrix.arch }})
     needs: check
+    if: needs.check.outputs.new == 'true'
     strategy:
       matrix:
         include:
@@ -179,3 +183,35 @@ jobs:
         env:
           VERSION: ${{ needs.check.outputs.version }}
           DIGEST: ${{ steps.join.outputs.digest }}
+
+  release:
+    name: release
+    needs: [check, publish]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: write
+      pull-requests: write
+    env:
+      VERSION: ${{ needs.check.outputs.version }}
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      # Each step does nothing if it is already done, so that this job can be run again.
+      - name: Publish the release, which makes its tag
+        run: |
+          if gh release view "v$VERSION" > /dev/null 2>&1; then exit 0; fi
+          awk -v version="## [$VERSION]" '/^## /{found = index($0, version) == 1; next} found' CHANGELOG.md > "$RUNNER_TEMP/notes.md"
+          gh release create "v$VERSION" --target "$GITHUB_SHA" --title "$VERSION" --notes-file "$RUNNER_TEMP/notes.md"
+      # From a branch, as a pull request from main itself could not take the fix of a conflict.
+      - name: Open the pull request that brings it back to develop
+        run: |
+          branch="bugfix/merge-$VERSION"
+          if [ "$(gh pr list --head "$branch" --state all --json number --jq length)" -gt 0 ]; then exit 0; fi
+          gh api "repos/$GH_REPO/git/ref/heads/$branch" > /dev/null 2>&1 ||
+            gh api "repos/$GH_REPO/git/refs" -f ref="refs/heads/$branch" -f sha="$GITHUB_SHA" > /dev/null
+          gh pr create --base develop --head "$branch" --title "chore: merge release $VERSION back to develop" \
+            --body "Brings the release back to develop, which the next release needs. Its CI waits until you press **Approve workflows to run**. Use **Create a merge commit**."
