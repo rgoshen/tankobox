@@ -1,9 +1,10 @@
 """Says whether one of Dependabot's pull requests may merge by itself, and what to title it.
 
-  rate_update.py BRANCH COMMITS FILES
+  rate_update.py BRANCH COMMITS FILES CHANGES
 
-COMMITS and FILES hold GitHub's JSON for the pull request's commits and changed files. It prints
-three lines for $GITHUB_OUTPUT: merge, title (empty to leave the title) and reason.
+COMMITS and FILES hold GitHub's JSON for the pull request's commits and changed files, and CHANGES
+its comparison of the dependencies at the two ends of the pull request. It prints three lines for
+$GITHUB_OUTPUT: merge, title (empty to leave the title) and reason.
 
 Anything it can't rate waits for a person. The workflow runs it on the runner's own Python 3.12,
 so it uses the standard library only.
@@ -15,8 +16,9 @@ import sys
 from pathlib import Path
 from typing import Any
 
-# These wait for a person. Node, pnpm and uv are each named in more files than Dependabot changes,
-# and the two actions are used in jobs that hold a key.
+# These wait for a person. Node, pnpm and uv are each named in more files than Dependabot changes.
+# The code uses parts of py7zr and rarfile that are not documented. git-cliff and setup-uv run where
+# releases are prepared, and the two other actions in jobs that hold a key.
 HELD = {
     "node",
     "astral-sh/uv",
@@ -24,7 +26,14 @@ HELD = {
     "pnpm",
     "actions/create-github-app-token",
     "actions/checkout",
+    "py7zr",
+    "rarfile",
+    "git-cliff",
+    "astral-sh/setup-uv",
 }
+# Dependabot names only what it raised here, not what had to move with it.
+LOCK_FILES = ("uv.lock", "web/pnpm-lock.yaml")
+MAJOR = re.compile(r"([0-9]+)(\.|$)")
 SMALL = {"version-update:semver-minor", "version-update:semver-patch"}
 
 # What is read from the commit goes into the title and the workflow's log, so it may hold nothing
@@ -130,6 +139,44 @@ def only_digests(files: Any) -> bool:
     )
 
 
+def major_of(version: Any) -> int:
+    """The number before the first dot, so that 0.x versions are all of one major."""
+    found = MAJOR.match(version) if isinstance(version, str) else None
+    if not found:
+        raise UnratedError("a version in a lock file can not be read")
+    return int(found[1])
+
+
+def check_lock_files(files: Any, changes: Any) -> None:
+    """No package in a changed lock file may get a major version it did not have."""
+    unreadable = UnratedError("what it changes can not be read")
+    if not isinstance(files, list):
+        raise unreadable
+    try:
+        changed = {file["filename"] for file in files}
+    except (KeyError, TypeError) as error:
+        raise unreadable from error
+    for lock in LOCK_FILES:
+        if lock not in changed:
+            continue
+        majors: dict[str, dict[str, set[int]]] = {"added": {}, "removed": {}}
+        try:
+            for change in changes:
+                if change["manifest"] == lock:
+                    of_kind = majors[change["change_type"]]
+                    of_kind.setdefault(change["name"], set()).add(major_of(change["version"]))
+        except (KeyError, TypeError) as error:
+            raise unreadable from error
+        # An empty answer is not "no major": the comparison has not seen this lock file.
+        if not any(majors.values()):
+            raise UnratedError(f"GitHub lists no change of `{lock}`")
+        for name, added in majors["added"].items():
+            if added - majors["removed"].get(name, set()):
+                named = isinstance(name, str) and NAME.fullmatch(name)
+                package = f"`{name}`" if named else "a package"
+                raise UnratedError(f"{package} gets a new major version in `{lock}`")
+
+
 def title_of(branch: str, updates: list[dict[str, str]], new_digest: bool) -> str:
     names = list(dict.fromkeys(update["dependency-name"] for update in updates))
     quoted = [f"`{name}`" for name in names]
@@ -153,7 +200,7 @@ def title_of(branch: str, updates: list[dict[str, str]], new_digest: bool) -> st
     return f"{kind}: update {listed}"
 
 
-def rate(branch: str, commits: Any, files: Any) -> tuple[bool, str, str]:
+def rate(branch: str, commits: Any, files: Any, changes: Any) -> tuple[bool, str, str]:
     """Whether to merge, the title and the reason."""
     try:
         updates = updates_in(message_of(commits))
@@ -172,16 +219,17 @@ def rate(branch: str, commits: Any, files: Any) -> tuple[bool, str, str]:
         return False, title, "it is not only minor and patch updates"
     if untyped and not digests:
         return False, title, "Dependabot does not say how large the update is"
+    try:
+        check_lock_files(files, changes)
+    except UnratedError as error:
+        return False, title, str(error)
     return True, title, "only minor and patch updates"
 
 
 def main() -> None:
-    branch, commits, files = sys.argv[1:]
-    merge, title, reason = rate(
-        branch,
-        json.loads(Path(commits).read_text(encoding="utf-8")),
-        json.loads(Path(files).read_text(encoding="utf-8")),
-    )
+    branch, *paths = sys.argv[1:]
+    commits, files, changes = [json.loads(Path(path).read_text(encoding="utf-8")) for path in paths]
+    merge, title, reason = rate(branch, commits, files, changes)
     print(f"merge={'true' if merge else 'false'}\ntitle={title}\nreason={reason}")
 
 

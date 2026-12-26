@@ -2,10 +2,12 @@
 looking, run as GitHub would with stand-ins for its programs: see CONTRIBUTING.md, "Make a
 release"."""
 
+import ast
 import json
 import os
 import re
 import subprocess
+import tomllib
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import Any
@@ -13,7 +15,7 @@ from typing import Any
 import pytest
 
 from git_repo import git
-from workflows import WORKFLOWS, actions, jobs, step
+from workflows import ROOT, WORKFLOWS, actions, jobs, script, step
 
 PREPARE = "prepare-release.yml"
 DECIDE = "Decide what develop needs"
@@ -58,6 +60,7 @@ def hours_ago(hours: int) -> str:
 def pull(**fields: Any) -> dict[str, Any]:
     return {
         "url": URL,
+        "number": 7,
         "createdAt": hours_ago(0),
         "headRefName": "release/0.2.0",
         "isCrossRepository": False,
@@ -99,7 +102,7 @@ def decide_step(
         PREPARE,
         "prepare",
         DECIDE,
-        {"gh": PULL_REQUESTS, "uv": "echo level"},
+        {"gh": PULL_REQUESTS, "python3": "echo level", "uv": "exit 1"},
         cwd=work,
         EVENT=event,
         PULLS=str(tmp_path),
@@ -109,10 +112,11 @@ def decide_step(
 
 
 def decisions(calls: list[str]) -> list[str]:
-    return [call for call in calls if call.startswith("uv ")]
+    return [call for call in calls if call.startswith(("python3 ", "uv "))]
 
 
-ASK = "uv run python .github/scripts/decide_release.py"
+# With the runner's own Python: nothing that updates itself unread has run by then.
+ASK = "python3 .github/scripts/decide_release.py"
 
 
 def test_the_schedule_asks_what_develop_needs(tmp_path: Path, work: Path) -> None:
@@ -123,21 +127,78 @@ def test_the_schedule_asks_what_develop_needs(tmp_path: Path, work: Path) -> Non
     assert decisions(calls) == [ASK]
 
 
-def test_it_is_told_when_a_release_was_last_closed(tmp_path: Path, work: Path) -> None:
+def pull_request_head(work: Path, number: int) -> str:
+    """A commit that origin has only as a pull request's head, its branch being deleted."""
+    git(work, "switch", "-q", "--detach")
+    git(work, "commit", "-q", "--allow-empty", "-m", f"chore: release for {number}")
+    sha = head(work)
+    git(work, "push", "-q", "origin", f"{sha}:refs/pull/{number}/head")
+    git(work, "switch", "-q", "develop")
+    return sha
+
+
+def test_it_is_given_the_head_of_the_release_that_was_closed_last(
+    tmp_path: Path, work: Path
+) -> None:
+    last = pull_request_head(work, 12)
+    pull_request_head(work, 11)
     closed = [
-        pull(closedAt="2026-01-02T00:00:00Z"),
-        pull(closedAt="2026-01-05T00:00:00Z"),
-        pull(closedAt="2026-01-03T00:00:00Z"),
+        pull(number=10, closedAt="2026-01-02T00:00:00Z"),
+        pull(number=12, closedAt="2026-01-05T00:00:00Z"),
+        pull(number=11, closedAt="2026-01-03T00:00:00Z"),
         # None of these is a release that a person closed.
-        pull(closedAt="2026-02-01T00:00:00Z", mergedAt="2026-02-01T00:00:00Z"),
-        pull(closedAt="2026-02-02T00:00:00Z", isCrossRepository=True),
-        pull(closedAt="2026-02-03T00:00:00Z", headRefName="hotfix/0.1.1"),
+        pull(number=13, closedAt="2026-02-01T00:00:00Z", mergedAt="2026-02-01T00:00:00Z"),
+        pull(number=14, closedAt="2026-02-02T00:00:00Z", isCrossRepository=True),
+        pull(number=15, closedAt="2026-02-03T00:00:00Z", headRefName="hotfix/0.1.1"),
     ]
 
     result, calls, _ = decide_step(tmp_path, work, closed=closed)
 
     assert result.returncode == 0, result.stderr
-    assert decisions(calls) == [f"{ASK} --closed=2026-01-05T00:00:00Z"]
+    assert decisions(calls) == [f"{ASK} --closed-head={last}"]
+
+
+def test_a_closed_release_whose_head_can_not_be_fetched_fails_the_run(
+    tmp_path: Path, work: Path
+) -> None:
+    closed = [pull(number=99, closedAt="2026-01-02T00:00:00Z")]
+
+    result, calls, output = decide_step(tmp_path, work, closed=closed)
+
+    assert result.returncode != 0
+    assert decisions(calls) == []
+    assert output == {}
+
+
+def test_a_hotfix_goes_first(tmp_path: Path, work: Path) -> None:
+    """A release now would take its version."""
+    git(work, "push", "-q", "origin", "develop:hotfix/0.1.1")
+
+    result, calls, output = decide_step(tmp_path, work)
+
+    assert result.returncode == 0, result.stderr
+    assert output == {"answer": "nothing"}
+    assert decisions(calls) == []
+    assert "::warning::refs/heads/hotfix/0.1.1 goes first" in result.stdout
+
+
+def test_by_hand_a_release_can_be_prepared_beside_a_hotfix(tmp_path: Path, work: Path) -> None:
+    git(work, "push", "-q", "origin", "develop:hotfix/0.1.1")
+
+    result, _, output = decide_step(tmp_path, work, event="workflow_dispatch")
+
+    assert result.returncode == 0, result.stderr
+    assert output == {"answer": "wait"}
+
+
+def test_a_stuck_release_still_fails_while_there_is_a_hotfix(tmp_path: Path, work: Path) -> None:
+    push_release_branch(work)
+    git(work, "push", "-q", "origin", "develop:hotfix/0.1.1")
+
+    result, _, _ = decide_step(tmp_path, work)
+
+    assert result.returncode == 1
+    assert "::error::release/0.2.0 has no open pull request" in result.stdout
 
 
 def test_by_hand_it_is_a_release_that_waits(tmp_path: Path, work: Path) -> None:
@@ -338,7 +399,7 @@ def test_by_hand_the_chosen_version_is_prepared_and_the_reason_given(
     )
 
     assert result.returncode == 0, result.stderr
-    assert calls == ["uv run python .github/scripts/prepare_release.py 1.0.0"]
+    assert calls == ["uv run --no-sync python .github/scripts/prepare_release.py 1.0.0"]
     assert "It waits for you, as it was prepared by hand." in output["body"]
 
 
@@ -483,3 +544,31 @@ def test_a_pull_request_brings_back_only_what_was_released(
     assert any(call.startswith("pr create --base develop") for call in calls) == opens
     if not opens:
         assert calls == []
+
+
+def test_nothing_that_updates_itself_unread_runs_in_the_job_that_may_push() -> None:
+    """The decision is made before anything is installed, and then only git-cliff is."""
+    prepare = jobs(PREPARE)["prepare"]
+
+    assert prepare.index(f"name: {DECIDE}") < prepare.index("astral-sh/setup-uv@")
+    assert "uv " not in script(PREPARE, "prepare", DECIDE)
+    assert re.findall(r"^ +(?:- )?run: (uv .*)$", prepare, re.MULTILINE) == [
+        "uv sync --locked --only-group release"
+    ]
+    assert re.findall(r"uv run (\S+)", script(PREPARE, "prepare", PUSH)) == ["--no-sync"]
+
+
+def test_a_release_is_prepared_with_git_cliff_alone() -> None:
+    pyproject = tomllib.loads((ROOT / "pyproject.toml").read_text(encoding="utf-8"))
+    groups = pyproject["dependency-groups"]
+
+    assert [requirement.partition("==")[0] for requirement in groups["release"]] == ["git-cliff"]
+    assert {"include-group": "release"} in groups["dev"]
+
+
+@pytest.mark.parametrize(
+    "path", sorted((ROOT / ".github" / "scripts").glob("*.py")), ids=lambda path: path.name
+)
+def test_the_scripts_are_written_for_the_runners_own_python(path: Path) -> None:
+    """ubuntu-24.04 has Python 3.12, and the project's own is newer."""
+    ast.parse(path.read_text(encoding="utf-8"), feature_version=(3, 12))

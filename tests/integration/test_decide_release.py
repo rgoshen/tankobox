@@ -323,50 +323,63 @@ def test_after_main_was_brought_level_only_newer_work_counts(repo: Path) -> None
     assert decide(repo) == "release"
 
 
-BEFORE, CLOSED, AFTER, LATER = (f"2026-03-0{day}T12:00:00Z" for day in range(1, 5))
+def closed_release(repo: Path) -> str:
+    """The head of a release's pull request prepared from develop as it now is, and then closed: its
+    branch is gone, and its commits are still in the repository."""
+    git(repo, "switch", "-q", "-c", "release/next")
+    git(repo, "commit", "-q", "--allow-empty", "-m", "chore: release 0.1.1")
+    head = git(repo, "rev-parse", "HEAD").strip()
+    git(repo, "switch", "-q", "develop")
+    git(repo, "branch", "-q", "-D", "release/next")
+    return head
 
 
-def at(monkeypatch: pytest.MonkeyPatch, time: str) -> None:
-    """Dates what is committed from now on."""
-    monkeypatch.setenv("GIT_COMMITTER_DATE", time)
+def test_an_update_merged_while_a_release_was_open_is_not_hidden_by_closing_it(
+    repo: Path,
+) -> None:
+    update(repo, 10)
+    git(repo, "switch", "-q", "-c", "release/0.1.1")
+    git(repo, "commit", "-q", "--allow-empty", "-m", "chore: release 0.1.1")
+    opened = git(repo, "rev-parse", "HEAD").strip()
+    git(repo, "switch", "-q", "develop")
+    update(repo, 11)
+    git(repo, "branch", "-q", "-D", "release/0.1.1")
+
+    assert decide(repo, f"--closed-head={opened}") == "release"
 
 
 @pytest.mark.parametrize(
     ("title", "others", "answer"),
     [(UPDATE, [], "release"), (UPDATE, [OWN], "wait"), (TOOL, [], "level")],
 )
-def test_a_closed_release_stays_closed_until_an_update_is_merged(
-    repo: Path, monkeypatch: pytest.MonkeyPatch, title: str, others: list[str], answer: str
+def test_a_closed_release_stays_closed_until_an_update_it_did_not_have_is_merged(
+    repo: Path, title: str, others: list[str], answer: str
 ) -> None:
-    at(monkeypatch, BEFORE)
     update(repo, 10, title)
     for number, other in enumerate(others, 20):
         merge(repo, number, other)
+    head = closed_release(repo)
 
-    assert decide(repo, f"--closed={CLOSED}") == "nothing"
-    at(monkeypatch, AFTER)
+    assert decide(repo, f"--closed-head={head}") == "nothing"
     update(repo, 11, title)
-    assert decide(repo, f"--closed={CLOSED}") == answer
-    assert decide(repo, f"--closed={LATER}") == "nothing"
+    assert decide(repo, f"--closed-head={head}") == answer
+    assert decide(repo, f"--closed-head={closed_release(repo)}") == "nothing"
 
 
-def test_an_update_nobody_notices_does_not_reopen_a_closed_release(
-    repo: Path, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    at(monkeypatch, BEFORE)
+def test_an_update_nobody_notices_does_not_reopen_a_closed_release(repo: Path) -> None:
     update(repo, 10)
-    at(monkeypatch, AFTER)
+    head = closed_release(repo)
     update(repo, 11, TOOL)
     merge(repo, 12, OWN)
 
-    assert decide(repo, f"--closed={CLOSED}") == "nothing"
+    assert decide(repo, f"--closed-head={head}") == "nothing"
 
 
-@pytest.mark.parametrize("closed", ["", "yesterday", "2026-03-02T12:00:00"])
-def test_a_closing_time_that_can_not_be_read_is_an_error(repo: Path, closed: str) -> None:
+@pytest.mark.parametrize("head", ["", "yesterday", "HEAD", "--all", "0" * 40])
+def test_a_closed_head_that_can_not_be_read_is_an_error(repo: Path, head: str) -> None:
     update(repo, 10)
 
-    result = run(repo, f"--closed={closed}")
+    result = run(repo, f"--closed-head={head}")
 
     assert result.returncode != 0
     assert result.stdout == ""

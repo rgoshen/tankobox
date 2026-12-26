@@ -12,7 +12,7 @@
 
 ## Global Constraints
 
-- No patch, minor or major version is proposed until it is 7 days old. Security fixes are not held back.
+- No patch, minor or major version is proposed until it is 7 days old. Dependabot does not hold security fixes back, but a Python or web one less than a week old can't be locked until a person exempts it.
 - A major update is always reviewed and merged by a person, a security fix included.
 - Anything that can't be rated waits for a person. When in doubt, the answer is "wait".
 - Actions are pinned to a commit with the version in a comment. Every workflow starts from `permissions: contents: read`.
@@ -113,7 +113,7 @@ updated-dependencies:
 - Modify: `.github/scripts/prepare_release.py`, `tests/integration/test_prepare_release.py`, `.github/workflows/prepare-release.yml`, `.github/workflows/publish.yml`
 
 **Interfaces:**
-- Produces: `decide_release.py [--closed ISO_TIME]`, run on `develop` with `origin/main` and all tags. It prints one word: `nothing`, `level`, `release` or `wait`.
+- Produces: `decide_release.py [--closed-head SHA]`, run on `develop` with `origin/main` and all tags. It prints one word: `nothing`, `level`, `release` or `wait`.
 - `prepare_release.last_release() -> str`: the two checks `main()` makes today (newest tag is in this branch; the current version is published), moved out unchanged and used by both.
 - `tests/git_repo.py`: `git(repo, *arguments) -> str` and `merge(repo, number, title, *commits, branch=None) -> None`, moved from `test_prepare_release.py`. `branch` defaults to `feature/<number>`.
 
@@ -127,14 +127,14 @@ updated-dependencies:
 | neither, and an update in `origin/main..HEAD` | `level` |
 | anything else | `nothing` |
 
-With `--closed`, the answer is `nothing` unless an update was merged after that time: a noticed one for `release` and `wait`, any one for `level`.
+With `--closed-head`, the answer is `nothing` unless an update that the commit does not contain would give it: a noticed one for `release` and `wait`, any one for `level`.
 
 - [ ] **Step 1: Move the helpers and `last_release()`.** `uv run pytest tests/integration/test_prepare_release.py` passes with no assertion changed. Commit `refactor(release): share what both release scripts need`.
-- [ ] **Step 2: Failing tests** in `test_decide_release.py`: each row of the table; a migration under a `chore:` title gives `wait` with an update and `nothing` without; a `build(deps)` update already in `origin/main` gives `nothing`; `--closed` after and before the last update; Review Focus 4 ends with an error and prints no answer.
+- [ ] **Step 2: Failing tests** in `test_decide_release.py`: each row of the table; a migration under a `chore:` title gives `wait` with an update and `nothing` without; a `build(deps)` update already in `origin/main` gives `nothing`; `--closed-head` with an update it contains and one it does not, merged while it was open; Review Focus 4 ends with an error and prints no answer.
 - [ ] **Step 3:** Run them. Expected: FAIL, no such script.
 - [ ] **Step 4: Write `decide_release.py`.** They pass. Commit `ci: decide each day whether updates need a release`.
 - [ ] **Step 5: Change `prepare-release.yml`.** Add `schedule`, daily at `41 6 * * *`.
-  - Job `prepare` keeps the built-in token to push the branch, and needs only `contents: write` and `pull-requests: read`. By hand it behaves as today and its answer is `wait`. On the schedule, an existing `release/*` branch ends it quietly, and otherwise it runs `decide_release.py`, with the `closedAt` of the newest unmerged pull request from `release/*` to `main`. For `level` it pushes `HEAD` as `release/<current version>` with no commit. Outputs: `answer`, `version`, `title`, `body`.
+  - Job `prepare` keeps the built-in token to push the branch, and needs only `contents: write` and `pull-requests: read`. By hand it behaves as today and its answer is `wait`. On the schedule, an existing `release/*` branch ends it quietly, then a `hotfix/*` branch ends it with a warning, and otherwise it runs `decide_release.py` on the runner's own Python, with the head of the last closed, unmerged pull request from `release/*` to `main`, fetched from `refs/pull/N/head`. Only then is uv set up, and `git-cliff` alone installed (`uv sync --locked --only-group release`). For `level` it pushes `HEAD` as `release/<current version>` with no commit. Outputs: `answer`, `version`, `title`, `body`.
   - Job `open` runs unless the answer is `nothing`. It has the environment, permissions and token step of Task 2's `merge` job and no checkout. It opens the pull request to `main`, titled `chore: release X.Y.Z` or `chore: bring develop to main`, and for `release` and `level` runs `gh pr merge --auto --merge`.
   - The body no longer speaks of **Approve workflows to run**, as the App's pull requests start CI. For `wait` it says why it waits.
 - [ ] **Step 6: Change `publish.yml`.** Job `develop` also runs when `check` says there is nothing new. Then, if `develop` can't be moved, it stops without opening a pull request, as nothing was released.
@@ -156,5 +156,6 @@ Each step needs Rick's yes first.
 - [ ] **Step 2: Rick makes the App** (browser): **Settings**, **Developer settings**, **GitHub Apps**, private, no webhook, with **Contents**, **Pull requests** and **Workflows** set to read and write. Install it on `rgoshen/tankobox` only and generate a private key. The key never goes in chat, files of the repository or logs.
 - [ ] **Step 3:** Make the environment `automation`, for `develop` only, with the variable `AUTOMATION_CLIENT_ID`. Rick adds the secret: `gh secret set AUTOMATION_PRIVATE_KEY --env automation < key.pem`, then deletes the file.
 - [ ] **Step 4:** Turn on **Allow auto-merge**. Add the nine CI checks to the ruleset "Develop takes pull requests" (30535938), and read it back: the bypass list still holds only deploy keys.
-- [ ] **Step 5:** Make `develop` the default branch. This turns it all on.
-- [ ] **Step 6: Watch the first of each to its end:** a minor update that merges, a major one that waits, the daily run, `main` brought level and `develop` moved to it, and the first release, with `gh attestation verify`. Until all have been seen, say which have not.
+- [ ] **Step 5:** From 2026-12-29 15:22 UTC, remove `exclude-newer-package` from `pyproject.toml`, run `uv lock`, and merge that: the five packages it names are a week old by then, and can't be updated while it is there. If this task is done earlier, go on, and do this step once that time has passed.
+- [ ] **Step 6:** Make `develop` the default branch. This turns it all on.
+- [ ] **Step 7: Watch the first of each to its end:** a minor update that merges, a major one that waits, the daily run, `main` brought level and `develop` moved to it, and the first release, with `gh attestation verify`. Watch too that GitHub's comparison of the dependencies for a Dependabot head lists its lock changes: an update it lists none for waits, so that if it never lists them, every update waits. Until all have been seen, say which have not.
