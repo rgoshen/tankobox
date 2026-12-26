@@ -46,7 +46,7 @@
   - the ecosystems and directories are exactly `uv` `/`, `npm` `/web`, `docker` `/`, `github-actions` `/`
   - every entry has `target-branch: develop`, `schedule.interval: weekly`, `cooldown.default-days: 7`, no other cooldown key, and `commit-message` with `prefix: build` and `include: scope`
   - every group has `update-types: [minor, patch]`; `docker` has no group
-  - `actions` excludes `actions/create-github-app-token`
+  - `actions` excludes `actions/create-github-app-token` and `actions/checkout`
 - [ ] **Step 3:** `uv run pytest tests/unit/test_branch_names.py tests/unit/test_dependabot_settings.py`. Expected: the new cases fail.
 - [ ] **Step 4: Write both.** Groups: `python` (all), `web` (`dependency-type: production`), `web-tools` (`dependency-type: development`), `actions`. For `docker`, ignore minor and major updates of `python`, with a comment: the Python version is named in several files, and a newer one offered would hide new digests of 3.14. The branch pattern after `dependabot/` is `[A-Za-z0-9._/@-]+`.
 - [ ] **Step 5:** The same command passes, and `shellcheck .github/scripts/check-branch-name.sh` is clean.
@@ -59,7 +59,7 @@
 
 **Interfaces:**
 - Produces: `rate_update.py BRANCH COMMITS FILES`, where the last two are files holding GitHub's JSON for `pulls/N/commits` and `pulls/N/files`. It prints exactly three lines for `$GITHUB_OUTPUT`: `merge=true|false`, `title=<title, or empty to leave it>`, `reason=<one line>`. It ends with 0 unless its input is not JSON.
-- `HELD = {"node", "astral-sh/uv", "ghcr.io/astral-sh/uv", "pnpm", "actions/create-github-app-token"}`
+- `HELD = {"node", "astral-sh/uv", "ghcr.io/astral-sh/uv", "pnpm", "actions/create-github-app-token", "actions/checkout"}`. `actions/checkout` is there because the `develop` job of `publish.yml` gives it the deploy key
 
 **Rules.** The metadata is the block between `---` and `...` in the commit message: `dependency-name` (may be quoted), `dependency-version`, `dependency-type`, `update-type`.
 
@@ -96,7 +96,7 @@ updated-dependencies:
 ...
 ```
 
-  Every title the tests produce is also given to `check-title.sh`, which must accept it. One test reads the workflows and asserts that every action used in a job with `environment: automation` is in `HELD`.
+  Every title the tests produce is also given to `check-title.sh`, which must accept it. One test reads the workflows and asserts that every action used in a job with an `environment` (`automation` or `develop`, each of which holds a key) is in `HELD`.
 - [ ] **Step 2:** `uv run pytest tests/unit/test_rate_update.py`. Expected: FAIL, no such script.
 - [ ] **Step 3: Write `rate_update.py`**, standard library only, for the runner's own Python 3.12.
 - [ ] **Step 4:** The tests pass.

@@ -6,6 +6,20 @@
 **Scope:** dependency updates
 
 **Summary:**
+Updates of `actions/checkout` wait for a person too.
+
+**Rationale:**
+"Publish release" gives it the deploy key that may push to `develop`, so a bad version could take the key.
+
+**References:**
+- docs/superpowers/plans/2026-12-25-dependency-updates.md: Task 2
+
+## [2026-12-25 21:08] Commit Summary
+
+**Change Type:** Docs
+**Scope:** dependency updates
+
+**Summary:**
 The plan for dependency updates, in five tasks. The last one, on GitHub, needs Rick at each step.
 
 **Rationale:**
