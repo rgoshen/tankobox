@@ -35,6 +35,7 @@ NOTICED = {"feat", "fix", "perf"}
 
 class Commit(NamedTuple):
     time: datetime.datetime
+    parents: int
     subject: str
     body: str
 
@@ -48,10 +49,16 @@ class Pull(NamedTuple):
 
 
 def commits(*arguments: str) -> list[Commit]:
-    fields = run("git", "log", "-z", "--format=%ct%x00%s%x00%b", *arguments).split("\0")
+    fields = run("git", "log", "-z", "--format=%ct%x00%P%x00%s%x00%b", *arguments).split("\0")
+    records = zip(fields[::4], fields[1::4], fields[2::4], fields[3::4], strict=False)
     return [
-        Commit(datetime.datetime.fromtimestamp(int(time), datetime.UTC), subject, body)
-        for time, subject, body in zip(fields[::3], fields[1::3], fields[2::3], strict=False)
+        Commit(
+            datetime.datetime.fromtimestamp(int(time), datetime.UTC),
+            len(parents.split()),
+            subject,
+            body,
+        )
+        for time, parents, subject, body in records
     ]
 
 
@@ -78,7 +85,11 @@ def pulls(since: str) -> list[Pull]:
 
 def pushed_directly(since: str) -> bool:
     """Whether develop's own line has a commit that no pull request made."""
-    return any(not PULL.fullmatch(commit.subject) for commit in commits("--first-parent", since))
+    # A commit with one parent may read as a merge, as `git cherry-pick -m 1` leaves one.
+    return any(
+        commit.parents != 2 or not PULL.fullmatch(commit.subject)
+        for commit in commits("--first-parent", since)
+    )
 
 
 def adds_migration(since: str) -> bool:

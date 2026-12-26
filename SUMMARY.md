@@ -1,5 +1,23 @@
 # Summary
 
+## [2026-12-25 22:05] Commit Summary
+
+**Change Type:** Fix
+**Scope:** dependency updates
+
+**Summary:**
+A commit on develop's own line that does not have two parents is a person's work, whatever its message says.
+
+**Rationale:**
+An automatic release must hold nothing that a person has not been asked about.
+
+**Bug Fix Context:**
+`git cherry-pick -m 1` leaves a commit with one parent and the message of a pull request merge. It was not read as a merged pull request, nor as a commit pushed directly, so a `feat:` of that kind went out with the next update.
+
+**References:**
+- docs/superpowers/plans/2026-12-25-dependency-updates.md: Task 3
+- TODO.md: Dependency updates that merge by themselves
+
 ## [2026-12-25 21:58] Commit Summary
 
 **Change Type:** Feature

@@ -135,6 +135,19 @@ def test_a_commit_that_no_pull_request_brought_is_a_persons(
     assert decide(repo) == answer
 
 
+@pytest.mark.parametrize(("titles", "answer"), [([UPDATE], "wait"), ([TOOL], "nothing")])
+def test_a_commit_that_only_reads_as_a_merge_is_a_persons(
+    repo: Path, titles: list[str], answer: str
+) -> None:
+    """As `git cherry-pick -m 1` leaves: the message of a merge, on a commit with one parent."""
+    message = "Merge pull request #9 from rgoshen/feature/9\n\nfeat: show more"
+    git(repo, "commit", "-q", "--allow-empty", "-m", message)
+    for number, title in enumerate(titles, 10):
+        update(repo, number, title)
+
+    assert decide(repo) == answer
+
+
 def test_a_merge_that_no_pull_request_made_is_a_persons(repo: Path) -> None:
     git(repo, "switch", "-q", "-c", "other")
     git(repo, "commit", "-q", "--allow-empty", "-m", "wip")
