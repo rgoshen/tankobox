@@ -1,5 +1,20 @@
 # Summary
 
+## [2026-12-25 23:02] Commit Summary
+
+**Change Type:** Fix
+**Scope:** release workflow
+
+**Summary:**
+The "release" job of "Publish release" also runs when nothing is new, so running all jobs again makes a release that is missing for a tag. `CONTRIBUTING.md` says so, and says what to do when there is no `bugfix/merge-X.Y.Z` pull request.
+
+**Rationale:**
+The tag is pushed before the release is made. If only making the release failed, a run of all jobs skipped "publish" and so "release", went green and left the version without a release page. Each step of the job already does nothing if its work is done, and `new` is false only when the tag exists, so it can't tag an image that was not published.
+
+**References:**
+- docs/superpowers/plans/2026-12-25-dependency-updates.md: Task 3
+- Re-review of the final fixes
+
 ## [2026-12-25 22:48] Commit Summary
 
 **Change Type:** Docs

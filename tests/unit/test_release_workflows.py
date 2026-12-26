@@ -614,6 +614,15 @@ def test_the_release_is_of_the_tag_that_is_there(tmp_path: Path, view: str, crea
     assert calls == ["release view v0.2.0", *([create] if creates else [])]
 
 
+def test_a_release_that_is_missing_is_made_when_run_again() -> None:
+    """A full rerun skips "publish" once tagged; after a failed one the job must not run."""
+    assert "\n    needs: [check, publish]\n" in jobs("publish.yml")["release"]
+    assert (
+        "\n    if: ${{ !cancelled() && (needs.publish.result == 'success' "
+        "|| needs.check.outputs.new == 'false') }}\n"
+    ) in jobs("publish.yml")["release"]
+
+
 def test_the_release_job_tags_with_the_deploy_key_before_it_publishes() -> None:
     """The built-in token may not make a ref where the workflows are not the default branch's."""
     release = jobs("publish.yml")["release"]

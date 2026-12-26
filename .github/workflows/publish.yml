@@ -1,8 +1,9 @@
 # Publishes a release when its pull request is merged into main: the image, in GitHub's container
 # registry, then the tag and the release on GitHub. Then develop is moved to it, or, if develop has
 # newer work, a pull request brings it there.
-# A push to main whose version already has a tag publishes nothing, as when develop was brought to
-# main. develop is still moved to it then, if it has nothing newer.
+# A push to main whose version already has a tag publishes no image, as when develop was brought to
+# main. The release on GitHub is still made if it is missing, and develop is still moved to main, if
+# it has nothing newer.
 #
 # The tag and the merge branch are pushed with the deploy key of releases. The built-in token may
 # not make a ref or a release for a commit whose workflows differ from those of the default branch,
@@ -193,6 +194,9 @@ jobs:
   release:
     name: release
     needs: [check, publish]
+    # Also when nothing was new, "publish" being skipped then: after a run that pushed the tag and
+    # failed to make the release, running all of its jobs again makes it.
+    if: ${{ !cancelled() && (needs.publish.result == 'success' || needs.check.outputs.new == 'false') }}
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     # It holds the key that pushes the tag, and gives it only to runs on main.
@@ -227,7 +231,7 @@ jobs:
   develop:
     name: bring it back to develop
     needs: [check, release]
-    # Also when nothing was new: "release" is then skipped, which would skip this job too.
+    # Also when nothing was new: "publish" is then skipped, which would skip this job too.
     if: ${{ !cancelled() && (needs.release.result == 'success' || needs.check.outputs.new == 'false') }}
     runs-on: ubuntu-24.04
     timeout-minutes: 5
