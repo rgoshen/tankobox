@@ -151,37 +151,47 @@ It is merged with **Create a merge commit**. Its title is `fix(deps)`, or `build
 
 ### What waits for a maintainer
 
-These pull requests stay open. The log of the **Dependency updates** run says why.
+These pull requests stay open. The log of the **Dependency updates** run says why, except for a failed check (see [Checks that fail](#checks-that-fail)).
 
 - **A major update**, a security fix included. A group with a major update in it waits as a whole.
-- **Node, pnpm and uv**, under any name Dependabot gives them (`node`, `pnpm`, `astral-sh/uv`, `ghcr.io/astral-sh/uv`), and the actions `actions/checkout` and `actions/create-github-app-token`, which run in jobs that hold a key.
-- **An update Dependabot gives no size for.** It gives one for a direct dependency but, for most indirect ones, none. So most indirect dependencies wait, and with them many security fixes. A new digest of an image tag is the exception.
+- **Node, pnpm and uv**, under any name Dependabot gives them (`node`, `pnpm`, `astral-sh/uv`, `ghcr.io/astral-sh/uv`), and the actions `actions/checkout` and `actions/create-github-app-token`, which run in jobs that hold a key. A new digest alone of the `node` or `uv` image waits too.
+- **An update Dependabot gives no size for.** It gives the size of most updates, but not of most indirect dependencies, nor of some new Docker tags. So most indirect dependencies wait, and with them many security fixes. A new digest of an image tag is the exception.
 - **A new Python for the image.** `.github/dependabot.yml` tells Dependabot not to propose a new minor or major Python for the image. Raise it by hand, as below.
 - **An update that someone has changed.** Once a commit is added to its branch, it is that person's own work: it no longer merges by itself, auto-merge is turned off if it was on, and a release does not go out for it by itself.
 - **Anything that cannot be rated.** When in doubt, it waits.
 
-To take one that waits, review it as any pull request and read the release notes Dependabot links to. Then merge it with **Create a merge commit**. The next daily release check counts a merged major update as an update too, and releases it as a patch if nothing else waits. To leave it out, close it. Reverting a merged update does not take it out of a release that already lists it, so check the changelog before merging that release.
+### What to do with one that waits
 
-If the **merge it, or leave it** job of **Dependency updates** fails, auto-merge that was already on stays on. Turn it off on that pull request with **Disable auto-merge**.
+To take one that waits, review it as any pull request and read the release notes Dependabot links to, then merge it with **Create a merge commit**. A merged major update titled `fix(deps)` (a package the app ships, or an image) makes the next daily run release a patch if nothing else waits. One titled `build(deps)` (a development tool or an action) is only brought to `main`. To leave it out, close it.
+
+A new `node` or `uv` image changes only the `Dockerfile`, and it does not merge alone, even when it is only a new digest. You can merge it as it is, or raise the version by hand in every file that names it, as below, then close Dependabot's pull request. Adding those files to its branch makes it your own work.
+
+To revert a merged update, make a `bugfix/` branch and give the revert a `fix:` title. The title that GitHub's **Revert** button gives is refused by the title check, and a `chore:` title would let the next release go out by itself. A `fix:` title makes the next release wait for you. Then take both lines out of that release's changelog, or close its pull request and prepare the release by hand.
+
+### Checks that fail
+
+A minor or patch update whose checks fail does not merge, and the log of **Dependency updates** gives no reason. Look at the failed check on the pull request. A security fix for a web package less than a week old may be refused by pnpm's `minimumReleaseAge` in `web/pnpm-workspace.yaml`, which is a week and strict: re-run the checks once the release is a week old. A fix you push to the branch makes it your own work, so you merge it yourself.
+
+If the **merge it, or leave it** job of **Dependency updates** fails, auto-merge that was already on may stay on. Turn it off on that pull request with **Disable auto-merge**, or re-run the failed jobs once the cause is fixed, which merges it if it should.
 
 ### Raising Node, pnpm, uv or Python
 
-Dependabot does not raise these. Raise one by hand, in a pull request to `develop`, in every file that names its version:
+Dependabot does not raise these in all their files, so raise one by hand, in a pull request to `develop`, in every file that names its version:
 
 - **Node** (`24.23.0`): `web/.node-version`, which CI reads for `setup-node`; `engines.node` in `web/package.json`; and the `node` image of the `web` stage in `Dockerfile`, with its digest.
-- **pnpm** (`12.30.1`): `packageManager` and `engines.pnpm` in `web/package.json`, which CI's pnpm setup reads; and `npm install --global pnpm@…` in `Dockerfile`.
+- **pnpm** (`12.30.1`): `packageManager` and `engines.pnpm` in `web/package.json`, which CI's pnpm setup reads; `npm install --global pnpm@…` in `Dockerfile`; and `web/pnpm-lock.yaml`, which names pnpm under `packageManagerDependencies`. Run `pnpm --dir web install` to rewrite it.
 - **uv** (`0.14.0`): `UV_VERSION` in `.github/workflows/ci.yml`; the `version` of `setup-uv` in `.github/workflows/prepare-release.yml`; and the `uv` image in `Dockerfile`, with its digest.
-- **Python** (`3.14`): `requires-python` and mypy's `python_version` in `pyproject.toml`; `PYTHON_VERSION` in `.github/workflows/ci.yml`; the `python-version` of `setup-uv` in `.github/workflows/prepare-release.yml`; the `python` image in `Dockerfile`, with its digest; and the comment in `.github/dependabot.yml` that names 3.14.
+- **Python** (`3.14`): `requires-python` and mypy's `python_version` in `pyproject.toml`; `PYTHON_VERSION` in `.github/workflows/ci.yml`; the `python-version` of `setup-uv` in `.github/workflows/prepare-release.yml`; the `python` image in `Dockerfile`, with its digest; `requires-python` in `uv.lock`, which `uv lock` rewrites; and the comment in `.github/dependabot.yml` that names 3.14.
 
 ### Let updates merge by themselves
 
 Nothing acts until these steps are done, in this order. The App's private key never goes into chat, into a file of the repository or into a log.
 
-1. **Make the App.** In **Settings**, **Developer settings**, **GitHub Apps**, make one that is private, with no webhook, and with **Contents**, **Pull requests** and **Workflows** set to read and write. Install it on `rgoshen/tankobox` only, and generate a private key.
-2. **Make the environment `automation`**, in **Settings**, **Environments**. Under **Deployment branches and tags**, choose **Selected branches and tags** and add only `develop`. Add the App's client ID as the variable `AUTOMATION_CLIENT_ID`. Add the key as the secret `AUTOMATION_PRIVATE_KEY` with `gh secret set AUTOMATION_PRIVATE_KEY --env automation < key.pem`, then delete `key.pem`.
+1. **Make the App.** In your account's **Settings**, **Developer settings**, **GitHub Apps**, make one that is private, with no webhook, and with **Contents**, **Pull requests** and **Workflows** set to read and write. Install it on `rgoshen/tankobox` only, and generate a private key.
+2. **Make the environment `automation`**, in the repository's **Settings**, **Environments**. Under **Deployment branches and tags**, choose **Selected branches and tags** and add only `develop`. Add the App's client ID as the variable `AUTOMATION_CLIENT_ID`. Add the key as the secret `AUTOMATION_PRIVATE_KEY` with `gh secret set AUTOMATION_PRIVATE_KEY --env automation < key.pem`, then delete `key.pem`.
 3. **Allow auto-merge**, in **Settings**, **General**, **Pull Requests**.
 4. **Require the nine CI checks on `develop`**, in the ruleset **Develop takes pull requests** (30535938). They are the checks `main` requires, which are the job names in `ci.yml`: `ruff check`, `ruff format`, `mypy`, `pytest`, `pip-audit`, `web app`, `pnpm audit`, `container (amd64)` and `container (arm64)`. Until they are required, auto-merge would not wait for CI. Then read the ruleset back: its bypass list still holds only deploy keys.
-5. **Make `develop` the default branch**, in **Settings**, **General**. Workflows and settings count only from the default branch, so this step turns it all on.
+5. **Make `develop` the default branch**, in **Settings**, **General**. These workflows and Dependabot's settings count only from the default branch, so this step turns it all on.
 
 ## Make a release
 
@@ -191,19 +201,24 @@ The version is one number, `MAJOR.MINOR.PATCH`. It is worked out from the titles
 - **MINOR:** there are new things (`feat:`).
 - **PATCH:** there are only fixes (`fix:` or `perf:`).
 
-The workflows can open their pull requests only while **Settings**, **Actions**, **General**, **Allow GitHub Actions to create and approve pull requests** is on.
+Only the pull request for a `bugfix/merge-X.Y.Z` branch, which **Publish release** may open with the built-in token, needs **Settings**, **Actions**, **General**, **Allow GitHub Actions to create and approve pull requests** to be on. The other workflows open their pull requests with the App's key, set up in [Let updates merge by themselves](#let-updates-merge-by-themselves).
 
-Every day at 06:41 UTC, **Prepare release** compares `develop` with `main` and does one of these:
+Every day at 06:41 UTC, **Prepare release** looks at the updates merged to `develop` since the last release, and at what `main` has that `develop` lacks. Then:
 
-- If the only updates are Dependabot's `fix(deps)` ones, which people will notice, and nothing else needs reading, it opens a release that merges by itself once its checks pass. **Publish release** then publishes it, as a patch.
-- If the only updates are `build(deps)` ones, which nobody will notice, it brings `main` to `develop`. That merges by itself too. No version is raised and nothing is published.
-- If anything else is waiting, it opens a release that waits for you. Anything else is a `feat:`, `fix:` or `perf:` pull request that a person made, or one with `!`, a pull request from a `dependabot/` branch that a person changed, a new database migration, a commit that no pull request made, a title that does not fit, or a fix that is in `main` but not in `develop`.
+- If a Dependabot update titled `fix(deps)` was merged, which people will notice, and nothing of your own is waiting, it opens a release that merges by itself once its checks pass. **Publish release** then publishes it, as a patch. Other changes in it (`docs:`, `ci:`, `build(deps)` updates) do not stop it.
+- If a `fix(deps)` update was merged and something of your own is waiting, it opens a release that waits for you.
+- If only `build(deps)` updates were merged, which nobody will notice, and nothing of your own is waiting, it brings `main` to `develop` by a pull request that merges by itself. No version is raised and nothing is published.
+- Otherwise it does nothing. Your own work without a `fix(deps)` update is not released by the daily run: prepare that release by hand.
+
+What is waiting for you: a `feat:`, `fix:` or `perf:` pull request that you made, or a breaking change (`!`) that you made; a pull request from a `dependabot/` branch that someone changed; a title that does not say what it is; a new database migration; a commit that no pull request made; a fix that is in `main` but not in `develop`.
+
+While a release pull request is open, the daily run does nothing. It fails only when one that should merge by itself is more than six hours old: see [If the daily run fails](#if-the-daily-run-fails).
 
 The release check does not look at the known security faults that `TODO.md` lists under "Check again before a release". The image scan in **Publish release** still runs.
 
-To stop a release from being prepared, close its pull request and delete its branch. Nothing is prepared again until another update is merged to `develop`.
+To stop a release that merges by itself, close its pull request and delete its branch. It is prepared again only when another update is merged that would give the same answer: a `fix(deps)` one for a release, any `build(deps)` one for bringing `main` level, and nothing while your own work waits. If the daily run got stuck on a release, close it, fix the cause, and run **Prepare release** by hand.
 
-By hand, **Prepare release** always opens a release that waits for you:
+By hand, **Prepare release** always opens a release that waits for you. It needs the App and the `automation` environment too:
 
 1. On GitHub, open **Actions**, **Prepare release**, and press **Run workflow**. Leave the version empty, or give one to choose it yourself, as for 1.0.0. From a terminal:
 
@@ -221,17 +236,17 @@ By hand, **Prepare release** always opens a release that waits for you:
    - tags the commit and publishes the release on GitHub, with its part of the changelog
    - moves `develop` to the release, so that the two branches are the same. If `develop` has newer work, or can't be moved, it opens a pull request that brings the release back instead
 
-4. If it opened a `bugfix/merge-X.Y.Z` pull request, press **Approve workflows to run** on it, as GitHub does not start CI for a pull request that the built-in token opened. Then merge it with a merge commit. The next release can't be prepared without it. GitHub then shows `develop` as ahead of `main` until the next release. If `SUMMARY.md` conflicts, keep both sides, with the newest on top.
+4. If it opened a `bugfix/merge-X.Y.Z` pull request, press **Approve workflows to run** on it, as GitHub does not start CI for a pull request that the built-in token opened. Then merge it with a merge commit. The next release can't be prepared without it, and until it is merged the daily run fails. GitHub then shows `develop` as ahead of `main` until the next release. If `SUMMARY.md` conflicts, keep both sides, with the newest on top.
 
 ### If the daily run fails
 
 The daily run fails, with the reason in its log, in these cases:
 
-- **`release/X.Y.Z` has no open pull request to `main`.** Delete the branch, or open a pull request to `main` from it.
+- **`release/X.Y.Z` has no open pull request to `main`.** Delete the branch, or open a pull request to `main` from it. This is also what a failed **open the pull request** job leaves behind. Check that the App is installed, that its key is the secret `AUTOMATION_PRIVATE_KEY`, and that the `automation` environment has the variable `AUTOMATION_CLIENT_ID`, then delete the branch and run **Prepare release** by hand.
 - **The pull request of `release/X.Y.Z` is not set to merge by itself.** Press **Enable auto-merge** on it, or close it and delete its branch.
 - **The pull request has not merged in six hours.** It should merge by itself. Look at it for a failed check or a conflict. If it can't merge, close it and delete its branch.
 - **`X.Y.Z` is not published yet.** `main` has that version but no tag: see [If publishing fails](#if-publishing-fails).
-- **`X.Y.Z` is not in this branch.** `develop` lacks the last release: merge the `bugfix/merge-X.Y.Z` pull request, as in step 4.
+- **`X.Y.Z` is not in this branch.** `develop` lacks the last release: merge the `bugfix/merge-X.Y.Z` pull request, as in step 4 above.
 
 Running **Prepare release** by hand also fails while a `release/` branch exists: merge its pull request, or close it and delete the branch.
 
@@ -277,7 +292,7 @@ uv run python .github/scripts/prepare_release.py X.Y.Z
 
 It leaves a section for the fix in `CHANGELOG.md`. Write its lines there, as CI fails while it is empty, then open a pull request to `main`. From step 3 on, it is like any release. If a release pull request is open at the time, close it and delete its branch, and prepare it again once the fix is back in `develop`.
 
-A fix that is in `main` but not in `develop` is not in the changelog of the next release, and that release waits for you.
+A fix that reached `main` with a new version is moved to `develop` by **Publish release**, or a `bugfix/merge-X.Y.Z` pull request brings it there. Until that is merged, the daily run fails. A fix that reached `main` without a new version, while `develop` has newer work, is not published, and no pull request brings it back: bring `main` into `develop` by a pull request of your own. Until then it is not in the changelog of the next release, and that release waits for you.
 
 ## Never commit
 

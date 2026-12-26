@@ -1,5 +1,20 @@
 # Summary
 
+## [2026-12-25 22:25] Commit Summary
+
+**Change Type:** Docs
+**Scope:** dependency updates
+
+**Summary:**
+Corrects the documents on how releases and updates behave, checked against `decide_release.py`, `rate_update.py`, the workflows and their tests: when the daily run releases, waits or does nothing; reverts; hotfixes; failed checks; Node and uv images; the lock files that name versions; and the failure cases. `TODO.md` regains its blank line before the next heading.
+
+**Rationale:**
+The first version said things the code does not do. A reader who trusted it would prepare or revert a release wrongly.
+
+**References:**
+- docs/superpowers/plans/2026-12-25-dependency-updates.md: Task 4
+- TODO.md: Dependency updates that merge by themselves
+
 ## [2026-12-25 22:19] Commit Summary
 
 **Change Type:** Docs
