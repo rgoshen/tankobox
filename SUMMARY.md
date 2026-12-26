@@ -1,5 +1,20 @@
 # Summary
 
+## [2026-12-25 21:14] Commit Summary
+
+**Change Type:** Feature
+**Scope:** dependency updates
+
+**Summary:**
+`rate_update.py` says whether one of Dependabot's pull requests may merge by itself, what to title it and why. Only one signed commit of Dependabot's with minor and patch updates, or a new digest of the same image tag, may; Node, pnpm, uv, `actions/checkout` and the App's token action wait for a person.
+
+**Rationale:**
+It is the gate of the feature, so whatever it can't rate waits, and every rule has a test. The title is made from the metadata alone, as a security fix's own title may have no type. Standard library only, for the runner's Python.
+
+**References:**
+- docs/superpowers/plans/2026-12-25-dependency-updates.md: Task 2
+- TODO.md: Dependency updates that merge by themselves
+
 ## [2026-12-25 21:09] Commit Summary
 
 **Change Type:** Feature
