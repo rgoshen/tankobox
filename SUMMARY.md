@@ -1,5 +1,20 @@
 # Summary
 
+## [2026-12-25 21:36] Commit Summary
+
+**Change Type:** Refactor
+**Scope:** release scripts
+
+**Summary:**
+The two checks of the last release are now `prepare_release.last_release()`, and the Git helpers of its tests are in `tests/git_repo.py`. Nothing behaves differently.
+
+**Rationale:**
+The script that decides each day what `develop` needs uses both.
+
+**References:**
+- docs/superpowers/plans/2026-12-25-dependency-updates.md: Task 3
+- TODO.md: Dependency updates that merge by themselves
+
 ## [2026-12-25 21:26] Commit Summary
 
 **Change Type:** Fix
