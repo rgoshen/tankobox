@@ -1,5 +1,19 @@
 # Summary
 
+## [2026-12-25 17:38] Commit Summary
+
+**Change Type:** Docs
+**Scope:** releases
+
+**Summary:**
+The release automation goes to `main` now, so 0.2.0 no longer has to be prepared by hand, and the documents don't say so any more.
+
+**Rationale:**
+GitHub offers a workflow to run by hand only from the default branch. The version stays 0.1.0, which has its tag, so merging this publishes nothing.
+
+**References:**
+- TODO.md: Automate releases and enforce branch names
+
 ## [2026-12-25 17:12] Commit Summary
 
 **Change Type:** Fix

@@ -321,4 +321,4 @@ Two pull requests, after 0.1.0. `feature/branch-names`: a check of the branch's 
 Every kind of name that is allowed and refused, for both branches. The release steps on a throwaway copy of the repository.
 
 **Risks & Tradeoffs:**
-A required check that never runs blocks every pull request, so the rulesets change only after the checks are on `develop`. An urgent fix made before 0.2.0 starts from a `main` without them, so it must first take in the workflow files and scripts from `develop`. A pull request that a workflow opens waits for someone to approve its CI run.
+A required check that never runs blocks every pull request, so the rulesets change only after the checks are on `develop`. A pull request that a workflow opens waits for someone to approve its CI run.

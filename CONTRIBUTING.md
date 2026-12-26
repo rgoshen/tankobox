@@ -141,9 +141,7 @@ The version is one number, `MAJOR.MINOR.PATCH`. It is worked out from the titles
 - **MINOR:** there are new things (`feat:`).
 - **PATCH:** there are only fixes (`fix:` or `perf:`).
 
-Once only, turn on **Settings**, **Actions**, **General**, **Allow GitHub Actions to create and approve pull requests**. The workflows can't open their pull requests without it.
-
-GitHub offers a workflow to run by hand only once it is on `main`. So 0.2.0, the release that brings it there, is prepared by hand: run `uv run python .github/scripts/prepare_release.py` on a branch from `develop`, name the branch `release/` and the version it prints, commit, and open the pull request to `main`. From step 2 on, it is like any release.
+The workflows can open their pull requests only while **Settings**, **Actions**, **General**, **Allow GitHub Actions to create and approve pull requests** is on.
 
 1. On GitHub, open **Actions**, **Prepare release**, and press **Run workflow**. Leave the version empty, or give one to choose it yourself, as for 1.0.0. From a terminal:
 
