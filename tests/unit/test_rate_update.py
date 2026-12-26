@@ -2,20 +2,19 @@
 design of 2026-12-25 for dependency updates."""
 
 import json
-import os
 import re
 import subprocess
 import sys
-import textwrap
 from pathlib import Path
 from typing import Any
 
 import pytest
 
+from workflows import WORKFLOWS, actions, jobs, step
+
 GITHUB = Path(__file__).parents[2] / ".github"
 SCRIPT = GITHUB / "scripts" / "rate_update.py"
 CHECK_TITLE = GITHUB / "scripts" / "check-title.sh"
-WORKFLOWS = GITHUB / "workflows"
 
 HELD = {
     "node",
@@ -396,17 +395,6 @@ def test_json_of_another_shape_waits(tmp_path: Path, value: str) -> None:
         assert result.stdout.startswith("merge=false\n")
 
 
-def jobs(workflow: str) -> dict[str, str]:
-    """The text of each job of a workflow."""
-    _, text = (WORKFLOWS / workflow).read_text(encoding="utf-8").split("\njobs:\n")
-    parts = re.split(r"^ {2}([\w-]+):\n", text, flags=re.MULTILINE)
-    return dict(zip(parts[1::2], parts[2::2], strict=True))
-
-
-def actions(job: str) -> list[str]:
-    return re.findall(r"^ +(?:- )?uses: ([^@\s]+)@", job, re.MULTILINE)
-
-
 def test_the_actions_used_beside_a_key_are_updated_by_a_person() -> None:
     """A job's environment holds its key: `automation` the App's, `develop` the deploy key."""
     with_a_key = {
@@ -456,38 +444,11 @@ def test_a_rating_that_hangs_fails_before_its_job_is_cancelled() -> None:
     assert sum(int(found[0]) for found in limits) < int(limit[1])
 
 
-def step(
+def merging_step(
     tmp_path: Path, job: str, name: str, gh: str, **environment: str
 ) -> tuple[subprocess.CompletedProcess[str], list[str]]:
-    """Runs one step of the workflow as GitHub would, with `gh` standing in for GitHub's CLI."""
-    found = re.search(
-        rf"- name: {re.escape(name)}\n(?: {{8}}.*\n)*? {{8}}run: \|\n((?:(?: {{10}}.*)?\n)+)",
-        jobs("dependency-updates.yml")[job] + "\n",
-    )
-    assert found, f"no step named {name}"
-    script = textwrap.dedent(found[1])
-    assert "${{" not in script
-
-    stub = tmp_path / "bin" / "gh"
-    stub.parent.mkdir()
-    stub.write_text(f'#!/usr/bin/env bash\nprintf \'%s\\n\' "$*" >> "$CALLS"\n{gh}\n')
-    stub.chmod(0o755)
-    calls = tmp_path / "calls"
-    calls.touch()
-    result = subprocess.run(
-        ["bash", "-e", "-c", script],
-        cwd=GITHUB.parent,
-        env={
-            **os.environ,
-            "PATH": f"{stub.parent}{os.pathsep}{os.environ['PATH']}",
-            "CALLS": str(calls),
-            **environment,
-        },
-        capture_output=True,
-        text=True,
-        check=False,
-    )
-    return result, calls.read_text().splitlines()
+    """Runs a step of "Dependency updates", with `gh` standing in for GitHub's CLI."""
+    return step(tmp_path, "dependency-updates.yml", job, name, {"gh": gh}, **environment)
 
 
 TITLE = "fix(deps): update `fastapi` to 0.169.0"
@@ -500,7 +461,7 @@ TURN_OFF = "pr merge 7 --disable-auto"
 def merge_step(
     tmp_path: Path, merge: str, title: str, auto_merge: str
 ) -> tuple[subprocess.CompletedProcess[str], list[str]]:
-    return step(
+    return merging_step(
         tmp_path,
         "merge",
         "Title it, and merge it once its checks pass",
@@ -544,7 +505,7 @@ def test_no_answer_from_the_rating_counts_as_wait(tmp_path: Path) -> None:
 
 
 def test_not_knowing_whether_it_is_set_to_merge_fails_the_job(tmp_path: Path) -> None:
-    result, calls = step(
+    result, calls = merging_step(
         tmp_path,
         "merge",
         "Title it, and merge it once its checks pass",
@@ -571,7 +532,7 @@ def test_every_page_of_what_github_lists_is_rated(
     (tmp_path / "files").write_text(json.dumps(file_pages))
     output = tmp_path / "output"
 
-    result, calls = step(
+    result, calls = merging_step(
         tmp_path,
         "rate",
         "Rate it from its commit and the files it changes",

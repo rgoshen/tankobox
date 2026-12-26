@@ -1,5 +1,20 @@
 # Summary
 
+## [2026-12-25 21:50] Commit Summary
+
+**Change Type:** Refactor
+**Scope:** tests
+
+**Summary:**
+Reading a workflow's jobs and running one of their steps with a stand-in program are now in `tests/workflows.py`. No assertion changed.
+
+**Rationale:**
+The tests of the release workflows need the same.
+
+**References:**
+- docs/superpowers/plans/2026-12-25-dependency-updates.md: Task 3
+- TODO.md: Dependency updates that merge by themselves
+
 ## [2026-12-25 21:44] Commit Summary
 
 **Change Type:** Feature
