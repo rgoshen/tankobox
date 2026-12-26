@@ -1,5 +1,20 @@
 # Summary
 
+## [2026-12-26 11:21] Commit Summary
+
+**Change Type:** Docs
+**Scope:** dependency updates
+
+**Summary:**
+`CONTRIBUTING.md` says that closing a grouped Dependabot pull request ignores nothing, and how to leave a package out instead; that a security fix may need more than one young version let through; and that a release prepared by hand does not look for a hotfix.
+
+**Rationale:**
+Most minor and patch updates come in groups, so a group closed as before would have come back and merged by itself.
+
+**References:**
+- docs/superpowers/plans/2026-12-25-dependency-updates.md: Task 4
+- Review of the fixes for pull request 166
+
 ## [2026-12-26 10:52] Commit Summary
 
 **Change Type:** Fix
