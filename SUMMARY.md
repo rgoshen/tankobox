@@ -1,5 +1,22 @@
 # Summary
 
+## [2026-12-25 22:46] Commit Summary
+
+**Change Type:** Fix
+**Scope:** release automation
+
+**Summary:**
+The text of a release pull request that waits now also names an update that someone changed, and a fix that only `main` has.
+
+**Rationale:**
+The person who merges it reads the changelog there, so it says when something is missing from it.
+
+**Bug Fix Context:**
+`decide_release.py` also answers "wait" for those two, and the text left them out; the changelog does not list a fix that only `main` has.
+
+**References:**
+- Final review of the branch, finding 4
+
 ## [2026-12-25 22:45] Commit Summary
 
 **Change Type:** Docs

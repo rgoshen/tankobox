@@ -310,7 +310,7 @@ def test_bringing_main_level_pushes_develop_as_it_is(tmp_path: Path, work: Path)
     ("answer", "starts", "says"),
     [
         ("release", "This merges by itself", "releases 0.2.0"),
-        ("wait", "Merging this releases 0.2.0", "It waits for you, as `develop` has more"),
+        ("wait", "Merging this releases 0.2.0", "It waits for you, as there is more than updates"),
     ],
 )
 def test_a_release_is_committed_and_described(
@@ -331,6 +331,20 @@ def test_a_release_is_committed_and_described(
     assert "First." not in output["body"]
     assert "Approve workflows" not in output["body"]
     assert ("waits for you" in output["body"]) == (answer == "wait")
+
+
+@pytest.mark.parametrize(
+    "reason",
+    [
+        "an update that someone changed",
+        "a fix that only `main` has, which the changelog below does not list either",
+    ],
+)
+def test_it_says_everything_it_may_be_waiting_for(tmp_path: Path, work: Path, reason: str) -> None:
+    result, _, output = push_step(tmp_path, work, "wait")
+
+    assert result.returncode == 0, result.stderr
+    assert reason in output["body"]
 
 
 def test_by_hand_the_chosen_version_is_prepared_and_the_reason_given(
