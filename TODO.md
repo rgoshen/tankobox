@@ -322,3 +322,17 @@ Every kind of name that is allowed and refused, for both branches. The release s
 
 **Risks & Tradeoffs:**
 A required check that never runs blocks every pull request, so the rulesets change only after the checks are on `develop`. A pull request that a workflow opens waits for someone to approve its CI run.
+
+## [2026-12-25] Fix: develop is ahead of main after every release
+
+**Objective:**
+After a release, GitHub says that `develop` is a commit ahead of `main`, though no file differs. The commit is the merge of the pull request that brings the release back. When `develop` has nothing newer than the release, both branches should be at the same commit.
+
+**Approach:**
+The last job of "Publish release" moves `develop` to the release with a plain push. If `develop` has newer work, or the push is refused, it opens the pull request as before. The push needs a deploy key that is on the bypass list of `develop`'s pull request rule, and that only runs on `main` can read. Rick sets that up, by the steps in `CONTRIBUTING.md`.
+
+**Tests:**
+The script against real repositories: nothing newer, newer work, work merged at the last moment, a second run, and a refused push. The workflow with `actionlint`.
+
+**Risks & Tradeoffs:**
+Whoever gets the key can add to `develop` without a pull request, but can't rewrite it or reach `main`. The key can be tried only by a real release.
