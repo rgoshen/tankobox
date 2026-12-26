@@ -40,17 +40,23 @@ class UnratedError(Exception):
 
 
 def message_of(commits: Any) -> str:
-    """The message of the pull request's only commit, if Dependabot wrote and signed it."""
+    """The message of the pull request's only commit, if Dependabot wrote and signed it.
+
+    GitHub verifies the committer's signature, not the author's, so a commit a person has amended
+    keeps its author and shows as verified. Dependabot's own have GitHub's `web-flow` as committer.
+    """
     if not isinstance(commits, list) or len(commits) != 1:
         raise UnratedError("it does not have exactly one commit")
     try:
         (commit,) = commits
-        login = commit["author"]["login"]
+        author = commit["author"]["login"]
+        committer = commit["committer"]["login"]
         verified = commit["commit"]["verification"]["verified"]
         message = commit["commit"]["message"]
     except (KeyError, TypeError) as error:
         raise UnratedError("its commit is not one Dependabot signed") from error
-    if login != "dependabot[bot]" or verified is not True or not isinstance(message, str):
+    signed = author == "dependabot[bot]" and committer == "web-flow" and verified is True
+    if not signed or not isinstance(message, str):
         raise UnratedError("its commit is not one Dependabot signed")
     return message
 

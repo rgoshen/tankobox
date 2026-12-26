@@ -59,10 +59,15 @@ def message(*updates: str, subject: str = "build(deps): bump something") -> str:
 
 
 def commit(
-    text: str | None = None, login: str | None = "dependabot[bot]", verified: bool = True
+    text: str | None = None,
+    login: str | None = "dependabot[bot]",
+    verified: bool = True,
+    committer: str | None = "web-flow",
 ) -> dict[str, Any]:
+    """As GitHub lists it. It commits Dependabot's own as `web-flow`."""
     return {
         "author": None if login is None else {"login": login},
+        "committer": None if committer is None else {"login": committer},
         "commit": {
             "message": message() if text is None else text,
             "verification": {"verified": verified},
@@ -171,7 +176,11 @@ def test_no_commits_wait(tmp_path: Path) -> None:
         commit(login="someone"),
         commit(login=None),
         commit(verified=False),
-        {"author": {"login": "dependabot[bot]"}, "commit": {"message": message()}},
+        # Amended and signed by a person: GitHub verifies the committer's signature.
+        commit(committer="someone"),
+        commit(committer=None),
+        {key: value for key, value in commit().items() if key != "committer"},
+        {**commit(), "commit": {"message": message()}},
         {},
         "not a commit",
     ],
@@ -423,12 +432,28 @@ def test_the_job_with_the_apps_key_runs_nothing_of_the_repository() -> None:
     assert "\n    permissions: {}\n" in merge
 
 
-def test_a_failed_rating_still_reaches_the_merge_job() -> None:
-    """So that auto-merge is turned off; not when nothing was to be rated."""
+def test_a_rating_that_did_not_succeed_still_reaches_the_merge_job() -> None:
+    """So that auto-merge is turned off; not when nothing was to be rated, or a newer run has
+    taken over."""
     assert (
-        "\n    if: ${{ !cancelled() && "
-        "(needs.rate.result == 'success' || needs.rate.result == 'failure') }}\n"
-    ) in jobs("dependency-updates.yml")["merge"]
+        "\n    if: ${{ !cancelled() && needs.rate.result != 'skipped' }}\n"
+        in (jobs("dependency-updates.yml")["merge"])
+    )
+
+
+def test_a_rating_that_hangs_fails_before_its_job_is_cancelled() -> None:
+    """A job over its own time limit counts as cancelled, a step over its limit as failed."""
+    head, steps = jobs("dependency-updates.yml")["rate"].split("\n    steps:\n")
+    limit = re.search(r"^ {4}timeout-minutes: (\d+)$", head, re.MULTILINE)
+    assert limit
+    limits = [
+        re.findall(r"^ {8}timeout-minutes: (\d+)$", one, re.MULTILINE)
+        for one in re.split(r"^ {6}- ", steps.rstrip(), flags=re.MULTILINE)[1:]
+    ]
+
+    assert limits
+    assert all(len(found) == 1 for found in limits), limits
+    assert sum(int(found[0]) for found in limits) < int(limit[1])
 
 
 def step(

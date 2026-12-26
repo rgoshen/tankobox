@@ -1,5 +1,23 @@
 # Summary
 
+## [2026-12-25 21:26] Commit Summary
+
+**Change Type:** Fix
+**Scope:** dependency updates
+
+**Summary:**
+A commit merges by itself only if `web-flow` committed it. Each step of the rating has its own time limit, and the merge job runs whenever the rating was not skipped.
+
+**Rationale:**
+An update that should wait must not merge, so both cases now end in "wait".
+
+**Bug Fix Context:**
+GitHub verifies a signature against the committer, so a commit of Dependabot's that a person amended and signed still had Dependabot as author and showed as verified. A job over its time limit is cancelled, not failed, so a hung rating would have left auto-merge on.
+
+**References:**
+- docs/superpowers/plans/2026-12-25-dependency-updates.md: Task 2
+- TODO.md: Dependency updates that merge by themselves
+
 ## [2026-12-25 21:16] Commit Summary
 
 **Change Type:** Feature

@@ -41,8 +41,11 @@ jobs:
         with:
           ref: ${{ github.event.repository.default_branch }}
           persist-credentials: false
+        # A step over its limit fails the job; a job over its own counts as cancelled.
+        timeout-minutes: 1
       - name: Rate it from its commit and the files it changes
         id: rate
+        timeout-minutes: 3
         run: |
           for list in commits files; do
             gh api --paginate --slurp "repos/$GH_REPO/pulls/$PR/$list?per_page=100" > "$RUNNER_TEMP/pages.json"
@@ -58,8 +61,8 @@ jobs:
   merge:
     name: merge it, or leave it
     needs: rate
-    # Also when rating failed: with no answer it must wait, and auto-merge is turned off.
-    if: ${{ !cancelled() && (needs.rate.result == 'success' || needs.rate.result == 'failure') }}
+    # Also when rating did not succeed: with no answer it must wait, and auto-merge is turned off.
+    if: ${{ !cancelled() && needs.rate.result != 'skipped' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     # It holds the App's key, and gives it only to runs of the default branch.
