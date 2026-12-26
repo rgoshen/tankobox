@@ -166,7 +166,7 @@ To take one that waits, review it as any pull request and read the release notes
 
 A new `node` or `uv` image changes only the `Dockerfile`, and it does not merge alone, even when it is only a new digest. Merge it as it is only if it is just a new digest. If it has a new version, don't merge it alone: raise the version by hand in every file that names it, as below, then close Dependabot's pull request. Adding those files to its branch makes it your own work.
 
-To revert a merged update, make a `bugfix/` branch and give the revert a `fix:` title. The title that GitHub's **Revert** button gives is refused by the title check, and a `chore:` title would let the next release go out by itself. A `fix:` title makes the next release wait for you. If the update was not released yet, take both lines out of the changelog in that release's pull request. If it was, keep the revert's line and prepare the release by hand.
+To revert a merged update, make a `bugfix/` branch and give the revert a `fix:` title. The title that GitHub's **Revert** button gives is refused by the title check, and a `chore:` title would let the next release go out by itself. A `fix:` title makes the next release wait for you. If the update was not released yet, take both lines out of the changelog in that release's pull request. If they are the release's only lines, close that pull request and delete its branch instead: there is nothing to release, and CI refuses a version with no lines (`tests/unit/test_version.py`). If the update was released, keep the revert's line and prepare the release by hand.
 
 ### Checks that fail
 
@@ -273,6 +273,8 @@ The daily run fails, with the reason in its log, in these cases:
 - **`X.Y.Z` is not in this branch.** `develop` lacks the last release: merge the `bugfix/merge-X.Y.Z` pull request, as in step 4 above.
 
 Running **Prepare release** by hand also fails while a `release/` branch exists: merge its pull request, or close it and delete the branch.
+
+GitHub turns off the scheduled workflows of a public repository after 60 days without activity, **Image scan** too. Then nothing runs, so nothing fails to tell you. Turn each on again on the **Actions** page, by picking the workflow and pressing **Enable workflow**, or from a terminal with `gh workflow enable prepare-release.yml`, and the same for `image-scan.yml`.
 
 ### Let a release move develop
 

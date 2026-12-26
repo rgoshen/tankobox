@@ -1,5 +1,20 @@
 # Summary
 
+## [2026-12-25 22:48] Commit Summary
+
+**Change Type:** Docs
+**Scope:** dependency updates
+
+**Summary:**
+`CONTRIBUTING.md` says to close a release whose only lines are an update and its revert, and how to turn the scheduled workflows on again after GitHub turns them off. The header of "Image scan" says that it builds `develop`, not what was released.
+
+**Rationale:**
+Removing both lines would leave a version with no lines, which a test refuses. A schedule that is off fails nothing, so it has to be known in advance. With `develop` as default, the weekly scan no longer looks at the released code.
+
+**References:**
+- docs/superpowers/plans/2026-12-25-dependency-updates.md: Task 4
+- Final review of the branch, finding 4
+
 ## [2026-12-25 22:47] Commit Summary
 
 **Change Type:** Test
