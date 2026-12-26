@@ -2,6 +2,17 @@ version = 1
 revision = 5
 requires-python = "==3.14.*"
 
+[options]
+exclude-newer = "0001-01-01T00:00:00Z" # This has no effect and is included for backwards compatibility when using relative exclude-newer values.
+exclude-newer-span = "P7D"
+
+[options.exclude-newer-package]
+fastapi = "2026-12-23T00:00:00Z"
+hypothesis = "2026-12-23T00:00:00Z"
+pygments = "2026-12-23T00:00:00Z"
+pypdfium2 = "2026-12-23T00:00:00Z"
+texttable = "2026-12-23T00:00:00Z"
+
 [[package]]
 name = "alembic"
 version = "1.20.1"
