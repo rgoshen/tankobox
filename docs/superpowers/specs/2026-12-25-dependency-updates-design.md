@@ -26,6 +26,7 @@ Nothing raises Tankobox's dependencies or base images today. Rick wants minor an
    | Also a `feat`, `fix` or `perf` of Rick's, a breaking change or a database migration | With a runtime update: opens the release pull request and leaves it for Rick. Otherwise nothing |
 
 4. A release pull request that Rick closes stays closed until a runtime update that was not in it is merged **(call)**. That is read from its last commit, not from the time it was closed, as an update merged while it was open is not in it either.
+5. A hotfix goes first: while a `hotfix/*` branch is on GitHub, the daily run prepares nothing and warns, as a release then would take the hotfix's version.
 
 Whether a release is needed is read from titles, as now: Dependabot names runtime updates `fix(deps):` and the rest `build(deps):`. `cliff.toml` does not change.
 

@@ -92,6 +92,13 @@ jobs:
             echo "answer=nothing" >> "$GITHUB_OUTPUT"
             exit 0
           fi
+          # A release now would take the version of a hotfix that is not merged yet.
+          hotfixes=$(git ls-remote --heads origin 'refs/heads/hotfix/*' | cut -f2)
+          if [ -n "$hotfixes" ]; then
+            echo "::warning::${hotfixes//$'\n'/, } goes first, as a release now would take its version. Delete the branch once it is merged or abandoned."
+            echo "answer=nothing" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
           # The release's pull request that a person last closed without merging it. Its branch is
           # deleted, so its head is fetched as the pull request's.
           closed=$(gh pr list --base main --state closed --limit 100 --json number,headRefName,closedAt,mergedAt,isCrossRepository --jq '[.[] | select(.mergedAt == null and (.isCrossRepository | not) and (.headRefName | startswith("release/")))] | max_by(.closedAt) | .number // empty')

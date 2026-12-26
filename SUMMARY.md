@@ -6,6 +6,24 @@
 **Scope:** releases
 
 **Summary:**
+While a `hotfix/*` branch is on origin, the daily run prepares nothing and warns. Preparing a release by hand is unchanged.
+
+**Rationale:**
+An automatic release would take the hotfix's version, so the hotfix would merge and never be published. A branch that is not pushed yet can't be seen, and a merged one that is not deleted still counts.
+
+**Bug Fix Context:**
+Only `release/*` branches were looked for.
+
+**References:**
+- Pull request 165, review comments
+- docs/superpowers/specs/2026-12-25-dependency-updates-design.md
+
+## [2026-12-26 10:38] Commit Summary
+
+**Change Type:** Fix
+**Scope:** releases
+
+**Summary:**
 A release's pull request that a person closed no longer hides an update it did not contain. The daily run fetches the head of the last closed one and `decide_release.py --closed-head SHA` leaves out only the updates that commit has.
 
 **Rationale:**

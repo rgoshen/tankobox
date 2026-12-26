@@ -167,6 +167,37 @@ def test_a_closed_release_whose_head_can_not_be_fetched_fails_the_run(
     assert output == {}
 
 
+def test_a_hotfix_goes_first(tmp_path: Path, work: Path) -> None:
+    """A release now would take its version."""
+    git(work, "push", "-q", "origin", "develop:hotfix/0.1.1")
+
+    result, calls, output = decide_step(tmp_path, work)
+
+    assert result.returncode == 0, result.stderr
+    assert output == {"answer": "nothing"}
+    assert decisions(calls) == []
+    assert "::warning::refs/heads/hotfix/0.1.1 goes first" in result.stdout
+
+
+def test_by_hand_a_release_can_be_prepared_beside_a_hotfix(tmp_path: Path, work: Path) -> None:
+    git(work, "push", "-q", "origin", "develop:hotfix/0.1.1")
+
+    result, _, output = decide_step(tmp_path, work, event="workflow_dispatch")
+
+    assert result.returncode == 0, result.stderr
+    assert output == {"answer": "wait"}
+
+
+def test_a_stuck_release_still_fails_while_there_is_a_hotfix(tmp_path: Path, work: Path) -> None:
+    push_release_branch(work)
+    git(work, "push", "-q", "origin", "develop:hotfix/0.1.1")
+
+    result, _, _ = decide_step(tmp_path, work)
+
+    assert result.returncode == 1
+    assert "::error::release/0.2.0 has no open pull request" in result.stdout
+
+
 def test_by_hand_it_is_a_release_that_waits(tmp_path: Path, work: Path) -> None:
     result, calls, output = decide_step(tmp_path, work, event="workflow_dispatch")
 
