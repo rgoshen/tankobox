@@ -157,15 +157,27 @@ The workflows can open their pull requests only while **Settings**, **Actions**,
    - builds the image for Intel/AMD and ARM, and tests and scans both
    - publishes them as `ghcr.io/rgoshen/tankobox`, signed, with the tags `X.Y.Z`, `X.Y` and `latest`
    - tags the commit and publishes the release on GitHub, with its part of the changelog
-   - opens a pull request that brings the release back to `develop`
+   - moves `develop` to the release, so that the two branches are the same. If `develop` has newer work, or can't be moved, it opens a pull request that brings the release back instead
 
-4. Merge that last pull request too, with a merge commit. The next release can't be prepared without it. If `SUMMARY.md` conflicts, keep both sides, with the newest on top.
+4. If it opened that last pull request, merge it too, with a merge commit. The next release can't be prepared without it. GitHub then shows `develop` as ahead of `main` until the next release. If `SUMMARY.md` conflicts, keep both sides, with the newest on top.
+
+### Let a release move develop
+
+`develop` takes only pull requests, so the workflow needs a key that may push to it. Without the key, every release opens the pull request instead. To set it up, once:
+
+1. Outside the repository, make a key pair with no passphrase: `ssh-keygen -t ed25519 -N "" -C "tankobox: move develop" -f develop-key`.
+2. In **Settings**, **Deploy keys**, add `develop-key.pub` with **Allow write access**.
+3. In **Settings**, **Environments**, make one named `develop`. Under **Deployment branches and tags**, choose **Selected branches and tags** and add only `main`. Add the content of `develop-key` as an environment secret named `DEVELOP_DEPLOY_KEY`.
+4. Delete both files.
+5. In **Settings**, **Rules**, **Rulesets**, keep two rulesets for `develop`. One refuses deletions and force pushes, with nobody on its bypass list. The other asks for a pull request and its checks, with **Deploy keys** on its bypass list. The key can then add to `develop`, but not rewrite or delete it.
+
+Every deploy key with write access gets past the second ruleset, so don't add another one. Leave the bypass list of `main` empty.
 
 ### If publishing fails
 
 - **Something that passes, such as a lost connection:** run only the failed jobs again (**Re-run failed jobs**). Don't run all of them again: that builds a different image, and the workflow refuses to replace a version that is already published.
 - **A fault that the tests or the scan found:** nothing was published, so the version is still free. Fix it on `hotfix/X.Y.Z` with the **same** version, from `main`, without running the script, and add a line to that version in `CHANGELOG.md`. Merging it to `main` publishes it.
-- **Only the last job, after `main` has moved on:** GitHub may refuse to let the workflow make the tag. Make the release by hand, with `gh release create vX.Y.Z --target` and the commit that was published.
+- **Only the "release" job, after `main` has moved on:** GitHub may refuse to let the workflow make the tag. Make the release by hand, with `gh release create vX.Y.Z --target` and the commit that was published.
 
 Never move a tag.
 
