@@ -1,5 +1,20 @@
 # Summary
 
+## [2026-12-25 21:09] Commit Summary
+
+**Change Type:** Feature
+**Scope:** dependency updates
+
+**Summary:**
+Dependabot's settings: weekly pull requests to `develop` for Python, the web app, the image and the Actions, none of a version less than a week old. The branch check lets `dependabot/...` into `develop`, never into `main`.
+
+**Rationale:**
+Only minor and patch updates are grouped, so a major one comes alone for a person to read. The tests read the file with regular expressions, as PyYAML is not worth a dependency.
+
+**References:**
+- docs/superpowers/plans/2026-12-25-dependency-updates.md: Task 1
+- TODO.md: Dependency updates that merge by themselves
+
 ## [2026-12-25 21:08] Commit Summary
 
 **Change Type:** Docs

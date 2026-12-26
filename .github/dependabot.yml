@@ -1,0 +1,77 @@
+# Updates go to `develop`, once they are a week old; security fixes are not held back. Only minor
+# and patch ones are grouped, so that a major one comes alone and is read by a person.
+# tests/unit/test_dependabot_settings.py reads this file, so keep its layout.
+version: 2
+updates:
+  - package-ecosystem: uv
+    directory: "/"
+    target-branch: develop
+    schedule:
+      interval: weekly
+    cooldown:
+      default-days: 7
+    commit-message:
+      prefix: build
+      include: scope
+    groups:
+      python:
+        patterns:
+          - "*"
+        update-types: [minor, patch]
+
+  - package-ecosystem: npm
+    directory: "/web"
+    target-branch: develop
+    schedule:
+      interval: weekly
+    cooldown:
+      default-days: 7
+    commit-message:
+      prefix: build
+      include: scope
+    # What the app ships apart from the tools that build and test it.
+    groups:
+      web:
+        dependency-type: production
+        update-types: [minor, patch]
+      web-tools:
+        dependency-type: development
+        update-types: [minor, patch]
+
+  - package-ecosystem: docker
+    directory: "/"
+    target-branch: develop
+    schedule:
+      interval: weekly
+    cooldown:
+      default-days: 7
+    commit-message:
+      prefix: build
+      include: scope
+    ignore:
+      # The Python version is named in several files, and a newer one offered would hide new
+      # digests of 3.14.
+      - dependency-name: python
+        update-types:
+          - "version-update:semver-major"
+          - "version-update:semver-minor"
+
+  - package-ecosystem: github-actions
+    directory: "/"
+    target-branch: develop
+    schedule:
+      interval: weekly
+    cooldown:
+      default-days: 7
+    commit-message:
+      prefix: build
+      include: scope
+    groups:
+      actions:
+        patterns:
+          - "*"
+        # These are given a key that can change the repository, so each is updated on its own.
+        exclude-patterns:
+          - "actions/create-github-app-token"
+          - "actions/checkout"
+        update-types: [minor, patch]
