@@ -166,7 +166,21 @@ To take one that waits, review it as any pull request and read the release notes
 
 A new `node` or `uv` image changes only the `Dockerfile`, and it does not merge alone, even when it is only a new digest. Merge it as it is only if it is just a new digest. If it has a new version, don't merge it alone: raise the version by hand in every file that names it, as below, then close Dependabot's pull request. Adding those files to its branch makes it your own work.
 
-To revert a merged update, make a `bugfix/` branch and give the revert a `fix:` title. The title that GitHub's **Revert** button gives is refused by the title check, and a `chore:` title would let the next release go out by itself. A `fix:` title makes the next release wait for you. If the update was not released yet, take both lines out of the changelog in that release's pull request. If it was, keep the revert's line and prepare the release by hand.
+To revert a merged update, make a `bugfix/` branch. The title that GitHub's **Revert** button gives is refused by the title check, so title the revert yourself, by the title of the update:
+
+- **A `fix(deps)` update:** `fix:`. It makes the next release wait for you; a `chore:` title would let it go out by itself. If the update was not released yet, take both lines out of the changelog in that release's pull request. If it was, keep the revert's line and prepare the release by hand.
+- **A `build(deps)` update:** `chore:`, and nothing else is needed for the release. Nothing of such an update is in the changelog, and a `fix:` title would stop the releases that go out by themselves.
+
+The same pull request must also tell Dependabot to leave the version out, or Dependabot proposes it again: closing a pull request of Dependabot's tells it that, reverting a merged one does not. Add an `ignore` entry to the entry of `.github/dependabot.yml` that the update came from, one item for each package you revert, to its `ignore` list if it has one:
+
+```yaml
+    ignore:
+      # Reverted: say why, and when this can go.
+      - dependency-name: fastapi
+        versions: ["1.0.0"]
+```
+
+A new digest of a base image has no version to name: give only its `dependency-name`, which leaves out every update of that image, and take the item out when you want a newer one. An `ignore` entry can hold back security updates too. GitHub's reference says that it does not where an entry sets `target-branch`, as every entry here does; that has not been tried here, so look at the repository's security alerts for a package while you ignore it.
 
 ### Checks that fail
 

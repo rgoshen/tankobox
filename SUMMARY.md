@@ -1,5 +1,20 @@
 # Summary
 
+## [2026-12-26 10:48] Commit Summary
+
+**Change Type:** Docs
+**Scope:** dependency updates
+
+**Summary:**
+Reverting an update now takes an `ignore` entry in the same pull request, and the revert is titled by the update: `fix:` for a `fix(deps)` one, `chore:` for a `build(deps)` one. A test pins what each title does to the daily run.
+
+**Rationale:**
+Reverting a merged update does not tell Dependabot to leave the version out. A `fix:` revert of a development tool would hold back every automatic release. GitHub's pages do not settle whether `ignore` holds back security updates here, as every entry sets `target-branch`, so the document says to watch the alerts.
+
+**References:**
+- Pull request 166, review comments
+- CONTRIBUTING.md: What to do with one that waits
+
 ## [2026-12-26 10:40] Commit Summary
 
 **Change Type:** Fix
