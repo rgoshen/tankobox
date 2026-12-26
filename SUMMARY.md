@@ -1,5 +1,20 @@
 # Summary
 
+## [2026-12-25 21:58] Commit Summary
+
+**Change Type:** Feature
+**Scope:** release automation
+
+**Summary:**
+Entry for f08f578, which was committed without one. "Prepare release" also runs once a day. It does what `decide_release.py` says, and opens the pull request with the GitHub App, in a job that only calls `gh`. A release of updates and bringing `main` level merge by themselves. "Publish release" also moves `develop` to `main` when nothing was published, and then opens no pull request if it can't.
+
+**Rationale:**
+The App's pull request starts CI, and its merge starts "Publish release". A failed scheduled run is the only thing that tells anyone, so a release branch with no open pull request, or one that says it merges by itself and was not set to, fails each run instead of ending it quietly. The built-in token can't be given the `workflows` permission, so the branch it pushes has develop's workflows and no others; whether GitHub accepts that is only known from a real run. It needs the `automation` environment and the settings of Task 5.
+
+**References:**
+- docs/superpowers/plans/2026-12-25-dependency-updates.md: Task 3
+- TODO.md: Dependency updates that merge by themselves
+
 ## [2026-12-25 21:50] Commit Summary
 
 **Change Type:** Refactor
