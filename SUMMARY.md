@@ -1,5 +1,19 @@
 # Summary
 
+## [2026-12-26 10:29] Commit Summary
+
+**Change Type:** Fix
+**Scope:** dependency updates
+
+**Summary:**
+Updates of `py7zr`, `rarfile`, `git-cliff` and `astral-sh/setup-uv` wait for a person.
+
+**Rationale:**
+The code uses parts of the first two that are not documented, and the other two run where releases are prepared. A pull request of its own would otherwise still merge by itself.
+
+**References:**
+- Pull request 164, review comments
+
 ## [2026-12-26 10:25] Commit Summary
 
 **Change Type:** Fix

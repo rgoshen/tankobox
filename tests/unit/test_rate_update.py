@@ -24,6 +24,10 @@ HELD = {
     "pnpm",
     "actions/create-github-app-token",
     "actions/checkout",
+    "py7zr",
+    "rarfile",
+    "git-cliff",
+    "astral-sh/setup-uv",
 }
 
 PYTHON = "dependabot/uv/develop/fastapi-0.169.0"

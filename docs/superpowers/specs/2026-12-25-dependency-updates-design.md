@@ -57,6 +57,7 @@ What to do when `develop` has unreleased work of Rick's: wait for Rick (chosen, 
 
 - A bad version that passes every test after a week in public is published with nobody looking. The tests, the image scan and the week are the protection. To stop it all, uninstall the App.
 - An Actions update can change a step that publishes, or one that holds a key. Actions used beside the App's key, or beside the deploy key that moves `develop`, therefore wait for Rick **(call)**.
+- `py7zr` and `rarfile` are pinned because the code uses parts of them that are not documented. `git-cliff` and `astral-sh/setup-uv` run where releases are prepared. Updates of these four wait for Rick **(call)**.
 - Node, pnpm and uv are each named in several files, and Dependabot would not change them all. Those updates wait for Rick **(call)**. Making each one number is later work. A new Python (3.15) is named in even more places and is not proposed for the image at all, as it would hide the new digests of 3.14 **(call)**.
 - A Python or web security fix that is less than a week old can't be locked, by uv's rule or pnpm's, until a person exempts it: `exclude-newer-package = { NAME = false }` in `pyproject.toml`, or the package or its exact version under `minimumReleaseAgeExclude` in `web/pnpm-workspace.yaml`. It does not merge before then.
 - Before 1.0.0, a minor version of a package may break things. Only the tests guard against it.

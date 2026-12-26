@@ -15,8 +15,9 @@ import sys
 from pathlib import Path
 from typing import Any
 
-# These wait for a person. Node, pnpm and uv are each named in more files than Dependabot changes,
-# and the two actions are used in jobs that hold a key.
+# These wait for a person. Node, pnpm and uv are each named in more files than Dependabot changes.
+# The code uses parts of py7zr and rarfile that are not documented. git-cliff and setup-uv run where
+# releases are prepared, and the two other actions in jobs that hold a key.
 HELD = {
     "node",
     "astral-sh/uv",
@@ -24,6 +25,10 @@ HELD = {
     "pnpm",
     "actions/create-github-app-token",
     "actions/checkout",
+    "py7zr",
+    "rarfile",
+    "git-cliff",
+    "astral-sh/setup-uv",
 }
 SMALL = {"version-update:semver-minor", "version-update:semver-patch"}
 
