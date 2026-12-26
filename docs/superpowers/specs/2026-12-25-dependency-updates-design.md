@@ -43,6 +43,7 @@ Whether a release is needed is read from titles, as now: Dependabot names runtim
 - `develop` becomes the default branch (Rick, 2026-12-25). Dependabot opens security fixes only against that one.
 - `develop` requires the nine CI checks too. Auto-merge waits only for required checks. Rick's own pull requests to `develop` then need them as well.
 - **Allow auto-merge** is turned on.
+- An Actions policy lets the workflow for Dependabot's pull requests run on `pull_request_target`, which GitHub blocks in public repositories by default. It covers that one file, as the events of a policy are the only ones allowed: one for all workflows would block the rest.
 - A private GitHub App, installed on this repository only, may write contents, pull requests and workflows. Rick makes it in the browser. Its key is in an environment that only runs on `develop` can use. It is on no bypass list, so it must pass the same checks as Rick.
 
 ## Approaches

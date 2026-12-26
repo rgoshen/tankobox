@@ -191,7 +191,31 @@ Nothing acts until these steps are done, in this order. The App's private key ne
 2. **Make the environment `automation`**, in the repository's **Settings**, **Environments**. Under **Deployment branches and tags**, choose **Selected branches and tags** and add only `develop`. Add the App's client ID as the variable `AUTOMATION_CLIENT_ID`. Add the key as the secret `AUTOMATION_PRIVATE_KEY` with `gh secret set AUTOMATION_PRIVATE_KEY --env automation < key.pem`, then delete `key.pem`.
 3. **Allow auto-merge**, in **Settings**, **General**, **Pull Requests**.
 4. **Require the nine CI checks on `develop`**, in the ruleset **Develop takes pull requests** (30535938). They are the checks `main` requires, which are the job names in `ci.yml`: `ruff check`, `ruff format`, `mypy`, `pytest`, `pip-audit`, `web app`, `pnpm audit`, `container (amd64)` and `container (arm64)`. Until they are required, auto-merge would not wait for CI. Then read the ruleset back: its bypass list still holds only deploy keys.
-5. **Make `develop` the default branch**, in **Settings**, **General**. These workflows and Dependabot's settings count only from the default branch, so this step turns it all on.
+5. **Let `dependency-updates.yml` run.** GitHub blocks `pull_request_target`, the event it runs on, in public repositories unless an Actions policy of the repository allows it. Without this step no update is ever rated or merged. A policy's event rule lists what is allowed, so make this one for that file only: a rule for all workflows would block `push`, `pull_request` and `schedule`. In **Settings**, **Actions**, **Policies**, make a policy that is **Active**, targets only the workflow `.github/workflows/dependency-updates.yml`, and restricts events to `pull_request_target`. Or make it from a terminal:
+
+   ```bash
+   gh api repos/rgoshen/tankobox/actions/policies --method POST --input - <<'JSON'
+   {
+     "name": "Dependency updates run on pull_request_target",
+     "enforcement": "active",
+     "conditions": {
+       "workflow_path": {
+         "include": [".github/workflows/dependency-updates.yml"],
+         "exclude": []
+       }
+     },
+     "rules": [
+       {
+         "type": "restrict_action_events",
+         "parameters": { "allowed_events": ["pull_request_target"] }
+       }
+     ]
+   }
+   JSON
+   ```
+
+   Read it back with `gh api repos/rgoshen/tankobox/actions/policies/ID`, with the `id` that was returned: it must name that one file. Then check that the other workflows still run: CI and the pull request checks on the next pull request, and after a push.
+6. **Make `develop` the default branch**, in **Settings**, **General**. These workflows and Dependabot's settings count only from the default branch, so this step turns it all on.
 
 ## Make a release
 

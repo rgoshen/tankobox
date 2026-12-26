@@ -2,6 +2,24 @@
 
 ## [2026-12-25 22:45] Commit Summary
 
+**Change Type:** Docs
+**Scope:** dependency updates
+
+**Summary:**
+The setup steps add an Actions policy, before `develop` becomes the default branch, that lets `dependency-updates.yml` alone run on `pull_request_target`: in `CONTRIBUTING.md` as a settings page and an API call, in the design, in Task 5 of the plan and in the workflow's header.
+
+**Rationale:**
+The event stays `pull_request_target`, so that a pull request can't change what runs beside the App's key. The policy names one file, as the events of a policy are the only ones allowed. The request body follows GitHub's REST schema; its documentation shows no example of a workflow path, so the policy is read back and the first run watched.
+
+**Bug Fix Context:**
+GitHub blocks `pull_request_target` by default in public repositories, and this one has no policy, so the workflow would never have run.
+
+**References:**
+- docs/superpowers/plans/2026-12-25-dependency-updates.md: Task 5
+- Final review of the branch, finding 1
+
+## [2026-12-25 22:45] Commit Summary
+
 **Change Type:** Fix
 **Scope:** dependency updates
 

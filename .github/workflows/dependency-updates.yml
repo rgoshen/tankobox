@@ -5,6 +5,10 @@
 # the pull request can't change them. Its code is never checked out or run. The job that holds the
 # GitHub App's key only calls gh. The App's token is used, as what the built-in one merges or
 # retitles starts no workflow.
+#
+# GitHub blocks pull_request_target in public repositories unless an Actions policy of the
+# repository allows it. Ours allows it for this file alone, by its path: see CONTRIBUTING.md,
+# "Let updates merge by themselves". Renaming this file means changing the policy.
 name: Dependency updates
 
 on:
