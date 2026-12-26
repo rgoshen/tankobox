@@ -1,5 +1,19 @@
 # Summary
 
+## [2026-12-25 21:04] Commit Summary
+
+**Change Type:** Docs
+**Scope:** dependency updates
+
+**Summary:**
+The design is approved, with two rules of Rick's: no version is proposed before it is 7 days old, and a person always merges a major one.
+
+**Rationale:**
+Security fixes stay the exception to the 7 days, as Rick chose earlier. A major one still waits for a person.
+
+**References:**
+- docs/superpowers/specs/2026-12-25-dependency-updates-design.md
+
 ## [2026-12-25 21:02] Commit Summary
 
 **Change Type:** Docs

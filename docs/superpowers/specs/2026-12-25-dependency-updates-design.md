@@ -1,6 +1,6 @@
 # Automatic dependency updates: design
 
-Status: waiting for Rick's approval. Items marked **(call)** are the author's choices, not Rick's.
+Status: approved by Rick, 2026-12-25. Items marked **(call)** are the author's choices, not Rick's.
 
 ## Why
 
@@ -14,8 +14,8 @@ Nothing raises Tankobox's dependencies or base images today. Rick wants minor an
 
 ## What happens
 
-1. **Dependabot opens pull requests to `develop`**, weekly, for Python, the web app, the Dockerfile and GitHub Actions. Minor and patch updates are grouped, and a major one comes alone **(call)**. A version must be a week old, as `web/pnpm-workspace.yaml` already asks. Security fixes come at once.
-2. **Minor and patch updates merge** when all nine CI checks and the two pull request checks pass. A failing one stays open. So does a major one, and one that Dependabot can't rate, except a new digest of the same image tag, which counts as a patch **(call)**.
+1. **Dependabot opens pull requests to `develop`**, weekly, for Python, the web app, the Dockerfile and GitHub Actions. Minor and patch updates are grouped, and a major one comes alone **(call)**. No patch, minor or major version is proposed until it is 7 days old (Rick, 2026-12-25), as `web/pnpm-workspace.yaml` already asks. Only security fixes come sooner: Dependabot does not hold them back, and Rick chose the default branch so that they arrive without the wait.
+2. **Minor and patch updates merge** when all nine CI checks and the two pull request checks pass. A failing one stays open. A major one is always reviewed and merged by a person, a security fix included (Rick, 2026-12-25). So is one that Dependabot can't rate, except a new digest of the same image tag, which counts as a patch **(call)**.
 3. **Once a day, a workflow looks at what was merged** since the last release:
 
    | Merged since the last release | What it does |
