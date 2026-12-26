@@ -1,5 +1,23 @@
 # Summary
 
+## [2026-12-25 22:08] Commit Summary
+
+**Change Type:** Fix
+**Scope:** dependency updates
+
+**Summary:**
+The rules for pull requests, direct commits and migrations now also apply to what `main` has and `develop` has not.
+
+**Rationale:**
+The next release publishes that too. The "bring develop to main" merges there are `chore:`, so they count for nothing.
+
+**Bug Fix Context:**
+A hotfix merged without a new version is published by no run of "Publish release". With `develop` not moved to it, only what `develop` had since the last release was looked at, so the hotfix went out with the next automatic release.
+
+**References:**
+- docs/superpowers/plans/2026-12-25-dependency-updates.md: Task 3
+- TODO.md: Dependency updates that merge by themselves
+
 ## [2026-12-25 22:06] Commit Summary
 
 **Change Type:** Fix

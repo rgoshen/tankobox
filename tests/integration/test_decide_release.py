@@ -242,6 +242,72 @@ def test_an_update_that_main_has_but_no_release_is_still_released(repo: Path) ->
     assert decide(repo) == "release"
 
 
+def into_main(repo: Path, title: str, adds: str = "") -> None:
+    """Merges an urgent fix into main, which develop does not have."""
+    git(repo, "switch", "-q", "-c", "main", "origin/main")
+    if adds:
+        (repo / adds).parent.mkdir(parents=True, exist_ok=True)
+        (repo / adds).write_text("new\n")
+        git(repo, "add", adds)
+    # What is staged goes into the pull request's first commit.
+    git(repo, "switch", "-q", "-c", "hotfix/0.1.1")
+    git(repo, "commit", "-q", "--allow-empty", "-m", "wip")
+    git(repo, "switch", "-q", "main")
+    message = f"Merge pull request #40 from rgoshen/hotfix/0.1.1\n\n{title}"
+    git(repo, "merge", "-q", "--no-ff", "hotfix/0.1.1", "-m", message)
+    bring_to_main(repo)
+    git(repo, "switch", "-q", "develop")
+
+
+@pytest.mark.parametrize(("titles", "answer"), [([UPDATE], "wait"), ([TOOL], "nothing")])
+@pytest.mark.parametrize(
+    ("title", "adds"),
+    [
+        ("fix: stop the crash", ""),
+        ("Stop the crash", ""),
+        ("chore: tidy the tables", "migrations/versions/0013_more.py"),
+    ],
+    ids=["a fix", "an unknown title", "a migration"],
+)
+def test_a_persons_work_that_only_main_has_is_not_published_unasked(
+    repo: Path, title: str, adds: str, titles: list[str], answer: str
+) -> None:
+    """A hotfix with no new version is published by whatever release comes next."""
+    into_main(repo, title, adds)
+    for number, update_title in enumerate(titles, 10):
+        update(repo, number, update_title)
+
+    assert decide(repo) == answer
+
+
+@pytest.mark.parametrize(("titles", "answer"), [([UPDATE], "wait"), ([TOOL], "nothing")])
+def test_a_commit_pushed_to_main_is_a_persons(repo: Path, titles: list[str], answer: str) -> None:
+    git(repo, "switch", "-q", "-c", "main", "origin/main")
+    git(repo, "commit", "-q", "--allow-empty", "-m", "fix: pushed straight to main")
+    bring_to_main(repo)
+    git(repo, "switch", "-q", "develop")
+    for number, title in enumerate(titles, 10):
+        update(repo, number, title)
+
+    assert decide(repo) == answer
+
+
+def test_bringing_main_level_is_nothing_of_a_persons(repo: Path) -> None:
+    """Its merge is only in main, as develop had moved on and was not moved to it."""
+    update(repo, 10, TOOL)
+    git(repo, "branch", "release/0.1.0")
+    git(repo, "switch", "-q", "-c", "main", "origin/main")
+    message = "Merge pull request #11 from rgoshen/release/0.1.0\n\nchore: bring develop to main"
+    git(repo, "merge", "-q", "--no-ff", "release/0.1.0", "-m", message)
+    bring_to_main(repo)
+    git(repo, "switch", "-q", "develop")
+
+    update(repo, 12, TOOL)
+    assert decide(repo) == "level"
+    update(repo, 13)
+    assert decide(repo) == "release"
+
+
 def test_after_main_was_brought_level_only_newer_work_counts(repo: Path) -> None:
     update(repo, 10, TOOL)
     git(repo, "branch", "release/0.1.0")

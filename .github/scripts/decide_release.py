@@ -1,4 +1,5 @@
-"""Says what develop needs, from what was merged into it since the last release.
+"""Says what develop needs, from what was merged into it since the last release, and from what only
+main has, as the next release publishes that too.
 
     uv run python .github/scripts/decide_release.py [--closed ISO_TIME]
 
@@ -119,8 +120,19 @@ def adds_migration(since: str) -> bool:
     return bool(run(*command, "--", "migrations/versions"))
 
 
+def persons_work(base: str, tip: str) -> bool:
+    """Whether `tip` has, and `base` has not, anything a person must read before it is published."""
+    since = f"{base}..{tip}"
+    return (
+        any(pull.own for pull in pulls(since))
+        or pushed_directly(since)
+        # Three dots: what `tip` has added, and not what only `base` has removed.
+        or adds_migration(f"{base}...{tip}")
+    )
+
+
 def decide(closed: datetime.datetime | None) -> str:
-    since = f"{last_release()}..HEAD"
+    last = last_release()
     # A release that is in main and has no tag was never published. Another merge into main would
     # publish it, and develop does not have it yet, so the checks above can't see it.
     project = tomllib.loads(run("git", "show", "origin/main:pyproject.toml"))
@@ -128,9 +140,9 @@ def decide(closed: datetime.datetime | None) -> str:
     if not run("git", "tag", "--list", f"v{main_version}"):
         sys.exit(f"{main_version} is not published yet: see CONTRIBUTING.md, 'If publishing fails'")
 
-    merged = pulls(since)
-    noticed = [pull for pull in merged if pull.update and pull.noticed]
-    own = any(pull.own for pull in merged) or pushed_directly(since) or adds_migration(since)
+    noticed = [pull for pull in pulls(f"{last}..HEAD") if pull.update and pull.noticed]
+    # A hotfix that raised no version is only in main until develop is moved to it.
+    own = persons_work(last, "HEAD") or persons_work("HEAD", "origin/main")
     if noticed:
         answer, updates = "wait" if own else "release", noticed
     elif own:
