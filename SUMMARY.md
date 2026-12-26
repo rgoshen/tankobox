@@ -1,5 +1,20 @@
 # Summary
 
+## [2026-12-25 21:44] Commit Summary
+
+**Change Type:** Feature
+**Scope:** dependency updates
+
+**Summary:**
+`decide_release.py` says what `develop` needs: `release`, `wait`, `level` or `nothing`, from the merge commits since the last release.
+
+**Rationale:**
+It can lead to a release that nobody looks at, so what it does not know is left to a person: a title that is not a Conventional Commit, a commit on develop's own line that no pull request made, a fork's `dependabot/` branch and a new migration. A breaking change waits even in an update, as the design says. It also stops while `main`'s version has no tag, as any merge into `main` would then publish it.
+
+**References:**
+- docs/superpowers/plans/2026-12-25-dependency-updates.md: Task 3
+- TODO.md: Dependency updates that merge by themselves
+
 ## [2026-12-25 21:36] Commit Summary
 
 **Change Type:** Refactor

@@ -1,0 +1,283 @@
+"""What develop needs, decided once a day, on a small repository of its own."""
+
+import subprocess
+import sys
+from pathlib import Path
+
+import pytest
+
+from git_repo import git, merge
+
+SCRIPT = Path(__file__).parents[2] / ".github" / "scripts" / "decide_release.py"
+
+UPDATE = "fix(deps): update `fastapi` to 1.0.0"
+TOOL = "build(deps): update `ruff` to 1.0.0"
+OWN = "feat: show more"
+
+
+@pytest.fixture
+def repo(tmp_path: Path) -> Path:
+    """develop and origin/main, both at release 0.1.0."""
+    git(tmp_path, "init", "-q", "-b", "develop")
+    set_version(tmp_path, "0.1.0")
+    git(tmp_path, "tag", "v0.1.0")
+    bring_to_main(tmp_path)
+    return tmp_path
+
+
+def set_version(repo: Path, version: str) -> None:
+    (repo / "pyproject.toml").write_text(f'[project]\nversion = "{version}"\n')
+    git(repo, "add", "pyproject.toml")
+    git(repo, "commit", "-q", "-m", f"chore: release {version}")
+
+
+def bring_to_main(repo: Path) -> None:
+    git(repo, "update-ref", "refs/remotes/origin/main", "HEAD")
+
+
+def update(repo: Path, number: int, title: str = UPDATE) -> None:
+    """Merges one of Dependabot's pull requests."""
+    merge(repo, number, title, branch=f"dependabot/uv/{number}")
+
+
+def add_migration(repo: Path, name: str = "0013_more.py") -> None:
+    migration = repo / "migrations" / "versions" / name
+    migration.parent.mkdir(parents=True, exist_ok=True)
+    migration.write_text("revision = '0013'\n")
+    git(repo, "add", "migrations")
+    # What is staged goes into the pull request's first commit.
+    merge(repo, 30, "chore: tidy the tables")
+
+
+def run(repo: Path, *arguments: str) -> subprocess.CompletedProcess[str]:
+    command = [sys.executable, str(SCRIPT), *arguments]
+    return subprocess.run(command, cwd=repo, capture_output=True, text=True, check=False)
+
+
+def decide(repo: Path, *arguments: str) -> str:
+    result = run(repo, *arguments)
+    assert result.returncode == 0, result.stderr
+    assert result.stdout.count("\n") == 1
+    return result.stdout.strip()
+
+
+@pytest.mark.parametrize(
+    ("updates", "others", "answer"),
+    [
+        # Each row of the table.
+        ([UPDATE], [], "release"),
+        ([UPDATE], [OWN], "wait"),
+        ([], [OWN], "nothing"),
+        ([TOOL], [], "level"),
+        ([], ["docs: say more"], "nothing"),
+        ([], [], "nothing"),
+        ([TOOL], [OWN], "nothing"),
+        ([TOOL, UPDATE], ["docs: say more", "ci: check more"], "release"),
+        # What people would notice.
+        ([UPDATE], ["fix: keep the order"], "wait"),
+        ([UPDATE], ["perf(web): draw faster"], "wait"),
+        ([UPDATE], ["refactor!: move the settings"], "wait"),
+        # An update people must act on waits too.
+        (["fix(deps)!: update `pillow` to 14.0.0"], [], "wait"),
+        (["build(deps)!: update `node` to 26"], [], "wait"),
+        # A title that does not say what it is may be anything.
+        ([UPDATE], ["Show more"], "wait"),
+        ([UPDATE], ["feature: show more"], "wait"),
+        ([TOOL], ['Revert "docs: say more"'], "nothing"),
+        (["Bump fastapi from 1 to 2"], [], "nothing"),
+        ([UPDATE, "Bump fastapi from 1 to 2"], [], "wait"),
+    ],
+)
+def test_what_was_merged_since_the_last_release_decides(
+    repo: Path, updates: list[str], others: list[str], answer: str
+) -> None:
+    for number, title in enumerate(updates, 10):
+        update(repo, number, title)
+    for number, title in enumerate(others, 20):
+        merge(repo, number, title, "feat: named wrongly inside")
+
+    assert decide(repo) == answer
+
+
+@pytest.mark.parametrize(
+    ("titles", "answer"), [([UPDATE], "wait"), ([TOOL], "nothing"), ([], "nothing")]
+)
+def test_a_new_migration_is_a_persons_whatever_its_title(
+    repo: Path, titles: list[str], answer: str
+) -> None:
+    add_migration(repo)
+    for number, title in enumerate(titles, 10):
+        update(repo, number, title)
+
+    assert decide(repo) == answer
+
+
+def test_a_migration_under_a_new_name_is_a_new_one(repo: Path) -> None:
+    add_migration(repo, "0012_old.py")
+    set_version(repo, "0.2.0")
+    git(repo, "tag", "v0.2.0")
+    bring_to_main(repo)
+    git(repo, "mv", "migrations/versions/0012_old.py", "migrations/versions/0013_new.py")
+    merge(repo, 31, "chore: rename")
+    update(repo, 10)
+
+    assert decide(repo) == "wait"
+
+
+@pytest.mark.parametrize(("titles", "answer"), [([UPDATE], "wait"), ([TOOL], "nothing")])
+def test_a_commit_that_no_pull_request_brought_is_a_persons(
+    repo: Path, titles: list[str], answer: str
+) -> None:
+    git(repo, "commit", "-q", "--allow-empty", "-m", "fix: pushed straight to develop")
+    for number, title in enumerate(titles, 10):
+        update(repo, number, title)
+
+    assert decide(repo) == answer
+
+
+def test_a_merge_that_no_pull_request_made_is_a_persons(repo: Path) -> None:
+    git(repo, "switch", "-q", "-c", "other")
+    git(repo, "commit", "-q", "--allow-empty", "-m", "wip")
+    git(repo, "switch", "-q", "develop")
+    git(repo, "merge", "-q", "--no-ff", "other", "-m", "chore: merge it back")
+    update(repo, 10)
+
+    assert decide(repo) == "wait"
+
+
+def test_a_forks_branch_is_not_dependabots(repo: Path) -> None:
+    update(repo, 10)
+    message = f"Merge pull request #10 from someone/dependabot/uv/10\n\n{UPDATE}"
+    git(repo, "commit", "-q", "--amend", "-m", message)
+
+    assert decide(repo) == "nothing"
+
+
+def test_an_update_that_main_already_has_is_not_brought_again(repo: Path) -> None:
+    update(repo, 10, TOOL)
+    bring_to_main(repo)
+
+    assert decide(repo) == "nothing"
+
+
+def test_an_update_that_main_has_but_no_release_is_still_released(repo: Path) -> None:
+    update(repo, 10)
+    bring_to_main(repo)
+
+    assert decide(repo) == "release"
+
+
+def test_after_main_was_brought_level_only_newer_work_counts(repo: Path) -> None:
+    update(repo, 10, TOOL)
+    git(repo, "branch", "release/0.1.0")
+    git(repo, "switch", "-q", "-c", "main", "v0.1.0")
+    message = "Merge pull request #11 from rgoshen/release/0.1.0\n\nchore: bring develop to main"
+    git(repo, "merge", "-q", "--no-ff", "release/0.1.0", "-m", message)
+    bring_to_main(repo)
+    git(repo, "switch", "-q", "develop")
+    git(repo, "merge", "-q", "--ff-only", "main")
+
+    assert decide(repo) == "nothing"
+    update(repo, 12)
+    assert decide(repo) == "release"
+
+
+BEFORE, CLOSED, AFTER, LATER = (f"2026-03-0{day}T12:00:00Z" for day in range(1, 5))
+
+
+def at(monkeypatch: pytest.MonkeyPatch, time: str) -> None:
+    """Dates what is committed from now on."""
+    monkeypatch.setenv("GIT_COMMITTER_DATE", time)
+
+
+@pytest.mark.parametrize(
+    ("title", "others", "answer"),
+    [(UPDATE, [], "release"), (UPDATE, [OWN], "wait"), (TOOL, [], "level")],
+)
+def test_a_closed_release_stays_closed_until_an_update_is_merged(
+    repo: Path, monkeypatch: pytest.MonkeyPatch, title: str, others: list[str], answer: str
+) -> None:
+    at(monkeypatch, BEFORE)
+    update(repo, 10, title)
+    for number, other in enumerate(others, 20):
+        merge(repo, number, other)
+
+    assert decide(repo, f"--closed={CLOSED}") == "nothing"
+    at(monkeypatch, AFTER)
+    update(repo, 11, title)
+    assert decide(repo, f"--closed={CLOSED}") == answer
+    assert decide(repo, f"--closed={LATER}") == "nothing"
+
+
+def test_an_update_nobody_notices_does_not_reopen_a_closed_release(
+    repo: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    at(monkeypatch, BEFORE)
+    update(repo, 10)
+    at(monkeypatch, AFTER)
+    update(repo, 11, TOOL)
+    merge(repo, 12, OWN)
+
+    assert decide(repo, f"--closed={CLOSED}") == "nothing"
+
+
+@pytest.mark.parametrize("closed", ["", "yesterday", "2026-03-02T12:00:00"])
+def test_a_closing_time_that_can_not_be_read_is_an_error(repo: Path, closed: str) -> None:
+    update(repo, 10)
+
+    result = run(repo, f"--closed={closed}")
+
+    assert result.returncode != 0
+    assert result.stdout == ""
+
+
+@pytest.mark.parametrize("title", [UPDATE, TOOL])
+def test_a_release_in_main_that_was_never_published_is_an_error(repo: Path, title: str) -> None:
+    """Anything merged into main then would publish it again, so nothing is decided."""
+    git(repo, "switch", "-q", "-c", "release/0.2.0")
+    set_version(repo, "0.2.0")
+    bring_to_main(repo)
+    git(repo, "switch", "-q", "develop")
+    update(repo, 10, title)
+
+    result = run(repo)
+
+    assert result.returncode == 1
+    assert "0.2.0 is not published" in result.stderr
+    assert result.stdout == ""
+
+
+def test_a_version_in_develop_that_was_never_published_is_an_error(repo: Path) -> None:
+    set_version(repo, "0.2.0")
+    update(repo, 10)
+
+    result = run(repo)
+
+    assert result.returncode == 1
+    assert "0.2.0 is not published" in result.stderr
+    assert result.stdout == ""
+
+
+def test_a_release_that_is_not_in_develop_is_an_error(repo: Path) -> None:
+    git(repo, "switch", "-q", "-c", "hotfix/0.1.1")
+    set_version(repo, "0.1.1")
+    git(repo, "tag", "v0.1.1")
+    bring_to_main(repo)
+    git(repo, "switch", "-q", "develop")
+    update(repo, 10)
+
+    result = run(repo)
+
+    assert result.returncode == 1
+    assert "0.1.1 is not in this branch" in result.stderr
+    assert result.stdout == ""
+
+
+def test_without_main_there_is_no_answer(repo: Path) -> None:
+    update(repo, 10)
+    git(repo, "update-ref", "-d", "refs/remotes/origin/main")
+
+    result = run(repo)
+
+    assert result.returncode != 0
+    assert result.stdout == ""
