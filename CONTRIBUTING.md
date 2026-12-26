@@ -164,9 +164,9 @@ These pull requests stay open. The log of the **Dependency updates** run says wh
 
 To take one that waits, review it as any pull request and read the release notes Dependabot links to, then merge it with **Create a merge commit**. A merged major update titled `fix(deps)` (a package the app ships, or an image) makes the next daily run release a patch if nothing else waits. One titled `build(deps)` (a development tool or an action) is only brought to `main`. To leave it out, close it.
 
-A new `node` or `uv` image changes only the `Dockerfile`, and it does not merge alone, even when it is only a new digest. You can merge it as it is, or raise the version by hand in every file that names it, as below, then close Dependabot's pull request. Adding those files to its branch makes it your own work.
+A new `node` or `uv` image changes only the `Dockerfile`, and it does not merge alone, even when it is only a new digest. Merge it as it is only if it is just a new digest. If it has a new version, don't merge it alone: raise the version by hand in every file that names it, as below, then close Dependabot's pull request. Adding those files to its branch makes it your own work.
 
-To revert a merged update, make a `bugfix/` branch and give the revert a `fix:` title. The title that GitHub's **Revert** button gives is refused by the title check, and a `chore:` title would let the next release go out by itself. A `fix:` title makes the next release wait for you. Then take both lines out of that release's changelog, or close its pull request and prepare the release by hand.
+To revert a merged update, make a `bugfix/` branch and give the revert a `fix:` title. The title that GitHub's **Revert** button gives is refused by the title check, and a `chore:` title would let the next release go out by itself. A `fix:` title makes the next release wait for you. If the update was not released yet, take both lines out of the changelog in that release's pull request. If it was, keep the revert's line and prepare the release by hand.
 
 ### Checks that fail
 
@@ -210,15 +210,15 @@ Every day at 06:41 UTC, **Prepare release** looks at the updates merged to `deve
 - If only `build(deps)` updates were merged, which nobody will notice, and nothing of your own is waiting, it brings `main` to `develop` by a pull request that merges by itself. No version is raised and nothing is published.
 - Otherwise it does nothing. Your own work without a `fix(deps)` update is not released by the daily run: prepare that release by hand.
 
-What is waiting for you: a `feat:`, `fix:` or `perf:` pull request that you made, or a breaking change (`!`) that you made; a pull request from a `dependabot/` branch that someone changed; a title that does not say what it is; a new database migration; a commit that no pull request made; a fix that is in `main` but not in `develop`.
+What is waiting for you: a `feat:`, `fix:` or `perf:` pull request that you made, or any breaking change (`!`), an update's included; a pull request from a `dependabot/` branch that someone changed; a title that does not say what it is; a new database migration; a commit that no pull request made; a fix that is in `main` but not in `develop`.
 
-While a release pull request is open, the daily run does nothing. It fails only when one that should merge by itself is more than six hours old: see [If the daily run fails](#if-the-daily-run-fails).
+While a release pull request is open, the daily run does nothing, unless one that should merge by itself is not set to, or is more than six hours old. Then it fails, as it does for the other cases listed in [If the daily run fails](#if-the-daily-run-fails).
 
 The release check does not look at the known security faults that `TODO.md` lists under "Check again before a release". The image scan in **Publish release** still runs.
 
-To stop a release that merges by itself, close its pull request and delete its branch. It is prepared again only when another update is merged that would give the same answer: a `fix(deps)` one for a release, any `build(deps)` one for bringing `main` level, and nothing while your own work waits. If the daily run got stuck on a release, close it, fix the cause, and run **Prepare release** by hand.
+To stop a release that merges by itself, close its pull request and delete its branch, because a run by hand fails while the branch exists. After a closed release, only a new `fix(deps)` update opens another, which waits for you if your own work is waiting. After a closed level pull request, any new update does: a `build(deps)` one brings `main` level if nothing of yours waits, and a `fix(deps)` one opens a release. If the daily run got stuck on a release, close it and fix the cause; the next release then comes as described here.
 
-By hand, **Prepare release** always opens a release that waits for you. It needs the App and the `automation` environment too:
+By hand, **Prepare release** always opens a release that waits for you, and it needs the App and the `automation` environment too. It stops with "Nothing to release" when nothing that people would notice was merged since the last release, unless you give a version. Running it by hand works only for a release, never to bring `main` level:
 
 1. On GitHub, open **Actions**, **Prepare release**, and press **Run workflow**. Leave the version empty, or give one to choose it yourself, as for 1.0.0. From a terminal:
 
@@ -242,7 +242,7 @@ By hand, **Prepare release** always opens a release that waits for you. It needs
 
 The daily run fails, with the reason in its log, in these cases:
 
-- **`release/X.Y.Z` has no open pull request to `main`.** Delete the branch, or open a pull request to `main` from it. This is also what a failed **open the pull request** job leaves behind. Check that the App is installed, that its key is the secret `AUTOMATION_PRIVATE_KEY`, and that the `automation` environment has the variable `AUTOMATION_CLIENT_ID`, then delete the branch and run **Prepare release** by hand.
+- **`release/X.Y.Z` has no open pull request to `main`.** Delete the branch, or open a pull request to `main` from it. This is also what a failed **open the pull request** job leaves behind. Check that the App is installed, that its key is the secret `AUTOMATION_PRIVATE_KEY`, and that the `automation` environment has the variable `AUTOMATION_CLIENT_ID`. Then delete the branch: the next daily run prepares the release again.
 - **The pull request of `release/X.Y.Z` is not set to merge by itself.** Press **Enable auto-merge** on it, or close it and delete its branch.
 - **The pull request has not merged in six hours.** It should merge by itself. Look at it for a failed check or a conflict. If it can't merge, close it and delete its branch.
 - **`X.Y.Z` is not published yet.** `main` has that version but no tag: see [If publishing fails](#if-publishing-fails).

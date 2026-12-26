@@ -1,6 +1,19 @@
 # Summary
 
-## [2026-12-25 22:25] Commit Summary
+## [2026-12-25 22:27] Commit Summary
+
+**Change Type:** Docs
+**Scope:** dependency updates
+
+**Summary:**
+`CONTRIBUTING.md` now says what the daily run does after a closed release or level pull request, how a reverted update is put into a release, which failures recover by deleting the branch, and that "Prepare release" run by hand stops with "Nothing to release" for a level.
+
+**Rationale:**
+Each sentence was checked against `decide_release.py` and `prepare_release.py`. Preparing by hand is not an alternative to removing a changelog line, as both build the changelog from the same titles.
+
+**References:**
+- docs/superpowers/plans/2026-12-25-dependency-updates.md: Task 4
+- TODO.md: Dependency updates that merge by themselves
 
 **Change Type:** Docs
 **Scope:** dependency updates
