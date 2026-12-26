@@ -65,19 +65,24 @@ jobs:
             echo "answer=wait" >> "$GITHUB_OUTPUT"
             exit 0
           fi
-          # A release branch with an open pull request waits for its checks or for a person. One
-          # that nothing will merge would end every later run without a word, so it fails them.
+          # A release branch with an open pull request waits for a person, or for its checks. One
+          # that should merge by itself and has not, or that nothing will merge, would end every
+          # later run without a word, so it fails them.
           for ref in $branches; do
             branch=${ref#refs/heads/}
-            state=$(gh pr list --head "$branch" --base main --state open --json isCrossRepository,body,autoMergeRequest --jq 'map(select(.isCrossRepository | not)) | if length == 0 then "missing" elif any(.autoMergeRequest == null and (.body | startswith("This merges by itself"))) then "unset" else "open" end')
+            state=$(gh pr list --head "$branch" --base main --state open --json isCrossRepository,body,autoMergeRequest,createdAt,url --jq 'map(select(.isCrossRepository | not)) | if length == 0 then "missing" else .[0] | if (.body | startswith("This merges by itself") | not) then "open" elif .autoMergeRequest == null then "unset \(.url)" elif now - (.createdAt | fromdateiso8601) > 6 * 3600 then "late \(.url)" else "open" end end')
             case "$state" in
               open) ;;
               missing)
                 echo "::error::$branch has no open pull request to main. Delete the branch, or open one for it."
                 exit 1
                 ;;
+              unset\ *)
+                echo "::error::$branch is not set to merge by itself: ${state#* } - press **Enable auto-merge** there, or close it and delete the branch."
+                exit 1
+                ;;
               *)
-                echo "::error::$branch is not set to merge by itself. Press **Enable auto-merge** on its pull request, or close it and delete the branch."
+                echo "::error::${state#* } has not merged in 6 hours. Look there for a failed check or a conflict. If it can't merge, close it and delete $branch."
                 exit 1
                 ;;
             esac

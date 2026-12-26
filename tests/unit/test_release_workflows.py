@@ -6,6 +6,7 @@ import json
 import os
 import re
 import subprocess
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import Any
 
@@ -44,8 +45,20 @@ def work(tmp_path: Path) -> Path:
     return folder
 
 
+URL = "https://github.com/rgoshen/tankobox/pull/7"
+MERGES_ITSELF = "This merges by itself once its checks pass."
+AUTO_MERGE = {"mergeMethod": "MERGE"}
+
+
+def hours_ago(hours: int) -> str:
+    """A time as GitHub writes it."""
+    return (datetime.now(UTC) - timedelta(hours=hours)).strftime("%Y-%m-%dT%H:%M:%SZ")
+
+
 def pull(**fields: Any) -> dict[str, Any]:
     return {
+        "url": URL,
+        "createdAt": hours_ago(0),
         "headRefName": "release/0.2.0",
         "isCrossRepository": False,
         "mergedAt": None,
@@ -152,9 +165,11 @@ def test_by_hand_a_release_branch_is_an_error(tmp_path: Path, work: Path) -> Non
 @pytest.mark.parametrize(
     "waiting",
     [
-        pull(),
-        pull(body="This merges by itself once its checks pass.", autoMergeRequest={"a": "b"}),
+        # One that waits for a person, however long.
+        pull(createdAt=hours_ago(1000)),
+        pull(body=MERGES_ITSELF, autoMergeRequest=AUTO_MERGE, createdAt=hours_ago(5)),
     ],
+    ids=["waits for a person", "has time to merge"],
 )
 def test_a_release_that_is_being_prepared_ends_the_run_quietly(
     tmp_path: Path, work: Path, waiting: dict[str, Any]
@@ -185,13 +200,28 @@ def test_a_release_that_was_not_set_to_merge_by_itself_fails_each_run(
     tmp_path: Path, work: Path
 ) -> None:
     push_release_branch(work)
-    stuck = pull(body="This merges by itself once its checks pass.")
+    stuck = pull(body=MERGES_ITSELF, createdAt=hours_ago(30))
 
     result, _, output = decide_step(tmp_path, work, opened=[stuck])
 
     assert result.returncode == 1
-    assert "::error::release/0.2.0 is not set to merge by itself" in result.stdout
+    assert f"::error::release/0.2.0 is not set to merge by itself: {URL}" in result.stdout
     assert output == {}
+
+
+def test_a_release_that_should_have_merged_by_now_fails_each_run(
+    tmp_path: Path, work: Path
+) -> None:
+    """As after a failed check or a conflict, which would otherwise hold up every later release."""
+    push_release_branch(work)
+    held = pull(body=MERGES_ITSELF, autoMergeRequest=AUTO_MERGE, createdAt=hours_ago(7))
+
+    result, calls, output = decide_step(tmp_path, work, opened=[held])
+
+    assert result.returncode == 1
+    assert f"::error::{URL} has not merged in 6 hours" in result.stdout
+    assert output == {}
+    assert decisions(calls) == []
 
 
 def test_not_reaching_the_branches_fails(tmp_path: Path, work: Path) -> None:
@@ -323,7 +353,6 @@ def test_nothing_is_pushed_when_there_is_no_release_to_push(
     assert output == {}
 
 
-URL = "https://github.com/rgoshen/tankobox/pull/7"
 BODY = "This $(merges) `by itself`.\n\n- One."
 CREATE = "pr create --base main --head release/0.2.0 --title chore: release 0.2.0 --body-file"
 

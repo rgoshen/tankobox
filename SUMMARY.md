@@ -1,5 +1,23 @@
 # Summary
 
+## [2026-12-25 22:09] Commit Summary
+
+**Change Type:** Fix
+**Scope:** release automation
+
+**Summary:**
+A scheduled run of "Prepare release" now fails, with a link, when the open pull request should merge by itself and is more than 6 hours old.
+
+**Rationale:**
+A failed run is what tells someone. Its checks take well under 6 hours, and a release opened by one daily run is a day old at the next. One that waits for a person may wait as long as it likes.
+
+**Bug Fix Context:**
+A failed check or a conflict left an automatic release or level pull request open, and every later run ended green with "A release is already being prepared", so nothing more was released.
+
+**References:**
+- docs/superpowers/plans/2026-12-25-dependency-updates.md: Task 3
+- TODO.md: Dependency updates that merge by themselves
+
 ## [2026-12-25 22:08] Commit Summary
 
 **Change Type:** Fix
