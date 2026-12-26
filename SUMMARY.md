@@ -1,5 +1,19 @@
 # Summary
 
+## [2026-12-25 22:47] Commit Summary
+
+**Change Type:** Test
+**Scope:** dependency updates
+
+**Summary:**
+Tests for what `dependency-updates.yml` runs on, whose pull requests it rates, what it checks out and keeps, and the three permissions of the App's token.
+
+**Rationale:**
+Each line was changed or removed in turn and a test failed, then the file was put back. No test failed for them before. The whole of each `with` is compared, so that an added permission or input fails too.
+
+**References:**
+- Final review of the branch, finding 4
+
 ## [2026-12-25 22:46] Commit Summary
 
 **Change Type:** Fix

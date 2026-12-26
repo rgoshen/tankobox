@@ -444,6 +444,61 @@ def test_a_rating_that_hangs_fails_before_its_job_is_cancelled() -> None:
     assert sum(int(found[0]) for found in limits) < int(limit[1])
 
 
+def without_comments(text: str) -> str:
+    return "".join(
+        line for line in text.splitlines(keepends=True) if not line.lstrip().startswith("#")
+    )
+
+
+def given(job: str) -> list[str]:
+    """What the one action of a job that is given anything is given."""
+    (block,) = re.findall(r"^ {8}with:\n((?: {10}.*\n)+)", without_comments(job), re.MULTILINE)
+    return [line.strip() for line in block.splitlines()]
+
+
+def test_it_rates_each_new_state_of_a_pull_request_to_develop_and_runs_on_nothing_else() -> None:
+    """Without "synchronize", a commit added by a person would leave auto-merge on."""
+    text = (WORKFLOWS / "dependency-updates.yml").read_text(encoding="utf-8")
+
+    assert (
+        "\non:\n"
+        "  pull_request_target:\n"
+        "    types: [opened, reopened, synchronize]\n"
+        "    branches: [develop]\n"
+        "\npermissions:\n"
+    ) in without_comments(text)
+
+
+def test_only_dependabots_own_branches_of_this_repository_are_rated() -> None:
+    assert (
+        "\n    if: >-\n"
+        "      github.event.pull_request.user.login == 'dependabot[bot]' &&\n"
+        "      github.event.pull_request.head.repo.full_name == github.repository\n"
+    ) in jobs("dependency-updates.yml")["rate"]
+
+
+def test_the_rating_checks_out_the_default_branch_and_keeps_no_sign_in() -> None:
+    """Never the pull request's code: its script would run with this workflow's trust."""
+    rate = jobs("dependency-updates.yml")["rate"]
+
+    assert actions(rate) == ["actions/checkout"]
+    assert given(rate) == [
+        "ref: ${{ github.event.repository.default_branch }}",
+        "persist-credentials: false",
+    ]
+
+
+def test_the_apps_token_may_do_only_what_merging_takes() -> None:
+    """Without these lines it would have everything that the App has."""
+    assert given(jobs("dependency-updates.yml")["merge"]) == [
+        "client-id: ${{ vars.AUTOMATION_CLIENT_ID }}",
+        "private-key: ${{ secrets.AUTOMATION_PRIVATE_KEY }}",
+        "permission-contents: write",
+        "permission-pull-requests: write",
+        "permission-workflows: write",
+    ]
+
+
 def merging_step(
     tmp_path: Path, job: str, name: str, gh: str, **environment: str
 ) -> tuple[subprocess.CompletedProcess[str], list[str]]:
