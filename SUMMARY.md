@@ -6,6 +6,20 @@
 **Scope:** releases
 
 **Summary:**
+"Publish release" moves `develop` to the release in a job of its own, and opens the pull request only if that can't be done. `CONTRIBUTING.md` says how to set up the key.
+
+**Rationale:**
+The key is in an environment that only runs on `main` can use, and in a job apart from the one that makes the release. Two rulesets for `develop` let the key add commits but not rewrite or delete the branch. Without the key, releases work as before.
+
+**References:**
+- TODO.md: develop is ahead of main after every release
+
+## [2026-12-25 19:37] Commit Summary
+
+**Change Type:** Fix
+**Scope:** releases
+
+**Summary:**
 A script moves `develop` to a published release when `develop` has nothing newer. It says so when it can't, so that a pull request can be opened instead.
 
 **Rationale:**
