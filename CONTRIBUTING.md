@@ -252,7 +252,11 @@ Running **Prepare release** by hand also fails while a `release/` branch exists:
 
 ### Let a release move develop
 
-`develop` takes only pull requests, so the workflow needs a key that may push to it. Without the key, every release opens the pull request instead. To set it up, once:
+`develop` takes only pull requests, so the workflow needs a key that may push to it. Without the key, every release opens the pull request instead.
+
+The same key pushes the release's tag and the `bugfix/merge-X.Y.Z` branch. GitHub does not let the built-in token make a tag, a branch or a release for a commit whose workflows differ from those on `develop`, the default branch, as when a workflow change is merged there while a release is being published. Without the key, they are pushed with the built-in token, which works only while the workflows are the same.
+
+To set it up, once:
 
 1. Outside the repository, make a key pair with no passphrase: `ssh-keygen -t ed25519 -N "" -C "tankobox: move develop" -f develop-key`.
 2. In **Settings**, **Deploy keys**, add `develop-key.pub` with **Allow write access**.
@@ -266,7 +270,7 @@ Every deploy key with write access gets past the second ruleset, so don't add an
 
 - **Something that passes, such as a lost connection:** run only the failed jobs again (**Re-run failed jobs**). Don't run all of them again: that builds a different image, and the workflow refuses to replace a version that is already published.
 - **A fault that the tests or the scan found:** nothing was published, so the version is still free. Fix it on `hotfix/X.Y.Z` with the **same** version, from `main`, without running the script, and add a line to that version in `CHANGELOG.md`. Merging it to `main` publishes it.
-- **Only the "release" job, after `main` has moved on:** GitHub may refuse to let the workflow make the tag. Make the release by hand, with `gh release create vX.Y.Z --target` and the commit that was published.
+- **Only the "release" job:** the image is published, and the tag or the release on GitHub is missing. Read the job's log, fix the cause and run the failed jobs again, not all of them: once the tag is there, a run of all of them leaves the release out. A tag that GitHub refused because of the workflows means that the deploy key of [Let a release move develop](#let-a-release-move-develop) is not set up. If the job still can't, make the release by hand, with `gh release create vX.Y.Z --target` and the commit that was published, and its part of `CHANGELOG.md` as the notes. Your sign-in needs the `workflow` scope for that if the workflows have changed since (`gh auth refresh -s workflow`).
 
 Never move a tag.
 

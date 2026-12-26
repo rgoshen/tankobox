@@ -35,7 +35,7 @@ Whether a release is needed is read from titles, as now: Dependabot names runtim
 - **A workflow for Dependabot's pull requests**, new. It runs from `develop`, never checks out or runs the pull request's code, and confirms that Dependabot wrote and signed the commits. It puts package names such as `@types/node` in backticks, as they fail the title check and would notify strangers from the release notes. Then it turns on auto-merge.
 - **A daily workflow**, new, for step 3. It uses `prepare_release.py`. What to do is decided by a script with tests.
 - **`check-branch-name.sh`** allows `dependabot/...` into `develop`, never into `main`.
-- **`publish.yml`** also moves `develop` to `main` when nothing was published, so that neither branch is shown as ahead.
+- **`publish.yml`** also moves `develop` to `main` when nothing was published, so that neither branch is shown as ahead. It pushes the tag and the merge branch with the deploy key, as the built-in token may not make a ref where the workflows differ from the default branch's.
 - **`CONTRIBUTING.md`, `CLAUDE.md`, `AGENTS.md`** and the note in `TODO.md` that says there is no Dependabot.
 
 ## Settings on GitHub

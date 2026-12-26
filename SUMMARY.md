@@ -2,6 +2,21 @@
 
 ## [2026-12-25 22:45] Commit Summary
 
+**Change Type:** Docs
+**Scope:** release automation
+
+**Summary:**
+`CONTRIBUTING.md` says that the deploy key also pushes the tag and the merge branch, and how to finish a release whose "release" job failed. `CLAUDE.md`, `AGENTS.md` and the design name the tag push. The plan says to watch the first one.
+
+**Rationale:**
+"`main` has moved on" is no longer why the tag would be refused. No documentation says that a deploy key is exempt from GitHub's workflow rule, so the first real tag is checked and not assumed.
+
+**References:**
+- docs/superpowers/plans/2026-12-25-dependency-updates.md: Task 5
+- Final review of the branch, finding 2
+
+## [2026-12-25 22:45] Commit Summary
+
 **Change Type:** Fix
 **Scope:** release automation
 
