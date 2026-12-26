@@ -1,5 +1,23 @@
 # Summary
 
+## [2026-12-26 10:40] Commit Summary
+
+**Change Type:** Fix
+**Scope:** releases
+
+**Summary:**
+The job that may push runs nothing that updates itself unread. `decide_release.py` runs on the runner's own Python before anything is installed, and preparing a release installs only `git-cliff`, from a `release` group that `dev` includes. Tests hold the scripts to 3.12 syntax and the order of the steps.
+
+**Rationale:**
+No locked version changed. On a copy, `uv sync --locked --only-group release` installed one package, both uses of `uv version` installed nothing more, and `prepare_release.py` worked.
+
+**Bug Fix Context:**
+The job started Python with every development package, whose minor updates merge unread and could run code as it started.
+
+**References:**
+- Pull request 165, review comments
+- docs/superpowers/specs/2026-12-25-dependency-updates-design.md
+
 ## [2026-12-26 10:38] Commit Summary
 
 **Change Type:** Fix

@@ -1,7 +1,7 @@
 """Says what develop needs, from what was merged into it since the last release, and from what only
 main has, as the next release publishes that too.
 
-    uv run python .github/scripts/decide_release.py [--closed-head SHA]
+    python3 .github/scripts/decide_release.py [--closed-head SHA]
 
 It runs on develop, with origin/main and all tags, and prints one word:
 
@@ -13,7 +13,9 @@ It runs on develop, with origin/main and all tags, and prints one word:
 --closed-head is the last commit of the release's pull request that a person last closed without
 merging it. The answer is then "nothing", unless an update that would give it was not in that one.
 
-What it can't work out is an error, and anything it does not know is left to a person.
+What it can't work out is an error, and anything it does not know is left to a person. The workflow
+runs it on the runner's own Python 3.12, before it installs anything, so it uses the standard library
+only.
 """
 
 import argparse

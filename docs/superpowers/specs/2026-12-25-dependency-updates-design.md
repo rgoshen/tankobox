@@ -34,7 +34,7 @@ Whether a release is needed is read from titles, as now: Dependabot names runtim
 
 - **`.github/dependabot.yml`**, new.
 - **A workflow for Dependabot's pull requests**, new. It runs from `develop`, never checks out or runs the pull request's code, and confirms that Dependabot wrote and signed the commits. It asks GitHub what the dependencies are at the two ends of the pull request (the dependency review API, which needs only to read the contents), and leaves it for a person for the lock files as step 2 says, or if it lists no change of a lock file that changed. It puts package names such as `@types/node` in backticks, as they fail the title check and would notify strangers from the release notes. Then it turns on auto-merge.
-- **A daily workflow**, new, for step 3. It uses `prepare_release.py`. What to do is decided by a script with tests.
+- **A daily workflow**, new, for step 3. It uses `prepare_release.py`. What to do is decided by a script with tests. Its job may push and says what is merged, so it runs nothing that updates itself unread: the script runs on the runner's own Python before anything is installed, and only `git-cliff`, from a dependency group of its own, is installed to prepare a release.
 - **`check-branch-name.sh`** allows `dependabot/...` into `develop`, never into `main`.
 - **`publish.yml`** also moves `develop` to `main` when nothing was published, so that neither branch is shown as ahead.
 - **`CONTRIBUTING.md`, `CLAUDE.md`, `AGENTS.md`** and the note in `TODO.md` that says there is no Dependabot.

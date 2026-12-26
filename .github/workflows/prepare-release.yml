@@ -47,11 +47,9 @@ jobs:
           ref: develop
           # All of it, with the tags, to see what was merged since the last release.
           fetch-depth: 0
-      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
-        with:
-          version: "0.14.0"
-          python-version: "3.14"
-      - run: uv sync --locked
+      # This job may push, and it says what is opened and merged, so nothing that updates itself
+      # unread runs in it. The decision uses the standard library only, on the runner's own Python,
+      # before anything is installed.
       - name: Decide what develop needs
         id: decide
         run: |
@@ -107,11 +105,17 @@ jobs:
             git fetch -q origin "refs/pull/$closed/head"
             head=$(git rev-parse FETCH_HEAD)
           fi
-          answer=$(uv run python .github/scripts/decide_release.py ${head:+"--closed-head=$head"})
+          answer=$(python3 .github/scripts/decide_release.py ${head:+"--closed-head=$head"})
           echo "answer=$answer" >> "$GITHUB_OUTPUT"
         env:
           EVENT: ${{ github.event_name }}
           GH_TOKEN: ${{ github.token }}
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          version: "0.14.0"
+          python-version: "3.14"
+      # git-cliff, which works out the version and the changelog, and no other package.
+      - run: uv sync --locked --only-group release
       # The built-in token may not bring changed workflows. The branch has those of develop, the
       # default branch, and no others.
       - name: Push the branch and describe its pull request
@@ -126,7 +130,7 @@ jobs:
               title="chore: bring develop to main"
               ;;
             release | wait)
-              version=$(uv run python .github/scripts/prepare_release.py ${VERSION:+"$VERSION"})
+              version=$(uv run --no-sync python .github/scripts/prepare_release.py ${VERSION:+"$VERSION"})
               title="chore: release $version"
               git commit -q -am "$title"
               ;;

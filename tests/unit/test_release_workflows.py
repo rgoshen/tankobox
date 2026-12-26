@@ -2,10 +2,12 @@
 looking, run as GitHub would with stand-ins for its programs: see CONTRIBUTING.md, "Make a
 release"."""
 
+import ast
 import json
 import os
 import re
 import subprocess
+import tomllib
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import Any
@@ -13,7 +15,7 @@ from typing import Any
 import pytest
 
 from git_repo import git
-from workflows import WORKFLOWS, actions, jobs, step
+from workflows import ROOT, WORKFLOWS, actions, jobs, script, step
 
 PREPARE = "prepare-release.yml"
 DECIDE = "Decide what develop needs"
@@ -100,7 +102,7 @@ def decide_step(
         PREPARE,
         "prepare",
         DECIDE,
-        {"gh": PULL_REQUESTS, "uv": "echo level"},
+        {"gh": PULL_REQUESTS, "python3": "echo level", "uv": "exit 1"},
         cwd=work,
         EVENT=event,
         PULLS=str(tmp_path),
@@ -110,10 +112,11 @@ def decide_step(
 
 
 def decisions(calls: list[str]) -> list[str]:
-    return [call for call in calls if call.startswith("uv ")]
+    return [call for call in calls if call.startswith(("python3 ", "uv "))]
 
 
-ASK = "uv run python .github/scripts/decide_release.py"
+# With the runner's own Python: nothing that updates itself unread has run by then.
+ASK = "python3 .github/scripts/decide_release.py"
 
 
 def test_the_schedule_asks_what_develop_needs(tmp_path: Path, work: Path) -> None:
@@ -396,7 +399,7 @@ def test_by_hand_the_chosen_version_is_prepared_and_the_reason_given(
     )
 
     assert result.returncode == 0, result.stderr
-    assert calls == ["uv run python .github/scripts/prepare_release.py 1.0.0"]
+    assert calls == ["uv run --no-sync python .github/scripts/prepare_release.py 1.0.0"]
     assert "It waits for you, as it was prepared by hand." in output["body"]
 
 
@@ -541,3 +544,31 @@ def test_a_pull_request_brings_back_only_what_was_released(
     assert any(call.startswith("pr create --base develop") for call in calls) == opens
     if not opens:
         assert calls == []
+
+
+def test_nothing_that_updates_itself_unread_runs_in_the_job_that_may_push() -> None:
+    """The decision is made before anything is installed, and then only git-cliff is."""
+    prepare = jobs(PREPARE)["prepare"]
+
+    assert prepare.index(f"name: {DECIDE}") < prepare.index("astral-sh/setup-uv@")
+    assert "uv " not in script(PREPARE, "prepare", DECIDE)
+    assert re.findall(r"^ +(?:- )?run: (uv .*)$", prepare, re.MULTILINE) == [
+        "uv sync --locked --only-group release"
+    ]
+    assert re.findall(r"uv run (\S+)", script(PREPARE, "prepare", PUSH)) == ["--no-sync"]
+
+
+def test_a_release_is_prepared_with_git_cliff_alone() -> None:
+    pyproject = tomllib.loads((ROOT / "pyproject.toml").read_text(encoding="utf-8"))
+    groups = pyproject["dependency-groups"]
+
+    assert [requirement.partition("==")[0] for requirement in groups["release"]] == ["git-cliff"]
+    assert {"include-group": "release"} in groups["dev"]
+
+
+@pytest.mark.parametrize(
+    "path", sorted((ROOT / ".github" / "scripts").glob("*.py")), ids=lambda path: path.name
+)
+def test_the_scripts_are_written_for_the_runners_own_python(path: Path) -> None:
+    """ubuntu-24.04 has Python 3.12, and the project's own is newer."""
+    ast.parse(path.read_text(encoding="utf-8"), feature_version=(3, 12))
