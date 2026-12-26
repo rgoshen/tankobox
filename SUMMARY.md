@@ -1,5 +1,55 @@
 # Summary
 
+## [2026-12-26 10:29] Commit Summary
+
+**Change Type:** Fix
+**Scope:** dependency updates
+
+**Summary:**
+An update whose lock file gives a package a major version it did not have waits for a person, a new package included. The rating reads GitHub's comparison of the dependencies at the pull request's two ends, and waits too if that lists nothing for a changed lock file or can't be read. A comparison that fails fails the rating, so auto-merge is turned off.
+
+**Rationale:**
+The commit message names only what Dependabot raised, not what had to move with it. The comparison is one response (no pages seen at 292 entries) and needs `contents: read`, which the job has. More updates will wait, mostly of the web tools.
+
+**Bug Fix Context:**
+A minor update could take an indirect package to a new major version and merge by itself.
+
+**References:**
+- Pull request 164, review comments
+- docs/superpowers/specs/2026-12-25-dependency-updates-design.md
+
+## [2026-12-26 10:29] Commit Summary
+
+**Change Type:** Fix
+**Scope:** dependency updates
+
+**Summary:**
+Updates of `py7zr`, `rarfile`, `git-cliff` and `astral-sh/setup-uv` wait for a person.
+
+**Rationale:**
+The code uses parts of the first two that are not documented, and the other two run where releases are prepared. A pull request of its own would otherwise still merge by itself.
+
+**References:**
+- Pull request 164, review comments
+
+## [2026-12-26 10:25] Commit Summary
+
+**Change Type:** Fix
+**Scope:** dependency updates
+
+**Summary:**
+Review fixes of the Dependabot settings. `py7zr`, `rarfile`, `git-cliff` and `astral-sh/setup-uv` are updated on their own, not in a group. Node stays on its major version, in the image and in `@types/node`. uv takes no Python package less than a week old (`exclude-newer`), with dated exemptions for the five that were locked younger. The plan has a step to remove them, and nothing says any more that security fixes are not held back.
+
+**Rationale:**
+Dependabot's cooldown covers only the package it raises, so an indirect package hours old could get in. No locked version changed. The tests of the settings now require their entries to be there and allow more, as a person adds an `ignore` entry when they revert an update.
+
+**Bug Fix Context:**
+A newer major version offered by Dependabot hid the updates of Node 24. The pinned packages and `git-cliff` were grouped, so their updates could not be read apart.
+
+**References:**
+- Pull request 163, review comments
+- docs/superpowers/specs/2026-12-25-dependency-updates-design.md
+
 ## [2026-12-25 22:09] Commit Summary
 
 **Change Type:** Fix

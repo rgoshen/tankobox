@@ -1,9 +1,11 @@
 """What Dependabot is asked to propose: see the design of 2026-12-25 for dependency updates."""
 
 import re
+import tomllib
 from pathlib import Path
 
-SETTINGS = Path(__file__).parents[2] / ".github" / "dependabot.yml"
+ROOT = Path(__file__).parents[2]
+SETTINGS = ROOT / ".github" / "dependabot.yml"
 
 
 def entries() -> list[str]:
@@ -29,6 +31,24 @@ def section(entry: str, key: str) -> str:
 def groups(entry: str) -> dict[str, str]:
     parts = re.split(r"^ {6}([\w-]+):\n", section(entry, "groups"), flags=re.MULTILINE)
     return dict(zip(parts[1::2], parts[2::2], strict=True))
+
+
+def ignored(entry: str) -> list[str]:
+    """The text of each item of an entry's `ignore`."""
+    return re.split(r"^ {6}- ", section(entry, "ignore"), flags=re.MULTILINE)[1:]
+
+
+def excluded(group: str) -> list[str]:
+    found = re.search(r"^ {8}exclude-patterns:\n((?: {10}- .*\n)+)", group, re.MULTILINE)
+    return re.findall(r'"(.*)"', found[1]) if found else []
+
+
+def major_updates_of(name: str) -> str:
+    return (
+        f"dependency-name: {name}\n"
+        "        update-types:\n"
+        '          - "version-update:semver-major"\n'
+    )
 
 
 def entry_for(ecosystem: str) -> str:
@@ -73,22 +93,45 @@ def test_the_web_apps_tools_are_grouped_apart_from_what_it_ships() -> None:
     assert "        dependency-type: development\n" in web["web-tools"]
 
 
+# The lists below may hold more, as a person adds to them: an `ignore` entry when an update is
+# reverted, for one.
+
+
 def test_the_actions_used_beside_a_key_are_updated_on_their_own() -> None:
     actions = groups(entry_for("github-actions"))["actions"]
 
-    excluded = re.search(r"^ {8}exclude-patterns:\n((?: {10}- .*\n)+)", actions, re.MULTILINE)
-    assert excluded
-    assert re.findall(r'"(.*)"', excluded[1]) == [
+    assert set(excluded(actions)) >= {
         "actions/create-github-app-token",
         "actions/checkout",
-    ]
+        "astral-sh/setup-uv",
+    }
+
+
+def test_the_python_packages_that_a_person_reads_are_updated_on_their_own() -> None:
+    """Two are pinned for their undocumented parts, and one runs where releases are decided."""
+    python = groups(entry_for("uv"))["python"]
+
+    assert set(excluded(python)) >= {"py7zr", "rarfile", "git-cliff"}
 
 
 def test_no_newer_python_is_offered_for_the_image() -> None:
     """Only its new digests: a newer version is named in more places than the Dockerfile."""
-    assert section(entry_for("docker"), "ignore") == (
-        "      - dependency-name: python\n"
+    assert (
+        "dependency-name: python\n"
         "        update-types:\n"
         '          - "version-update:semver-major"\n'
         '          - "version-update:semver-minor"\n'
-    )
+    ) in ignored(entry_for("docker"))
+
+
+def test_node_stays_on_its_major_version() -> None:
+    """A newer major, offered in its place, would hide the updates of the one in use."""
+    assert major_updates_of("node") in ignored(entry_for("docker"))
+    assert major_updates_of('"@types/node"') in ignored(entry_for("npm"))
+
+
+def test_uv_takes_nothing_newer_than_a_week_either() -> None:
+    """Dependabot's cooldown covers only the package it raises, not what comes with it."""
+    pyproject = tomllib.loads((ROOT / "pyproject.toml").read_text(encoding="utf-8"))
+
+    assert pyproject["tool"]["uv"]["exclude-newer"] == "7 days"
