@@ -1,5 +1,23 @@
 # Summary
 
+## [2026-12-26 10:25] Commit Summary
+
+**Change Type:** Fix
+**Scope:** dependency updates
+
+**Summary:**
+Review fixes of the Dependabot settings. `py7zr`, `rarfile`, `git-cliff` and `astral-sh/setup-uv` are updated on their own, not in a group. Node stays on its major version, in the image and in `@types/node`. uv takes no Python package less than a week old (`exclude-newer`), with dated exemptions for the five that were locked younger. The plan has a step to remove them, and nothing says any more that security fixes are not held back.
+
+**Rationale:**
+Dependabot's cooldown covers only the package it raises, so an indirect package hours old could get in. No locked version changed. The tests of the settings now require their entries to be there and allow more, as a person adds an `ignore` entry when they revert an update.
+
+**Bug Fix Context:**
+A newer major version offered by Dependabot hid the updates of Node 24. The pinned packages and `git-cliff` were grouped, so their updates could not be read apart.
+
+**References:**
+- Pull request 163, review comments
+- docs/superpowers/specs/2026-12-25-dependency-updates-design.md
+
 ## [2026-12-25 21:26] Commit Summary
 
 **Change Type:** Fix

@@ -14,7 +14,7 @@ Nothing raises Tankobox's dependencies or base images today. Rick wants minor an
 
 ## What happens
 
-1. **Dependabot opens pull requests to `develop`**, weekly, for Python, the web app, the Dockerfile and GitHub Actions. Minor and patch updates are grouped, and a major one comes alone **(call)**. No patch, minor or major version is proposed until it is 7 days old (Rick, 2026-12-25), as `web/pnpm-workspace.yaml` already asks. Only security fixes come sooner: Dependabot does not hold them back, and Rick chose the default branch so that they arrive without the wait.
+1. **Dependabot opens pull requests to `develop`**, weekly, for Python, the web app, the Dockerfile and GitHub Actions. Minor and patch updates are grouped, and a major one comes alone **(call)**. No patch, minor or major version is proposed until it is 7 days old (Rick, 2026-12-25), as `web/pnpm-workspace.yaml` already asks. uv asks the same in `pyproject.toml` (`exclude-newer`), so that the week covers indirect Python packages too. Dependabot does not hold security fixes back, and Rick chose the default branch so that they arrive without the wait. But a Python or web one less than a week old can't be locked until a person exempts it (see "Limits and risks").
 2. **Minor and patch updates merge** when all nine CI checks and the two pull request checks pass. A failing one stays open. A major one is always reviewed and merged by a person, a security fix included (Rick, 2026-12-25). So is one that Dependabot can't rate, except a new digest of the same image tag, which counts as a patch **(call)**.
 3. **Once a day, a workflow looks at what was merged** since the last release:
 
@@ -58,7 +58,7 @@ What to do when `develop` has unreleased work of Rick's: wait for Rick (chosen, 
 - A bad version that passes every test after a week in public is published with nobody looking. The tests, the image scan and the week are the protection. To stop it all, uninstall the App.
 - An Actions update can change a step that publishes, or one that holds a key. Actions used beside the App's key, or beside the deploy key that moves `develop`, therefore wait for Rick **(call)**.
 - Node, pnpm and uv are each named in several files, and Dependabot would not change them all. Those updates wait for Rick **(call)**. Making each one number is later work. A new Python (3.15) is named in even more places and is not proposed for the image at all, as it would hide the new digests of 3.14 **(call)**.
-- A security fix for a web package that is less than a week old may be refused by pnpm's own rule. It then stays open.
+- A Python or web security fix that is less than a week old can't be locked, by uv's rule or pnpm's, until a person exempts it: `exclude-newer-package = { NAME = false }` in `pyproject.toml`, or the package or its exact version under `minimumReleaseAgeExclude` in `web/pnpm-workspace.yaml`. It does not merge before then.
 - Before 1.0.0, a minor version of a package may break things. Only the tests guard against it.
 
 ## Tests

@@ -12,7 +12,7 @@
 
 ## Global Constraints
 
-- No patch, minor or major version is proposed until it is 7 days old. Security fixes are not held back.
+- No patch, minor or major version is proposed until it is 7 days old. Dependabot does not hold security fixes back, but a Python or web one less than a week old can't be locked until a person exempts it.
 - A major update is always reviewed and merged by a person, a security fix included.
 - Anything that can't be rated waits for a person. When in doubt, the answer is "wait".
 - Actions are pinned to a commit with the version in a comment. Every workflow starts from `permissions: contents: read`.
@@ -156,5 +156,6 @@ Each step needs Rick's yes first.
 - [ ] **Step 2: Rick makes the App** (browser): **Settings**, **Developer settings**, **GitHub Apps**, private, no webhook, with **Contents**, **Pull requests** and **Workflows** set to read and write. Install it on `rgoshen/tankobox` only and generate a private key. The key never goes in chat, files of the repository or logs.
 - [ ] **Step 3:** Make the environment `automation`, for `develop` only, with the variable `AUTOMATION_CLIENT_ID`. Rick adds the secret: `gh secret set AUTOMATION_PRIVATE_KEY --env automation < key.pem`, then deletes the file.
 - [ ] **Step 4:** Turn on **Allow auto-merge**. Add the nine CI checks to the ruleset "Develop takes pull requests" (30535938), and read it back: the bypass list still holds only deploy keys.
-- [ ] **Step 5:** Make `develop` the default branch. This turns it all on.
-- [ ] **Step 6: Watch the first of each to its end:** a minor update that merges, a major one that waits, the daily run, `main` brought level and `develop` moved to it, and the first release, with `gh attestation verify`. Until all have been seen, say which have not.
+- [ ] **Step 5:** From 2026-12-29 15:22 UTC, remove `exclude-newer-package` from `pyproject.toml`, run `uv lock`, and merge that: the five packages it names are a week old by then, and can't be updated while it is there. If this task is done earlier, go on, and do this step once that time has passed.
+- [ ] **Step 6:** Make `develop` the default branch. This turns it all on.
+- [ ] **Step 7: Watch the first of each to its end:** a minor update that merges, a major one that waits, the daily run, `main` brought level and `develop` moved to it, and the first release, with `gh attestation verify`. Until all have been seen, say which have not.
