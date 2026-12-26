@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
-# Checks that a pull request comes from a branch named by the rules in CONTRIBUTING.md.
+# Checks that a pull request comes from a branch named by the rules in CONTRIBUTING.md. Dependabot
+# names its own, dependabot/..., which may not go into main: an update reaches it from develop.
 #
 #   check-branch-name.sh HEAD BASE
 set -euo pipefail
@@ -10,12 +11,14 @@ base=$2
 words='[a-z0-9]+([.-][a-z0-9]+)*'
 number='(0|[1-9][0-9]*)'
 version="$number\.$number\.$number"
+# Package names are part of it, with their capitals, underscores and @.
+dependabot='dependabot/[A-Za-z0-9._/@-]+'
 
 if [ "$base" = main ]; then
   allowed="^(release|hotfix)/$version$"
   use="release/X.Y.Z or hotfix/X.Y.Z"
 else
-  allowed="^((feature|bugfix)/$words|(release|hotfix)/$version)$"
+  allowed="^((feature|bugfix)/$words|(release|hotfix)/$version|$dependabot)$"
   use="feature/ or bugfix/ and a short name in lower case with hyphens, or release/X.Y.Z or hotfix/X.Y.Z"
 fi
 

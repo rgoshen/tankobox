@@ -1,5 +1,19 @@
 # TODO
 
+## [2026-12-25] Feature: Dependency updates that merge by themselves
+
+**Objective:**
+Minor and patch updates from Dependabot merge into `develop` once CI passes, `main` follows, and a release goes out when people would notice. Major ones wait for Rick.
+
+**Approach:**
+As in `docs/superpowers/plans/2026-12-25-dependency-updates.md`: Dependabot's settings, a script that rates each update, a daily script that decides on a release, and a GitHub App that merges. Nothing acts until `develop` is the default branch.
+
+**Tests:**
+Each rule of both scripts, the settings, and that a job with the App's key uses no action that merges by itself. Then the first real updates, watched to the end.
+
+**Risks & Tradeoffs:**
+A bad version that is a week old and passes every test is published with nobody looking. Uninstalling the App stops it all.
+
 ## [2026-12-22] Feature: Part A spikes
 
 **Objective:**

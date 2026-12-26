@@ -1,5 +1,95 @@
 # Summary
 
+## [2026-12-26 10:25] Commit Summary
+
+**Change Type:** Fix
+**Scope:** dependency updates
+
+**Summary:**
+Review fixes of the Dependabot settings. `py7zr`, `rarfile`, `git-cliff` and `astral-sh/setup-uv` are updated on their own, not in a group. Node stays on its major version, in the image and in `@types/node`. uv takes no Python package less than a week old (`exclude-newer`), with dated exemptions for the five that were locked younger. The plan has a step to remove them, and nothing says any more that security fixes are not held back.
+
+**Rationale:**
+Dependabot's cooldown covers only the package it raises, so an indirect package hours old could get in. No locked version changed. The tests of the settings now require their entries to be there and allow more, as a person adds an `ignore` entry when they revert an update.
+
+**Bug Fix Context:**
+A newer major version offered by Dependabot hid the updates of Node 24. The pinned packages and `git-cliff` were grouped, so their updates could not be read apart.
+
+**References:**
+- Pull request 163, review comments
+- docs/superpowers/specs/2026-12-25-dependency-updates-design.md
+
+## [2026-12-25 21:09] Commit Summary
+
+**Change Type:** Feature
+**Scope:** dependency updates
+
+**Summary:**
+Dependabot's settings: weekly pull requests to `develop` for Python, the web app, the image and the Actions, none of a version less than a week old. The branch check lets `dependabot/...` into `develop`, never into `main`.
+
+**Rationale:**
+Only minor and patch updates are grouped, so a major one comes alone for a person to read. The tests read the file with regular expressions, as PyYAML is not worth a dependency.
+
+**References:**
+- docs/superpowers/plans/2026-12-25-dependency-updates.md: Task 1
+- TODO.md: Dependency updates that merge by themselves
+
+## [2026-12-25 21:08] Commit Summary
+
+**Change Type:** Docs
+**Scope:** dependency updates
+
+**Summary:**
+Updates of `actions/checkout` wait for a person too.
+
+**Rationale:**
+"Publish release" gives it the deploy key that may push to `develop`, so a bad version could take the key.
+
+**References:**
+- docs/superpowers/plans/2026-12-25-dependency-updates.md: Task 2
+
+## [2026-12-25 21:08] Commit Summary
+
+**Change Type:** Docs
+**Scope:** dependency updates
+
+**Summary:**
+The plan for dependency updates, in five tasks. The last one, on GitHub, needs Rick at each step.
+
+**Rationale:**
+The scripts decide and the workflows only act, so that every rule has a test. Jobs with the App's key check out no code.
+
+**References:**
+- docs/superpowers/plans/2026-12-25-dependency-updates.md
+- TODO.md: Dependency updates that merge by themselves
+
+## [2026-12-25 21:04] Commit Summary
+
+**Change Type:** Docs
+**Scope:** dependency updates
+
+**Summary:**
+The design is approved, with two rules of Rick's: no version is proposed before it is 7 days old, and a person always merges a major one.
+
+**Rationale:**
+Security fixes stay the exception to the 7 days, as Rick chose earlier. A major one still waits for a person.
+
+**References:**
+- docs/superpowers/specs/2026-12-25-dependency-updates-design.md
+
+## [2026-12-25 21:02] Commit Summary
+
+**Change Type:** Docs
+**Scope:** dependency updates
+
+**Summary:**
+A design for Dependabot updates that merge by themselves, bring `main` level and are released when people would notice them.
+
+**Rationale:**
+Rick chose that a release waits when `develop` has other unreleased work, and that `develop` becomes the default branch, as security fixes only go there.
+
+**References:**
+- docs/superpowers/specs/2026-12-25-dependency-updates-design.md
+
 ## [2026-12-25 20:10] Commit Summary
 
 **Change Type:** Docs

@@ -41,6 +41,14 @@ migrations = "tankobox/migrations"
 [tool.alembic]
 script_location = "%(here)s/migrations"
 
+# Take no Python package, indirect ones too, until it is a week old. A security fix that can't wait
+# is let through by name, with `NAME = false` in `exclude-newer-package`.
+# The five named below were locked less than a week old. Remove them from 2026-12-29 15:22 UTC on:
+# until then they can't be updated past 22 December.
+[tool.uv]
+exclude-newer = "7 days"
+exclude-newer-package = { fastapi = "2026-12-23T00:00:00Z", pypdfium2 = "2026-12-23T00:00:00Z", texttable = "2026-12-23T00:00:00Z", hypothesis = "2026-12-23T00:00:00Z", pygments = "2026-12-23T00:00:00Z" }
+
 [tool.ruff]
 line-length = 100
 src = ["src", "tests"]
