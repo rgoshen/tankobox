@@ -1,0 +1,68 @@
+# Automatic dependency updates: design
+
+Status: waiting for Rick's approval. Items marked **(call)** are the author's choices, not Rick's.
+
+## Why
+
+Nothing raises Tankobox's dependencies or base images today. Rick wants minor and patch updates to merge into `develop` by themselves, `main` to follow, and a release to go out when one is needed.
+
+**Goals:** no clicks for a routine update, from Dependabot's pull request to the published image. Nothing merges with a failing check.
+
+**Not goals:** merging major updates; releasing Rick's own features without Rick; changing how a release is built, tested and published.
+
+**It has failed if** an update ships unreleased features or a database upgrade that Rick did not release, or if a pull request's code can reach the key that merges.
+
+## What happens
+
+1. **Dependabot opens pull requests to `develop`**, weekly, for Python, the web app, the Dockerfile and GitHub Actions. Minor and patch updates are grouped, and a major one comes alone **(call)**. A version must be a week old, as `web/pnpm-workspace.yaml` already asks. Security fixes come at once.
+2. **Minor and patch updates merge** when all nine CI checks and the two pull request checks pass. A failing one stays open. So does a major one, and one that Dependabot can't rate, except a new digest of the same image tag, which counts as a patch **(call)**.
+3. **Once a day, a workflow looks at what was merged** since the last release:
+
+   | Merged since the last release | What it does |
+   |---|---|
+   | Nothing new | Nothing |
+   | Only development tools and Actions | Brings `main` level with `develop`. No version, nothing published |
+   | Runtime packages or base images, and nothing else that people would notice | Prepares a patch release and merges it when its checks pass. "Publish release" does the rest |
+   | Also a `feat`, `fix` or `perf` of Rick's, a breaking change or a database migration | With a runtime update: opens the release pull request and leaves it for Rick. Otherwise nothing |
+
+4. A release pull request that Rick closes stays closed until another runtime update is merged **(call)**.
+
+Whether a release is needed is read from titles, as now: Dependabot names runtime updates `fix(deps):` and the rest `build(deps):`. `cliff.toml` does not change.
+
+## What changes
+
+- **`.github/dependabot.yml`**, new.
+- **A workflow for Dependabot's pull requests**, new. It runs from `develop`, never checks out or runs the pull request's code, and confirms that Dependabot wrote and signed the commits. It puts package names such as `@types/node` in backticks, as they fail the title check and would notify strangers from the release notes. Then it turns on auto-merge.
+- **A daily workflow**, new, for step 3. It uses `prepare_release.py`. What to do is decided by a script with tests.
+- **`check-branch-name.sh`** allows `dependabot/...` into `develop`, never into `main`.
+- **`publish.yml`** also moves `develop` to `main` when nothing was published, so that neither branch is shown as ahead.
+- **`CONTRIBUTING.md`, `CLAUDE.md`, `AGENTS.md`** and the note in `TODO.md` that says there is no Dependabot.
+
+## Settings on GitHub
+
+- `develop` becomes the default branch (Rick, 2026-12-25). Dependabot opens security fixes only against that one.
+- `develop` requires the nine CI checks too. Auto-merge waits only for required checks. Rick's own pull requests to `develop` then need them as well.
+- **Allow auto-merge** is turned on.
+- A private GitHub App, installed on this repository only, may write contents, pull requests and workflows. Rick makes it in the browser. Its key is in an environment that only runs on `develop` can use. It is on no bypass list, so it must pass the same checks as Rick.
+
+## Approaches
+
+- **A GitHub App (chosen).** Short-lived tokens, for this repository only. Costs a one-time setup by Rick.
+- **The built-in token.** No setup. But CI of a release pull request waits for a click, and merging it does not start "Publish release", so it can't be automatic.
+- **A personal access token.** Quicker to make. But it acts as Rick, lasts until it expires, and stops everything when it does.
+
+What to do when `develop` has unreleased work of Rick's: wait for Rick (chosen, 2026-12-25), or always release.
+
+## Limits and risks
+
+- A bad version that passes every test after a week in public is published with nobody looking. The tests, the image scan and the week are the protection. To stop it all, uninstall the App.
+- An Actions update can change a step that publishes, or one that holds the App's key. Actions used beside that key therefore wait for Rick **(call)**.
+- Node, pnpm and uv are each named in several files, and Dependabot would not change them all. Those updates wait for Rick **(call)**. Making each one number is later work.
+- A security fix for a web package that is less than a week old may be refused by pnpm's own rule. It then stays open.
+- Before 1.0.0, a minor version of a package may break things. Only the tests guard against it.
+
+## Tests
+
+- The branch rule, the title change and the daily decision, one case for each row of the table and for step 4.
+- `dependabot.yml`: every ecosystem, the week, the target and the titles.
+- For real: the first Dependabot pull requests, then one bringing of `main` level, then one release, each watched to its end.

@@ -1,5 +1,19 @@
 # Summary
 
+## [2026-12-25 21:02] Commit Summary
+
+**Change Type:** Docs
+**Scope:** dependency updates
+
+**Summary:**
+A design for Dependabot updates that merge by themselves, bring `main` level and are released when people would notice them.
+
+**Rationale:**
+Rick chose that a release waits when `develop` has other unreleased work, and that `develop` becomes the default branch, as security fixes only go there.
+
+**References:**
+- docs/superpowers/specs/2026-12-25-dependency-updates-design.md
+
 ## [2026-12-25 20:10] Commit Summary
 
 **Change Type:** Docs
