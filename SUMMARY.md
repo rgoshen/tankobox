@@ -15,6 +15,24 @@ Most minor and patch updates come in groups, so a group closed as before would h
 - docs/superpowers/plans/2026-12-25-dependency-updates.md: Task 4
 - Review of the fixes for pull request 166
 
+## [2026-12-26 10:52] Commit Summary
+
+**Change Type:** Fix
+**Scope:** releases
+
+**Summary:**
+"`X.Y.Z` is not in this branch" now sends people to the last "Publish release" run first: if its "release" job failed, running its failed jobs again makes the release on GitHub and brings it back to `develop`. The message of `prepare_release.py` points to that entry.
+
+**Rationale:**
+The entry said only to merge `main`.
+
+**Bug Fix Context:**
+The tag is pushed before the release is made, so a release page that failed left the tag in place, and merging by hand left the version with no release on GitHub while every run was green.
+
+**References:**
+- Pull request 167, review comments
+- CONTRIBUTING.md: If the daily run fails
+
 ## [2026-12-26 10:48] Commit Summary
 
 **Change Type:** Docs
@@ -148,6 +166,150 @@ A newer major version offered by Dependabot hid the updates of Node 24. The pinn
 **References:**
 - Pull request 163, review comments
 - docs/superpowers/specs/2026-12-25-dependency-updates-design.md
+
+## [2026-12-25 23:05] Commit Summary
+
+**Change Type:** Docs
+**Scope:** release workflow
+
+**Summary:**
+`CONTRIBUTING.md` says that running all jobs again opens no `bugfix/merge-X.Y.Z` pull request, and which title one opened by hand needs.
+
+**Rationale:**
+With newer work on `develop`, a repaired release is still not brought back, and the title GitHub would suggest is refused by the title check.
+
+**References:**
+- docs/superpowers/plans/2026-12-25-dependency-updates.md: Task 4
+- Review of the release fix
+
+## [2026-12-25 23:02] Commit Summary
+
+**Change Type:** Fix
+**Scope:** release workflow
+
+**Summary:**
+The "release" job of "Publish release" also runs when nothing is new, so running all jobs again makes a release that is missing for a tag. `CONTRIBUTING.md` says so, and says what to do when there is no `bugfix/merge-X.Y.Z` pull request.
+
+**Rationale:**
+The tag is pushed before the release is made. If only making the release failed, a run of all jobs skipped "publish" and so "release", went green and left the version without a release page. Each step of the job already does nothing if its work is done, and `new` is false only when the tag exists, so it can't tag an image that was not published.
+
+**References:**
+- docs/superpowers/plans/2026-12-25-dependency-updates.md: Task 3
+- Re-review of the final fixes
+
+## [2026-12-25 22:48] Commit Summary
+
+**Change Type:** Docs
+**Scope:** dependency updates
+
+**Summary:**
+`CONTRIBUTING.md` says to close a release whose only lines are an update and its revert, and how to turn the scheduled workflows on again after GitHub turns them off. The header of "Image scan" says that it builds `develop`, not what was released.
+
+**Rationale:**
+Removing both lines would leave a version with no lines, which a test refuses. A schedule that is off fails nothing, so it has to be known in advance. With `develop` as default, the weekly scan no longer looks at the released code.
+
+**References:**
+- docs/superpowers/plans/2026-12-25-dependency-updates.md: Task 4
+- Final review of the branch, finding 4
+
+## [2026-12-25 22:47] Commit Summary
+
+**Change Type:** Test
+**Scope:** dependency updates
+
+**Summary:**
+Tests for what `dependency-updates.yml` runs on, whose pull requests it rates, what it checks out and keeps, and the three permissions of the App's token.
+
+**Rationale:**
+Each line was changed or removed in turn and a test failed, then the file was put back. No test failed for them before. The whole of each `with` is compared, so that an added permission or input fails too.
+
+**References:**
+- Final review of the branch, finding 4
+
+## [2026-12-25 22:46] Commit Summary
+
+**Change Type:** Fix
+**Scope:** release automation
+
+**Summary:**
+The text of a release pull request that waits now also names an update that someone changed, and a fix that only `main` has.
+
+**Rationale:**
+The person who merges it reads the changelog there, so it says when something is missing from it.
+
+**Bug Fix Context:**
+`decide_release.py` also answers "wait" for those two, and the text left them out; the changelog does not list a fix that only `main` has.
+
+**References:**
+- Final review of the branch, finding 4
+
+## [2026-12-25 22:45] Commit Summary
+
+**Change Type:** Docs
+**Scope:** dependency updates
+
+**Summary:**
+The setup steps add an Actions policy, before `develop` becomes the default branch, that lets `dependency-updates.yml` alone run on `pull_request_target`: in `CONTRIBUTING.md` as a settings page and an API call, in the design, in Task 5 of the plan and in the workflow's header.
+
+**Rationale:**
+The event stays `pull_request_target`, so that a pull request can't change what runs beside the App's key. The policy names one file, as the events of a policy are the only ones allowed. The request body follows GitHub's REST schema; its documentation shows no example of a workflow path, so the policy is read back and the first run watched.
+
+**Bug Fix Context:**
+GitHub blocks `pull_request_target` by default in public repositories, and this one has no policy, so the workflow would never have run.
+
+**References:**
+- docs/superpowers/plans/2026-12-25-dependency-updates.md: Task 5
+- Final review of the branch, finding 1
+
+## [2026-12-25 22:45] Commit Summary
+
+**Change Type:** Fix
+**Scope:** dependency updates
+
+**Summary:**
+Each entry of `.github/dependabot.yml` allows 20 open pull requests.
+
+**Rationale:**
+Major and held updates are left open on purpose. 20 is far above what is expected to wait at once.
+
+**Bug Fix Context:**
+Dependabot opens at most five version-update pull requests per entry by default, so five waiting ones would have stopped every update of that ecosystem.
+
+**References:**
+- Final review of the branch, finding 3
+
+## [2026-12-25 22:45] Commit Summary
+
+**Change Type:** Docs
+**Scope:** release automation
+
+**Summary:**
+`CONTRIBUTING.md` says that the deploy key also pushes the tag and the merge branch, and how to finish a release whose "release" job failed. `CLAUDE.md`, `AGENTS.md` and the design name the tag push. The plan says to watch the first one.
+
+**Rationale:**
+"`main` has moved on" is no longer why the tag would be refused. No documentation says that a deploy key is exempt from GitHub's workflow rule, so the first real tag is checked and not assumed.
+
+**References:**
+- docs/superpowers/plans/2026-12-25-dependency-updates.md: Task 5
+- Final review of the branch, finding 2
+
+## [2026-12-25 22:45] Commit Summary
+
+**Change Type:** Fix
+**Scope:** release automation
+
+**Summary:**
+The "release" job of "Publish release" pushes the tag with the deploy key, then publishes the release of that tag (`--verify-tag`, no `--target`). The "develop" job creates `bugfix/merge-X.Y.Z` with a push instead of an API call.
+
+**Rationale:**
+The `develop` environment already gives the key to runs on `main`. The checkout keeps the built-in token when no key is set, which works while the workflows are the same. A tag that is there is never moved.
+
+**Bug Fix Context:**
+GitHub does not let the built-in token make a release or a ref for a commit whose workflows differ from the default branch's. With `develop` as default, a workflow change merged there during a release would have failed the "release" job after the image was published, and no rerun would help.
+
+**References:**
+- docs/superpowers/specs/2026-12-25-dependency-updates-design.md
+- Final review of the branch, finding 2
 
 ## [2026-12-25 22:27] Commit Summary
 

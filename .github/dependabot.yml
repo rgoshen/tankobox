@@ -1,5 +1,7 @@
 # Updates go to `develop`, once they are a week old. Only minor and patch ones are grouped, so that
 # a major one comes alone and is read by a person.
+# Major and held ones stay open for a person, so more than the usual five may be open at once, or
+# the ones that wait would stop all the rest of their kind.
 # Security fixes don't wait for Dependabot, but uv (pyproject.toml) and pnpm
 # (web/pnpm-workspace.yaml) each take nothing less than a week old: such a Python or web fix can't
 # be locked until a person exempts it, with `exclude-newer-package = { NAME = false }` for Python
@@ -14,6 +16,7 @@ updates:
       interval: weekly
     cooldown:
       default-days: 7
+    open-pull-requests-limit: 20
     commit-message:
       prefix: build
       include: scope
@@ -36,6 +39,7 @@ updates:
       interval: weekly
     cooldown:
       default-days: 7
+    open-pull-requests-limit: 20
     commit-message:
       prefix: build
       include: scope
@@ -62,6 +66,7 @@ updates:
       interval: weekly
     cooldown:
       default-days: 7
+    open-pull-requests-limit: 20
     commit-message:
       prefix: build
       include: scope
@@ -85,6 +90,7 @@ updates:
       interval: weekly
     cooldown:
       default-days: 7
+    open-pull-requests-limit: 20
     commit-message:
       prefix: build
       include: scope
