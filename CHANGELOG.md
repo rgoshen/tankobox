@@ -2,8 +2,6 @@
 
 What changed in Tankobox, for people who run it. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and version numbers follow [Semantic Versioning](https://semver.org/). Before 1.0.0, a new minor version may need you to do something when you update, and it says so here.
 
-## [Unreleased]
-
 ## [0.1.0] - 2026-12-25
 
 The first version. It scans, browses, searches and reads. The image is `ghcr.io/rgoshen/tankobox:0.1.0`, for Intel, AMD and ARM, and the [README](https://github.com/rgoshen/tankobox#install) says how to install it.

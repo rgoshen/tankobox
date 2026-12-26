@@ -1,5 +1,19 @@
 # Summary
 
+## [2026-12-25 17:04] Commit Summary
+
+**Change Type:** Feature
+**Scope:** releases
+
+**Summary:**
+A workflow works out the next version and its changelog from pull request titles, and opens the release pull request. Merging that publishes the image, the tag and the release on GitHub, and opens the pull request that brings it back to `develop`. A check refuses titles that would not fit the changelog.
+
+**Rationale:**
+git-cliff does the working out, and a tested script fills in the places that hold the version. release-please does the same in one piece, but expects to release from the branch it reads, which doesn't fit `develop` and `main`. The tag is now made after the image has passed, so a failed scan no longer uses up a version.
+
+**References:**
+- TODO.md: Automate releases and enforce branch names
+
 ## [2026-12-25 16:39] Commit Summary
 
 **Change Type:** Feature
