@@ -135,7 +135,8 @@ def test_a_version_that_is_not_a_later_one_is_refused(repo: Path, version: str) 
 def hotfix(repo: Path) -> None:
     """Releases 0.1.1 on main, from the commit of 0.1.0, after develop has moved on."""
     git(repo, "switch", "-q", "-c", "hotfix/0.1.1", "v0.1.0")
-    git(repo, "commit", "-q", "--allow-empty", "-m", "fix: stop the crash")
+    at_version(repo, "0.1.1")
+    git(repo, "commit", "-q", "-am", "fix: stop the crash")
     git(repo, "switch", "-q", "-c", "main", "v0.1.0")
     message = "Merge pull request #8 from rgoshen/hotfix/0.1.1\n\nfix: stop the crash"
     git(repo, "merge", "-q", "--no-ff", "hotfix/0.1.1", "-m", message)
@@ -187,3 +188,24 @@ def test_a_release_that_upgrades_the_database_says_so(repo: Path) -> None:
     assert prepare(repo).returncode == 0
     newest = (repo / "CHANGELOG.md").read_text().split("## [")[1]
     assert newest.index("upgrades the database") < newest.index("### Added")
+
+
+def test_a_change_people_must_act_on_counts_whatever_its_type(repo: Path) -> None:
+    merge(repo, 7, "refactor!: move the settings")
+
+    assert prepare(repo).stdout == "0.2.0\n"
+    newest = (repo / "CHANGELOG.md").read_text().split("## [")[1]
+    assert "### Changed\n\n- **You need to act:** Move the settings" in newest
+
+
+def test_a_release_that_was_never_published_stops_the_next_one(repo: Path) -> None:
+    merge(repo, 7, "feat: show more")
+    assert prepare(repo).returncode == 0
+    git(repo, "commit", "-q", "-am", "chore: release 0.2.0")
+    merge(repo, 8, "fix: keep the order")
+
+    result = prepare(repo)
+
+    assert result.returncode == 1
+    assert "0.2.0 is not published" in result.stderr
+    assert git(repo, "status", "--short") == ""

@@ -116,7 +116,9 @@ On Linux, add `--with-deps` to the first command.
 - Write the failing test first. A bug gets a test that shows it before the fix.
 - Keep commits and pull requests small. Use [Conventional Commits](https://www.conventionalcommits.org/), with no co-author or AI-generation lines.
 - Add an entry at the top of `SUMMARY.md` with every commit.
-- The title of a pull request is a Conventional Commit too, and GitHub refuses any other. `feat:`, `perf:` and `fix:` titles become the lines of the changelog, so write them for people who run Tankobox. They also decide the next version. Add `!`, as in `feat!:`, when people must act on the change. Don't edit `CHANGELOG.md` yourself.
+- The title of a pull request is a Conventional Commit too, and GitHub refuses any other. `feat:`, `perf:` and `fix:` titles become the lines of the changelog, so write them for people who run Tankobox. They also decide the next version. Add `!`, as in `feat!:`, when people must act on the change. A fix to something that is not released yet is a `chore:` or `refactor:`. Don't edit `CHANGELOG.md` yourself.
+- Merge with **Create a merge commit**. The changelog is read from merge commits, so the rulesets of `main` and `develop` allow nothing else.
+- To take back a merged pull request, revert it on a `bugfix/` branch of your own, as the names that GitHub's **Revert** button gives are refused. If it was not released yet, take its line out of the changelog in the release pull request.
 - A database change is a new migration (`uv run alembic revision -m "..."`), with `infrastructure/tables.py` to match.
 - Web dependencies must be at least a week old and run no install script.
 
@@ -139,13 +141,17 @@ The version is one number, `MAJOR.MINOR.PATCH`. It is worked out from the titles
 - **MINOR:** there are new things (`feat:`).
 - **PATCH:** there are only fixes (`fix:` or `perf:`).
 
+Once only, turn on **Settings**, **Actions**, **General**, **Allow GitHub Actions to create and approve pull requests**. The workflows can't open their pull requests without it.
+
+GitHub offers a workflow to run by hand only once it is on `main`. So 0.2.0, the release that brings it there, is prepared by hand: run `uv run python .github/scripts/prepare_release.py` on a branch from `develop`, name the branch `release/` and the version it prints, commit, and open the pull request to `main`. From step 2 on, it is like any release.
+
 1. On GitHub, open **Actions**, **Prepare release**, and press **Run workflow**. Leave the version empty, or give one to choose it yourself, as for 1.0.0. From a terminal:
 
    ```bash
    gh workflow run prepare-release.yml
    ```
 
-   It sets the version everywhere, writes the changelog, and opens a pull request to `main` from `release/X.Y.Z`.
+   It sets the version everywhere, writes the changelog, and opens a pull request to `main` from `release/X.Y.Z`. To take in something merged later, close that pull request, delete its branch and run the workflow again.
 
 2. In that pull request, press **Approve workflows to run**, as GitHub doesn't start CI by itself for a pull request that a workflow opened. Read the changelog and change it on that branch if it should say more. Look again at the known security faults that `TODO.md` lists under "Check again before a release", and at the status column of the [roadmap](README.md#roadmap).
 3. Merge it with **Create a merge commit**. That starts **Publish release**, which:
@@ -157,9 +163,17 @@ The version is one number, `MAJOR.MINOR.PATCH`. It is worked out from the titles
 
 4. Merge that last pull request too, with a merge commit. The next release can't be prepared without it. If `SUMMARY.md` conflicts, keep both sides, with the newest on top.
 
-If publishing fails because of something that passes, such as a lost connection, run only the failed jobs again (**Re-run failed jobs**). Don't run all of them again: that builds a different image, and the workflow refuses to replace a version that is already published. For a fault in the code, make an urgent fix with the next PATCH. Never move a tag.
+### If publishing fails
 
-To check that an image can be pulled and is signed:
+- **Something that passes, such as a lost connection:** run only the failed jobs again (**Re-run failed jobs**). Don't run all of them again: that builds a different image, and the workflow refuses to replace a version that is already published.
+- **A fault that the tests or the scan found:** nothing was published, so the version is still free. Fix it on `hotfix/X.Y.Z` with the **same** version, from `main`, without running the script, and add a line to that version in `CHANGELOG.md`. Merging it to `main` publishes it.
+- **Only the last job, after `main` has moved on:** GitHub may refuse to let the workflow make the tag. Make the release by hand, with `gh release create vX.Y.Z --target` and the commit that was published.
+
+Never move a tag.
+
+### Check a published image
+
+It can be pulled, and it is signed:
 
 ```bash
 docker pull ghcr.io/rgoshen/tankobox:X.Y.Z
@@ -177,7 +191,7 @@ Branch from `main` as `hotfix/X.Y.Z`, with the next PATCH, and make the fix. The
 uv run python .github/scripts/prepare_release.py X.Y.Z
 ```
 
-It leaves a section for the fix in `CHANGELOG.md`. Write its lines there, as CI fails while it is empty, then open a pull request to `main`. From step 3 on, it is like any release.
+It leaves a section for the fix in `CHANGELOG.md`. Write its lines there, as CI fails while it is empty, then open a pull request to `main`. From step 3 on, it is like any release. If a release pull request is open at the time, close it and delete its branch, and prepare it again once the fix is back in `develop`.
 
 ## Never commit
 

@@ -20,6 +20,8 @@ def check(title: str) -> subprocess.CompletedProcess[str]:
         "feat!: move the settings",
         "fix(reader)!: forget old places",
         "chore: release 0.2.0",
+        "refactor!: move the settings",
+        "feat: read `<Series>` and `@name`",
         "ci: refuse pull requests from branches with the wrong name",
     ],
 )
@@ -42,6 +44,9 @@ def test_a_conventional_title_passes(title: str) -> None:
         "feat: show more.",
         "feat(): show more",
         "feat: a\nfix: b",
+        "feat: read <Series>",
+        "fix: thank @someone",
+        'Revert "feat: show more"',
         "",
     ],
 )

@@ -34,6 +34,13 @@ jobs:
           ref: develop
           # All of it, with the tags, to see what was merged since the last release.
           fetch-depth: 0
+      - name: Stop if a release is already being prepared
+        run: |
+          open=$(git ls-remote --heads origin 'refs/heads/release/*' | cut -f2)
+          if [ -n "$open" ]; then
+            echo "::error::${open//$'\n'/, } exists. Merge its pull request, or close it and delete the branch, then run this again."
+            exit 1
+          fi
       - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
         with:
           version: "0.14.0"

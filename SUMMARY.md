@@ -1,5 +1,19 @@
 # Summary
 
+## [2026-12-25 17:12] Commit Summary
+
+**Change Type:** Fix
+**Scope:** releases
+
+**Summary:**
+Fixes from the review of the release automation. A `!` counts for every type of title. A version that was never published stops the next release from being prepared, and so does an open release branch. Titles can't hold `<` or `@` outside backticks. A fork publishes nothing. `CONTRIBUTING.md` says how to set it up, how to prepare 0.2.0, and what to do when publishing fails.
+
+**Rationale:**
+GitHub offers a workflow to run by hand only once it is on the default branch, so 0.2.0 is prepared with the script. Changing the default branch to `develop` would avoid that, but visitors would then see unreleased documents.
+
+**References:**
+- TODO.md: Automate releases and enforce branch names
+
 ## [2026-12-25 17:04] Commit Summary
 
 **Change Type:** Feature

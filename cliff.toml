@@ -33,6 +33,7 @@ commit_parsers = [
   { message = '^feat\(pr\)', group = "<!-- 0 -->Added" },
   { message = '^perf\(pr\)', group = "<!-- 1 -->Changed" },
   { message = '^fix\(pr\)', group = "<!-- 2 -->Fixed" },
+  { message = '^[a-z]+\(pr\)!', group = "<!-- 1 -->Changed" },
   { message = ".*", skip = true },
 ]
 # Left out by the last rule otherwise, whatever its type.

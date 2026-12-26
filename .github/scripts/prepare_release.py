@@ -11,6 +11,7 @@ import datetime
 import re
 import subprocess
 import sys
+import tomllib
 from pathlib import Path
 
 NUMBER = re.compile(r"(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)")
@@ -54,6 +55,9 @@ def main() -> None:
     newest = run("git", "tag", "--list", "v*", "--sort=-version:refname").splitlines()[0]
     if newest != last:
         sys.exit(f"{newest[1:]} is not in this branch: merge main into develop first")
+    current = tomllib.loads(Path("pyproject.toml").read_text())["project"]["version"]
+    if current != last[1:]:
+        sys.exit(f"{current} is not published yet: see CONTRIBUTING.md, 'If publishing fails'")
     since = f"{last}..HEAD"
 
     if len(sys.argv) > 1:

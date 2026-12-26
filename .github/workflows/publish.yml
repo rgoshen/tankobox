@@ -24,6 +24,8 @@ env:
 jobs:
   check:
     name: check the version
+    # Not in a fork, which has no right to publish.
+    if: github.repository == 'rgoshen/tankobox'
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     outputs:
