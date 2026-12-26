@@ -1,5 +1,20 @@
 # Summary
 
+## [2026-12-25 23:05] Commit Summary
+
+**Change Type:** Docs
+**Scope:** release workflow
+
+**Summary:**
+`CONTRIBUTING.md` says that running all jobs again opens no `bugfix/merge-X.Y.Z` pull request, and which title one opened by hand needs.
+
+**Rationale:**
+With newer work on `develop`, a repaired release is still not brought back, and the title GitHub would suggest is refused by the title check.
+
+**References:**
+- docs/superpowers/plans/2026-12-25-dependency-updates.md: Task 4
+- Review of the release fix
+
 ## [2026-12-25 23:02] Commit Summary
 
 **Change Type:** Fix
