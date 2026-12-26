@@ -15,7 +15,7 @@ Nothing raises Tankobox's dependencies or base images today. Rick wants minor an
 ## What happens
 
 1. **Dependabot opens pull requests to `develop`**, weekly, for Python, the web app, the Dockerfile and GitHub Actions. Minor and patch updates are grouped, and a major one comes alone **(call)**. No patch, minor or major version is proposed until it is 7 days old (Rick, 2026-12-25), as `web/pnpm-workspace.yaml` already asks. uv asks the same in `pyproject.toml` (`exclude-newer`), so that the week covers indirect Python packages too. Dependabot does not hold security fixes back, and Rick chose the default branch so that they arrive without the wait. But a Python or web one less than a week old can't be locked until a person exempts it (see "Limits and risks").
-2. **Minor and patch updates merge** when all nine CI checks and the two pull request checks pass. A failing one stays open. A major one is always reviewed and merged by a person, a security fix included (Rick, 2026-12-25). So is one that Dependabot can't rate, except a new digest of the same image tag, which counts as a patch **(call)**.
+2. **Minor and patch updates merge** when all nine CI checks and the two pull request checks pass. A failing one stays open. A major one is always reviewed and merged by a person, a security fix included (Rick, 2026-12-25). So is one that Dependabot can't rate, except a new digest of the same image tag, which counts as a patch **(call)**. So is one whose changed `uv.lock` or `web/pnpm-lock.yaml` gives a package a major version it did not have, a new package included, as Dependabot names only what it raised and not what had to move with it (Rick, 2026-12-26). A major version is the number before the first dot.
 3. **Once a day, a workflow looks at what was merged** since the last release:
 
    | Merged since the last release | What it does |
@@ -32,7 +32,7 @@ Whether a release is needed is read from titles, as now: Dependabot names runtim
 ## What changes
 
 - **`.github/dependabot.yml`**, new.
-- **A workflow for Dependabot's pull requests**, new. It runs from `develop`, never checks out or runs the pull request's code, and confirms that Dependabot wrote and signed the commits. It puts package names such as `@types/node` in backticks, as they fail the title check and would notify strangers from the release notes. Then it turns on auto-merge.
+- **A workflow for Dependabot's pull requests**, new. It runs from `develop`, never checks out or runs the pull request's code, and confirms that Dependabot wrote and signed the commits. It asks GitHub what the dependencies are at the two ends of the pull request (the dependency review API, which needs only to read the contents), and leaves it for a person for the lock files as step 2 says, or if it lists no change of a lock file that changed. It puts package names such as `@types/node` in backticks, as they fail the title check and would notify strangers from the release notes. Then it turns on auto-merge.
 - **A daily workflow**, new, for step 3. It uses `prepare_release.py`. What to do is decided by a script with tests.
 - **`check-branch-name.sh`** allows `dependabot/...` into `develop`, never into `main`.
 - **`publish.yml`** also moves `develop` to `main` when nothing was published, so that neither branch is shown as ahead.

@@ -6,6 +6,24 @@
 **Scope:** dependency updates
 
 **Summary:**
+An update whose lock file gives a package a major version it did not have waits for a person, a new package included. The rating reads GitHub's comparison of the dependencies at the pull request's two ends, and waits too if that lists nothing for a changed lock file or can't be read. A comparison that fails fails the rating, so auto-merge is turned off.
+
+**Rationale:**
+The commit message names only what Dependabot raised, not what had to move with it. The comparison is one response (no pages seen at 292 entries) and needs `contents: read`, which the job has. More updates will wait, mostly of the web tools.
+
+**Bug Fix Context:**
+A minor update could take an indirect package to a new major version and merge by itself.
+
+**References:**
+- Pull request 164, review comments
+- docs/superpowers/specs/2026-12-25-dependency-updates-design.md
+
+## [2026-12-26 10:29] Commit Summary
+
+**Change Type:** Fix
+**Scope:** dependency updates
+
+**Summary:**
 Updates of `py7zr`, `rarfile`, `git-cliff` and `astral-sh/setup-uv` wait for a person.
 
 **Rationale:**
