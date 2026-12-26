@@ -58,6 +58,7 @@ def hours_ago(hours: int) -> str:
 def pull(**fields: Any) -> dict[str, Any]:
     return {
         "url": URL,
+        "number": 7,
         "createdAt": hours_ago(0),
         "headRefName": "release/0.2.0",
         "isCrossRepository": False,
@@ -123,21 +124,47 @@ def test_the_schedule_asks_what_develop_needs(tmp_path: Path, work: Path) -> Non
     assert decisions(calls) == [ASK]
 
 
-def test_it_is_told_when_a_release_was_last_closed(tmp_path: Path, work: Path) -> None:
+def pull_request_head(work: Path, number: int) -> str:
+    """A commit that origin has only as a pull request's head, its branch being deleted."""
+    git(work, "switch", "-q", "--detach")
+    git(work, "commit", "-q", "--allow-empty", "-m", f"chore: release for {number}")
+    sha = head(work)
+    git(work, "push", "-q", "origin", f"{sha}:refs/pull/{number}/head")
+    git(work, "switch", "-q", "develop")
+    return sha
+
+
+def test_it_is_given_the_head_of_the_release_that_was_closed_last(
+    tmp_path: Path, work: Path
+) -> None:
+    last = pull_request_head(work, 12)
+    pull_request_head(work, 11)
     closed = [
-        pull(closedAt="2026-01-02T00:00:00Z"),
-        pull(closedAt="2026-01-05T00:00:00Z"),
-        pull(closedAt="2026-01-03T00:00:00Z"),
+        pull(number=10, closedAt="2026-01-02T00:00:00Z"),
+        pull(number=12, closedAt="2026-01-05T00:00:00Z"),
+        pull(number=11, closedAt="2026-01-03T00:00:00Z"),
         # None of these is a release that a person closed.
-        pull(closedAt="2026-02-01T00:00:00Z", mergedAt="2026-02-01T00:00:00Z"),
-        pull(closedAt="2026-02-02T00:00:00Z", isCrossRepository=True),
-        pull(closedAt="2026-02-03T00:00:00Z", headRefName="hotfix/0.1.1"),
+        pull(number=13, closedAt="2026-02-01T00:00:00Z", mergedAt="2026-02-01T00:00:00Z"),
+        pull(number=14, closedAt="2026-02-02T00:00:00Z", isCrossRepository=True),
+        pull(number=15, closedAt="2026-02-03T00:00:00Z", headRefName="hotfix/0.1.1"),
     ]
 
     result, calls, _ = decide_step(tmp_path, work, closed=closed)
 
     assert result.returncode == 0, result.stderr
-    assert decisions(calls) == [f"{ASK} --closed=2026-01-05T00:00:00Z"]
+    assert decisions(calls) == [f"{ASK} --closed-head={last}"]
+
+
+def test_a_closed_release_whose_head_can_not_be_fetched_fails_the_run(
+    tmp_path: Path, work: Path
+) -> None:
+    closed = [pull(number=99, closedAt="2026-01-02T00:00:00Z")]
+
+    result, calls, output = decide_step(tmp_path, work, closed=closed)
+
+    assert result.returncode != 0
+    assert decisions(calls) == []
+    assert output == {}
 
 
 def test_by_hand_it_is_a_release_that_waits(tmp_path: Path, work: Path) -> None:

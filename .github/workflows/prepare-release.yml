@@ -92,9 +92,15 @@ jobs:
             echo "answer=nothing" >> "$GITHUB_OUTPUT"
             exit 0
           fi
-          # When a person last closed a release's pull request without merging it.
-          closed=$(gh pr list --base main --state closed --limit 100 --json headRefName,closedAt,mergedAt,isCrossRepository --jq '[.[] | select(.mergedAt == null and (.isCrossRepository | not) and (.headRefName | startswith("release/"))) | .closedAt] | max // empty')
-          answer=$(uv run python .github/scripts/decide_release.py ${closed:+"--closed=$closed"})
+          # The release's pull request that a person last closed without merging it. Its branch is
+          # deleted, so its head is fetched as the pull request's.
+          closed=$(gh pr list --base main --state closed --limit 100 --json number,headRefName,closedAt,mergedAt,isCrossRepository --jq '[.[] | select(.mergedAt == null and (.isCrossRepository | not) and (.headRefName | startswith("release/")))] | max_by(.closedAt) | .number // empty')
+          head=
+          if [ -n "$closed" ]; then
+            git fetch -q origin "refs/pull/$closed/head"
+            head=$(git rev-parse FETCH_HEAD)
+          fi
+          answer=$(uv run python .github/scripts/decide_release.py ${head:+"--closed-head=$head"})
           echo "answer=$answer" >> "$GITHUB_OUTPUT"
         env:
           EVENT: ${{ github.event_name }}
@@ -132,7 +138,7 @@ jobs:
               release)
                 echo "This merges by itself once its checks pass, which $publishes. Only updates that people will notice, and nothing else to read, were merged since the last release."
                 echo
-                echo "To stop it, close this pull request and delete its branch. It is not prepared again until another such update is merged."
+                echo "To stop it, close this pull request and delete its branch. It is not prepared again until another such update, one that is not in it, is merged."
                 ;;
               wait)
                 if [ "$EVENT" = schedule ]; then

@@ -1,5 +1,23 @@
 # Summary
 
+## [2026-12-26 10:38] Commit Summary
+
+**Change Type:** Fix
+**Scope:** releases
+
+**Summary:**
+A release's pull request that a person closed no longer hides an update it did not contain. The daily run fetches the head of the last closed one and `decide_release.py --closed-head SHA` leaves out only the updates that commit has.
+
+**Rationale:**
+By time, an update merged while the pull request was open counts as older than its closing, though the release never had it. The branch is deleted, so the head is fetched as `refs/pull/N/head`; a fetch that fails fails the run.
+
+**Bug Fix Context:**
+`--closed` took the closing time, so such an update, which can be a security fix, waited for the next one with every run green.
+
+**References:**
+- Pull request 165, review comments
+- docs/superpowers/specs/2026-12-25-dependency-updates-design.md
+
 ## [2026-12-26 10:29] Commit Summary
 
 **Change Type:** Fix

@@ -1,7 +1,7 @@
 """Says what develop needs, from what was merged into it since the last release, and from what only
 main has, as the next release publishes that too.
 
-    uv run python .github/scripts/decide_release.py [--closed ISO_TIME]
+    uv run python .github/scripts/decide_release.py [--closed-head SHA]
 
 It runs on develop, with origin/main and all tags, and prints one word:
 
@@ -10,14 +10,13 @@ It runs on develop, with origin/main and all tags, and prints one word:
     level    only updates that nobody will notice: bring main to develop, publishing nothing
     nothing  nothing to do
 
---closed is when a person last closed a release's pull request without merging it. The answer is
-then "nothing", unless an update that would give it was merged since.
+--closed-head is the last commit of the release's pull request that a person last closed without
+merging it. The answer is then "nothing", unless an update that would give it was not in that one.
 
 What it can't work out is an error, and anything it does not know is left to a person.
 """
 
 import argparse
-import datetime
 import re
 import sys
 import tomllib
@@ -33,6 +32,7 @@ UPDATE_TYPES = {"fix", "build"}
 UPDATE_SCOPE = "(deps)"
 # The author's name and the committer's address of a commit Dependabot wrote and GitHub made.
 DEPENDABOTS_COMMIT = "dependabot[bot]\0noreply@github.com"
+SHA = re.compile(r"[0-9a-f]{40}")
 PULL = re.compile(r"Merge pull request #\d+ from ([^/\s]+)/(\S+)")
 # The types that check-title.sh allows, and of them those that people who run Tankobox notice.
 TITLE = re.compile(r"(feat|fix|perf|refactor|docs|test|chore|build|ci)(\([^)]*\))?(!?): ")
@@ -41,14 +41,13 @@ NOTICED = {"feat", "fix", "perf"}
 
 class Commit(NamedTuple):
     sha: str
-    time: datetime.datetime
     parents: int
     subject: str
     body: str
 
 
 class Pull(NamedTuple):
-    merged: datetime.datetime
+    sha: str
     update: bool
     noticed: bool
     # Whether a person must read it before it is released.
@@ -56,18 +55,11 @@ class Pull(NamedTuple):
 
 
 def commits(*arguments: str) -> list[Commit]:
-    log = run("git", "log", "-z", "--format=%H%x00%ct%x00%P%x00%s%x00%b", *arguments)
+    log = run("git", "log", "-z", "--format=%H%x00%P%x00%s%x00%b", *arguments)
     fields = log.split("\0")
-    records = zip(*(fields[start::5] for start in range(5)), strict=False)
+    records = zip(*(fields[start::4] for start in range(4)), strict=False)
     return [
-        Commit(
-            sha,
-            datetime.datetime.fromtimestamp(int(time), datetime.UTC),
-            len(parents.split()),
-            subject,
-            body,
-        )
-        for sha, time, parents, subject, body in records
+        Commit(sha, len(parents.split()), subject, body) for sha, parents, subject, body in records
     ]
 
 
@@ -86,7 +78,7 @@ def pulls(since: str) -> list[Pull]:
             continue
         title = TITLE.match(commit.body)
         if not title:
-            found.append(Pull(commit.time, update=False, noticed=False, own=True))
+            found.append(Pull(commit.sha, update=False, noticed=False, own=True))
             continue
         kind, scope, breaking = title.groups()
         owner, branch = merge.groups()
@@ -101,7 +93,7 @@ def pulls(since: str) -> list[Pull]:
         # What people must act on waits for a person, even from an update. So does anything else
         # on a branch of Dependabot's: a person put it there.
         own = bool(breaking) or (not update and (noticed or dependabots))
-        found.append(Pull(commit.time, update, noticed, own))
+        found.append(Pull(commit.sha, update, noticed, own))
     return found
 
 
@@ -131,7 +123,7 @@ def persons_work(base: str, tip: str) -> bool:
     )
 
 
-def decide(closed: datetime.datetime | None) -> str:
+def decide(closed_head: str | None) -> str:
     last = last_release()
     # A release that is in main and has no tag was never published. Another merge into main would
     # publish it, and develop does not have it yet, so the checks above can't see it.
@@ -150,15 +142,24 @@ def decide(closed: datetime.datetime | None) -> str:
     else:
         answer, updates = "level", [pull for pull in pulls("origin/main..HEAD") if pull.update]
 
-    if any(closed is None or update.merged > closed for update in updates):
-        return answer
-    return "nothing"
+    if closed_head is not None:
+        # Not by time: an update merged while that pull request was open is older than its closing.
+        unseen = set(run("git", "rev-list", f"{closed_head}..HEAD").split())
+        updates = [update for update in updates if update.sha in unseen]
+    return answer if updates else "nothing"
+
+
+def full_sha(text: str) -> str:
+    """Nothing that Git would read as something else, as an empty value would be all of HEAD."""
+    if not SHA.fullmatch(text):
+        raise argparse.ArgumentTypeError(f"{text!r} is not a commit's full SHA")
+    return text
 
 
 def main() -> None:
     parser = argparse.ArgumentParser()
-    parser.add_argument("--closed", type=datetime.datetime.fromisoformat)
-    print(decide(parser.parse_args().closed))
+    parser.add_argument("--closed-head", type=full_sha)
+    print(decide(parser.parse_args().closed_head))
 
 
 if __name__ == "__main__":
