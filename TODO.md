@@ -336,3 +336,17 @@ The script against real repositories: nothing newer, newer work, work merged at 
 
 **Risks & Tradeoffs:**
 Whoever gets the key can add to `develop` without a pull request, but can't rewrite it or reach `main`. The key can be tried only by a real release.
+
+## [2026-12-25] Feature: AGENTS.md for other coding agents
+
+**Objective:**
+Coding agents that don't read `CLAUDE.md`, such as Codex, get the same instructions.
+
+**Approach:**
+`AGENTS.md` is a copy of `CLAUDE.md` with its own heading. Rick chose a copy over a link.
+
+**Tests:**
+Everything after the heading must be the same in both files.
+
+**Risks & Tradeoffs:**
+Every change to one file must be made in the other, and the test fails until it is.
