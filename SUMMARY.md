@@ -1,5 +1,20 @@
 # Summary
 
+## [2026-12-25 22:19] Commit Summary
+
+**Change Type:** Docs
+**Scope:** dependency updates
+
+**Summary:**
+`CONTRIBUTING.md` says how Dependabot's updates merge and how releases come out of `develop` by themselves, with the steps that turn it on. `CLAUDE.md` and `AGENTS.md` name the rating and release scripts and the default branch. `TODO.md` no longer says the repository has no Dependabot.
+
+**Rationale:**
+Nothing is live until those steps are done, so the text says how it works once set up. The version lists name every file that holds each version, so that raising one is a checklist and not a search.
+
+**References:**
+- docs/superpowers/plans/2026-12-25-dependency-updates.md: Task 4
+- TODO.md: Dependency updates that merge by themselves
+
 ## [2026-12-25 22:09] Commit Summary
 
 **Change Type:** Fix
