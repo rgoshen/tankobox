@@ -122,7 +122,7 @@ On Linux, add `--with-deps` to the first command.
 - Merge with **Create a merge commit**. The changelog is read from merge commits, so the rulesets of `main` and `develop` allow nothing else.
 - To take back a merged pull request, revert it on a `bugfix/` branch of your own, as the names that GitHub's **Revert** button gives are refused. If it was not released yet, take its line out of the changelog in the release pull request.
 - A database change is a new migration (`uv run alembic revision -m "..."`), with `infrastructure/tables.py` to match.
-- Web dependencies must be at least a week old and run no install script.
+- Dependencies, indirect ones too, must be at least a week old (`exclude-newer` in `pyproject.toml`, `minimumReleaseAge` in `web/pnpm-workspace.yaml`), and web ones run no install script. To let a security fix in sooner, see [Security fixes less than a week old](#security-fixes-less-than-a-week-old).
 
 ## Send a pull request
 
@@ -137,14 +137,15 @@ CI must pass, and the maintainer reviews and merges it.
 
 ## Dependency updates
 
-Dependabot checks for new versions every week. It proposes a version only seven days after it came out. A security fix is not held back for those seven days, but it follows the rules below. Each proposal is a pull request to `develop`.
+Dependabot checks for new versions every week. It proposes a version only seven days after it came out. Dependabot does not make a security fix wait, but [uv and pnpm do](#security-fixes-less-than-a-week-old), and it follows the rules below. Each proposal is a pull request to `develop`.
 
 ### What merges by itself
 
 A Dependabot pull request merges by itself, once its required checks pass, when all of these hold:
 
 - It has one commit, which Dependabot wrote and GitHub signed, and no one has added to it.
-- Each package it changes gets a minor or patch update, or it is a new digest of the same image tag with nothing else changed in that file.
+- Each package it names gets a minor or patch update, or it is a new digest of the same image tag with nothing else changed in that file.
+- No package in `uv.lock` or `web/pnpm-lock.yaml`, indirect ones included, gets a major version it did not have, and no package there is new.
 - None of its packages is in the list below.
 
 It is merged with **Create a merge commit**. Its title is `fix(deps)`, or `build(deps)` for development packages and actions, which is what the changelog and the next version are worked out from.
@@ -154,9 +155,11 @@ It is merged with **Create a merge commit**. Its title is `fix(deps)`, or `build
 These pull requests stay open. The log of the **Dependency updates** run says why, except for a failed check (see [Checks that fail](#checks-that-fail)).
 
 - **A major update**, a security fix included. A group with a major update in it waits as a whole.
+- **A new major version in a lock file.** Dependabot names only what it raised, not what had to move with it, so the rating also reads GitHub's comparison of the pull request's dependencies. A package that gets a major version it did not have waits, and so does a new package. So does a lock file that changed and that the comparison lists nothing for.
 - **Node, pnpm and uv**, under any name Dependabot gives them (`node`, `pnpm`, `astral-sh/uv`, `ghcr.io/astral-sh/uv`), and the actions `actions/checkout` and `actions/create-github-app-token`, which run in jobs that hold a key. A new digest alone of the `node` or `uv` image waits too.
+- **`py7zr` and `rarfile`**, pinned because the code uses parts of them that are not documented (`sevenzip_header.py` and `rar.py` say which), and **`git-cliff` and `astral-sh/setup-uv`**, which run where releases are prepared. Dependabot proposes each of the four on its own.
 - **An update Dependabot gives no size for.** It gives the size of most updates, but not of most indirect dependencies, nor of some new Docker tags. So most indirect dependencies wait, and with them many security fixes. A new digest of an image tag is the exception.
-- **A new Python for the image.** `.github/dependabot.yml` tells Dependabot not to propose a new minor or major Python for the image. Raise it by hand, as below.
+- **A new Python or Node for the image.** `.github/dependabot.yml` tells Dependabot not to propose a new minor or major Python, nor a new major of Node or of `@types/node`, so no pull request comes for these. Raise them by hand, as below. 5.x updates of `typescript` are not offered either while 7.x is out.
 - **An update that someone has changed.** Once a commit is added to its branch, it is that person's own work: it no longer merges by itself, auto-merge is turned off if it was on, and a release does not go out for it by itself.
 - **Anything that cannot be rated.** When in doubt, it waits.
 
@@ -184,9 +187,18 @@ A new digest of a base image has no version to name: give only its `dependency-n
 
 ### Checks that fail
 
-A minor or patch update whose checks fail does not merge, and the log of **Dependency updates** gives no reason. Look at the failed check on the pull request. A security fix for a web package less than a week old may be refused by pnpm's `minimumReleaseAge` in `web/pnpm-workspace.yaml`, which is a week and strict: re-run the checks once the release is a week old. A fix you push to the branch makes it your own work, so you merge it yourself.
+A minor or patch update whose checks fail does not merge, and the log of **Dependency updates** gives no reason. Look at the failed check on the pull request. A version less than a week old is refused: see below. A fix you push to the branch makes it your own work, so you merge it yourself.
 
 If the **merge it, or leave it** job of **Dependency updates** fails, auto-merge that was already on may stay on. Turn it off on that pull request with **Disable auto-merge**, or re-run the failed jobs once the cause is fixed, which merges it if it should.
+
+### Security fixes less than a week old
+
+uv and pnpm take no package less than a week old, so a Python or web security fix that new can't be locked until you let it through. You can wait until it is a week old, then re-run the checks of Dependabot's pull request, or ask for it again. Or let it through, in a pull request of your own:
+
+- **Python:** under `[tool.uv]` in `pyproject.toml`, add `NAME = false` to `exclude-newer-package` (`exclude-newer-package = { NAME = false }` if there is none). Then run `uv lock --upgrade-package NAME`, after changing its pin in `pyproject.toml` if it has one.
+- **Web:** in `web/pnpm-workspace.yaml`, list the exact version under `minimumReleaseAgeExclude` (`- NAME@VERSION`). Then run `pnpm --dir web update NAME@VERSION` for a package that `web/package.json` names, or `pnpm --dir web update NAME` for an indirect one.
+
+Take the exemption out once the version is a week old: until then, both tools refuse the lock file without it.
 
 ### Raising Node, pnpm, uv or Python
 
@@ -226,11 +238,11 @@ Every day at 06:41 UTC, **Prepare release** looks at the updates merged to `deve
 
 What is waiting for you: a `feat:`, `fix:` or `perf:` pull request that you made, or any breaking change (`!`), an update's included; a pull request from a `dependabot/` branch that someone changed; a title that does not say what it is; a new database migration; a commit that no pull request made; a fix that is in `main` but not in `develop`.
 
-While a release pull request is open, the daily run does nothing, unless one that should merge by itself is not set to, or is more than six hours old. Then it fails, as it does for the other cases listed in [If the daily run fails](#if-the-daily-run-fails).
+While a `hotfix/` branch is on GitHub, the daily run prepares nothing and says so in a warning, as a release then would take the hotfix's version. While a release pull request is open, the daily run does nothing, unless one that should merge by itself is not set to, or is more than six hours old. Then it fails, as it does for the other cases listed in [If the daily run fails](#if-the-daily-run-fails).
 
 The release check does not look at the known security faults that `TODO.md` lists under "Check again before a release". The image scan in **Publish release** still runs.
 
-To stop a release that merges by itself, close its pull request and delete its branch, because a run by hand fails while the branch exists. After a closed release, only a new `fix(deps)` update opens another, which waits for you if your own work is waiting. After a closed level pull request, any new update does: a `build(deps)` one brings `main` level if nothing of yours waits, and a `fix(deps)` one opens a release. If the daily run got stuck on a release, close it and fix the cause; the next release then comes as described here.
+To stop a release that merges by itself, close its pull request and delete its branch, because a run by hand fails while the branch exists. After a closed release, another opens only for a `fix(deps)` update that the closed one did not have, and it waits for you if your own work is waiting. An update merged while the closed one was open counts, so the next daily run may open one at once. After a closed level pull request, any update that it did not have does: a `build(deps)` one brings `main` level if nothing of yours waits, and a `fix(deps)` one opens a release. The daily run reads what the closed one had from the last release pull request that was closed. If the daily run got stuck on a release, close it and fix the cause; the next release then comes as described here.
 
 By hand, **Prepare release** always opens a release that waits for you, and it needs the App and the `automation` environment too. It stops with "Nothing to release" when nothing that people would notice was merged since the last release, unless you give a version. Running it by hand works only for a release, never to bring `main` level:
 
@@ -298,13 +310,13 @@ gh attestation verify oci://ghcr.io/rgoshen/tankobox:X.Y.Z --repo rgoshen/tankob
 
 ### An urgent fix to a release
 
-Branch from `main` as `hotfix/X.Y.Z`, with the next PATCH, and make the fix. Then set the version:
+Branch from `main` as `hotfix/X.Y.Z`, with the next PATCH, and push the branch at once: the daily run can see only a branch that is on GitHub, and would otherwise release updates under the same version. Delete the branch once it is merged, or if you give the fix up, as the daily run prepares nothing while it is there. Make the fix, then set the version:
 
 ```bash
 uv run python .github/scripts/prepare_release.py X.Y.Z
 ```
 
-It leaves a section for the fix in `CHANGELOG.md`. Write its lines there, as CI fails while it is empty, then open a pull request to `main`. From step 3 on, it is like any release. If a release pull request is open at the time, close it and delete its branch, and prepare it again once the fix is back in `develop`.
+It leaves a section for the fix in `CHANGELOG.md`. Write its lines there, as CI fails while it is empty, then open a pull request to `main`. From step 3 on, it is like any release. If a release pull request is open at the time, close it and delete its branch, and prepare it again by hand once the fix is back in `develop`, as the daily run does not open it again for the same updates.
 
 A fix that reached `main` with a new version is moved to `develop` by **Publish release**, or a `bugfix/merge-X.Y.Z` pull request brings it there. Until that is merged, the daily run fails. A fix that reached `main` without a new version, while `develop` has newer work, is not published, and no pull request brings it back: bring `main` into `develop` by a pull request of your own. Until then it is not in the changelog of the next release, and that release waits for you.
 

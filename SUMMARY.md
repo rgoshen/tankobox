@@ -6,6 +6,21 @@
 **Scope:** dependency updates
 
 **Summary:**
+`CONTRIBUTING.md`, `CLAUDE.md` and `AGENTS.md` say what the review fixes changed: the week for indirect Python packages and how to let a security fix through, new lock-file majors waiting, the four new held names, what a closed release contains, and that a pushed hotfix goes first.
+
+**Rationale:**
+On uv 0.14.0, `NAME = false` is recorded by a new lock, and taking it out while the version is young fails `uv lock --check`, so the exemption stays for the week.
+
+**References:**
+- Pull requests 163 to 165, review comments
+- docs/superpowers/specs/2026-12-25-dependency-updates-design.md
+
+## [2026-12-26 10:48] Commit Summary
+
+**Change Type:** Docs
+**Scope:** dependency updates
+
+**Summary:**
 Reverting an update now takes an `ignore` entry in the same pull request, and the revert is titled by the update: `fix:` for a `fix(deps)` one, `chore:` for a `build(deps)` one. A test pins what each title does to the daily run.
 
 **Rationale:**
