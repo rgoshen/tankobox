@@ -1,0 +1,100 @@
+# Titles each of Dependabot's pull requests and lets the minor and patch ones merge once the
+# required checks pass. The rest wait for a person: see .github/scripts/rate_update.py.
+#
+# It runs on pull_request_target, so that the workflow and the script are the default branch's and
+# the pull request can't change them. Its code is never checked out or run. The job that holds the
+# GitHub App's key only calls gh. The App's token is used, as what the built-in one merges or
+# retitles starts no workflow.
+name: Dependency updates
+
+on:
+  pull_request_target:
+    # Not "edited", as this changes the title itself.
+    types: [opened, reopened, synchronize]
+    branches: [develop]
+
+permissions:
+  contents: read
+
+# Only the newest state of a pull request is rated.
+concurrency:
+  group: dependency-updates-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+jobs:
+  rate:
+    name: rate the update
+    if: >-
+      github.event.pull_request.user.login == 'dependabot[bot]' &&
+      github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      pull-requests: read
+    outputs:
+      merge: ${{ steps.rate.outputs.merge }}
+      title: ${{ steps.rate.outputs.title }}
+      reason: ${{ steps.rate.outputs.reason }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.event.repository.default_branch }}
+          persist-credentials: false
+      - name: Rate it from its commit and the files it changes
+        id: rate
+        run: |
+          for list in commits files; do
+            gh api --paginate --slurp "repos/$GH_REPO/pulls/$PR/$list?per_page=100" > "$RUNNER_TEMP/pages.json"
+            jq add "$RUNNER_TEMP/pages.json" > "$RUNNER_TEMP/$list.json"
+          done
+          python3 .github/scripts/rate_update.py "$BRANCH" "$RUNNER_TEMP/commits.json" "$RUNNER_TEMP/files.json" >> "$GITHUB_OUTPUT"
+        env:
+          BRANCH: ${{ github.event.pull_request.head.ref }}
+          PR: ${{ github.event.pull_request.number }}
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+
+  merge:
+    name: merge it, or leave it
+    needs: rate
+    # Also when rating failed: with no answer it must wait, and auto-merge is turned off.
+    if: ${{ !cancelled() && (needs.rate.result == 'success' || needs.rate.result == 'failure') }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    # It holds the App's key, and gives it only to runs of the default branch.
+    environment:
+      name: automation
+      deployment: false
+    permissions: {}
+    steps:
+      - uses: actions/create-github-app-token@acaece7d8da19e4b5d04e168913c70a76932682e # v3.5.0
+        id: token
+        with:
+          client-id: ${{ vars.AUTOMATION_CLIENT_ID }}
+          private-key: ${{ secrets.AUTOMATION_PRIVATE_KEY }}
+          permission-contents: write
+          permission-pull-requests: write
+          # To merge updates of the workflows' actions.
+          permission-workflows: write
+      # Turning auto-merge off comes first, so that nothing after it can stop that.
+      - name: Title it, and merge it once its checks pass
+        run: |
+          if [ "$MERGE" != true ]; then
+            echo "Left for a person: ${REASON:-it could not be rated}."
+            # Assigned on its own, so that not getting an answer fails the job.
+            auto=$(gh pr view "$PR" --json autoMergeRequest --jq '.autoMergeRequest != null')
+            if [ "$auto" = true ]; then gh pr merge "$PR" --disable-auto; fi
+          fi
+          if [ -n "$TITLE" ]; then gh pr edit "$PR" --title "$TITLE"; fi
+          if [ "$MERGE" = true ]; then
+            gh pr merge "$PR" --auto --merge --match-head-commit "$HEAD_SHA"
+          fi
+        env:
+          MERGE: ${{ needs.rate.outputs.merge }}
+          TITLE: ${{ needs.rate.outputs.title }}
+          REASON: ${{ needs.rate.outputs.reason }}
+          PR: ${{ github.event.pull_request.number }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+          GH_TOKEN: ${{ steps.token.outputs.token }}
+          GH_REPO: ${{ github.repository }}

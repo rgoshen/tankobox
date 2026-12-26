@@ -2,8 +2,11 @@
 design of 2026-12-25 for dependency updates."""
 
 import json
+import os
+import re
 import subprocess
 import sys
+import textwrap
 from pathlib import Path
 from typing import Any
 
@@ -12,6 +15,16 @@ import pytest
 GITHUB = Path(__file__).parents[2] / ".github"
 SCRIPT = GITHUB / "scripts" / "rate_update.py"
 CHECK_TITLE = GITHUB / "scripts" / "check-title.sh"
+WORKFLOWS = GITHUB / "workflows"
+
+HELD = {
+    "node",
+    "astral-sh/uv",
+    "ghcr.io/astral-sh/uv",
+    "pnpm",
+    "actions/create-github-app-token",
+    "actions/checkout",
+}
 
 PYTHON = "dependabot/uv/develop/fastapi-0.169.0"
 DOCKER = "dependabot/docker/develop/python-65a65fc"
@@ -126,17 +139,7 @@ def test_one_major_update_in_a_group_makes_the_whole_wait(tmp_path: Path) -> Non
     assert rate(tmp_path, commit(text))["merge"] == "false"
 
 
-@pytest.mark.parametrize(
-    "held",
-    [
-        "node",
-        "astral-sh/uv",
-        "ghcr.io/astral-sh/uv",
-        "pnpm",
-        "actions/create-github-app-token",
-        "actions/checkout",
-    ],
-)
+@pytest.mark.parametrize("held", sorted(HELD))
 def test_what_a_person_updates_waits_even_in_a_group(tmp_path: Path, held: str) -> None:
     answer = rate(tmp_path, commit(message(update("a"), update(held, update_type=PATCH))))
 
@@ -382,3 +385,183 @@ def test_json_of_another_shape_waits(tmp_path: Path, value: str) -> None:
 
         assert result.returncode == 0, result.stderr
         assert result.stdout.startswith("merge=false\n")
+
+
+def jobs(workflow: str) -> dict[str, str]:
+    """The text of each job of a workflow."""
+    _, text = (WORKFLOWS / workflow).read_text(encoding="utf-8").split("\njobs:\n")
+    parts = re.split(r"^ {2}([\w-]+):\n", text, flags=re.MULTILINE)
+    return dict(zip(parts[1::2], parts[2::2], strict=True))
+
+
+def actions(job: str) -> list[str]:
+    return re.findall(r"^ +(?:- )?uses: ([^@\s]+)@", job, re.MULTILINE)
+
+
+def test_the_actions_used_beside_a_key_are_updated_by_a_person() -> None:
+    """A job's environment holds its key: `automation` the App's, `develop` the deploy key."""
+    with_a_key = {
+        (path.name, name): job
+        for path in WORKFLOWS.glob("*.yml")
+        for name, job in jobs(path.name).items()
+        if re.search(r"^ {4}environment:", job, re.MULTILINE)
+    }
+
+    assert ("dependency-updates.yml", "merge") in with_a_key
+    assert ("publish.yml", "develop") in with_a_key
+    for where, job in with_a_key.items():
+        assert actions(job), where
+        assert set(actions(job)) <= HELD, where
+
+
+def test_the_job_with_the_apps_key_runs_nothing_of_the_repository() -> None:
+    merge = jobs("dependency-updates.yml")["merge"]
+
+    assert actions(merge) == ["actions/create-github-app-token"]
+    assert "python" not in merge
+    assert ".github" not in merge
+    assert "\n    permissions: {}\n" in merge
+
+
+def test_a_failed_rating_still_reaches_the_merge_job() -> None:
+    """So that auto-merge is turned off; not when nothing was to be rated."""
+    assert (
+        "\n    if: ${{ !cancelled() && "
+        "(needs.rate.result == 'success' || needs.rate.result == 'failure') }}\n"
+    ) in jobs("dependency-updates.yml")["merge"]
+
+
+def step(
+    tmp_path: Path, job: str, name: str, gh: str, **environment: str
+) -> tuple[subprocess.CompletedProcess[str], list[str]]:
+    """Runs one step of the workflow as GitHub would, with `gh` standing in for GitHub's CLI."""
+    found = re.search(
+        rf"- name: {re.escape(name)}\n(?: {{8}}.*\n)*? {{8}}run: \|\n((?:(?: {{10}}.*)?\n)+)",
+        jobs("dependency-updates.yml")[job] + "\n",
+    )
+    assert found, f"no step named {name}"
+    script = textwrap.dedent(found[1])
+    assert "${{" not in script
+
+    stub = tmp_path / "bin" / "gh"
+    stub.parent.mkdir()
+    stub.write_text(f'#!/usr/bin/env bash\nprintf \'%s\\n\' "$*" >> "$CALLS"\n{gh}\n')
+    stub.chmod(0o755)
+    calls = tmp_path / "calls"
+    calls.touch()
+    result = subprocess.run(
+        ["bash", "-e", "-c", script],
+        cwd=GITHUB.parent,
+        env={
+            **os.environ,
+            "PATH": f"{stub.parent}{os.pathsep}{os.environ['PATH']}",
+            "CALLS": str(calls),
+            **environment,
+        },
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    return result, calls.read_text().splitlines()
+
+
+TITLE = "fix(deps): update `fastapi` to 0.169.0"
+VIEW = "pr view 7 --json autoMergeRequest --jq .autoMergeRequest != null"
+RETITLE = f"pr edit 7 --title {TITLE}"
+TURN_ON = "pr merge 7 --auto --merge --match-head-commit abc123"
+TURN_OFF = "pr merge 7 --disable-auto"
+
+
+def merge_step(
+    tmp_path: Path, merge: str, title: str, auto_merge: str
+) -> tuple[subprocess.CompletedProcess[str], list[str]]:
+    return step(
+        tmp_path,
+        "merge",
+        "Title it, and merge it once its checks pass",
+        'if [ "$1 $2" = "pr view" ]; then echo "$AUTO_MERGE"; fi',
+        MERGE=merge,
+        TITLE=title,
+        REASON="a reason",
+        PR="7",
+        HEAD_SHA="abc123",
+        AUTO_MERGE=auto_merge,
+    )
+
+
+def test_what_may_merge_is_titled_and_then_set_to_merge(tmp_path: Path) -> None:
+    result, calls = merge_step(tmp_path, "true", TITLE, "false")
+
+    assert result.returncode == 0, result.stderr
+    assert calls == [RETITLE, TURN_ON]
+
+
+def test_auto_merge_is_turned_off_when_it_must_now_wait(tmp_path: Path) -> None:
+    result, calls = merge_step(tmp_path, "false", TITLE, "true")
+
+    assert result.returncode == 0, result.stderr
+    assert calls == [VIEW, TURN_OFF, RETITLE]
+    assert "a reason" in result.stdout
+
+
+def test_what_must_wait_and_was_not_set_to_merge_is_only_titled(tmp_path: Path) -> None:
+    result, calls = merge_step(tmp_path, "false", TITLE, "false")
+
+    assert result.returncode == 0, result.stderr
+    assert calls == [VIEW, RETITLE]
+
+
+def test_no_answer_from_the_rating_counts_as_wait(tmp_path: Path) -> None:
+    result, calls = merge_step(tmp_path, "", "", "true")
+
+    assert result.returncode == 0, result.stderr
+    assert calls == [VIEW, TURN_OFF]
+
+
+def test_not_knowing_whether_it_is_set_to_merge_fails_the_job(tmp_path: Path) -> None:
+    result, calls = step(
+        tmp_path,
+        "merge",
+        "Title it, and merge it once its checks pass",
+        "exit 1",
+        MERGE="false",
+        TITLE=TITLE,
+        REASON="a reason",
+        PR="7",
+        HEAD_SHA="abc123",
+    )
+
+    assert result.returncode != 0
+    assert calls == [VIEW]
+
+
+@pytest.mark.parametrize(
+    ("file_pages", "merge"),
+    [([[NEW_DIGEST]], "true"), ([[NEW_DIGEST], [changed("-a: 1", "+a: 2")]], "false")],
+)
+def test_every_page_of_what_github_lists_is_rated(
+    tmp_path: Path, file_pages: list[Any], merge: str
+) -> None:
+    (tmp_path / "commits").write_text(json.dumps([[commit(DIGEST_MESSAGE)]]))
+    (tmp_path / "files").write_text(json.dumps(file_pages))
+    output = tmp_path / "output"
+
+    result, calls = step(
+        tmp_path,
+        "rate",
+        "Rate it from its commit and the files it changes",
+        'case "$*" in */commits*) cat "$PAGES/commits" ;; */files*) cat "$PAGES/files" ;; esac',
+        PAGES=str(tmp_path),
+        RUNNER_TEMP=str(tmp_path),
+        GITHUB_OUTPUT=str(output),
+        GH_REPO="owner/repo",
+        BRANCH=DOCKER,
+        PR="7",
+    )
+
+    assert result.returncode == 0, result.stderr
+    assert calls == [
+        f"api --paginate --slurp repos/owner/repo/pulls/7/{what}?per_page=100"
+        for what in ("commits", "files")
+    ]
+    assert output.read_text().startswith(f"merge={merge}\n")

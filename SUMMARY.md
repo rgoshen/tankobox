@@ -1,5 +1,20 @@
 # Summary
 
+## [2026-12-25 21:16] Commit Summary
+
+**Change Type:** Feature
+**Scope:** dependency updates
+
+**Summary:**
+"Dependency updates" workflow: it rates each of Dependabot's pull requests to `develop`, retitles it, and turns on auto-merge for what may merge. For the rest it turns auto-merge off, also when the rating failed.
+
+**Rationale:**
+The job with the GitHub App's key checks out nothing and only calls `gh`; the script is the default branch's. The tests run the two `run` blocks against a stand-in `gh`, as they are the part that merges. It needs the `automation` environment and the settings of Task 5, and `develop` must require the CI checks first: auto-merge waits only for required ones.
+
+**References:**
+- docs/superpowers/plans/2026-12-25-dependency-updates.md: Task 2
+- TODO.md: Dependency updates that merge by themselves
+
 ## [2026-12-25 21:14] Commit Summary
 
 **Change Type:** Feature
