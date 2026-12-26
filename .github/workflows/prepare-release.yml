@@ -1,0 +1,72 @@
+# Opens the pull request of the next release: run it by hand, from the Actions page.
+#
+# The version and the changelog come from the titles of the pull requests merged since the last
+# release. Merging the pull request it opens publishes the release: see publish.yml.
+name: Prepare release
+
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: "The version, such as 1.0.0. Leave it empty to have it worked out."
+        required: false
+        default: ""
+
+permissions:
+  contents: read
+
+concurrency:
+  group: prepare-release
+  cancel-in-progress: false
+
+jobs:
+  prepare:
+    name: prepare
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: write
+      pull-requests: write
+    steps:
+      # It keeps its sign-in, to push the branch with.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: develop
+          # All of it, with the tags, to see what was merged since the last release.
+          fetch-depth: 0
+      - name: Stop if a release is already being prepared
+        run: |
+          open=$(git ls-remote --heads origin 'refs/heads/release/*' | cut -f2)
+          if [ -n "$open" ]; then
+            echo "::error::${open//$'\n'/, } exists. Merge its pull request, or close it and delete the branch, then run this again."
+            exit 1
+          fi
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          version: "0.14.0"
+          python-version: "3.14"
+      - run: uv sync --locked
+      - id: prepare
+        run: |
+          version=$(uv run python .github/scripts/prepare_release.py ${VERSION:+"$VERSION"})
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+        env:
+          VERSION: ${{ inputs.version }}
+      - name: Open the pull request
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git switch -c "release/$VERSION"
+          git commit -am "chore: release $VERSION"
+          git push origin "release/$VERSION"
+          {
+            echo "Merging this releases $VERSION: the image is built, tested and published, and so is the release on GitHub. Use **Create a merge commit**."
+            echo
+            echo "Its CI waits until you press **Approve workflows to run**. Before you merge it, read the changelog below, and change it on this branch if it should say more. Look also at the known security faults in \`TODO.md\`, under \"Check again before a release\", and at the roadmap in \`README.md\`."
+            echo
+            awk -v version="## [$VERSION]" '/^## /{found = index($0, version) == 1; next} found' CHANGELOG.md
+          } > "$RUNNER_TEMP/body.md"
+          gh pr create --base main --head "release/$VERSION" --title "chore: release $VERSION" --body-file "$RUNNER_TEMP/body.md"
+        env:
+          VERSION: ${{ steps.prepare.outputs.version }}
+          GH_TOKEN: ${{ github.token }}

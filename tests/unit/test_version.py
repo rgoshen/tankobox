@@ -30,10 +30,10 @@ def test_the_web_app_has_no_version_of_its_own() -> None:
     assert "version" not in json.loads((ROOT / "web" / "package.json").read_text())
 
 
-def test_the_changelog_has_this_version_and_room_for_what_comes_next() -> None:
+def test_the_newest_part_of_the_changelog_is_this_version_and_says_something() -> None:
     changelog = (ROOT / "CHANGELOG.md").read_text()
 
-    sections = re.findall(r"^## \[(.+?)\]", changelog, re.MULTILINE)
+    newest = re.split(r"^## ", changelog, flags=re.MULTILINE)[1]
 
-    assert VERSION in sections
-    assert "Unreleased" in sections[: sections.index(VERSION)]
+    assert re.match(rf"\[{re.escape(VERSION)}\] - \d{{4}}-\d\d-\d\d\n", newest)
+    assert "\n- " in newest
