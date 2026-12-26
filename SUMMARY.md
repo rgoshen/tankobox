@@ -2,6 +2,23 @@
 
 ## [2026-12-25 22:45] Commit Summary
 
+**Change Type:** Fix
+**Scope:** dependency updates
+
+**Summary:**
+Each entry of `.github/dependabot.yml` allows 20 open pull requests.
+
+**Rationale:**
+Major and held updates are left open on purpose. 20 is far above what is expected to wait at once.
+
+**Bug Fix Context:**
+Dependabot opens at most five version-update pull requests per entry by default, so five waiting ones would have stopped every update of that ecosystem.
+
+**References:**
+- Final review of the branch, finding 3
+
+## [2026-12-25 22:45] Commit Summary
+
 **Change Type:** Docs
 **Scope:** release automation
 

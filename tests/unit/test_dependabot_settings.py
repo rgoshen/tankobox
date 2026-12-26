@@ -51,6 +51,12 @@ def test_every_update_is_a_week_old_and_goes_to_develop() -> None:
         assert section(entry, "commit-message") == "      prefix: build\n      include: scope\n"
 
 
+def test_the_updates_that_wait_do_not_stop_the_rest() -> None:
+    """Major and held ones stay open for a person, and five is where Dependabot stops by default."""
+    for entry in entries():
+        assert value(entry, "open-pull-requests-limit") == "20"
+
+
 def test_only_minor_and_patch_updates_are_grouped() -> None:
     """A major one comes alone, to be read by a person. So does every base image."""
     names = {value(e, "package-ecosystem"): list(groups(e)) for e in entries()}

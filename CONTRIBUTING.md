@@ -137,7 +137,7 @@ CI must pass, and the maintainer reviews and merges it.
 
 ## Dependency updates
 
-Dependabot checks for new versions every week. It proposes a version only seven days after it came out. A security fix is not held back for those seven days, but it follows the rules below. Each proposal is a pull request to `develop`.
+Dependabot checks for new versions every week. It proposes a version only seven days after it came out. A security fix is not held back for those seven days, but it follows the rules below. Each proposal is a pull request to `develop`. Those that wait for a maintainer stay open, so each of the four kinds in `.github/dependabot.yml` may have 20 open at once, not Dependabot's usual five.
 
 ### What merges by itself
 
