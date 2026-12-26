@@ -47,7 +47,7 @@ jobs:
           persist-credentials: false
         # A step over its limit fails the job; a job over its own counts as cancelled.
         timeout-minutes: 1
-      - name: Rate it from its commit and the files it changes
+      - name: Rate it from its commit and what it changes
         id: rate
         timeout-minutes: 3
         run: |
@@ -55,10 +55,15 @@ jobs:
             gh api --paginate --slurp "repos/$GH_REPO/pulls/$PR/$list?per_page=100" > "$RUNNER_TEMP/pages.json"
             jq add "$RUNNER_TEMP/pages.json" > "$RUNNER_TEMP/$list.json"
           done
-          python3 .github/scripts/rate_update.py "$BRANCH" "$RUNNER_TEMP/commits.json" "$RUNNER_TEMP/files.json" >> "$GITHUB_OUTPUT"
+          # What the lock files change, which Dependabot's commit does not all name.
+          gh api --paginate --slurp "repos/$GH_REPO/dependency-graph/compare/$BASE_SHA...$HEAD_SHA" > "$RUNNER_TEMP/pages.json"
+          jq add "$RUNNER_TEMP/pages.json" > "$RUNNER_TEMP/changes.json"
+          python3 .github/scripts/rate_update.py "$BRANCH" "$RUNNER_TEMP/commits.json" "$RUNNER_TEMP/files.json" "$RUNNER_TEMP/changes.json" >> "$GITHUB_OUTPUT"
         env:
           BRANCH: ${{ github.event.pull_request.head.ref }}
           PR: ${{ github.event.pull_request.number }}
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
 

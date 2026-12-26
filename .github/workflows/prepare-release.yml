@@ -47,11 +47,9 @@ jobs:
           ref: develop
           # All of it, with the tags, to see what was merged since the last release.
           fetch-depth: 0
-      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
-        with:
-          version: "0.14.0"
-          python-version: "3.14"
-      - run: uv sync --locked
+      # This job may push, and it says what is opened and merged, so nothing that updates itself
+      # unread runs in it. The decision uses the standard library only, on the runner's own Python,
+      # before anything is installed.
       - name: Decide what develop needs
         id: decide
         run: |
@@ -92,13 +90,32 @@ jobs:
             echo "answer=nothing" >> "$GITHUB_OUTPUT"
             exit 0
           fi
-          # When a person last closed a release's pull request without merging it.
-          closed=$(gh pr list --base main --state closed --limit 100 --json headRefName,closedAt,mergedAt,isCrossRepository --jq '[.[] | select(.mergedAt == null and (.isCrossRepository | not) and (.headRefName | startswith("release/"))) | .closedAt] | max // empty')
-          answer=$(uv run python .github/scripts/decide_release.py ${closed:+"--closed=$closed"})
+          # A release now would take the version of a hotfix that is not merged yet.
+          hotfixes=$(git ls-remote --heads origin 'refs/heads/hotfix/*' | cut -f2)
+          if [ -n "$hotfixes" ]; then
+            echo "::warning::${hotfixes//$'\n'/, } goes first, as a release now would take its version. Delete the branch once it is merged or abandoned."
+            echo "answer=nothing" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          # The release's pull request that a person last closed without merging it. Its branch is
+          # deleted, so its head is fetched as the pull request's.
+          closed=$(gh pr list --base main --state closed --limit 100 --json number,headRefName,closedAt,mergedAt,isCrossRepository --jq '[.[] | select(.mergedAt == null and (.isCrossRepository | not) and (.headRefName | startswith("release/")))] | max_by(.closedAt) | .number // empty')
+          head=
+          if [ -n "$closed" ]; then
+            git fetch -q origin "refs/pull/$closed/head"
+            head=$(git rev-parse FETCH_HEAD)
+          fi
+          answer=$(python3 .github/scripts/decide_release.py ${head:+"--closed-head=$head"})
           echo "answer=$answer" >> "$GITHUB_OUTPUT"
         env:
           EVENT: ${{ github.event_name }}
           GH_TOKEN: ${{ github.token }}
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          version: "0.14.0"
+          python-version: "3.14"
+      # git-cliff, which works out the version and the changelog, and no other package.
+      - run: uv sync --locked --only-group release
       # The built-in token may not bring changed workflows. The branch has those of develop, the
       # default branch, and no others.
       - name: Push the branch and describe its pull request
@@ -113,7 +130,7 @@ jobs:
               title="chore: bring develop to main"
               ;;
             release | wait)
-              version=$(uv run python .github/scripts/prepare_release.py ${VERSION:+"$VERSION"})
+              version=$(uv run --no-sync python .github/scripts/prepare_release.py ${VERSION:+"$VERSION"})
               title="chore: release $version"
               git commit -q -am "$title"
               ;;
@@ -132,7 +149,7 @@ jobs:
               release)
                 echo "This merges by itself once its checks pass, which $publishes. Only updates that people will notice, and nothing else to read, were merged since the last release."
                 echo
-                echo "To stop it, close this pull request and delete its branch. It is not prepared again until another such update is merged."
+                echo "To stop it, close this pull request and delete its branch. It is not prepared again until another such update, one that is not in it, is merged."
                 ;;
               wait)
                 if [ "$EVENT" = schedule ]; then

@@ -1,7 +1,11 @@
-# Updates go to `develop`, once they are a week old; security fixes are not held back. Only minor
-# and patch ones are grouped, so that a major one comes alone and is read by a person.
+# Updates go to `develop`, once they are a week old. Only minor and patch ones are grouped, so that
+# a major one comes alone and is read by a person.
 # Major and held ones stay open for a person, so more than the usual five may be open at once, or
 # the ones that wait would stop all the rest of their kind.
+# Security fixes don't wait for Dependabot, but uv (pyproject.toml) and pnpm
+# (web/pnpm-workspace.yaml) each take nothing less than a week old: such a Python or web fix can't
+# be locked until a person exempts it, with `exclude-newer-package = { NAME = false }` for Python
+# and `minimumReleaseAgeExclude` for the web app.
 # tests/unit/test_dependabot_settings.py reads this file, so keep its layout.
 version: 2
 updates:
@@ -20,6 +24,12 @@ updates:
       python:
         patterns:
           - "*"
+        # Each comes alone, to be read: py7zr and rarfile are pinned to a version because the code
+        # uses parts of them that are not documented, and git-cliff runs where releases are decided.
+        exclude-patterns:
+          - "py7zr"
+          - "rarfile"
+          - "git-cliff"
         update-types: [minor, patch]
 
   - package-ecosystem: npm
@@ -33,6 +43,13 @@ updates:
     commit-message:
       prefix: build
       include: scope
+    ignore:
+      # Node stays on its major version, and so do its types: a newer major, offered in their
+      # place, would hide their updates. typescript is left as it is: its 5.x updates are not
+      # offered while 7.x is out.
+      - dependency-name: "@types/node"
+        update-types:
+          - "version-update:semver-major"
     # What the app ships apart from the tools that build and test it.
     groups:
       web:
@@ -60,6 +77,11 @@ updates:
         update-types:
           - "version-update:semver-major"
           - "version-update:semver-minor"
+      # Node stays on its major version: a newer one, offered in its place, would hide the updates
+      # and new digests of the one in use.
+      - dependency-name: node
+        update-types:
+          - "version-update:semver-major"
 
   - package-ecosystem: github-actions
     directory: "/"
@@ -76,8 +98,10 @@ updates:
       actions:
         patterns:
           - "*"
-        # These are given a key that can change the repository, so each is updated on its own.
+        # These run beside a key or a token that can change the repository, so each is updated on
+        # its own: setup-uv runs where releases are prepared.
         exclude-patterns:
           - "actions/create-github-app-token"
           - "actions/checkout"
+          - "astral-sh/setup-uv"
         update-types: [minor, patch]
