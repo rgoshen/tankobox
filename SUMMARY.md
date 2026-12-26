@@ -1,5 +1,23 @@
 # Summary
 
+## [2026-12-25 22:45] Commit Summary
+
+**Change Type:** Fix
+**Scope:** release automation
+
+**Summary:**
+The "release" job of "Publish release" pushes the tag with the deploy key, then publishes the release of that tag (`--verify-tag`, no `--target`). The "develop" job creates `bugfix/merge-X.Y.Z` with a push instead of an API call.
+
+**Rationale:**
+The `develop` environment already gives the key to runs on `main`. The checkout keeps the built-in token when no key is set, which works while the workflows are the same. A tag that is there is never moved.
+
+**Bug Fix Context:**
+GitHub does not let the built-in token make a release or a ref for a commit whose workflows differ from the default branch's. With `develop` as default, a workflow change merged there during a release would have failed the "release" job after the image was published, and no rerun would help.
+
+**References:**
+- docs/superpowers/specs/2026-12-25-dependency-updates-design.md
+- Final review of the branch, finding 2
+
 ## [2026-12-25 22:27] Commit Summary
 
 **Change Type:** Docs

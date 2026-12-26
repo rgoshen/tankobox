@@ -20,6 +20,10 @@ DECIDE = "Decide what develop needs"
 PUSH = "Push the branch and describe its pull request"
 OPEN = "Open it, and let it merge if no person has to read it"
 LEVEL = "Move develop to the release, or open a pull request if it has newer work"
+TAG = "Tag it, unless it is tagged"
+RELEASE = "Publish the release of that tag"
+# So that nothing set up on this machine changes what Git does.
+NO_GIT_CONFIG = {"GIT_CONFIG_GLOBAL": os.devnull, "GIT_CONFIG_NOSYSTEM": "1"}
 
 # Answers `gh pr list` as GitHub would, from the file of the state asked for, through the real jq.
 PULL_REQUESTS = """
@@ -272,8 +276,7 @@ def push_step(
         ANSWER=answer,
         GITHUB_OUTPUT=str(output),
         RUNNER_TEMP=str(tmp_path),
-        GIT_CONFIG_GLOBAL=os.devnull,
-        GIT_CONFIG_NOSYSTEM="1",
+        **NO_GIT_CONFIG,
         **{"EVENT": "schedule", "VERSION": "", "FAILS": "", **environment},
     )
     return result, calls, outputs(output)
@@ -455,31 +458,152 @@ def test_develop_is_also_brought_level_when_nothing_was_new() -> None:
     ) in jobs("publish.yml")["develop"]
 
 
-@pytest.mark.parametrize(
-    ("new", "level", "opens"),
-    [("false", 0, False), ("false", 1, False), ("true", 0, False), ("true", 1, True)],
-)
-def test_a_pull_request_brings_back_only_what_was_released(
-    tmp_path: Path, new: str, level: int, opens: bool
-) -> None:
-    script = tmp_path / ".github" / "scripts" / "level-develop.sh"
+def level_step(
+    tmp_path: Path, work: Path, new: str, level: int
+) -> tuple[subprocess.CompletedProcess[str], list[str]]:
+    """With a level-develop.sh that ends with `level`."""
+    script = work / ".github" / "scripts" / "level-develop.sh"
     script.parent.mkdir(parents=True)
     script.write_text(f"exit {level}\n")
-
-    result, calls = step(
+    return step(
         tmp_path,
         "publish.yml",
         "develop",
         LEVEL,
         {"gh": 'if [ "$2" = list ]; then echo 0; fi'},
-        cwd=tmp_path,
+        cwd=work,
         NEW=new,
         VERSION="0.2.0",
-        GITHUB_SHA="abc123",
-        GH_REPO="owner/repo",
+        GITHUB_SHA=head(work),
+        **NO_GIT_CONFIG,
+    )
+
+
+MERGE_BRANCH = "bugfix/merge-0.2.0"
+ASKS_FOR_ONE = f"pr list --head {MERGE_BRANCH} --state all --json number --jq length"
+OPENS_ONE = f"pr create --base develop --head {MERGE_BRANCH} --title "
+
+
+@pytest.mark.parametrize(
+    ("new", "level", "opens"),
+    [("false", 0, False), ("false", 1, False), ("true", 0, False), ("true", 1, True)],
+)
+def test_a_pull_request_brings_back_only_what_was_released(
+    tmp_path: Path, work: Path, new: str, level: int, opens: bool
+) -> None:
+    result, calls = level_step(tmp_path, work, new, level)
+
+    assert result.returncode == 0, result.stderr
+    if opens:
+        assert pushed(work, MERGE_BRANCH) == head(work)
+        assert calls[0] == ASKS_FOR_ONE
+        assert calls[1].startswith(OPENS_ONE)
+    else:
+        assert pushed(work, MERGE_BRANCH) == ""
+        assert calls == []
+
+
+def test_a_merge_branch_that_is_there_is_left_as_it_is(tmp_path: Path, work: Path) -> None:
+    """A person may have put the fix of a conflict on it."""
+    git(work, "push", "-q", "origin", f"develop:{MERGE_BRANCH}")
+    there = head(work)
+    git(work, "commit", "-q", "--allow-empty", "-m", "chore: release 0.2.0")
+
+    result, calls = level_step(tmp_path, work, "true", 1)
+
+    assert result.returncode == 0, result.stderr
+    assert pushed(work, MERGE_BRANCH) == there
+    assert calls[1].startswith(OPENS_ONE)
+
+
+@pytest.fixture
+def released(tmp_path: Path, work: Path) -> Path:
+    """The release commit as "Publish release" checks it out: that commit alone."""
+    git(work, "commit", "-q", "--allow-empty", "-m", "chore: release 0.2.0")
+    git(work, "push", "-q", "origin", "develop")
+    folder = tmp_path / "released"
+    origin = (tmp_path / "origin.git").as_uri()
+    git(tmp_path, "clone", "-q", "--depth", "1", "--branch", "develop", origin, str(folder))
+    assert git(folder, "rev-parse", "--is-shallow-repository") == "true\n"
+    return folder
+
+
+def tagged(work: Path) -> str:
+    return git(work, "ls-remote", "origin", "refs/tags/v0.2.0").split("\t")[0]
+
+
+def tag_step(tmp_path: Path, released: Path) -> subprocess.CompletedProcess[str]:
+    result, _ = step(
+        tmp_path,
+        "publish.yml",
+        "release",
+        TAG,
+        {},
+        cwd=released,
+        VERSION="0.2.0",
+        GITHUB_SHA=head(released),
+        **NO_GIT_CONFIG,
+    )
+    return result
+
+
+def test_the_release_commit_is_tagged(tmp_path: Path, work: Path, released: Path) -> None:
+    result = tag_step(tmp_path, released)
+
+    assert result.returncode == 0, result.stderr
+    assert tagged(work) == head(released)
+
+
+@pytest.mark.parametrize("newer", [False, True], ids=["run again", "at another commit"])
+def test_a_tag_that_is_there_is_never_moved(
+    tmp_path: Path, work: Path, released: Path, newer: bool
+) -> None:
+    git(work, "push", "-q", "origin", "develop:refs/tags/v0.2.0")
+    there = head(work)
+    if newer:
+        git(released, "commit", "-q", "--allow-empty", "-m", "chore: later")
+
+    result = tag_step(tmp_path, released)
+
+    assert result.returncode == 0, result.stderr
+    assert tagged(work) == there
+
+
+def test_a_tag_that_is_refused_fails_the_job(tmp_path: Path, work: Path, released: Path) -> None:
+    hook = tmp_path / "origin.git" / "hooks" / "pre-receive"
+    hook.write_text("#!/bin/sh\nexit 1\n")
+    hook.chmod(0o755)
+
+    result = tag_step(tmp_path, released)
+
+    assert result.returncode != 0
+    assert tagged(work) == ""
+
+
+@pytest.mark.parametrize(("view", "creates"), [("exit 1", True), ("exit 0", False)])
+def test_the_release_is_of_the_tag_that_is_there(tmp_path: Path, view: str, creates: bool) -> None:
+    (tmp_path / "CHANGELOG.md").write_text("## [0.2.0]\n\n- New.\n\n## [0.1.0]\n\nFirst.\n")
+
+    result, calls = step(
+        tmp_path,
+        "publish.yml",
+        "release",
+        RELEASE,
+        {"gh": f'if [ "$2" = view ]; then {view}; fi'},
+        cwd=tmp_path,
+        VERSION="0.2.0",
+        RUNNER_TEMP=str(tmp_path),
     )
 
     assert result.returncode == 0, result.stderr
-    assert any(call.startswith("pr create --base develop") for call in calls) == opens
-    if not opens:
-        assert calls == []
+    create = f"release create v0.2.0 --verify-tag --title 0.2.0 --notes-file {tmp_path}/notes.md"
+    assert calls == ["release view v0.2.0", *([create] if creates else [])]
+
+
+def test_the_release_job_tags_with_the_deploy_key_before_it_publishes() -> None:
+    """The built-in token may not make a ref where the workflows are not the default branch's."""
+    release = jobs("publish.yml")["release"]
+
+    assert "\n    environment:\n      name: develop\n      deployment: false\n" in release
+    assert first_step(release)[1:] == ["with:", "ssh-key: ${{ secrets.DEVELOP_DEPLOY_KEY }}"]
+    assert release.index(TAG) < release.index(RELEASE)

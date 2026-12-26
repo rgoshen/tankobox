@@ -4,6 +4,10 @@
 # A push to main whose version already has a tag publishes nothing, as when develop was brought to
 # main. develop is still moved to it then, if it has nothing newer.
 #
+# The tag and the merge branch are pushed with the deploy key of releases. The built-in token may
+# not make a ref or a release for a commit whose workflows differ from those of the default branch,
+# develop, as after one was changed there while the release was being published.
+#
 # Each processor's image is pushed without a tag, then pulled back, tested and scanned. Only when
 # both have passed are they given the release's tags, so what people pull is what was tested.
 name: Publish release
@@ -191,6 +195,10 @@ jobs:
     needs: [check, publish]
     runs-on: ubuntu-24.04
     timeout-minutes: 5
+    # It holds the key that pushes the tag, and gives it only to runs on main.
+    environment:
+      name: develop
+      deployment: false
     permissions:
       contents: write
     env:
@@ -198,15 +206,23 @@ jobs:
       GH_TOKEN: ${{ github.token }}
       GH_REPO: ${{ github.repository }}
     steps:
+      # It keeps the key, to push the tag with. Without one it keeps the built-in token, which
+      # works while the workflows are those of develop.
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          persist-credentials: false
+          ssh-key: ${{ secrets.DEVELOP_DEPLOY_KEY }}
       # Each step does nothing if it is already done, so that this job can be run again.
-      - name: Publish the release, which makes its tag
+      - name: Tag it, unless it is tagged
+        run: |
+          # Assigned on its own, so that not getting an answer fails the job.
+          there=$(git ls-remote origin "refs/tags/v$VERSION")
+          # Never with --force: a tag is never moved.
+          if [ -z "$there" ]; then git push origin "$GITHUB_SHA:refs/tags/v$VERSION"; fi
+      - name: Publish the release of that tag
         run: |
           if gh release view "v$VERSION" > /dev/null 2>&1; then exit 0; fi
           awk -v version="## [$VERSION]" '/^## /{found = index($0, version) == 1; next} found' CHANGELOG.md > "$RUNNER_TEMP/notes.md"
-          gh release create "v$VERSION" --target "$GITHUB_SHA" --title "$VERSION" --notes-file "$RUNNER_TEMP/notes.md"
+          gh release create "v$VERSION" --verify-tag --title "$VERSION" --notes-file "$RUNNER_TEMP/notes.md"
 
   develop:
     name: bring it back to develop
@@ -228,7 +244,8 @@ jobs:
       GH_TOKEN: ${{ github.token }}
       GH_REPO: ${{ github.repository }}
     steps:
-      # It keeps the key, to push with. Without one, the push is refused and a pull request opened.
+      # It keeps the key, to push with. Without one, develop can't be moved and a pull request is
+      # opened instead.
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           ssh-key: ${{ secrets.DEVELOP_DEPLOY_KEY }}
@@ -244,7 +261,8 @@ jobs:
           fi
           branch="bugfix/merge-$VERSION"
           if [ "$(gh pr list --head "$branch" --state all --json number --jq length)" -gt 0 ]; then exit 0; fi
-          gh api "repos/$GH_REPO/git/ref/heads/$branch" > /dev/null 2>&1 ||
-            gh api "repos/$GH_REPO/git/refs" -f ref="refs/heads/$branch" -f sha="$GITHUB_SHA" > /dev/null
+          # One that is there may hold a person's fix of a conflict, so it is left as it is.
+          there=$(git ls-remote origin "refs/heads/$branch")
+          if [ -z "$there" ]; then git push origin "$GITHUB_SHA:refs/heads/$branch"; fi
           gh pr create --base develop --head "$branch" --title "chore: merge release $VERSION back to develop" \
             --body "Brings the release back to develop, which the next release needs. Its CI waits until you press **Approve workflows to run**. Use **Create a merge commit**."
