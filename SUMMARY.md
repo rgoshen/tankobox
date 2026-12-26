@@ -1,5 +1,23 @@
 # Summary
 
+## [2026-12-26 10:52] Commit Summary
+
+**Change Type:** Fix
+**Scope:** releases
+
+**Summary:**
+"`X.Y.Z` is not in this branch" now sends people to the last "Publish release" run first: if its "release" job failed, running its failed jobs again makes the release on GitHub and brings it back to `develop`. The message of `prepare_release.py` points to that entry.
+
+**Rationale:**
+The entry said only to merge `main`.
+
+**Bug Fix Context:**
+The tag is pushed before the release is made, so a release page that failed left the tag in place, and merging by hand left the version with no release on GitHub while every run was green.
+
+**References:**
+- Pull request 167, review comments
+- CONTRIBUTING.md: If the daily run fails
+
 ## [2026-12-26 10:48] Commit Summary
 
 **Change Type:** Docs

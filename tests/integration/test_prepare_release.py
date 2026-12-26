@@ -150,6 +150,7 @@ def test_a_release_that_is_not_back_in_develop_stops_the_next_one(repo: Path) ->
 
     assert result.returncode == 1
     assert "0.1.1 is not in this branch" in result.stderr
+    assert "CONTRIBUTING.md, 'If the daily run fails'" in result.stderr
     assert git(repo, "status", "--short") == ""
 
 

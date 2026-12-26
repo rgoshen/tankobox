@@ -55,7 +55,8 @@ def last_release() -> str:
     last = run("git", "describe", "--tags", "--abbrev=0", "--match", "v*")
     newest = run("git", "tag", "--list", "v*", "--sort=-version:refname").splitlines()[0]
     if newest != last:
-        sys.exit(f"{newest[1:]} is not in this branch: merge main into develop first")
+        missing = f"{newest[1:]} is not in this branch"
+        sys.exit(f"{missing}: see CONTRIBUTING.md, 'If the daily run fails'")
     current = tomllib.loads(Path("pyproject.toml").read_text())["project"]["version"]
     if current != last[1:]:
         sys.exit(f"{current} is not published yet: see CONTRIBUTING.md, 'If publishing fails'")

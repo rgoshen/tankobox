@@ -296,7 +296,7 @@ The daily run fails, with the reason in its log, in these cases:
 - **The pull request of `release/X.Y.Z` is not set to merge by itself.** Press **Enable auto-merge** on it, or close it and delete its branch.
 - **The pull request has not merged in six hours.** It should merge by itself. Look at it for a failed check or a conflict. If it can't merge, close it and delete its branch.
 - **`X.Y.Z` is not published yet.** `main` has that version but no tag: see [If publishing fails](#if-publishing-fails).
-- **`X.Y.Z` is not in this branch.** `develop` lacks the last release: merge the `bugfix/merge-X.Y.Z` pull request, as in step 4 above. If there is none, push `main` to a branch of that name (`git push origin origin/main:refs/heads/bugfix/merge-X.Y.Z`, after `git fetch`) and open the pull request to `develop` yourself, with the title `chore: merge release X.Y.Z back to develop`.
+- **`X.Y.Z` is not in this branch.** `develop` lacks the last release. Look first at the last **Publish release** run: if its "release" job failed, run its failed jobs again (**Re-run failed jobs**), which makes the release on GitHub and brings it back to `develop` too (see [If publishing fails](#if-publishing-fails)). Otherwise merge the `bugfix/merge-X.Y.Z` pull request, as in step 4 above. If there is none, push `main` to a branch of that name (`git push origin origin/main:refs/heads/bugfix/merge-X.Y.Z`, after `git fetch`) and open the pull request to `develop` yourself, with the title `chore: merge release X.Y.Z back to develop`.
 
 Running **Prepare release** by hand also fails while a `release/` branch exists: merge its pull request, or close it and delete the branch.
 
