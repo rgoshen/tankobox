@@ -1,10 +1,17 @@
-# Opens the pull request of the next release: run it by hand, from the Actions page.
+# Opens the pull request of the next release, or the one that brings develop to main. It runs once a
+# day, and by hand from the Actions page.
+#
+# On its schedule, .github/scripts/decide_release.py says what develop needs. A release of updates
+# alone merges by itself once its checks pass, as does bringing main level. A release with anything
+# else to read waits for you. By hand, it prepares a release, which always waits.
 #
 # The version and the changelog come from the titles of the pull requests merged since the last
-# release. Merging the pull request it opens publishes the release: see publish.yml.
+# release. Merging a release's pull request publishes the release: see publish.yml.
 name: Prepare release
 
 on:
+  schedule:
+    - cron: "41 6 * * *"
   workflow_dispatch:
     inputs:
       version:
@@ -26,7 +33,13 @@ jobs:
     timeout-minutes: 10
     permissions:
       contents: write
-      pull-requests: write
+      pull-requests: read
+    outputs:
+      answer: ${{ steps.decide.outputs.answer }}
+      version: ${{ steps.push.outputs.version }}
+      sha: ${{ steps.push.outputs.sha }}
+      title: ${{ steps.push.outputs.title }}
+      body: ${{ steps.push.outputs.body }}
     steps:
       # It keeps its sign-in, to push the branch with.
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -34,39 +47,161 @@ jobs:
           ref: develop
           # All of it, with the tags, to see what was merged since the last release.
           fetch-depth: 0
-      - name: Stop if a release is already being prepared
-        run: |
-          open=$(git ls-remote --heads origin 'refs/heads/release/*' | cut -f2)
-          if [ -n "$open" ]; then
-            echo "::error::${open//$'\n'/, } exists. Merge its pull request, or close it and delete the branch, then run this again."
-            exit 1
-          fi
       - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
         with:
           version: "0.14.0"
           python-version: "3.14"
       - run: uv sync --locked
-      - id: prepare
+      - name: Decide what develop needs
+        id: decide
         run: |
-          version=$(uv run python .github/scripts/prepare_release.py ${VERSION:+"$VERSION"})
-          echo "version=$version" >> "$GITHUB_OUTPUT"
+          set -o pipefail
+          branches=$(git ls-remote --heads origin 'refs/heads/release/*' | cut -f2)
+          if [ "$EVENT" != schedule ]; then
+            if [ -n "$branches" ]; then
+              echo "::error::${branches//$'\n'/, } exists. Merge its pull request, or close it and delete the branch, then run this again."
+              exit 1
+            fi
+            echo "answer=wait" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          # A release branch with an open pull request waits for its checks or for a person. One
+          # that nothing will merge would end every later run without a word, so it fails them.
+          for ref in $branches; do
+            branch=${ref#refs/heads/}
+            state=$(gh pr list --head "$branch" --base main --state open --json isCrossRepository,body,autoMergeRequest --jq 'map(select(.isCrossRepository | not)) | if length == 0 then "missing" elif any(.autoMergeRequest == null and (.body | startswith("This merges by itself"))) then "unset" else "open" end')
+            case "$state" in
+              open) ;;
+              missing)
+                echo "::error::$branch has no open pull request to main. Delete the branch, or open one for it."
+                exit 1
+                ;;
+              *)
+                echo "::error::$branch is not set to merge by itself. Press **Enable auto-merge** on its pull request, or close it and delete the branch."
+                exit 1
+                ;;
+            esac
+          done
+          if [ -n "$branches" ]; then
+            echo "A release is already being prepared."
+            echo "answer=nothing" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          # When a person last closed a release's pull request without merging it.
+          closed=$(gh pr list --base main --state closed --limit 100 --json headRefName,closedAt,mergedAt,isCrossRepository --jq '[.[] | select(.mergedAt == null and (.isCrossRepository | not) and (.headRefName | startswith("release/"))) | .closedAt] | max // empty')
+          answer=$(uv run python .github/scripts/decide_release.py ${closed:+"--closed=$closed"})
+          echo "answer=$answer" >> "$GITHUB_OUTPUT"
         env:
-          VERSION: ${{ inputs.version }}
-      - name: Open the pull request
+          EVENT: ${{ github.event_name }}
+          GH_TOKEN: ${{ github.token }}
+      # The built-in token may not bring changed workflows. The branch has those of develop, the
+      # default branch, and no others.
+      - name: Push the branch and describe its pull request
+        id: push
+        if: steps.decide.outputs.answer != 'nothing'
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git switch -c "release/$VERSION"
-          git commit -am "chore: release $VERSION"
-          git push origin "release/$VERSION"
+          case "$ANSWER" in
+            level)
+              version=$(uv version --short)
+              title="chore: bring develop to main"
+              ;;
+            release | wait)
+              version=$(uv run python .github/scripts/prepare_release.py ${VERSION:+"$VERSION"})
+              title="chore: release $version"
+              git commit -q -am "$title"
+              ;;
+            *)
+              echo "::error::There is no such answer as '$ANSWER'."
+              exit 1
+              ;;
+          esac
+          git push origin "HEAD:refs/heads/release/$version"
+          publishes="releases $version: the image is built, tested and published, and so is the release on GitHub"
           {
-            echo "Merging this releases $VERSION: the image is built, tested and published, and so is the release on GitHub. Use **Create a merge commit**."
-            echo
-            echo "Its CI waits until you press **Approve workflows to run**. Before you merge it, read the changelog below, and change it on this branch if it should say more. Look also at the known security faults in \`TODO.md\`, under \"Check again before a release\", and at the roadmap in \`README.md\`."
-            echo
-            awk -v version="## [$VERSION]" '/^## /{found = index($0, version) == 1; next} found' CHANGELOG.md
+            case "$ANSWER" in
+              level)
+                echo "This merges by itself once its checks pass. It brings \`main\` to \`develop\`: no version is raised and nothing is published."
+                ;;
+              release)
+                echo "This merges by itself once its checks pass, which $publishes. Only updates that people will notice, and nothing else to read, were merged since the last release."
+                echo
+                echo "To stop it, close this pull request and delete its branch. It is not prepared again until another such update is merged."
+                ;;
+              wait)
+                if [ "$EVENT" = schedule ]; then
+                  why="\`develop\` has more than updates since the last release: a change of your own that people will notice or must act on, a new database migration, a commit that no pull request made, or a title that does not say what it is"
+                else
+                  why="it was prepared by hand"
+                fi
+                echo "Merging this $publishes. Use **Create a merge commit**."
+                echo
+                echo "It waits for you, as $why."
+                echo
+                echo "Before you merge it, read the changelog below, and change it on this branch if it should say more. Look also at the known security faults in \`TODO.md\`, under \"Check again before a release\", and at the roadmap in \`README.md\`."
+                ;;
+            esac
+            if [ "$ANSWER" != level ]; then
+              echo
+              awk -v version="## [$version]" '/^## /{found = index($0, version) == 1; next} found' CHANGELOG.md
+            fi
           } > "$RUNNER_TEMP/body.md"
-          gh pr create --base main --head "release/$VERSION" --title "chore: release $VERSION" --body-file "$RUNNER_TEMP/body.md"
+          sha=$(git rev-parse HEAD)
+          # Random, so that nothing in the body can end it early.
+          delimiter=$(dd if=/dev/urandom bs=15 count=1 status=none | base64)
+          {
+            echo "version=$version"
+            echo "sha=$sha"
+            echo "title=$title"
+            echo "body<<$delimiter"
+            cat "$RUNNER_TEMP/body.md"
+            echo "$delimiter"
+          } >> "$GITHUB_OUTPUT"
         env:
-          VERSION: ${{ steps.prepare.outputs.version }}
-          GH_TOKEN: ${{ github.token }}
+          ANSWER: ${{ steps.decide.outputs.answer }}
+          EVENT: ${{ github.event_name }}
+          VERSION: ${{ inputs.version }}
+
+  # Opened with the GitHub App's token, as what the built-in one opens starts no CI, and what it
+  # merges starts no "Publish release". It has no checkout and runs nothing of the repository.
+  open:
+    name: open the pull request
+    needs: prepare
+    if: needs.prepare.outputs.answer != 'nothing'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    # It holds the App's key, and gives it only to runs of the default branch.
+    environment:
+      name: automation
+      deployment: false
+    permissions: {}
+    steps:
+      - uses: actions/create-github-app-token@acaece7d8da19e4b5d04e168913c70a76932682e # v3.5.0
+        id: token
+        with:
+          client-id: ${{ vars.AUTOMATION_CLIENT_ID }}
+          private-key: ${{ secrets.AUTOMATION_PRIVATE_KEY }}
+          permission-contents: write
+          permission-pull-requests: write
+          # To merge a release that has updates of the workflows' actions in it.
+          permission-workflows: write
+      # If this job fails, the branch stays, and each scheduled run then fails and says so until
+      # the branch has a pull request that will merge, or is deleted.
+      - name: Open it, and let it merge if no person has to read it
+        # A step over its limit fails the job; a job over its own counts as cancelled.
+        timeout-minutes: 3
+        run: |
+          printf '%s\n' "$BODY" > "$RUNNER_TEMP/body.md"
+          url=$(gh pr create --base main --head "release/$VERSION" --title "$TITLE" --body-file "$RUNNER_TEMP/body.md")
+          if [ "$ANSWER" = release ] || [ "$ANSWER" = level ]; then
+            gh pr merge "$url" --auto --merge --match-head-commit "$HEAD_SHA"
+          fi
+        env:
+          ANSWER: ${{ needs.prepare.outputs.answer }}
+          VERSION: ${{ needs.prepare.outputs.version }}
+          TITLE: ${{ needs.prepare.outputs.title }}
+          BODY: ${{ needs.prepare.outputs.body }}
+          HEAD_SHA: ${{ needs.prepare.outputs.sha }}
+          GH_TOKEN: ${{ steps.token.outputs.token }}
+          GH_REPO: ${{ github.repository }}
