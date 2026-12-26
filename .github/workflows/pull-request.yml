@@ -1,0 +1,25 @@
+# Checks of the pull request itself. Its code is checked in ci.yml.
+name: Pull request
+
+on:
+  pull_request:
+    # "edited" is also a change of the branch it goes to.
+    types: [opened, reopened, synchronize, edited]
+
+permissions:
+  contents: read
+
+jobs:
+  # The rulesets of main and develop require this by its name.
+  branch:
+    name: branch name
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - run: bash .github/scripts/check-branch-name.sh "$HEAD" "$BASE"
+        env:
+          HEAD: ${{ github.head_ref }}
+          BASE: ${{ github.base_ref }}
