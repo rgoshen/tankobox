@@ -24,9 +24,14 @@ from typing import NamedTuple
 
 from prepare_release import last_release, run
 
-# Only a branch of this repository is Dependabot's: a fork may name its own anything.
+# An update comes from a branch of this repository named for Dependabot (a fork may name its own
+# anything), under a title the rating gives, with nothing but Dependabot's commits on it.
 UPDATES = "dependabot/"
 OWNER = "rgoshen"
+UPDATE_TYPES = {"fix", "build"}
+UPDATE_SCOPE = "(deps)"
+# The author's name and the committer's address of a commit Dependabot wrote and GitHub made.
+DEPENDABOTS_COMMIT = "dependabot[bot]\0noreply@github.com"
 PULL = re.compile(r"Merge pull request #\d+ from ([^/\s]+)/(\S+)")
 # The types that check-title.sh allows, and of them those that people who run Tankobox notice.
 TITLE = re.compile(r"(feat|fix|perf|refactor|docs|test|chore|build|ci)(\([^)]*\))?(!?): ")
@@ -34,6 +39,7 @@ NOTICED = {"feat", "fix", "perf"}
 
 
 class Commit(NamedTuple):
+    sha: str
     time: datetime.datetime
     parents: int
     subject: str
@@ -49,17 +55,25 @@ class Pull(NamedTuple):
 
 
 def commits(*arguments: str) -> list[Commit]:
-    fields = run("git", "log", "-z", "--format=%ct%x00%P%x00%s%x00%b", *arguments).split("\0")
-    records = zip(fields[::4], fields[1::4], fields[2::4], fields[3::4], strict=False)
+    log = run("git", "log", "-z", "--format=%H%x00%ct%x00%P%x00%s%x00%b", *arguments)
+    fields = log.split("\0")
+    records = zip(*(fields[start::5] for start in range(5)), strict=False)
     return [
         Commit(
+            sha,
             datetime.datetime.fromtimestamp(int(time), datetime.UTC),
             len(parents.split()),
             subject,
             body,
         )
-        for time, parents, subject, body in records
+        for sha, time, parents, subject, body in records
     ]
+
+
+def only_dependabots(merge: str) -> bool:
+    """Whether every commit that this merge brought is Dependabot's own."""
+    brought = run("git", "log", "--format=%an%x00%ce", f"{merge}^1..{merge}^2")
+    return all(line == DEPENDABOTS_COMMIT for line in brought.splitlines())
 
 
 def pulls(since: str) -> list[Pull]:
@@ -69,16 +83,23 @@ def pulls(since: str) -> list[Pull]:
         merge = PULL.fullmatch(commit.subject)
         if not merge:
             continue
-        owner, branch = merge.groups()
-        update = owner == OWNER and branch.startswith(UPDATES)
         title = TITLE.match(commit.body)
         if not title:
-            found.append(Pull(commit.time, update, noticed=False, own=True))
+            found.append(Pull(commit.time, update=False, noticed=False, own=True))
             continue
-        kind, _, breaking = title.groups()
+        kind, scope, breaking = title.groups()
+        owner, branch = merge.groups()
+        dependabots = owner == OWNER and branch.startswith(UPDATES)
+        update = (
+            dependabots
+            and kind in UPDATE_TYPES
+            and scope == UPDATE_SCOPE
+            and only_dependabots(commit.sha)
+        )
         noticed = kind in NOTICED or bool(breaking)
-        # What people must act on waits for a person, even from an update.
-        own = bool(breaking) or (noticed and not update)
+        # What people must act on waits for a person, even from an update. So does anything else
+        # on a branch of Dependabot's: a person put it there.
+        own = bool(breaking) or (not update and (noticed or dependabots))
         found.append(Pull(commit.time, update, noticed, own))
     return found
 

@@ -1,5 +1,23 @@
 # Summary
 
+## [2026-12-25 22:06] Commit Summary
+
+**Change Type:** Fix
+**Scope:** dependency updates
+
+**Summary:**
+An update is now a pull request from `rgoshen/dependabot/...` titled `fix(deps)` or `build(deps)` whose every commit Dependabot wrote and GitHub committed. Anything else from such a branch is a person's work.
+
+**Rationale:**
+The branch's name says where a pull request came from, not what is on it. Whom a commit names is not proof, but the pull request was still merged, and this only decides whether it is released unasked. An update that a person had to add to now waits for another update, or for a release by hand.
+
+**Bug Fix Context:**
+A `feat:` from a branch a person named `dependabot/...`, or a `fix(deps)` pull request with a person's commit added, was released as an update.
+
+**References:**
+- docs/superpowers/plans/2026-12-25-dependency-updates.md: Task 3
+- TODO.md: Dependency updates that merge by themselves
+
 ## [2026-12-25 22:05] Commit Summary
 
 **Change Type:** Fix

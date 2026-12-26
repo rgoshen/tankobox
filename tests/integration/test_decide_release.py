@@ -1,8 +1,11 @@
 """What develop needs, decided once a day, on a small repository of its own."""
 
+import os
 import subprocess
 import sys
+from collections.abc import Mapping, Sequence
 from pathlib import Path
+from unittest import mock
 
 import pytest
 
@@ -13,6 +16,12 @@ SCRIPT = Path(__file__).parents[2] / ".github" / "scripts" / "decide_release.py"
 UPDATE = "fix(deps): update `fastapi` to 1.0.0"
 TOOL = "build(deps): update `ruff` to 1.0.0"
 OWN = "feat: show more"
+
+# Who Git says wrote and committed a commit of Dependabot's, and who else might have.
+DEPENDABOT = {"GIT_AUTHOR_NAME": "dependabot[bot]", "GIT_COMMITTER_EMAIL": "noreply@github.com"}
+ADDED = {"GIT_AUTHOR_NAME": "Someone", "GIT_COMMITTER_EMAIL": "someone@example.com"}
+AMENDED = {"GIT_COMMITTER_EMAIL": "someone@example.com"}
+EDITED_ON_GITHUB = {"GIT_AUTHOR_NAME": "Someone"}
 
 
 @pytest.fixture
@@ -35,9 +44,22 @@ def bring_to_main(repo: Path) -> None:
     git(repo, "update-ref", "refs/remotes/origin/main", "HEAD")
 
 
-def update(repo: Path, number: int, title: str = UPDATE) -> None:
-    """Merges one of Dependabot's pull requests."""
-    merge(repo, number, title, branch=f"dependabot/uv/{number}")
+def update(
+    repo: Path,
+    number: int,
+    title: str = UPDATE,
+    commits: Sequence[Mapping[str, str]] = ({},),
+) -> None:
+    """Merges one of Dependabot's pull requests, with a commit for each of `commits`: what that
+    one has that differs from a commit of Dependabot's own."""
+    branch = f"dependabot/uv/{number}"
+    git(repo, "switch", "-q", "-c", branch)
+    for differs in commits:
+        with mock.patch.dict(os.environ, {**DEPENDABOT, **differs}):
+            git(repo, "commit", "-q", "--allow-empty", "-m", "wip")
+    git(repo, "switch", "-q", "develop")
+    message = f"Merge pull request #{number} from rgoshen/{branch}\n\n{title}"
+    git(repo, "merge", "-q", "--no-ff", branch, "-m", message)
 
 
 def add_migration(repo: Path, name: str = "0013_more.py") -> None:
@@ -155,6 +177,46 @@ def test_a_merge_that_no_pull_request_made_is_a_persons(repo: Path) -> None:
     git(repo, "merge", "-q", "--no-ff", "other", "-m", "chore: merge it back")
     update(repo, 10)
 
+    assert decide(repo) == "wait"
+
+
+@pytest.mark.parametrize(
+    "title",
+    [
+        "feat: show more",
+        "feat(deps): read a new format",
+        "fix: keep the order",
+        "fix(web): keep the order",
+        "chore(deps): tidy",
+        "build: tidy",
+    ],
+)
+def test_dependabots_branch_under_any_other_title_is_a_persons_work(repo: Path, title: str) -> None:
+    update(repo, 10, title)
+
+    assert decide(repo) == "nothing"
+    update(repo, 11)
+    assert decide(repo) == "wait"
+
+
+@pytest.mark.parametrize("title", [UPDATE, TOOL])
+@pytest.mark.parametrize(
+    "commits",
+    [
+        [ADDED],
+        [AMENDED],
+        [EDITED_ON_GITHUB],
+        [{}, ADDED, {}],
+    ],
+    ids=["a person's", "amended", "edited on GitHub", "one among Dependabot's"],
+)
+def test_an_update_with_a_persons_commit_is_a_persons_work(
+    repo: Path, title: str, commits: list[dict[str, str]]
+) -> None:
+    update(repo, 10, title, commits)
+
+    assert decide(repo) == "nothing"
+    update(repo, 11)
     assert decide(repo) == "wait"
 
 
