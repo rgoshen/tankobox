@@ -1,5 +1,19 @@
 # Summary
 
+## [2026-12-25 20:10] Commit Summary
+
+**Change Type:** Docs
+**Scope:** coding agents
+
+**Summary:**
+`AGENTS.md` gives coding agents other than Claude Code the instructions of `CLAUDE.md`, and a test keeps the two the same. Both now say that `develop` has two rulesets.
+
+**Rationale:**
+An older copy that was never committed had already gone out of date, so a test checks it. A link would need no test, but Rick chose a copy.
+
+**References:**
+- TODO.md: AGENTS.md for other coding agents
+
 ## [2026-12-25 19:37] Commit Summary
 
 **Change Type:** Fix
