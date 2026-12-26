@@ -1,5 +1,19 @@
 # Summary
 
+## [2026-12-25 19:37] Commit Summary
+
+**Change Type:** Fix
+**Scope:** releases
+
+**Summary:**
+A script moves `develop` to a published release when `develop` has nothing newer. It says so when it can't, so that a pull request can be opened instead.
+
+**Rationale:**
+A merge always makes a commit that the other branch doesn't have, so only a plain push can leave both branches the same. It is never forced, so work that was just merged can't be lost.
+
+**References:**
+- TODO.md: develop is ahead of main after every release
+
 ## [2026-12-25 17:38] Commit Summary
 
 **Change Type:** Docs
