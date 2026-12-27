@@ -1,5 +1,95 @@
 # Summary
 
+## [2026-12-27 12:23] Commit Summary
+
+**Change Type:** Fix
+**Scope:** dependency updates and releases
+
+**Summary:**
+Review fixes. An update that `develop` was merged into without a conflict is still Dependabot's. A branch not made for `develop` is never merged by itself. A re-run of "open the pull request" goes on if the release branch is the one it would make. `CONTRIBUTING.md` says how to bring `main` level by hand, and that a revert counts only once it is on `main`.
+
+**Rationale:**
+Found by review before the switch.
+
+**Bug Fix Context (if applicable):**
+`gh pr update-branch` on a security fix of a tool would have stopped `main` being brought level until the next release. A moved fix that Dependabot rebased would have merged by itself. A reverted update would have been proposed again while the revert's `ignore` entry was only on `develop`.
+
+**References:**
+- TODO.md: `main` as the default branch
+
+## [2026-12-27 12:13] Commit Summary
+
+**Change Type:** Docs
+**Scope:** dependency updates
+
+**Summary:**
+The documents and comments say that `main` is the default branch, that the `automation` environment accepts only `main`, and how to take a security fix.
+
+**Rationale:**
+They described `develop` as the default. The image scan now builds `main`.
+
+**References:**
+- TODO.md: `main` as the default branch
+
+## [2026-12-27 12:13] Commit Summary
+
+**Change Type:** Feature
+**Scope:** dependency updates
+
+**Summary:**
+Dependabot's pull requests to `main` are moved to `develop`, titled, and left for a person.
+
+**Rationale:**
+Security fixes are opened against the default branch only, which is to be `main`. They don't merge by themselves: their checks ran against `main`, and whether Dependabot keeps working with a moved pull request is not yet known.
+
+**References:**
+- TODO.md: `main` as the default branch
+
+## [2026-12-27 12:12] Commit Summary
+
+**Change Type:** Fix
+**Scope:** releases
+
+**Summary:**
+"Prepare release" sends the release's commit to GitHub through its API, on no branch, and the job with the App's key makes `release/X.Y.Z` for it. Nothing is pushed with the built-in token.
+
+**Rationale:**
+With `main` as default, the built-in token may not push `develop`'s commit once a workflow differs between the two. The run fails if GitHub's tree differs from the local one. It has not run against GitHub yet.
+
+**Bug Fix Context (if applicable):**
+It would have stopped releases after any update of a GitHub Action.
+
+**References:**
+- TODO.md: `main` as the default branch
+
+## [2026-12-27 12:11] Commit Summary
+
+**Change Type:** Docs
+**Scope:** dependency updates
+
+**Summary:**
+The plan for making `main` the default branch. The design is marked approved, and the preparing job, not the job with the App's key, sends the release's commit.
+
+**Rationale:**
+The key's job then only makes a branch. Passing the files to it would have meant large job outputs or an action beside the key.
+
+**References:**
+- TODO.md: `main` as the default branch
+
+## [2026-12-27 12:08] Commit Summary
+
+**Change Type:** Docs
+**Scope:** dependency updates
+
+**Summary:**
+The design for making `main` the default branch, and its `TODO.md` entry.
+
+**Rationale:**
+Rick asked for the layout `task-tracker` has. The setting alone would stop the merging of updates and some releases, and send security fixes where they can't merge. Rick chose to move security fixes to `develop`.
+
+**References:**
+- TODO.md: `main` as the default branch
+
 ## [2026-12-27 12:07] Commit Summary
 
 **Change Type:** Docs

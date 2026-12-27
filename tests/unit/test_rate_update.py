@@ -186,6 +186,17 @@ def test_what_a_person_updates_waits_even_in_a_group(tmp_path: Path, held: str) 
     assert answer["title"] == f"fix(deps): update `a` and `{held}`"
 
 
+@pytest.mark.parametrize("branch", ["dependabot/uv/fastapi-0.169.0", "dependabot/uv/uv-0d1ab48cf8"])
+def test_what_was_not_made_for_develop_waits_however_small(tmp_path: Path, branch: str) -> None:
+    """A security fix is made for main. Moved to develop, it may be rebased to one commit."""
+    text = message(update(update_type=PATCH))
+
+    answer = rate(tmp_path, commit(text), branch=branch)
+
+    assert answer["merge"] == "false"
+    assert "made for `develop`" in answer["reason"]
+
+
 def test_a_commit_added_to_the_branch_stops_it_merging(tmp_path: Path) -> None:
     answer = rate(tmp_path, commit(), commit("fix: and this", login="someone"))
 
@@ -622,7 +633,7 @@ def given(job: str) -> list[str]:
     return [line.strip() for line in block.splitlines()]
 
 
-def test_it_rates_each_new_state_of_a_pull_request_to_develop_and_runs_on_nothing_else() -> None:
+def test_it_rates_each_new_state_of_a_pull_request_and_runs_on_nothing_else() -> None:
     """Without "synchronize", a commit added by a person would leave auto-merge on."""
     text = (WORKFLOWS / "dependency-updates.yml").read_text(encoding="utf-8")
 
@@ -630,7 +641,7 @@ def test_it_rates_each_new_state_of_a_pull_request_to_develop_and_runs_on_nothin
         "\non:\n"
         "  pull_request_target:\n"
         "    types: [opened, reopened, synchronize]\n"
-        "    branches: [develop]\n"
+        "    branches: [develop, main]\n"
         "\npermissions:\n"
     ) in without_comments(text)
 
@@ -680,7 +691,7 @@ TURN_OFF = "pr merge 7 --disable-auto"
 
 
 def merge_step(
-    tmp_path: Path, merge: str, title: str, auto_merge: str
+    tmp_path: Path, merge: str, title: str, auto_merge: str, base: str = "develop"
 ) -> tuple[subprocess.CompletedProcess[str], list[str]]:
     return merging_step(
         tmp_path,
@@ -692,6 +703,7 @@ def merge_step(
         REASON="a reason",
         PR="7",
         HEAD_SHA="abc123",
+        BASE=base,
         AUTO_MERGE=auto_merge,
     )
 
@@ -701,6 +713,28 @@ def test_what_may_merge_is_titled_and_then_set_to_merge(tmp_path: Path) -> None:
 
     assert result.returncode == 0, result.stderr
     assert calls == [RETITLE, TURN_ON]
+
+
+MOVE = "pr edit 7 --base develop"
+
+
+@pytest.mark.parametrize("merge", ["true", "false", ""])
+def test_what_is_opened_against_main_is_moved_to_develop_and_left(
+    tmp_path: Path, merge: str
+) -> None:
+    """Security fixes: Dependabot opens them against the default branch only."""
+    result, calls = merge_step(tmp_path, merge, TITLE, "false", base="main")
+
+    assert result.returncode == 0, result.stderr
+    assert calls == [VIEW, MOVE, RETITLE]
+    assert "gh pr update-branch 7" in result.stdout
+
+
+def test_what_could_not_be_rated_is_still_moved(tmp_path: Path) -> None:
+    result, calls = merge_step(tmp_path, "", "", "true", base="main")
+
+    assert result.returncode == 0, result.stderr
+    assert calls == [VIEW, TURN_OFF, MOVE]
 
 
 def test_auto_merge_is_turned_off_when_it_must_now_wait(tmp_path: Path) -> None:
