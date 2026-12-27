@@ -1,5 +1,50 @@
 # Summary
 
+## [2026-12-26 11:21] Commit Summary
+
+**Change Type:** Docs
+**Scope:** dependency updates
+
+**Summary:**
+`CONTRIBUTING.md` says that closing a grouped Dependabot pull request ignores nothing, and how to leave a package out instead; that a security fix may need more than one young version let through; and that a release prepared by hand does not look for a hotfix.
+
+**Rationale:**
+Most minor and patch updates come in groups, so a group closed as before would have come back and merged by itself.
+
+**References:**
+- docs/superpowers/plans/2026-12-25-dependency-updates.md: Task 4
+- Review of the fixes for pull request 166
+
+## [2026-12-26 10:48] Commit Summary
+
+**Change Type:** Docs
+**Scope:** dependency updates
+
+**Summary:**
+`CONTRIBUTING.md`, `CLAUDE.md` and `AGENTS.md` say what the review fixes changed: the week for indirect Python packages and how to let a security fix through, new lock-file majors waiting, the four new held names, what a closed release contains, and that a pushed hotfix goes first.
+
+**Rationale:**
+On uv 0.14.0, `NAME = false` is recorded by a new lock, and taking it out while the version is young fails `uv lock --check`, so the exemption stays for the week.
+
+**References:**
+- Pull requests 163 to 165, review comments
+- docs/superpowers/specs/2026-12-25-dependency-updates-design.md
+
+## [2026-12-26 10:48] Commit Summary
+
+**Change Type:** Docs
+**Scope:** dependency updates
+
+**Summary:**
+Reverting an update now takes an `ignore` entry in the same pull request, and the revert is titled by the update: `fix:` for a `fix(deps)` one, `chore:` for a `build(deps)` one. A test pins what each title does to the daily run.
+
+**Rationale:**
+Reverting a merged update does not tell Dependabot to leave the version out. A `fix:` revert of a development tool would hold back every automatic release. GitHub's pages do not settle whether `ignore` holds back security updates here, as every entry sets `target-branch`, so the document says to watch the alerts.
+
+**References:**
+- Pull request 166, review comments
+- CONTRIBUTING.md: What to do with one that waits
+
 ## [2026-12-26 10:40] Commit Summary
 
 **Change Type:** Fix
@@ -103,6 +148,49 @@ A newer major version offered by Dependabot hid the updates of Node 24. The pinn
 **References:**
 - Pull request 163, review comments
 - docs/superpowers/specs/2026-12-25-dependency-updates-design.md
+
+## [2026-12-25 22:27] Commit Summary
+
+**Change Type:** Docs
+**Scope:** dependency updates
+
+**Summary:**
+`CONTRIBUTING.md` now says what the daily run does after a closed release or level pull request, how a reverted update is put into a release, which failures recover by deleting the branch, and that "Prepare release" run by hand stops with "Nothing to release" for a level.
+
+**Rationale:**
+Each sentence was checked against `decide_release.py` and `prepare_release.py`. Preparing by hand is not an alternative to removing a changelog line, as both build the changelog from the same titles.
+
+**References:**
+- docs/superpowers/plans/2026-12-25-dependency-updates.md: Task 4
+- TODO.md: Dependency updates that merge by themselves
+
+**Change Type:** Docs
+**Scope:** dependency updates
+
+**Summary:**
+Corrects the documents on how releases and updates behave, checked against `decide_release.py`, `rate_update.py`, the workflows and their tests: when the daily run releases, waits or does nothing; reverts; hotfixes; failed checks; Node and uv images; the lock files that name versions; and the failure cases. `TODO.md` regains its blank line before the next heading.
+
+**Rationale:**
+The first version said things the code does not do. A reader who trusted it would prepare or revert a release wrongly.
+
+**References:**
+- docs/superpowers/plans/2026-12-25-dependency-updates.md: Task 4
+- TODO.md: Dependency updates that merge by themselves
+
+## [2026-12-25 22:19] Commit Summary
+
+**Change Type:** Docs
+**Scope:** dependency updates
+
+**Summary:**
+`CONTRIBUTING.md` says how Dependabot's updates merge and how releases come out of `develop` by themselves, with the steps that turn it on. `CLAUDE.md` and `AGENTS.md` name the rating and release scripts and the default branch. `TODO.md` no longer says the repository has no Dependabot.
+
+**Rationale:**
+Nothing is live until those steps are done, so the text says how it works once set up. The version lists name every file that holds each version, so that raising one is a checklist and not a search.
+
+**References:**
+- docs/superpowers/plans/2026-12-25-dependency-updates.md: Task 4
+- TODO.md: Dependency updates that merge by themselves
 
 ## [2026-12-25 22:09] Commit Summary
 

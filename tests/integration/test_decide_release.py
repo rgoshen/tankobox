@@ -228,6 +228,26 @@ def test_a_forks_branch_is_not_dependabots(repo: Path) -> None:
     assert decide(repo) == "nothing"
 
 
+@pytest.mark.parametrize(
+    ("title", "after", "with_the_next"),
+    [
+        ("chore: revert the update of `ruff`", "level", "release"),
+        ("fix: revert the update of `ruff`", "nothing", "wait"),
+    ],
+)
+def test_the_title_of_a_tools_revert_decides_what_follows(
+    repo: Path, title: str, after: str, with_the_next: str
+) -> None:
+    """CONTRIBUTING.md asks for `chore:`: `fix:` would stop the releases that go out by
+    themselves."""
+    update(repo, 10, TOOL)
+    merge(repo, 20, title, branch="bugfix/revert")
+
+    assert decide(repo) == after
+    update(repo, 11)
+    assert decide(repo) == with_the_next
+
+
 def test_an_update_that_main_already_has_is_not_brought_again(repo: Path) -> None:
     update(repo, 10, TOOL)
     bring_to_main(repo)
