@@ -1,5 +1,37 @@
 # Summary
 
+## [2026-12-26 10:29] Commit Summary
+
+**Change Type:** Fix
+**Scope:** dependency updates
+
+**Summary:**
+An update whose lock file gives a package a major version it did not have waits for a person, a new package included. The rating reads GitHub's comparison of the dependencies at the pull request's two ends, and waits too if that lists nothing for a changed lock file or can't be read. A comparison that fails fails the rating, so auto-merge is turned off.
+
+**Rationale:**
+The commit message names only what Dependabot raised, not what had to move with it. The comparison is one response (no pages seen at 292 entries) and needs `contents: read`, which the job has. More updates will wait, mostly of the web tools.
+
+**Bug Fix Context:**
+A minor update could take an indirect package to a new major version and merge by itself.
+
+**References:**
+- Pull request 164, review comments
+- docs/superpowers/specs/2026-12-25-dependency-updates-design.md
+
+## [2026-12-26 10:29] Commit Summary
+
+**Change Type:** Fix
+**Scope:** dependency updates
+
+**Summary:**
+Updates of `py7zr`, `rarfile`, `git-cliff` and `astral-sh/setup-uv` wait for a person.
+
+**Rationale:**
+The code uses parts of the first two that are not documented, and the other two run where releases are prepared. A pull request of its own would otherwise still merge by itself.
+
+**References:**
+- Pull request 164, review comments
+
 ## [2026-12-26 10:25] Commit Summary
 
 **Change Type:** Fix
@@ -17,6 +49,54 @@ A newer major version offered by Dependabot hid the updates of Node 24. The pinn
 **References:**
 - Pull request 163, review comments
 - docs/superpowers/specs/2026-12-25-dependency-updates-design.md
+
+## [2026-12-25 21:26] Commit Summary
+
+**Change Type:** Fix
+**Scope:** dependency updates
+
+**Summary:**
+A commit merges by itself only if `web-flow` committed it. Each step of the rating has its own time limit, and the merge job runs whenever the rating was not skipped.
+
+**Rationale:**
+An update that should wait must not merge, so both cases now end in "wait".
+
+**Bug Fix Context:**
+GitHub verifies a signature against the committer, so a commit of Dependabot's that a person amended and signed still had Dependabot as author and showed as verified. A job over its time limit is cancelled, not failed, so a hung rating would have left auto-merge on.
+
+**References:**
+- docs/superpowers/plans/2026-12-25-dependency-updates.md: Task 2
+- TODO.md: Dependency updates that merge by themselves
+
+## [2026-12-25 21:16] Commit Summary
+
+**Change Type:** Feature
+**Scope:** dependency updates
+
+**Summary:**
+"Dependency updates" workflow: it rates each of Dependabot's pull requests to `develop`, retitles it, and turns on auto-merge for what may merge. For the rest it turns auto-merge off, also when the rating failed.
+
+**Rationale:**
+The job with the GitHub App's key checks out nothing and only calls `gh`; the script is the default branch's. The tests run the two `run` blocks against a stand-in `gh`, as they are the part that merges. It needs the `automation` environment and the settings of Task 5, and `develop` must require the CI checks first: auto-merge waits only for required ones.
+
+**References:**
+- docs/superpowers/plans/2026-12-25-dependency-updates.md: Task 2
+- TODO.md: Dependency updates that merge by themselves
+
+## [2026-12-25 21:14] Commit Summary
+
+**Change Type:** Feature
+**Scope:** dependency updates
+
+**Summary:**
+`rate_update.py` says whether one of Dependabot's pull requests may merge by itself, what to title it and why. Only one signed commit of Dependabot's with minor and patch updates, or a new digest of the same image tag, may; Node, pnpm, uv, `actions/checkout` and the App's token action wait for a person.
+
+**Rationale:**
+It is the gate of the feature, so whatever it can't rate waits, and every rule has a test. The title is made from the metadata alone, as a security fix's own title may have no type. Standard library only, for the runner's Python.
+
+**References:**
+- docs/superpowers/plans/2026-12-25-dependency-updates.md: Task 2
+- TODO.md: Dependency updates that merge by themselves
 
 ## [2026-12-25 21:09] Commit Summary
 
