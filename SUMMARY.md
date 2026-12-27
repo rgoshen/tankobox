@@ -1,5 +1,22 @@
 # Summary
 
+## [2026-12-27 12:12] Commit Summary
+
+**Change Type:** Fix
+**Scope:** releases
+
+**Summary:**
+"Prepare release" sends the release's commit to GitHub through its API, on no branch, and the job with the App's key makes `release/X.Y.Z` for it. Nothing is pushed with the built-in token.
+
+**Rationale:**
+With `main` as default, the built-in token may not push `develop`'s commit once a workflow differs between the two. The run fails if GitHub's tree differs from the local one. It has not run against GitHub yet.
+
+**Bug Fix Context (if applicable):**
+It would have stopped releases after any update of a GitHub Action.
+
+**References:**
+- TODO.md: `main` as the default branch
+
 ## [2026-12-27 12:11] Commit Summary
 
 **Change Type:** Docs

@@ -19,7 +19,7 @@ from workflows import ROOT, WORKFLOWS, actions, jobs, script, step
 
 PREPARE = "prepare-release.yml"
 DECIDE = "Decide what develop needs"
-PUSH = "Push the branch and describe its pull request"
+PUSH = "Describe the release's pull request, and send its commit"
 OPEN = "Open it, and let it merge if no person has to read it"
 LEVEL = "Move develop to the release, or open a pull request if it has newer work"
 TAG = "Tag it, unless it is tagged"
@@ -322,6 +322,32 @@ esac
 """
 
 
+# Stands in for GitHub's API: it makes what it is sent in the origin, on no branch.
+GITHUB = r"""
+origin=$(git remote get-url origin)
+export GIT_AUTHOR_NAME=bot GIT_AUTHOR_EMAIL=bot@example.com
+export GIT_COMMITTER_NAME=bot GIT_COMMITTER_EMAIL=bot@example.com
+case "$2" in
+  */git/"$BREAKS") exit 1 ;;
+  */git/blobs) jq -r .content | base64 -d | git -C "$origin" hash-object -w --stdin ;;
+  */git/trees)
+    cat > "$RUNNER_TEMP/tree.json"
+    export GIT_INDEX_FILE="$RUNNER_TEMP/index"
+    git -C "$origin" read-tree "$(jq -r .base_tree "$RUNNER_TEMP/tree.json")"
+    jq -r '.tree[] | "\(.mode),\(.sha),\(.path)"' "$RUNNER_TEMP/tree.json" |
+      while read -r entry; do git -C "$origin" update-index --add --cacheinfo "$entry"; done
+    if [ -n "$WRONG_TREE" ]; then echo "$WRONG_TREE"; else git -C "$origin" write-tree; fi
+    ;;
+  */git/commits)
+    cat > "$RUNNER_TEMP/commit.json"
+    git -C "$origin" commit-tree "$(jq -r .tree "$RUNNER_TEMP/commit.json")" \
+      -p "$(jq -r '.parents[0]' "$RUNNER_TEMP/commit.json")" \
+      -m "$(jq -r .message "$RUNNER_TEMP/commit.json")"
+    ;;
+esac
+"""
+
+
 def push_step(
     tmp_path: Path, work: Path, answer: str, **environment: str
 ) -> tuple[subprocess.CompletedProcess[str], list[str], dict[str, str]]:
@@ -332,13 +358,21 @@ def push_step(
         PREPARE,
         "prepare",
         PUSH,
-        {"uv": PREPARING},
+        {"uv": PREPARING, "gh": GITHUB},
         cwd=work,
         ANSWER=answer,
         GITHUB_OUTPUT=str(output),
         RUNNER_TEMP=str(tmp_path),
         **NO_GIT_CONFIG,
-        **{"EVENT": "schedule", "VERSION": "", "FAILS": "", **environment},
+        **{
+            "EVENT": "schedule",
+            "VERSION": "",
+            "FAILS": "",
+            "WRONG_TREE": "",
+            "BREAKS": "",
+            **environment,
+        },
+        GH_REPO="rgoshen/tankobox",
     )
     return result, calls, outputs(output)
 
@@ -351,14 +385,22 @@ def head(work: Path) -> str:
     return git(work, "rev-parse", "HEAD").strip()
 
 
-def test_bringing_main_level_pushes_develop_as_it_is(tmp_path: Path, work: Path) -> None:
+SEND = "api repos/rgoshen/tankobox/git/{} --input - --jq .sha"
+
+
+def on_github(work: Path, *arguments: str) -> str:
+    return git(Path(git(work, "remote", "get-url", "origin").strip()), *arguments).strip()
+
+
+def test_bringing_main_level_takes_develop_as_it_is(tmp_path: Path, work: Path) -> None:
     before = head(work)
 
-    result, _, output = push_step(tmp_path, work, "level")
+    result, calls, output = push_step(tmp_path, work, "level")
 
     assert result.returncode == 0, result.stderr
     assert head(work) == before
-    assert pushed(work, "release/0.1.0") == before
+    assert calls == ["uv version --short"]
+    assert git(work, "ls-remote", "origin", "refs/heads/release/*") == ""
     assert output["version"] == "0.1.0"
     assert output["sha"] == before
     assert output["title"] == "chore: bring develop to main"
@@ -379,11 +421,14 @@ def test_a_release_is_committed_and_described(
 ) -> None:
     before = head(work)
 
-    result, _, output = push_step(tmp_path, work, answer)
+    result, calls, output = push_step(tmp_path, work, answer)
 
     assert result.returncode == 0, result.stderr
-    assert git(work, "log", "--format=%s %P", "-1").strip() == f"chore: release 0.2.0 {before}"
-    assert pushed(work, "release/0.2.0") == head(work) == output["sha"]
+    assert calls[1:] == [SEND.format("blobs"), SEND.format("trees"), SEND.format("commits")]
+    assert git(work, "ls-remote", "origin", "refs/heads/release/*") == ""
+    sent = on_github(work, "log", "--format=%s %P %T", "-1", output["sha"])
+    tree = git(work, "rev-parse", "HEAD^{tree}").strip()
+    assert sent == f"chore: release 0.2.0 {before} {tree}"
     assert output["version"] == "0.2.0"
     assert output["title"] == "chore: release 0.2.0"
     assert output["body"].startswith(starts)
@@ -416,7 +461,7 @@ def test_by_hand_the_chosen_version_is_prepared_and_the_reason_given(
     )
 
     assert result.returncode == 0, result.stderr
-    assert calls == ["uv run --no-sync python .github/scripts/prepare_release.py 1.0.0"]
+    assert calls[0] == "uv run --no-sync python .github/scripts/prepare_release.py 1.0.0"
     assert "It waits for you, as it was prepared by hand." in output["body"]
 
 
@@ -431,8 +476,25 @@ def test_nothing_is_pushed_when_there_is_no_release_to_push(
     assert output == {}
 
 
+def test_a_commit_that_github_would_make_differently_fails(tmp_path: Path, work: Path) -> None:
+    result, calls, output = push_step(tmp_path, work, "release", WRONG_TREE="0" * 40)
+
+    assert result.returncode != 0
+    assert SEND.format("commits") not in calls
+    assert output == {}
+
+
+@pytest.mark.parametrize("call", ["blobs", "trees", "commits"])
+def test_a_commit_that_can_not_be_sent_fails(tmp_path: Path, work: Path, call: str) -> None:
+    result, _, output = push_step(tmp_path, work, "release", BREAKS=call)
+
+    assert result.returncode != 0
+    assert output == {}
+
+
 BODY = "This $(merges) `by itself`.\n\n- One."
 CREATE = "pr create --base main --head release/0.2.0 --title chore: release 0.2.0 --body-file"
+BRANCH = "api repos/rgoshen/tankobox/git/refs -f ref=refs/heads/release/0.2.0 -f sha=abc123"
 
 
 def open_step(
@@ -449,6 +511,7 @@ def open_step(
         TITLE="chore: release 0.2.0",
         BODY=BODY,
         HEAD_SHA="abc123",
+        GH_REPO="rgoshen/tankobox",
         RUNNER_TEMP=str(tmp_path),
     )
 
@@ -459,6 +522,7 @@ def test_what_no_person_has_to_read_is_set_to_merge(tmp_path: Path, answer: str)
 
     assert result.returncode == 0, result.stderr
     assert calls == [
+        BRANCH,
         f"{CREATE} {tmp_path}/body.md",
         f"pr merge {URL} --auto --merge --match-head-commit abc123",
     ]
@@ -470,14 +534,21 @@ def test_anything_else_is_only_opened(tmp_path: Path, answer: str) -> None:
     result, calls = open_step(tmp_path, answer)
 
     assert result.returncode == 0, result.stderr
-    assert calls == [f"{CREATE} {tmp_path}/body.md"]
+    assert calls == [BRANCH, f"{CREATE} {tmp_path}/body.md"]
 
 
 def test_a_pull_request_that_was_not_opened_is_not_merged(tmp_path: Path) -> None:
+    result, calls = open_step(tmp_path, "release", gh='if [ "$1" = pr ]; then exit 1; fi')
+
+    assert result.returncode != 0
+    assert calls == [BRANCH, f"{CREATE} {tmp_path}/body.md"]
+
+
+def test_a_branch_that_can_not_be_made_gets_no_pull_request(tmp_path: Path) -> None:
     result, calls = open_step(tmp_path, "release", gh="exit 1")
 
     assert result.returncode != 0
-    assert len(calls) == 1
+    assert calls == [BRANCH]
 
 
 def first_step(job: str) -> list[str]:

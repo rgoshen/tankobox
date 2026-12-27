@@ -41,13 +41,13 @@ jobs:
       title: ${{ steps.push.outputs.title }}
       body: ${{ steps.push.outputs.body }}
     steps:
-      # It keeps its sign-in, to push the branch with.
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           ref: develop
           # All of it, with the tags, to see what was merged since the last release.
           fetch-depth: 0
-      # This job may push, and it says what is opened and merged, so nothing that updates itself
+          persist-credentials: false
+      # This job may write, and it says what is opened and merged, so nothing that updates itself
       # unread runs in it. The decision uses the standard library only, on the runner's own Python,
       # before anything is installed.
       - name: Decide what develop needs
@@ -116,12 +116,14 @@ jobs:
           python-version: "3.14"
       # git-cliff, which works out the version and the changelog, and no other package.
       - run: uv sync --locked --only-group release
-      # The built-in token may not bring changed workflows. The branch has those of develop, the
-      # default branch, and no others.
-      - name: Push the branch and describe its pull request
+      # The built-in token may not push a branch whose workflows differ from those of the default
+      # branch, main, as develop's may. So the commit is only sent to GitHub, on no branch, and the
+      # job with the App's key makes the branch.
+      - name: Describe the release's pull request, and send its commit
         id: push
         if: steps.decide.outputs.answer != 'nothing'
         run: |
+          set -o pipefail
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           case "$ANSWER" in
@@ -139,7 +141,6 @@ jobs:
               exit 1
               ;;
           esac
-          git push origin "HEAD:refs/heads/release/$version"
           publishes="releases $version: the image is built, tested and published, and so is the release on GitHub"
           {
             case "$ANSWER" in
@@ -169,7 +170,28 @@ jobs:
               awk -v version="## [$version]" '/^## /{found = index($0, version) == 1; next} found' CHANGELOG.md
             fi
           } > "$RUNNER_TEMP/body.md"
+          # develop's commit is on GitHub already. A release's is made there from the same files,
+          # and its tree must be the same as here.
           sha=$(git rev-parse HEAD)
+          if [ "$ANSWER" != level ]; then
+            git diff-tree -r --no-commit-id --name-only HEAD | while IFS= read -r path; do
+              blob=$(git cat-file blob "HEAD:$path" | base64 | tr -d '\n' |
+                jq -R '{content: ., encoding: "base64"}' |
+                gh api "repos/$GH_REPO/git/blobs" --input - --jq .sha)
+              mode=$(git ls-tree HEAD -- "$path" | cut -d' ' -f1)
+              jq -n --arg path "$path" --arg mode "$mode" --arg sha "$blob" \
+                '{path: $path, mode: $mode, type: "blob", sha: $sha}'
+            done > "$RUNNER_TEMP/entries"
+            tree=$(jq -s --arg base "$(git rev-parse 'HEAD^^{tree}')" '{base_tree: $base, tree: .}' "$RUNNER_TEMP/entries" |
+              gh api "repos/$GH_REPO/git/trees" --input - --jq .sha)
+            if [ "$tree" != "$(git rev-parse 'HEAD^{tree}')" ]; then
+              echo "::error::GitHub did not make the same files from what was sent."
+              exit 1
+            fi
+            sha=$(jq -n --arg message "$title" --arg tree "$tree" --arg parent "$(git rev-parse HEAD^)" \
+              '{message: $message, tree: $tree, parents: [$parent]}' |
+              gh api "repos/$GH_REPO/git/commits" --input - --jq .sha)
+          fi
           # Random, so that nothing in the body can end it early.
           delimiter=$(dd if=/dev/urandom bs=15 count=1 status=none | base64)
           {
@@ -184,8 +206,10 @@ jobs:
           ANSWER: ${{ steps.decide.outputs.answer }}
           EVENT: ${{ github.event_name }}
           VERSION: ${{ inputs.version }}
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
 
-  # Opened with the GitHub App's token, as what the built-in one opens starts no CI, and what it
+  # The branch is made and the pull request opened with the GitHub App's token, as what the built-in one opens starts no CI, and what it
   # merges starts no "Publish release". It has no checkout and runs nothing of the repository.
   open:
     name: open the pull request
@@ -208,12 +232,13 @@ jobs:
           permission-pull-requests: write
           # To merge a release that has updates of the workflows' actions in it.
           permission-workflows: write
-      # If this job fails, the branch stays, and each scheduled run then fails and says so until
-      # the branch has a pull request that will merge, or is deleted.
+      # If this job fails once the branch is made, the branch stays, and each scheduled run then
+      # fails and says so until it has a pull request that will merge, or is deleted.
       - name: Open it, and let it merge if no person has to read it
         # A step over its limit fails the job; a job over its own counts as cancelled.
         timeout-minutes: 3
         run: |
+          gh api "repos/$GH_REPO/git/refs" -f ref="refs/heads/release/$VERSION" -f sha="$HEAD_SHA" > /dev/null
           printf '%s\n' "$BODY" > "$RUNNER_TEMP/body.md"
           url=$(gh pr create --base main --head "release/$VERSION" --title "$TITLE" --body-file "$RUNNER_TEMP/body.md")
           if [ "$ANSWER" = release ] || [ "$ANSWER" = level ]; then
