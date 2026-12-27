@@ -174,6 +174,8 @@ To revert a merged update, make a `bugfix/` branch. The title that GitHub's **Re
 - **A `fix(deps)` update:** `fix:`. It makes the next release wait for you; a `chore:` title would let it go out by itself. If the update was not released yet, take both lines out of the changelog in that release's pull request. If they are the release's only lines, close that pull request and delete its branch instead: there is nothing to release, and CI refuses a version with no lines (`tests/unit/test_version.py`). If the update was released, keep the revert's line and prepare the release by hand.
 - **A `build(deps)` update:** `chore:`, and nothing else is needed for the release. Nothing of such an update is in the changelog, and a `fix:` title would stop the releases that go out by themselves.
 
+What Dependabot and the rating read is on `main`, so the entry below, or a new name in `HELD`, counts only once it is there. Until then Dependabot may propose the version again and merge it by itself, so [bring `main` level](#bring-main-level-by-hand) right after the revert merges.
+
 The same pull request must also tell Dependabot to leave the version out, or Dependabot proposes it again: reverting a merged pull request tells it nothing. Add an `ignore` entry to the entry of `.github/dependabot.yml` that the update came from, one item for each package you revert, to its `ignore` list if it has one:
 
 ```yaml
@@ -190,6 +192,15 @@ A new digest of a base image has no version to name: give only its `dependency-n
 A minor or patch update whose checks fail does not merge, and the log of **Dependency updates** gives no reason. Look at the failed check on the pull request. A version less than a week old is refused: see below. A fix you push to the branch makes it your own work, so you merge it yourself.
 
 If the **merge it, or leave it** job of **Dependency updates** fails, auto-merge that was already on may stay on. Turn it off on that pull request with **Disable auto-merge**, or re-run the failed jobs once the cause is fixed, which merges it if it should.
+
+### Security fixes
+
+Dependabot opens a security fix against the default branch, `main`, whatever `target-branch` says. **Dependency updates** moves it to `develop`, titles it and leaves it for you, a minor or patch one too, as its checks ran against `main`. To take it:
+
+1. Run `gh pr update-branch NUMBER`, so that the checks run against `develop`. If `develop` has nothing that `main` lacks, there is nothing to update.
+2. Merge it with **Create a merge commit** once they pass.
+
+Bringing it up to date like this does not count as work of yours to the daily run, unless you had to resolve a conflict. A fix like this never merges by itself, as its branch does not name `develop`. It is not yet known whether Dependabot keeps working with a pull request that was moved.
 
 ### Security fixes less than a week old
 
@@ -214,7 +225,7 @@ Dependabot does not raise these in all their files, so raise one by hand, in a p
 Nothing acts until these steps are done, in this order. The App's private key never goes into chat, into a file of the repository or into a log.
 
 1. **Make the App.** In your account's **Settings**, **Developer settings**, **GitHub Apps**, make one that is private, with no webhook, and with **Contents**, **Pull requests** and **Workflows** set to read and write. Install it on `rgoshen/tankobox` only, and generate a private key.
-2. **Make the environment `automation`**, in the repository's **Settings**, **Environments**. Under **Deployment branches and tags**, choose **Selected branches and tags** and add only `develop`. Add the App's client ID as the variable `AUTOMATION_CLIENT_ID`. Add the key as the secret `AUTOMATION_PRIVATE_KEY` with `gh secret set AUTOMATION_PRIVATE_KEY --env automation < key.pem`, then delete `key.pem`.
+2. **Make the environment `automation`**, in the repository's **Settings**, **Environments**. Under **Deployment branches and tags**, choose **Selected branches and tags** and add only `main`. Add the App's client ID as the variable `AUTOMATION_CLIENT_ID`. Add the key as the secret `AUTOMATION_PRIVATE_KEY` with `gh secret set AUTOMATION_PRIVATE_KEY --env automation < key.pem`, then delete `key.pem`.
 3. **Allow auto-merge**, in **Settings**, **General**, **Pull Requests**.
 4. **Require the nine CI checks on `develop`**, in the ruleset **Develop takes pull requests** (30535938). They are the checks `main` requires, which are the job names in `ci.yml`: `ruff check`, `ruff format`, `mypy`, `pytest`, `pip-audit`, `web app`, `pnpm audit`, `container (amd64)` and `container (arm64)`. Until they are required, auto-merge would not wait for CI. Then read the ruleset back: its bypass list still holds only deploy keys.
 5. **Let `dependency-updates.yml` run.** GitHub blocks `pull_request_target`, the event it runs on, in public repositories unless an Actions policy of the repository allows it. Without this step no update is ever rated or merged. A policy's event rule lists what is allowed, so make this one for that file only: a rule for all workflows would block `push`, `pull_request` and `schedule`. In **Settings**, **Actions**, **Policies**, make a policy that is **Active**, targets only the workflow `.github/workflows/dependency-updates.yml`, and restricts events to `pull_request_target`. Or make it from a terminal:
@@ -241,7 +252,7 @@ Nothing acts until these steps are done, in this order. The App's private key ne
    ```
 
    Read it back with `gh api repos/rgoshen/tankobox/actions/policies/ID`, with the `id` that was returned: it must name that one file. Then check that the other workflows still run: CI and the pull request checks on the next pull request, and after a push.
-6. **Make `develop` the default branch**, in **Settings**, **General**. These workflows and Dependabot's settings count only from the default branch, so this step turns it all on.
+6. **Keep `main` the default branch**, in **Settings**, **General**. A workflow that runs on a schedule or on `pull_request_target`, and Dependabot's settings, are read from the default branch, so a change to one of them counts once it is in `main`. Adding the settings there by other means than a merge seems to start no first check by itself: press **Check for updates** for each file under **Insights**, **Dependency graph**, **Dependabot**, or merge a change to `.github/dependabot.yml`, or wait for the weekly run.
 
 ## Make a release
 
@@ -260,7 +271,7 @@ Every day at 06:41 UTC, **Prepare release** looks at the updates merged to `deve
 - If only `build(deps)` updates were merged, which nobody will notice, and nothing of your own is waiting, it brings `main` to `develop` by a pull request that merges by itself. No version is raised and nothing is published.
 - Otherwise it does nothing. Your own work without a `fix(deps)` update is not released by the daily run: prepare that release by hand.
 
-What is waiting for you: a `feat:`, `fix:` or `perf:` pull request that you made, or any breaking change (`!`), an update's included; a pull request from a `dependabot/` branch that someone changed; a title that does not say what it is; a new database migration; a commit that no pull request made; a fix that is in `main` but not in `develop`.
+What is waiting for you: a `feat:`, `fix:` or `perf:` pull request that you made, or any breaking change (`!`), an update's included; a pull request from a `dependabot/` branch that someone changed (merging `develop` into it without a conflict is no change); a title that does not say what it is; a new database migration; a commit that no pull request made; a fix that is in `main` but not in `develop`.
 
 While a `hotfix/` branch is on GitHub, the daily run prepares nothing and says so in a warning, as a release then would take the hotfix's version. A release by hand does not look, so don't prepare one then. While a release pull request is open, the daily run does nothing, unless one that should merge by itself is not set to, or is more than six hours old. Then it fails, as it does for the other cases listed in [If the daily run fails](#if-the-daily-run-fails).
 
@@ -288,11 +299,23 @@ By hand, **Prepare release** always opens a release that waits for you, and it n
 
 4. If it opened a `bugfix/merge-X.Y.Z` pull request, press **Approve workflows to run** on it, as GitHub does not start CI for a pull request that the built-in token opened. Then merge it with a merge commit. The next release can't be prepared without it, and until it is merged the daily run fails. GitHub then shows `develop` as ahead of `main` until the next release. If `SUMMARY.md` conflicts, keep both sides, with the newest on top.
 
+### Bring `main` level by hand
+
+For a change that must reach `main` before the next release, such as one to Dependabot's settings or to a workflow. It publishes nothing, as the version has its tag. It brings all that `develop` has.
+
+```bash
+git fetch origin
+git push origin origin/develop:refs/heads/release/X.Y.Z   # X.Y.Z is the version there now
+gh pr create --base main --head release/X.Y.Z --title "chore: bring develop to main" --body ""
+```
+
+Merge it with **Create a merge commit** once its checks pass, and delete the branch.
+
 ### If the daily run fails
 
 The daily run fails, with the reason in its log, in these cases:
 
-- **`release/X.Y.Z` has no open pull request to `main`.** Delete the branch, or open a pull request to `main` from it. This is also what a failed **open the pull request** job leaves behind. Check that the App is installed, that its key is the secret `AUTOMATION_PRIVATE_KEY`, and that the `automation` environment has the variable `AUTOMATION_CLIENT_ID`. Then delete the branch: the next daily run prepares the release again.
+- **`release/X.Y.Z` has no open pull request to `main`.** Delete the branch, or open a pull request to `main` from it. This is also what an **open the pull request** job leaves behind if it fails after making the branch. If it fails before that, there is no branch, and the run fails in that job. In both cases check that the App is installed, that its key is the secret `AUTOMATION_PRIVATE_KEY`, and that the `automation` environment has the variable `AUTOMATION_CLIENT_ID`. Then delete the branch: the next daily run prepares the release again.
 - **The pull request of `release/X.Y.Z` is not set to merge by itself.** Press **Enable auto-merge** on it, or close it and delete its branch.
 - **The pull request has not merged in six hours.** It should merge by itself. Look at it for a failed check or a conflict. If it can't merge, close it and delete its branch.
 - **`X.Y.Z` is not published yet.** `main` has that version but no tag: see [If publishing fails](#if-publishing-fails).
@@ -306,7 +329,7 @@ GitHub turns off the scheduled workflows of a public repository after 60 days wi
 
 `develop` takes only pull requests, so the workflow needs a key that may push to it. Without the key, every release opens the pull request instead.
 
-The same key pushes the release's tag and the `bugfix/merge-X.Y.Z` branch. GitHub does not let the built-in token make a tag, a branch or a release for a commit whose workflows differ from those on `develop`, the default branch, as when a workflow change is merged there while a release is being published. Without the key, they are pushed with the built-in token, which works only while the workflows are the same.
+The same key pushes the release's tag and the `bugfix/merge-X.Y.Z` branch. GitHub does not let the built-in token make a tag, a branch or a release for a commit whose workflows differ from those on `main`, the default branch, as when a later release is merged while this one is being published. Without the key, they are pushed with the built-in token, which works only while the workflows are the same.
 
 To set it up, once:
 

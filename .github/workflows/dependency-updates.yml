@@ -1,6 +1,9 @@
 # Titles each of Dependabot's pull requests and lets the minor and patch ones merge once the
 # required checks pass. The rest wait for a person: see .github/scripts/rate_update.py.
 #
+# A security fix is opened against main, the default branch, as Dependabot opens those nowhere
+# else. It is moved to develop and left for a person, since its checks ran against main.
+#
 # It runs on pull_request_target, so that the workflow and the script are the default branch's and
 # the pull request can't change them. Its code is never checked out or run. The job that holds the
 # GitHub App's key only calls gh. The App's token is used, as what the built-in one merges or
@@ -15,7 +18,7 @@ on:
   pull_request_target:
     # Not "edited", as this changes the title itself.
     types: [opened, reopened, synchronize]
-    branches: [develop]
+    branches: [develop, main]
 
 permissions:
   contents: read
@@ -92,12 +95,17 @@ jobs:
       # Turning auto-merge off comes first, so that nothing after it can stop that.
       - name: Title it, and merge it once its checks pass
         run: |
+          if [ "$BASE" = main ]; then
+            MERGE=false
+            REASON="it was opened against main and its checks ran against that: run 'gh pr update-branch $PR', then merge it"
+          fi
           if [ "$MERGE" != true ]; then
             echo "Left for a person: ${REASON:-it could not be rated}."
             # Assigned on its own, so that not getting an answer fails the job.
             auto=$(gh pr view "$PR" --json autoMergeRequest --jq '.autoMergeRequest != null')
             if [ "$auto" = true ]; then gh pr merge "$PR" --disable-auto; fi
           fi
+          if [ "$BASE" = main ]; then gh pr edit "$PR" --base develop; fi
           if [ -n "$TITLE" ]; then gh pr edit "$PR" --title "$TITLE"; fi
           if [ "$MERGE" = true ]; then
             gh pr merge "$PR" --auto --merge --match-head-commit "$HEAD_SHA"
@@ -107,6 +115,7 @@ jobs:
           TITLE: ${{ needs.rate.outputs.title }}
           REASON: ${{ needs.rate.outputs.reason }}
           PR: ${{ github.event.pull_request.number }}
+          BASE: ${{ github.event.pull_request.base.ref }}
           HEAD_SHA: ${{ github.event.pull_request.head.sha }}
           GH_TOKEN: ${{ steps.token.outputs.token }}
           GH_REPO: ${{ github.repository }}

@@ -6,6 +6,8 @@
 # (web/pnpm-workspace.yaml) each take nothing less than a week old: such a Python or web fix can't
 # be locked until a person exempts it, with `exclude-newer-package = { NAME = false }` for Python
 # and `minimumReleaseAgeExclude` for the web app.
+# A first check starts when a commit changes this file on the default branch. Making a branch that
+# already has the file the default seems to start none until the weekly run.
 # tests/unit/test_dependabot_settings.py reads this file, so keep its layout.
 version: 2
 updates:
