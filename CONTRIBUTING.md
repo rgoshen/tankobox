@@ -137,7 +137,7 @@ CI must pass, and the maintainer reviews and merges it.
 
 ## Dependency updates
 
-Dependabot checks for new versions every week. It proposes a version only seven days after it came out. Dependabot does not make a security fix wait, but [uv and pnpm do](#security-fixes-less-than-a-week-old), and it follows the rules below. Each proposal is a pull request to `develop`.
+Dependabot checks for new versions every week. It proposes a version only seven days after it came out. Dependabot does not make a security fix wait, but [uv and pnpm do](#security-fixes-less-than-a-week-old), and it follows the rules below. Each proposal is a pull request to `develop`. Those that wait for a maintainer stay open, so each of the four kinds in `.github/dependabot.yml` may have 20 open at once, not Dependabot's usual five.
 
 ### What merges by itself
 
@@ -171,7 +171,7 @@ A new `node` or `uv` image changes only the `Dockerfile`, and it does not merge 
 
 To revert a merged update, make a `bugfix/` branch. The title that GitHub's **Revert** button gives is refused by the title check, so title the revert yourself, by the title of the update:
 
-- **A `fix(deps)` update:** `fix:`. It makes the next release wait for you; a `chore:` title would let it go out by itself. If the update was not released yet, take both lines out of the changelog in that release's pull request. If it was, keep the revert's line and prepare the release by hand.
+- **A `fix(deps)` update:** `fix:`. It makes the next release wait for you; a `chore:` title would let it go out by itself. If the update was not released yet, take both lines out of the changelog in that release's pull request. If they are the release's only lines, close that pull request and delete its branch instead: there is nothing to release, and CI refuses a version with no lines (`tests/unit/test_version.py`). If the update was released, keep the revert's line and prepare the release by hand.
 - **A `build(deps)` update:** `chore:`, and nothing else is needed for the release. Nothing of such an update is in the changelog, and a `fix:` title would stop the releases that go out by themselves.
 
 The same pull request must also tell Dependabot to leave the version out, or Dependabot proposes it again: reverting a merged pull request tells it nothing. Add an `ignore` entry to the entry of `.github/dependabot.yml` that the update came from, one item for each package you revert, to its `ignore` list if it has one:
@@ -217,7 +217,31 @@ Nothing acts until these steps are done, in this order. The App's private key ne
 2. **Make the environment `automation`**, in the repository's **Settings**, **Environments**. Under **Deployment branches and tags**, choose **Selected branches and tags** and add only `develop`. Add the App's client ID as the variable `AUTOMATION_CLIENT_ID`. Add the key as the secret `AUTOMATION_PRIVATE_KEY` with `gh secret set AUTOMATION_PRIVATE_KEY --env automation < key.pem`, then delete `key.pem`.
 3. **Allow auto-merge**, in **Settings**, **General**, **Pull Requests**.
 4. **Require the nine CI checks on `develop`**, in the ruleset **Develop takes pull requests** (30535938). They are the checks `main` requires, which are the job names in `ci.yml`: `ruff check`, `ruff format`, `mypy`, `pytest`, `pip-audit`, `web app`, `pnpm audit`, `container (amd64)` and `container (arm64)`. Until they are required, auto-merge would not wait for CI. Then read the ruleset back: its bypass list still holds only deploy keys.
-5. **Make `develop` the default branch**, in **Settings**, **General**. These workflows and Dependabot's settings count only from the default branch, so this step turns it all on.
+5. **Let `dependency-updates.yml` run.** GitHub blocks `pull_request_target`, the event it runs on, in public repositories unless an Actions policy of the repository allows it. Without this step no update is ever rated or merged. A policy's event rule lists what is allowed, so make this one for that file only: a rule for all workflows would block `push`, `pull_request` and `schedule`. In **Settings**, **Actions**, **Policies**, make a policy that is **Active**, targets only the workflow `.github/workflows/dependency-updates.yml`, and restricts events to `pull_request_target`. Or make it from a terminal:
+
+   ```bash
+   gh api repos/rgoshen/tankobox/actions/policies --method POST --input - <<'JSON'
+   {
+     "name": "Dependency updates run on pull_request_target",
+     "enforcement": "active",
+     "conditions": {
+       "workflow_path": {
+         "include": [".github/workflows/dependency-updates.yml"],
+         "exclude": []
+       }
+     },
+     "rules": [
+       {
+         "type": "restrict_action_events",
+         "parameters": { "allowed_events": ["pull_request_target"] }
+       }
+     ]
+   }
+   JSON
+   ```
+
+   Read it back with `gh api repos/rgoshen/tankobox/actions/policies/ID`, with the `id` that was returned: it must name that one file. Then check that the other workflows still run: CI and the pull request checks on the next pull request, and after a push.
+6. **Make `develop` the default branch**, in **Settings**, **General**. These workflows and Dependabot's settings count only from the default branch, so this step turns it all on.
 
 ## Make a release
 
@@ -272,13 +296,19 @@ The daily run fails, with the reason in its log, in these cases:
 - **The pull request of `release/X.Y.Z` is not set to merge by itself.** Press **Enable auto-merge** on it, or close it and delete its branch.
 - **The pull request has not merged in six hours.** It should merge by itself. Look at it for a failed check or a conflict. If it can't merge, close it and delete its branch.
 - **`X.Y.Z` is not published yet.** `main` has that version but no tag: see [If publishing fails](#if-publishing-fails).
-- **`X.Y.Z` is not in this branch.** `develop` lacks the last release: merge the `bugfix/merge-X.Y.Z` pull request, as in step 4 above.
+- **`X.Y.Z` is not in this branch.** `develop` lacks the last release. Look first at the last **Publish release** run: if its "release" job failed, run its failed jobs again (**Re-run failed jobs**), which makes the release on GitHub and brings it back to `develop` too (see [If publishing fails](#if-publishing-fails)). Otherwise merge the `bugfix/merge-X.Y.Z` pull request, as in step 4 above. If there is none, push `main` to a branch of that name (`git push origin origin/main:refs/heads/bugfix/merge-X.Y.Z`, after `git fetch`) and open the pull request to `develop` yourself, with the title `chore: merge release X.Y.Z back to develop`.
 
 Running **Prepare release** by hand also fails while a `release/` branch exists: merge its pull request, or close it and delete the branch.
 
+GitHub turns off the scheduled workflows of a public repository after 60 days without activity, **Image scan** too. Then nothing runs, so nothing fails to tell you. Turn each on again on the **Actions** page, by picking the workflow and pressing **Enable workflow**, or from a terminal with `gh workflow enable prepare-release.yml`, and the same for `image-scan.yml`.
+
 ### Let a release move develop
 
-`develop` takes only pull requests, so the workflow needs a key that may push to it. Without the key, every release opens the pull request instead. To set it up, once:
+`develop` takes only pull requests, so the workflow needs a key that may push to it. Without the key, every release opens the pull request instead.
+
+The same key pushes the release's tag and the `bugfix/merge-X.Y.Z` branch. GitHub does not let the built-in token make a tag, a branch or a release for a commit whose workflows differ from those on `develop`, the default branch, as when a workflow change is merged there while a release is being published. Without the key, they are pushed with the built-in token, which works only while the workflows are the same.
+
+To set it up, once:
 
 1. Outside the repository, make a key pair with no passphrase: `ssh-keygen -t ed25519 -N "" -C "tankobox: move develop" -f develop-key`.
 2. In **Settings**, **Deploy keys**, add `develop-key.pub` with **Allow write access**.
@@ -292,7 +322,7 @@ Every deploy key with write access gets past the second ruleset, so don't add an
 
 - **Something that passes, such as a lost connection:** run only the failed jobs again (**Re-run failed jobs**). Don't run all of them again: that builds a different image, and the workflow refuses to replace a version that is already published.
 - **A fault that the tests or the scan found:** nothing was published, so the version is still free. Fix it on `hotfix/X.Y.Z` with the **same** version, from `main`, without running the script, and add a line to that version in `CHANGELOG.md`. Merging it to `main` publishes it.
-- **Only the "release" job, after `main` has moved on:** GitHub may refuse to let the workflow make the tag. Make the release by hand, with `gh release create vX.Y.Z --target` and the commit that was published.
+- **Only the "release" job:** the image is published, and the tag or the release on GitHub is missing. Read the job's log, fix the cause and run the failed jobs again, not all of them: unless the tag is already there, a run of all of them builds a different image, which is refused. If the tag is there, such a run only makes what is missing on GitHub. It does not open the `bugfix/merge-X.Y.Z` pull request, so if `develop` has newer work, open that yourself, as in [If the daily run fails](#if-the-daily-run-fails). A tag that GitHub refused because of the workflows means that the deploy key of [Let a release move develop](#let-a-release-move-develop) is not set up. If the job still can't, make the release by hand, with `gh release create vX.Y.Z --target` and the commit that was published, and its part of `CHANGELOG.md` as the notes. Your sign-in needs the `workflow` scope for that if the workflows have changed since (`gh auth refresh -s workflow`).
 
 Never move a tag.
 

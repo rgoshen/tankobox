@@ -153,7 +153,7 @@ jobs:
                 ;;
               wait)
                 if [ "$EVENT" = schedule ]; then
-                  why="\`develop\` has more than updates since the last release: a change of your own that people will notice or must act on, a new database migration, a commit that no pull request made, or a title that does not say what it is"
+                  why="there is more than updates since the last release: a change of your own that people will notice, a change that they must act on, an update that someone changed, a new database migration, a commit that no pull request made, a title that does not say what it is, or a fix that only \`main\` has, which the changelog below does not list either"
                 else
                   why="it was prepared by hand"
                 fi

@@ -36,7 +36,7 @@ Whether a release is needed is read from titles, as now: Dependabot names runtim
 - **A workflow for Dependabot's pull requests**, new. It runs from `develop`, never checks out or runs the pull request's code, and confirms that Dependabot wrote and signed the commits. It asks GitHub what the dependencies are at the two ends of the pull request (the dependency review API, which needs only to read the contents), and leaves it for a person for the lock files as step 2 says, or if it lists no change of a lock file that changed. It puts package names such as `@types/node` in backticks, as they fail the title check and would notify strangers from the release notes. Then it turns on auto-merge.
 - **A daily workflow**, new, for step 3. It uses `prepare_release.py`. What to do is decided by a script with tests. Its job may push and says what is merged, so it runs nothing that updates itself unread: the script runs on the runner's own Python before anything is installed, and only `git-cliff`, from a dependency group of its own, is installed to prepare a release.
 - **`check-branch-name.sh`** allows `dependabot/...` into `develop`, never into `main`.
-- **`publish.yml`** also moves `develop` to `main` when nothing was published, so that neither branch is shown as ahead.
+- **`publish.yml`** also moves `develop` to `main` when nothing was published, so that neither branch is shown as ahead. It pushes the tag and the merge branch with the deploy key, as the built-in token may not make a ref where the workflows differ from the default branch's.
 - **`CONTRIBUTING.md`, `CLAUDE.md`, `AGENTS.md`** and the note in `TODO.md` that says there is no Dependabot.
 
 ## Settings on GitHub
@@ -44,6 +44,7 @@ Whether a release is needed is read from titles, as now: Dependabot names runtim
 - `develop` becomes the default branch (Rick, 2026-12-25). Dependabot opens security fixes only against that one.
 - `develop` requires the nine CI checks too. Auto-merge waits only for required checks. Rick's own pull requests to `develop` then need them as well.
 - **Allow auto-merge** is turned on.
+- An Actions policy lets the workflow for Dependabot's pull requests run on `pull_request_target`, which GitHub blocks in public repositories by default. It covers that one file, as the events of a policy are the only ones allowed: one for all workflows would block the rest.
 - A private GitHub App, installed on this repository only, may write contents, pull requests and workflows. Rick makes it in the browser. Its key is in an environment that only runs on `develop` can use. It is on no bypass list, so it must pass the same checks as Rick.
 
 ## Approaches

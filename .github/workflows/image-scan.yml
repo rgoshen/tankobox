@@ -1,6 +1,9 @@
 # Apart from CI, whose cached layers keep the packages they were first built with: a scan there
-# would go on reporting what Debian has since fixed, and block unrelated pull requests. A
-# scheduled workflow runs only from the default branch.
+# would go on reporting what Debian has since fixed, and block unrelated pull requests.
+#
+# A scheduled workflow runs only from the default branch, develop, so this builds and scans
+# develop as it would be built today. That is not the image that was released, which may
+# have older packages.
 name: Image scan
 
 on:

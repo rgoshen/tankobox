@@ -444,6 +444,7 @@ def test_a_release_that_is_not_in_develop_is_an_error(repo: Path) -> None:
 
     assert result.returncode == 1
     assert "0.1.1 is not in this branch" in result.stderr
+    assert "CONTRIBUTING.md, 'If the daily run fails'" in result.stderr
     assert result.stdout == ""
 
 
