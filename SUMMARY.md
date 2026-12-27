@@ -1,5 +1,19 @@
 # Summary
 
+## [2026-12-27 12:08] Commit Summary
+
+**Change Type:** Docs
+**Scope:** dependency updates
+
+**Summary:**
+The design for making `main` the default branch, and its `TODO.md` entry.
+
+**Rationale:**
+Rick asked for the layout `task-tracker` has. The setting alone would stop the merging of updates and some releases, and send security fixes where they can't merge. Rick chose to move security fixes to `develop`.
+
+**References:**
+- TODO.md: `main` as the default branch
+
 ## [2026-12-27 12:07] Commit Summary
 
 **Change Type:** Docs
