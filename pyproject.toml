@@ -83,8 +83,10 @@ show_missing = true
 fail_under = 80
 
 [dependency-groups]
+# All that preparing a release installs: see .github/workflows/prepare-release.yml.
+release = ["git-cliff==2.14.2"]
 dev = [
-    "git-cliff==2.14.2",
+    { include-group = "release" },
     "httpx2>=2.18.1",
     "hypothesis>=6.177.3",
     "mypy>=2.5.0",

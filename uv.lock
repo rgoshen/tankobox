@@ -1432,6 +1432,9 @@ dev = [
     { name = "pytest-cov" },
     { name = "ruff" },
 ]
+release = [
+    { name = "git-cliff" },
+]
 
 [package.metadata]
 requires-dist = [
@@ -1459,6 +1462,7 @@ dev = [
     { name = "pytest-cov", specifier = ">=7.1.0" },
     { name = "ruff", specifier = ">=0.17.8" },
 ]
+release = [{ name = "git-cliff", specifier = "==2.14.2" }]
 
 [[package]]
 name = "texttable"

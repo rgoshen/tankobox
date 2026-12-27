@@ -25,7 +25,8 @@ Nothing raises Tankobox's dependencies or base images today. Rick wants minor an
    | Runtime packages or base images, and nothing else that people would notice | Prepares a patch release and merges it when its checks pass. "Publish release" does the rest |
    | Also a `feat`, `fix` or `perf` of Rick's, a breaking change or a database migration | With a runtime update: opens the release pull request and leaves it for Rick. Otherwise nothing |
 
-4. A release pull request that Rick closes stays closed until another runtime update is merged **(call)**.
+4. A release pull request that Rick closes stays closed until a runtime update that was not in it is merged **(call)**. That is read from its last commit, not from the time it was closed, as an update merged while it was open is not in it either.
+5. A hotfix goes first: while a `hotfix/*` branch is on GitHub, the daily run prepares nothing and warns, as a release then would take the hotfix's version.
 
 Whether a release is needed is read from titles, as now: Dependabot names runtime updates `fix(deps):` and the rest `build(deps):`. `cliff.toml` does not change.
 
@@ -33,7 +34,7 @@ Whether a release is needed is read from titles, as now: Dependabot names runtim
 
 - **`.github/dependabot.yml`**, new.
 - **A workflow for Dependabot's pull requests**, new. It runs from `develop`, never checks out or runs the pull request's code, and confirms that Dependabot wrote and signed the commits. It asks GitHub what the dependencies are at the two ends of the pull request (the dependency review API, which needs only to read the contents), and leaves it for a person for the lock files as step 2 says, or if it lists no change of a lock file that changed. It puts package names such as `@types/node` in backticks, as they fail the title check and would notify strangers from the release notes. Then it turns on auto-merge.
-- **A daily workflow**, new, for step 3. It uses `prepare_release.py`. What to do is decided by a script with tests.
+- **A daily workflow**, new, for step 3. It uses `prepare_release.py`. What to do is decided by a script with tests. Its job may push and says what is merged, so it runs nothing that updates itself unread: the script runs on the runner's own Python before anything is installed, and only `git-cliff`, from a dependency group of its own, is installed to prepare a release.
 - **`check-branch-name.sh`** allows `dependabot/...` into `develop`, never into `main`.
 - **`publish.yml`** also moves `develop` to `main` when nothing was published, so that neither branch is shown as ahead.
 - **`CONTRIBUTING.md`, `CLAUDE.md`, `AGENTS.md`** and the note in `TODO.md` that says there is no Dependabot.

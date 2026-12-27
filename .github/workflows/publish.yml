@@ -1,7 +1,8 @@
 # Publishes a release when its pull request is merged into main: the image, in GitHub's container
 # registry, then the tag and the release on GitHub. Then develop is moved to it, or, if develop has
 # newer work, a pull request brings it there.
-# A push to main whose version already has a tag publishes nothing.
+# A push to main whose version already has a tag publishes nothing, as when develop was brought to
+# main. develop is still moved to it then, if it has nothing newer.
 #
 # Each processor's image is pushed without a tag, then pulled back, tested and scanned. Only when
 # both have passed are they given the release's tags, so what people pull is what was tested.
@@ -210,6 +211,8 @@ jobs:
   develop:
     name: bring it back to develop
     needs: [check, release]
+    # Also when nothing was new: "release" is then skipped, which would skip this job too.
+    if: ${{ !cancelled() && (needs.release.result == 'success' || needs.check.outputs.new == 'false') }}
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     # It holds the key that may push to develop, and gives it only to runs on main.
@@ -221,6 +224,7 @@ jobs:
       pull-requests: write
     env:
       VERSION: ${{ needs.check.outputs.version }}
+      NEW: ${{ needs.check.outputs.new }}
       GH_TOKEN: ${{ github.token }}
       GH_REPO: ${{ github.repository }}
     steps:
@@ -234,6 +238,10 @@ jobs:
       - name: Move develop to the release, or open a pull request if it has newer work
         run: |
           if bash .github/scripts/level-develop.sh "$GITHUB_SHA"; then exit 0; fi
+          if [ "$NEW" = false ]; then
+            echo "Nothing was released, so no pull request is opened."
+            exit 0
+          fi
           branch="bugfix/merge-$VERSION"
           if [ "$(gh pr list --head "$branch" --state all --json number --jq length)" -gt 0 ]; then exit 0; fi
           gh api "repos/$GH_REPO/git/ref/heads/$branch" > /dev/null 2>&1 ||

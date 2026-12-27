@@ -50,7 +50,8 @@ def has_lines(changes: str) -> bool:
     return "\n- " in changes
 
 
-def main() -> None:
+def last_release() -> str:
+    """The tag of the last release. It stops unless this branch has it and is at its version."""
     last = run("git", "describe", "--tags", "--abbrev=0", "--match", "v*")
     newest = run("git", "tag", "--list", "v*", "--sort=-version:refname").splitlines()[0]
     if newest != last:
@@ -58,6 +59,11 @@ def main() -> None:
     current = tomllib.loads(Path("pyproject.toml").read_text())["project"]["version"]
     if current != last[1:]:
         sys.exit(f"{current} is not published yet: see CONTRIBUTING.md, 'If publishing fails'")
+    return last
+
+
+def main() -> None:
+    last = last_release()
     since = f"{last}..HEAD"
 
     if len(sys.argv) > 1:

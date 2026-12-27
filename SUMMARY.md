@@ -1,5 +1,59 @@
 # Summary
 
+## [2026-12-26 10:40] Commit Summary
+
+**Change Type:** Fix
+**Scope:** releases
+
+**Summary:**
+The job that may push runs nothing that updates itself unread. `decide_release.py` runs on the runner's own Python before anything is installed, and preparing a release installs only `git-cliff`, from a `release` group that `dev` includes. Tests hold the scripts to 3.12 syntax and the order of the steps.
+
+**Rationale:**
+No locked version changed. On a copy, `uv sync --locked --only-group release` installed one package, both uses of `uv version` installed nothing more, and `prepare_release.py` worked.
+
+**Bug Fix Context:**
+The job started Python with every development package, whose minor updates merge unread and could run code as it started.
+
+**References:**
+- Pull request 165, review comments
+- docs/superpowers/specs/2026-12-25-dependency-updates-design.md
+
+## [2026-12-26 10:38] Commit Summary
+
+**Change Type:** Fix
+**Scope:** releases
+
+**Summary:**
+While a `hotfix/*` branch is on origin, the daily run prepares nothing and warns. Preparing a release by hand is unchanged.
+
+**Rationale:**
+An automatic release would take the hotfix's version, so the hotfix would merge and never be published. A branch that is not pushed yet can't be seen, and a merged one that is not deleted still counts.
+
+**Bug Fix Context:**
+Only `release/*` branches were looked for.
+
+**References:**
+- Pull request 165, review comments
+- docs/superpowers/specs/2026-12-25-dependency-updates-design.md
+
+## [2026-12-26 10:38] Commit Summary
+
+**Change Type:** Fix
+**Scope:** releases
+
+**Summary:**
+A release's pull request that a person closed no longer hides an update it did not contain. The daily run fetches the head of the last closed one and `decide_release.py --closed-head SHA` leaves out only the updates that commit has.
+
+**Rationale:**
+By time, an update merged while the pull request was open counts as older than its closing, though the release never had it. The branch is deleted, so the head is fetched as `refs/pull/N/head`; a fetch that fails fails the run.
+
+**Bug Fix Context:**
+`--closed` took the closing time, so such an update, which can be a security fix, waited for the next one with every run green.
+
+**References:**
+- Pull request 165, review comments
+- docs/superpowers/specs/2026-12-25-dependency-updates-design.md
+
 ## [2026-12-26 10:29] Commit Summary
 
 **Change Type:** Fix
@@ -49,6 +103,138 @@ A newer major version offered by Dependabot hid the updates of Node 24. The pinn
 **References:**
 - Pull request 163, review comments
 - docs/superpowers/specs/2026-12-25-dependency-updates-design.md
+
+## [2026-12-25 22:09] Commit Summary
+
+**Change Type:** Fix
+**Scope:** release automation
+
+**Summary:**
+A scheduled run of "Prepare release" now fails, with a link, when the open pull request should merge by itself and is more than 6 hours old.
+
+**Rationale:**
+A failed run is what tells someone. Its checks take well under 6 hours, and a release opened by one daily run is a day old at the next. One that waits for a person may wait as long as it likes.
+
+**Bug Fix Context:**
+A failed check or a conflict left an automatic release or level pull request open, and every later run ended green with "A release is already being prepared", so nothing more was released.
+
+**References:**
+- docs/superpowers/plans/2026-12-25-dependency-updates.md: Task 3
+- TODO.md: Dependency updates that merge by themselves
+
+## [2026-12-25 22:08] Commit Summary
+
+**Change Type:** Fix
+**Scope:** dependency updates
+
+**Summary:**
+The rules for pull requests, direct commits and migrations now also apply to what `main` has and `develop` has not.
+
+**Rationale:**
+The next release publishes that too. The "bring develop to main" merges there are `chore:`, so they count for nothing.
+
+**Bug Fix Context:**
+A hotfix merged without a new version is published by no run of "Publish release". With `develop` not moved to it, only what `develop` had since the last release was looked at, so the hotfix went out with the next automatic release.
+
+**References:**
+- docs/superpowers/plans/2026-12-25-dependency-updates.md: Task 3
+- TODO.md: Dependency updates that merge by themselves
+
+## [2026-12-25 22:06] Commit Summary
+
+**Change Type:** Fix
+**Scope:** dependency updates
+
+**Summary:**
+An update is now a pull request from `rgoshen/dependabot/...` titled `fix(deps)` or `build(deps)` whose every commit Dependabot wrote and GitHub committed. Anything else from such a branch is a person's work.
+
+**Rationale:**
+The branch's name says where a pull request came from, not what is on it. Whom a commit names is not proof, but the pull request was still merged, and this only decides whether it is released unasked. An update that a person had to add to now waits for another update, or for a release by hand.
+
+**Bug Fix Context:**
+A `feat:` from a branch a person named `dependabot/...`, or a `fix(deps)` pull request with a person's commit added, was released as an update.
+
+**References:**
+- docs/superpowers/plans/2026-12-25-dependency-updates.md: Task 3
+- TODO.md: Dependency updates that merge by themselves
+
+## [2026-12-25 22:05] Commit Summary
+
+**Change Type:** Fix
+**Scope:** dependency updates
+
+**Summary:**
+A commit on develop's own line that does not have two parents is a person's work, whatever its message says.
+
+**Rationale:**
+An automatic release must hold nothing that a person has not been asked about.
+
+**Bug Fix Context:**
+`git cherry-pick -m 1` leaves a commit with one parent and the message of a pull request merge. It was not read as a merged pull request, nor as a commit pushed directly, so a `feat:` of that kind went out with the next update.
+
+**References:**
+- docs/superpowers/plans/2026-12-25-dependency-updates.md: Task 3
+- TODO.md: Dependency updates that merge by themselves
+
+## [2026-12-25 21:58] Commit Summary
+
+**Change Type:** Feature
+**Scope:** release automation
+
+**Summary:**
+Entry for f08f578, which was committed without one. "Prepare release" also runs once a day. It does what `decide_release.py` says, and opens the pull request with the GitHub App, in a job that only calls `gh`. A release of updates and bringing `main` level merge by themselves. "Publish release" also moves `develop` to `main` when nothing was published, and then opens no pull request if it can't.
+
+**Rationale:**
+The App's pull request starts CI, and its merge starts "Publish release". A failed scheduled run is the only thing that tells anyone, so a release branch with no open pull request, or one that says it merges by itself and was not set to, fails each run instead of ending it quietly. The built-in token can't be given the `workflows` permission, so the branch it pushes has develop's workflows and no others; whether GitHub accepts that is only known from a real run. It needs the `automation` environment and the settings of Task 5.
+
+**References:**
+- docs/superpowers/plans/2026-12-25-dependency-updates.md: Task 3
+- TODO.md: Dependency updates that merge by themselves
+
+## [2026-12-25 21:50] Commit Summary
+
+**Change Type:** Refactor
+**Scope:** tests
+
+**Summary:**
+Reading a workflow's jobs and running one of their steps with a stand-in program are now in `tests/workflows.py`. No assertion changed.
+
+**Rationale:**
+The tests of the release workflows need the same.
+
+**References:**
+- docs/superpowers/plans/2026-12-25-dependency-updates.md: Task 3
+- TODO.md: Dependency updates that merge by themselves
+
+## [2026-12-25 21:44] Commit Summary
+
+**Change Type:** Feature
+**Scope:** dependency updates
+
+**Summary:**
+`decide_release.py` says what `develop` needs: `release`, `wait`, `level` or `nothing`, from the merge commits since the last release.
+
+**Rationale:**
+It can lead to a release that nobody looks at, so what it does not know is left to a person: a title that is not a Conventional Commit, a commit on develop's own line that no pull request made, a fork's `dependabot/` branch and a new migration. A breaking change waits even in an update, as the design says. It also stops while `main`'s version has no tag, as any merge into `main` would then publish it.
+
+**References:**
+- docs/superpowers/plans/2026-12-25-dependency-updates.md: Task 3
+- TODO.md: Dependency updates that merge by themselves
+
+## [2026-12-25 21:36] Commit Summary
+
+**Change Type:** Refactor
+**Scope:** release scripts
+
+**Summary:**
+The two checks of the last release are now `prepare_release.last_release()`, and the Git helpers of its tests are in `tests/git_repo.py`. Nothing behaves differently.
+
+**Rationale:**
+The script that decides each day what `develop` needs uses both.
+
+**References:**
+- docs/superpowers/plans/2026-12-25-dependency-updates.md: Task 3
+- TODO.md: Dependency updates that merge by themselves
 
 ## [2026-12-25 21:26] Commit Summary
 
