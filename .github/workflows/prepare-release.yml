@@ -238,7 +238,11 @@ jobs:
         # A step over its limit fails the job; a job over its own counts as cancelled.
         timeout-minutes: 3
         run: |
-          gh api "repos/$GH_REPO/git/refs" -f ref="refs/heads/release/$VERSION" -f sha="$HEAD_SHA" > /dev/null
+          # The branch is there if this job is run again. It goes on only if it is this very one.
+          if ! gh api "repos/$GH_REPO/git/refs" -f ref="refs/heads/release/$VERSION" -f sha="$HEAD_SHA" > /dev/null; then
+            there=$(gh api "repos/$GH_REPO/git/ref/heads/release/$VERSION" --jq .object.sha)
+            [ "$there" = "$HEAD_SHA" ]
+          fi
           printf '%s\n' "$BODY" > "$RUNNER_TEMP/body.md"
           url=$(gh pr create --base main --head "release/$VERSION" --title "$TITLE" --body-file "$RUNNER_TEMP/body.md")
           if [ "$ANSWER" = release ] || [ "$ANSWER" = level ]; then

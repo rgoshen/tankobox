@@ -220,6 +220,44 @@ def test_an_update_with_a_persons_commit_is_a_persons_work(
     assert decide(repo) == "wait"
 
 
+def update_brought_up_to_date(repo: Path, number: int, title: str, added: str = "") -> None:
+    """Merges one of Dependabot's pull requests that a person merged develop into, as
+    `gh pr update-branch` does. `added` is a file that the person put in that merge."""
+    branch = f"dependabot/uv/{number}"
+    git(repo, "switch", "-q", "-c", branch)
+    with mock.patch.dict(os.environ, DEPENDABOT):
+        git(repo, "commit", "-q", "--allow-empty", "-m", "wip")
+    git(repo, "switch", "-q", "develop")
+    merge(repo, number + 100, "docs: say more")
+    git(repo, "switch", "-q", branch)
+    with mock.patch.dict(os.environ, ADDED):
+        git(repo, "merge", "-q", "--no-ff", "--no-commit", "develop")
+        if added:
+            (repo / added).write_text("by hand\n")
+            git(repo, "add", added)
+        git(repo, "commit", "-q", "-m", "Merge branch 'develop'")
+    git(repo, "switch", "-q", "develop")
+    message = f"Merge pull request #{number} from rgoshen/{branch}\n\n{title}"
+    git(repo, "merge", "-q", "--no-ff", branch, "-m", message)
+
+
+@pytest.mark.parametrize(
+    ("title", "added", "answer"),
+    [
+        (TOOL, "", "level"),
+        (UPDATE, "", "release"),
+        (TOOL, "extra.txt", "nothing"),
+        (UPDATE, "extra.txt", "nothing"),
+    ],
+)
+def test_only_bringing_an_update_up_to_date_leaves_it_dependabots(
+    repo: Path, title: str, added: str, answer: str
+) -> None:
+    update_brought_up_to_date(repo, 10, title, added)
+
+    assert decide(repo) == answer
+
+
 def test_a_forks_branch_is_not_dependabots(repo: Path) -> None:
     update(repo, 10)
     message = f"Merge pull request #10 from someone/dependabot/uv/10\n\n{UPDATE}"

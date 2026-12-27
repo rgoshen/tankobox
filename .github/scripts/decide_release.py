@@ -66,9 +66,16 @@ def commits(*arguments: str) -> list[Commit]:
 
 
 def only_dependabots(merge: str) -> bool:
-    """Whether every commit that this merge brought is Dependabot's own."""
-    brought = run("git", "log", "--format=%an%x00%ce", f"{merge}^1..{merge}^2")
-    return all(line == DEPENDABOTS_COMMIT for line in brought.splitlines())
+    """Whether every commit that this merge brought is Dependabot's own, or a merge that only
+    brought its branch up to date, as `gh pr update-branch` makes: one that adds nothing itself."""
+    brought = run("git", "log", "--format=%H%x00%P%x00%an%x00%ce", f"{merge}^1..{merge}^2")
+    for line in brought.splitlines():
+        sha, parents, writer = line.split("\0", 2)
+        if writer != DEPENDABOTS_COMMIT and (
+            len(parents.split()) != 2 or run("git", "show", "--remerge-diff", "--format=", sha)
+        ):
+            return False
+    return True
 
 
 def pulls(since: str) -> list[Pull]:

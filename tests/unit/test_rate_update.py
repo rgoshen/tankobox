@@ -186,6 +186,17 @@ def test_what_a_person_updates_waits_even_in_a_group(tmp_path: Path, held: str) 
     assert answer["title"] == f"fix(deps): update `a` and `{held}`"
 
 
+@pytest.mark.parametrize("branch", ["dependabot/uv/fastapi-0.169.0", "dependabot/uv/uv-0d1ab48cf8"])
+def test_what_was_not_made_for_develop_waits_however_small(tmp_path: Path, branch: str) -> None:
+    """A security fix is made for main. Moved to develop, it may be rebased to one commit."""
+    text = message(update(update_type=PATCH))
+
+    answer = rate(tmp_path, commit(text), branch=branch)
+
+    assert answer["merge"] == "false"
+    assert "made for `develop`" in answer["reason"]
+
+
 def test_a_commit_added_to_the_branch_stops_it_merging(tmp_path: Path) -> None:
     answer = rate(tmp_path, commit(), commit("fix: and this", login="someone"))
 

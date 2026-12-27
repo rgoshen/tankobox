@@ -544,11 +544,28 @@ def test_a_pull_request_that_was_not_opened_is_not_merged(tmp_path: Path) -> Non
     assert calls == [BRANCH, f"{CREATE} {tmp_path}/body.md"]
 
 
+LOOK = "api repos/rgoshen/tankobox/git/ref/heads/release/0.2.0 --jq .object.sha"
+THERE = 'case "$*" in *git/refs*) exit 1 ;; *git/ref/heads/*) echo "$SHA_THERE" ;; esac'
+
+
 def test_a_branch_that_can_not_be_made_gets_no_pull_request(tmp_path: Path) -> None:
     result, calls = open_step(tmp_path, "release", gh="exit 1")
 
     assert result.returncode != 0
-    assert calls == [BRANCH]
+    assert calls == [BRANCH, LOOK]
+
+
+@pytest.mark.parametrize(("sha", "goes_on"), [("abc123", True), ("def456", False)])
+def test_a_branch_that_is_there_is_used_only_if_it_is_this_release(
+    tmp_path: Path, sha: str, goes_on: bool
+) -> None:
+    """As when the job is run again after the branch was made."""
+    gh = f'SHA_THERE={sha}; {THERE}; if [ "$1" = pr ]; then echo {URL}; fi'
+
+    result, calls = open_step(tmp_path, "wait", gh=gh)
+
+    assert (result.returncode == 0) == goes_on, result.stderr
+    assert calls == [BRANCH, LOOK] + ([f"{CREATE} {tmp_path}/body.md"] if goes_on else [])
 
 
 def first_step(job: str) -> list[str]:

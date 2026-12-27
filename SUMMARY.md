@@ -1,5 +1,22 @@
 # Summary
 
+## [2026-12-27 12:23] Commit Summary
+
+**Change Type:** Fix
+**Scope:** dependency updates and releases
+
+**Summary:**
+Review fixes. An update that `develop` was merged into without a conflict is still Dependabot's. A branch not made for `develop` is never merged by itself. A re-run of "open the pull request" goes on if the release branch is the one it would make. `CONTRIBUTING.md` says how to bring `main` level by hand, and that a revert counts only once it is on `main`.
+
+**Rationale:**
+Found by review before the switch.
+
+**Bug Fix Context (if applicable):**
+`gh pr update-branch` on a security fix of a tool would have stopped `main` being brought level until the next release. A moved fix that Dependabot rebased would have merged by itself. A reverted update would have been proposed again while the revert's `ignore` entry was only on `develop`.
+
+**References:**
+- TODO.md: `main` as the default branch
+
 ## [2026-12-27 12:13] Commit Summary
 
 **Change Type:** Docs

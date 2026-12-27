@@ -212,6 +212,10 @@ def rate(branch: str, commits: Any, files: Any, changes: Any) -> tuple[bool, str
     digests = branch.startswith("dependabot/docker/") and only_digests(files)
     title = title_of(branch, updates, digests and len(untyped) == len(updates))
 
+    # A security fix is opened against main, so its branch does not name develop. It waits even
+    # once it is moved there and rebased.
+    if branch.split("/")[2:3] != ["develop"]:
+        return False, title, "it was not made for `develop`, as a security fix is not"
     held = [update["dependency-name"] for update in updates if update["dependency-name"] in HELD]
     if held:
         return False, title, f"a person updates `{held[0]}`"

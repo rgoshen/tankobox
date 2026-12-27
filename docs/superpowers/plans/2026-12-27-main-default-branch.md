@@ -47,4 +47,4 @@
 
 - [ ] Review, pull request to `develop`, merge after the checks.
 - [ ] Bring `main` level (`release/0.1.0`, "chore: bring develop to main").
-- [ ] Add `main` to `automation`, make `main` the default, remove `develop` from `automation`. Read all three back.
+- [ ] Add `main` to `automation`, make `main` the default, check that no "Dependency updates" or "Prepare release" run is queued or running, then remove `develop` from `automation`. Read all three back.

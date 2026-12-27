@@ -211,7 +211,7 @@ jobs:
       GH_REPO: ${{ github.repository }}
     steps:
       # It keeps the key, to push the tag with. Without one it keeps the built-in token, which
-      # works while the workflows are those of develop.
+      # works while the workflows are those of main.
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           ssh-key: ${{ secrets.DEVELOP_DEPLOY_KEY }}
