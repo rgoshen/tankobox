@@ -1,5 +1,19 @@
 # Summary
 
+## [2026-12-27 12:07] Commit Summary
+
+**Change Type:** Docs
+**Scope:** dependency updates
+
+**Summary:**
+`.github/dependabot.yml` and `CONTRIBUTING.md` say what starts Dependabot's first check.
+
+**Rationale:**
+No version check had run since the setup. The file reached `develop` about two minutes before `develop` became the default branch, so no commit ever changed it there. GitHub's documents do not say what a change of default branch does, so this is inferred from the times. Changing the file is also what starts the check now, as the button needs a signed-in browser.
+
+**References:**
+- TODO.md: Dependency updates that merge by themselves
+
 ## [2026-12-26 21:35] Commit Summary
 
 **Change Type:** Docs

@@ -241,7 +241,7 @@ Nothing acts until these steps are done, in this order. The App's private key ne
    ```
 
    Read it back with `gh api repos/rgoshen/tankobox/actions/policies/ID`, with the `id` that was returned: it must name that one file. Then check that the other workflows still run: CI and the pull request checks on the next pull request, and after a push.
-6. **Make `develop` the default branch**, in **Settings**, **General**. These workflows and Dependabot's settings count only from the default branch, so this step turns it all on.
+6. **Make `develop` the default branch**, in **Settings**, **General**. These workflows and Dependabot's settings count only from the default branch, so this step turns it all on. It seems to start no first check by itself: press **Check for updates** for each file under **Insights**, **Dependency graph**, **Dependabot**, or merge a change to `.github/dependabot.yml`, or wait for the weekly run.
 
 ## Make a release
 
