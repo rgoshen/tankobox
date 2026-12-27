@@ -6,7 +6,7 @@
 Set up like `task-tracker`: `main` is the default, and Dependabot's version updates still go to `develop`.
 
 **Approach:**
-As in `docs/superpowers/specs/2026-12-27-main-default-branch-design.md`, which waits for Rick's approval.
+As in `docs/superpowers/specs/2026-12-27-main-default-branch-design.md`, approved 2026-12-27, and `docs/superpowers/plans/2026-12-27-main-default-branch.md`.
 
 **Tests:**
 The workflows' tests: which job holds which key, the runs for pull requests to `main`, and that the release branch is made without a checkout. Then the first real update and daily run.

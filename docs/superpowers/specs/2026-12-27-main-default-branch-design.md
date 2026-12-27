@@ -1,6 +1,6 @@
 # `main` as the default branch
 
-Date: 2026-12-27. Status: waiting for Rick's approval.
+Date: 2026-12-27. Status: approved by Rick, 2026-12-27.
 
 ## Intent
 
@@ -28,8 +28,8 @@ Dependabot opens security fixes against the default branch only.
 ## Changes
 
 1. **Environment `automation`** accepts `main` in place of `develop`. Scheduled and `pull_request_target` runs are now runs of `main`, so `develop` needs no access to the App's key.
-2. **Prepare release** can no longer push `release/X.Y.Z` with the built-in token once `develop` has a changed workflow. The job that holds the App's key creates the branch, and the release's commit, through GitHub's API. It still checks out nothing and runs nothing of the repository. The deploy key is not used here: it can push to `develop` past its rules, and this workflow installs a tool.
-3. **Dependency updates** also runs for Dependabot's pull requests to `main`, moves them to `develop` with the App's token, and leaves them for a person **(call)**. Their checks ran against `main`, and it is not known whether Dependabot keeps working with a moved pull request. So the person presses **Update branch** to run the checks against `develop`, then merges. The Actions policy stays as it is, as this is the same file.
+2. **Prepare release** can no longer push `release/X.Y.Z` with the built-in token once `develop` has a changed workflow. The preparing job sends the release's commit to GitHub through its API, on no branch, and the job that holds the App's key makes the branch for it **(call)**. That job still checks out nothing and runs nothing of the repository. The deploy key is not used here: it can push to `develop` past its rules, and this workflow installs a tool.
+3. **Dependency updates** also runs for Dependabot's pull requests to `main`, moves them to `develop` with the App's token, and leaves them for a person **(call)**. Their checks ran against `main`, and it is not known whether Dependabot keeps working with a moved pull request. So the person runs `gh pr update-branch` to run the checks against `develop`, then merges. The Actions policy stays as it is, as this is the same file.
 4. **Documents and comments** that call `develop` the default: `CONTRIBUTING.md`, `CLAUDE.md`, `AGENTS.md`, `image-scan.yml`, `publish.yml`, `prepare-release.yml`, the earlier design. Image scan then builds `main`, the released code, not `develop` **(call)**.
 
 ## Order

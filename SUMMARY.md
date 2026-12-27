@@ -1,5 +1,19 @@
 # Summary
 
+## [2026-12-27 12:11] Commit Summary
+
+**Change Type:** Docs
+**Scope:** dependency updates
+
+**Summary:**
+The plan for making `main` the default branch. The design is marked approved, and the preparing job, not the job with the App's key, sends the release's commit.
+
+**Rationale:**
+The key's job then only makes a branch. Passing the files to it would have meant large job outputs or an action beside the key.
+
+**References:**
+- TODO.md: `main` as the default branch
+
 ## [2026-12-27 12:08] Commit Summary
 
 **Change Type:** Docs
