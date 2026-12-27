@@ -1,5 +1,19 @@
 # Summary
 
+## [2026-12-27 12:13] Commit Summary
+
+**Change Type:** Feature
+**Scope:** dependency updates
+
+**Summary:**
+Dependabot's pull requests to `main` are moved to `develop`, titled, and left for a person.
+
+**Rationale:**
+Security fixes are opened against the default branch only, which is to be `main`. They don't merge by themselves: their checks ran against `main`, and whether Dependabot keeps working with a moved pull request is not yet known.
+
+**References:**
+- TODO.md: `main` as the default branch
+
 ## [2026-12-27 12:12] Commit Summary
 
 **Change Type:** Fix
