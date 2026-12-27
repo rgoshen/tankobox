@@ -14,6 +14,23 @@ Every web check of CI. A planted type error, a floating promise and a changed `a
 **Risks & Tradeoffs:**
 Dependabot does not update packages under another name, so both are raised by hand. `openapi-typescript` asks for 5.x, so pnpm warns about 6.0; what it writes is the same.
 
+## [2026-12-27] Feature: `main` as the default branch
+
+**Status, 2026-12-27:**
+Code and documents done. Still to do: the switch itself, then see a security fix, and a release prepared through the API, for the first time.
+
+**Objective:**
+Set up like `task-tracker`: `main` is the default, and Dependabot's version updates still go to `develop`.
+
+**Approach:**
+As in `docs/superpowers/specs/2026-12-27-main-default-branch-design.md`, approved 2026-12-27, and `docs/superpowers/plans/2026-12-27-main-default-branch.md`.
+
+**Tests:**
+The workflows' tests: which job holds which key, the runs for pull requests to `main`, and that the release branch is made without a checkout. Then the first real update and daily run.
+
+**Risks & Tradeoffs:**
+Security fixes open against `main`, are moved to `develop` and wait for a person.
+
 ## [2026-12-25] Feature: Dependency updates that merge by themselves
 
 **Objective:**
