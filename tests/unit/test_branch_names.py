@@ -23,6 +23,9 @@ def check(head: str, base: str) -> subprocess.CompletedProcess[str]:
         ("feature/second", "feature/first"),
         ("release/0.2.0", "main"),
         ("hotfix/0.1.1", "main"),
+        ("dependabot/uv/develop/python-1a2b3c4d5e", "develop"),
+        ("dependabot/npm_and_yarn/web/develop/types/node-26.0.0", "develop"),
+        ("dependabot/github_actions/develop/actions/checkout-8.0.0", "develop"),
     ],
 )
 def test_a_branch_named_by_the_rules_passes(head: str, base: str) -> None:
@@ -52,6 +55,9 @@ def test_a_branch_named_by_the_rules_passes(head: str, base: str) -> None:
         ("bugfix/merge-0.1.0", "main"),
         ("develop", "main"),
         ("", "develop"),
+        ("dependabot/uv/develop/python-1a2b3c4d5e", "main"),
+        ("dependabot/", "develop"),
+        ("dependabot/uv\nfeature/b", "develop"),
     ],
 )
 def test_any_other_branch_is_refused_and_told_what_to_use(head: str, base: str) -> None:
