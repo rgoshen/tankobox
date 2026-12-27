@@ -1,5 +1,20 @@
 # Summary
 
+## [2026-12-26 21:35] Commit Summary
+
+**Change Type:** Docs
+**Scope:** dependency updates
+
+**Summary:**
+`CLAUDE.md`, `AGENTS.md`, `TODO.md` and the plan say that automatic updates are set up: `develop` is the default branch and requires the nine CI checks, the GitHub App and the Actions policy are in place.
+
+**Rationale:**
+They still said it was to come.
+
+**References:**
+- TODO.md: Dependency updates that merge by themselves
+- docs/superpowers/plans/2026-12-25-dependency-updates.md: Task 5
+
 ## [2026-12-26 11:21] Commit Summary
 
 **Change Type:** Docs
