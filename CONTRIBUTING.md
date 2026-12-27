@@ -191,6 +191,15 @@ A minor or patch update whose checks fail does not merge, and the log of **Depen
 
 If the **merge it, or leave it** job of **Dependency updates** fails, auto-merge that was already on may stay on. Turn it off on that pull request with **Disable auto-merge**, or re-run the failed jobs once the cause is fixed, which merges it if it should.
 
+### Security fixes
+
+Dependabot opens a security fix against the default branch, `main`, whatever `target-branch` says. **Dependency updates** moves it to `develop`, titles it and leaves it for you, a minor or patch one too, as its checks ran against `main`. To take it:
+
+1. Run `gh pr update-branch NUMBER`, so that the checks run against `develop`. If `develop` has nothing that `main` lacks, there is nothing to update.
+2. Merge it with **Create a merge commit** once they pass.
+
+Updating it adds a commit of yours, so the release that has it waits for you. It is not yet known whether Dependabot keeps working with a pull request that was moved.
+
 ### Security fixes less than a week old
 
 uv and pnpm take no package less than a week old, so a Python or web security fix that new can't be locked until you let it through. You can wait until it is a week old, then re-run the checks of Dependabot's pull request, or ask for it again. Or let it through, in a pull request of your own:
@@ -214,7 +223,7 @@ Dependabot does not raise these in all their files, so raise one by hand, in a p
 Nothing acts until these steps are done, in this order. The App's private key never goes into chat, into a file of the repository or into a log.
 
 1. **Make the App.** In your account's **Settings**, **Developer settings**, **GitHub Apps**, make one that is private, with no webhook, and with **Contents**, **Pull requests** and **Workflows** set to read and write. Install it on `rgoshen/tankobox` only, and generate a private key.
-2. **Make the environment `automation`**, in the repository's **Settings**, **Environments**. Under **Deployment branches and tags**, choose **Selected branches and tags** and add only `develop`. Add the App's client ID as the variable `AUTOMATION_CLIENT_ID`. Add the key as the secret `AUTOMATION_PRIVATE_KEY` with `gh secret set AUTOMATION_PRIVATE_KEY --env automation < key.pem`, then delete `key.pem`.
+2. **Make the environment `automation`**, in the repository's **Settings**, **Environments**. Under **Deployment branches and tags**, choose **Selected branches and tags** and add only `main`. Add the App's client ID as the variable `AUTOMATION_CLIENT_ID`. Add the key as the secret `AUTOMATION_PRIVATE_KEY` with `gh secret set AUTOMATION_PRIVATE_KEY --env automation < key.pem`, then delete `key.pem`.
 3. **Allow auto-merge**, in **Settings**, **General**, **Pull Requests**.
 4. **Require the nine CI checks on `develop`**, in the ruleset **Develop takes pull requests** (30535938). They are the checks `main` requires, which are the job names in `ci.yml`: `ruff check`, `ruff format`, `mypy`, `pytest`, `pip-audit`, `web app`, `pnpm audit`, `container (amd64)` and `container (arm64)`. Until they are required, auto-merge would not wait for CI. Then read the ruleset back: its bypass list still holds only deploy keys.
 5. **Let `dependency-updates.yml` run.** GitHub blocks `pull_request_target`, the event it runs on, in public repositories unless an Actions policy of the repository allows it. Without this step no update is ever rated or merged. A policy's event rule lists what is allowed, so make this one for that file only: a rule for all workflows would block `push`, `pull_request` and `schedule`. In **Settings**, **Actions**, **Policies**, make a policy that is **Active**, targets only the workflow `.github/workflows/dependency-updates.yml`, and restricts events to `pull_request_target`. Or make it from a terminal:
@@ -241,7 +250,7 @@ Nothing acts until these steps are done, in this order. The App's private key ne
    ```
 
    Read it back with `gh api repos/rgoshen/tankobox/actions/policies/ID`, with the `id` that was returned: it must name that one file. Then check that the other workflows still run: CI and the pull request checks on the next pull request, and after a push.
-6. **Make `develop` the default branch**, in **Settings**, **General**. These workflows and Dependabot's settings count only from the default branch, so this step turns it all on. It seems to start no first check by itself: press **Check for updates** for each file under **Insights**, **Dependency graph**, **Dependabot**, or merge a change to `.github/dependabot.yml`, or wait for the weekly run.
+6. **Keep `main` the default branch**, in **Settings**, **General**. A workflow that runs on a schedule or on `pull_request_target`, and Dependabot's settings, are read from the default branch, so a change to one of them counts once it is in `main`. Adding the settings there by other means than a merge seems to start no first check by itself: press **Check for updates** for each file under **Insights**, **Dependency graph**, **Dependabot**, or merge a change to `.github/dependabot.yml`, or wait for the weekly run.
 
 ## Make a release
 
@@ -306,7 +315,7 @@ GitHub turns off the scheduled workflows of a public repository after 60 days wi
 
 `develop` takes only pull requests, so the workflow needs a key that may push to it. Without the key, every release opens the pull request instead.
 
-The same key pushes the release's tag and the `bugfix/merge-X.Y.Z` branch. GitHub does not let the built-in token make a tag, a branch or a release for a commit whose workflows differ from those on `develop`, the default branch, as when a workflow change is merged there while a release is being published. Without the key, they are pushed with the built-in token, which works only while the workflows are the same.
+The same key pushes the release's tag and the `bugfix/merge-X.Y.Z` branch. GitHub does not let the built-in token make a tag, a branch or a release for a commit whose workflows differ from those on `main`, the default branch, as when a later release is merged while this one is being published. Without the key, they are pushed with the built-in token, which works only while the workflows are the same.
 
 To set it up, once:
 

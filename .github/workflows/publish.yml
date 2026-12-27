@@ -7,7 +7,7 @@
 #
 # The tag and the merge branch are pushed with the deploy key of releases. The built-in token may
 # not make a ref or a release for a commit whose workflows differ from those of the default branch,
-# develop, as after one was changed there while the release was being published.
+# main, as after a later release changed one there while this one was being published.
 #
 # Each processor's image is pushed without a tag, then pulled back, tested and scanned. Only when
 # both have passed are they given the release's tags, so what people pull is what was tested.

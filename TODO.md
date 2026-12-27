@@ -2,6 +2,9 @@
 
 ## [2026-12-27] Feature: `main` as the default branch
 
+**Status, 2026-12-27:**
+Code and documents done. Still to do: the switch itself, then see a security fix, and a release prepared through the API, for the first time.
+
 **Objective:**
 Set up like `task-tracker`: `main` is the default, and Dependabot's version updates still go to `develop`.
 

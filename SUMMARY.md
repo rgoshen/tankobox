@@ -2,6 +2,20 @@
 
 ## [2026-12-27 12:13] Commit Summary
 
+**Change Type:** Docs
+**Scope:** dependency updates
+
+**Summary:**
+The documents and comments say that `main` is the default branch, that the `automation` environment accepts only `main`, and how to take a security fix.
+
+**Rationale:**
+They described `develop` as the default. The image scan now builds `main`.
+
+**References:**
+- TODO.md: `main` as the default branch
+
+## [2026-12-27 12:13] Commit Summary
+
 **Change Type:** Feature
 **Scope:** dependency updates
 
