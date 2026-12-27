@@ -4,7 +4,7 @@
 # digest together.
 
 # The web app is the same for every processor, so it is built on the builder's own.
-FROM --platform=$BUILDPLATFORM node:24.23.0-trixie-slim@sha256:83079001d4ca6bf276035aa1c7b819b9542fc87a858a4fdc52ccc014bbf92143 AS web
+FROM --platform=$BUILDPLATFORM node:24.24.0-trixie-slim@sha256:fc3d17e5f2086c620cceb5410af6a7b1e44e6e3079865fbd991101784c896fe6 AS web
 # As pinned by packageManager in web/package.json.
 RUN npm install --global pnpm@12.30.1
 WORKDIR /web
