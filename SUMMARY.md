@@ -1,5 +1,22 @@
 # Summary
 
+## [2026-12-27 15:10] Commit Summary
+
+**Change Type:** Fix
+**Scope:** web app tools
+
+**Summary:**
+TypeScript 7.1.2 checks the types, as `@typescript/native`. `typescript` is now `@typescript/typescript6`, for the tools that need the old JavaScript API. `CONTRIBUTING.md` and `.github/dependabot.yml` say that both are raised by hand.
+
+**Rationale:**
+It is how the TypeScript team and `typescript-eslint` say to run the two side by side. Staying on 5.9 would have kept Dependabot's pull request open or ignored. The built web app is the same, byte for byte, as with 5.9.3.
+
+**Bug Fix Context (if applicable):**
+TypeScript 7 does not have the old API (`ts.factory` is undefined), so `check:api` stopped in `openapi-typescript`, and `lint` in `typescript-eslint`, which refuses 7. CI showed only the first.
+
+**References:**
+- Pull request 176
+
 ## [2026-12-27 12:07] Commit Summary
 
 **Change Type:** Docs

@@ -1,5 +1,19 @@
 # TODO
 
+## [2026-12-27] Fix: TypeScript 7 beside the tools that need 6
+
+**Objective:**
+Take TypeScript 7 (pull request 176) without breaking `lint` and `check:api`.
+
+**Approach:**
+Two names in `web/package.json`: `@typescript/native` is 7 and gives `tsc`, `typescript` is the compatibility package with the API of 6.0. Still to do: go back to one `typescript` when `typescript-eslint` (its issue 10940) and `openapi-typescript` work with 7.
+
+**Tests:**
+Every web check of CI. A planted type error, a floating promise and a changed `api-types.ts` are each still caught. The built web app is the same as with 5.9.3.
+
+**Risks & Tradeoffs:**
+Dependabot does not update packages under another name, so both are raised by hand. `openapi-typescript` asks for 5.x, so pnpm warns about 6.0; what it writes is the same.
+
 ## [2026-12-25] Feature: Dependency updates that merge by themselves
 
 **Objective:**
