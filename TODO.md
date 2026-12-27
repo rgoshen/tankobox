@@ -1,5 +1,19 @@
 # TODO
 
+## [2026-12-25] Feature: Dependency updates that merge by themselves
+
+**Objective:**
+Minor and patch updates from Dependabot merge into `develop` once CI passes, `main` follows, and a release goes out when people would notice. Major ones wait for Rick.
+
+**Approach:**
+As in `docs/superpowers/plans/2026-12-25-dependency-updates.md`: Dependabot's settings, a script that rates each update, a daily script that decides on a release, and a GitHub App that merges. Nothing acts until `develop` is the default branch.
+
+**Tests:**
+Each rule of both scripts, the settings, and that a job with the App's key uses no action that merges by itself. Then the first real updates, watched to the end.
+
+**Risks & Tradeoffs:**
+A bad version that is a week old and passes every test is published with nobody looking. Uninstalling the App stops it all.
+
 ## [2026-12-22] Feature: Part A spikes
 
 **Objective:**
@@ -43,7 +57,7 @@ The web app assumes it is served at the root of its address.
 
 Check again before a release (last checked 2026-12-25, for 0.1.0, with nothing new): Debian trixie's `libjxl` 0.11.2-0.1~deb13u3 leaves CVE-2026-82522 (container box parser, fixed upstream in 0.12) open as a minor issue with no advisory. Pillow 13.0.0, the latest, bundles Brotli 1.2.0, which has CVE-2026-111497; only its bundled FreeType uses it, for web fonts, which Tankobox does not open. PDFium has a Brotli decoder of its own for PDFs: `pypdfium2` 5.16.0 bundles PDFium 161.0.8216.0, whose Brotli has the fix, and the decoder is off, as `pypdfium2` starts PDFium with config version 2 and it takes version 6 to turn it on. Debian's `libbrotli` and the `brotli` package are fixed.
 
-Debian's `unar` depends on GNUstep, which brings in graphviz, `dpkg-dev`, binutils and perl: most of what the image adds to its base. The base images are named by digest and nothing raises them, as the repository has no Dependabot; add `docker` updates if it gets it.
+Debian's `unar` depends on GNUstep, which brings in graphviz, `dpkg-dev`, binutils and perl: most of what the image adds to its base.
 
 ## [2026-12-22] Refactor: Application ports
 
