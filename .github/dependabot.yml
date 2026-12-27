@@ -47,8 +47,8 @@ updates:
       include: scope
     ignore:
       # Node stays on its major version, and so do its types: a newer major, offered in their
-      # place, would hide their updates. typescript is left as it is: its 5.x updates are not
-      # offered while 7.x is out.
+      # place, would hide their updates. TypeScript needs no entry: both of its versions are
+      # aliases in web/package.json, which Dependabot does not update. See CONTRIBUTING.md.
       - dependency-name: "@types/node"
         update-types:
           - "version-update:semver-major"
