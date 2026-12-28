@@ -82,12 +82,12 @@ Checked on `4748766`, by reading and with throwaway scripts.
 - A folder counts if `os.access` refuses to write or enter it, or if opening it raises `PermissionError`. `thumbnails` and `cache/pages` count too, or the nearest folder there is if they have not been made.
 - In `_load` a `PermissionError` adds to this line in place of its own traceback. Any other `OSError` is logged as now. The log of a failed `put` stays: it is what tells of a folder that changes while Tankobox runs.
 
-- [ ] Tests first, skipped as root like the others:
+- [x] Tests first, skipped as root like the others:
   - `test_tidying.py`, `test_cover_folders_that_are_not_ours_are_named_once_at_start`, with modes `0o000` and `0o500` on `thumbnails/ab` and `thumbnails/cd`, and a half-written cover in `thumbnails/ef`: exactly one `WARNING`, with no traceback, holding `2 folders`, the path of `ab`, and `chown -R {geteuid()}:{getegid()}`. The one in `ef` is gone.
   - `test_page_cache.py`, `test_cache_folders_that_are_not_ours_are_named_once_at_start`, with the same modes on two comics' folders: one such `WARNING`, and a third comic's page is still found.
   - `test_page_cache.py`, `test_a_cache_that_cannot_be_made_is_named_at_start`: `cache` is `0o500` and `pages` is missing; one `WARNING` naming `cache`.
   - Both kinds: folders that are ours log nothing.
-- [ ] Run them, see them fail. Write it, see them pass, with `test_images.py` unchanged. Commit: `fix(config): name folders Tankobox can't write to when it starts`.
+- [x] Run them, see them fail. Write it, see them pass, with `test_images.py` unchanged. Commit: `fix(config): name folders Tankobox can't write to when it starts`.
 
 ## Task 3: the page cache follows no link when it cleans up
 

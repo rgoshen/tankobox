@@ -617,3 +617,80 @@ def test_a_half_written_cover_that_cannot_be_removed_is_logged_and_the_rest_stil
     [warning] = [record for record in caplog.records if record.levelname != "INFO"]
     assert warning.levelname == "WARNING"
     assert "Input/output error" in warning.getMessage()
+
+
+def warnings_in(caplog: pytest.LogCaptureFixture) -> list[logging.LogRecord]:
+    return [record for record in caplog.records if record.levelname == "WARNING"]
+
+
+@pytest.mark.skipif(os.geteuid() == 0, reason="root may write to it all the same")
+def test_cover_folders_that_are_not_ours_are_named_once_at_start(
+    env: Env, caplog: pytest.LogCaptureFixture
+) -> None:
+    thumbnails = env.settings.config_dir / "thumbnails"
+    closed, read_only = thumbnails / "ab", thumbnails / "cd"
+    closed.mkdir(parents=True)
+    # One there that can't be removed is part of the same line.
+    half_written(read_only)
+    ours = half_written(thumbnails / "ef")
+    closed.chmod(0o000)
+    read_only.chmod(0o500)
+
+    try:
+        covers(env).tidy_at_start()
+    finally:
+        closed.chmod(0o755)
+        read_only.chmod(0o755)
+
+    [warning] = warnings_in(caplog)
+    assert warning.exc_info is None
+    said = warning.getMessage()
+    assert "2 folders of covers" in said
+    assert str(closed) in said
+    assert f"chown -R {os.geteuid()}:{os.getegid()} config" in said
+    assert not ours.exists()
+
+
+@pytest.mark.skipif(os.geteuid() == 0, reason="root may write to it all the same")
+@pytest.mark.parametrize("mode", [0o300, 0o500], ids=["may not be listed", "read only"])
+def test_a_thumbnails_folder_that_is_not_ours_is_named(
+    env: Env, caplog: pytest.LogCaptureFixture, mode: int
+) -> None:
+    thumbnails = env.settings.config_dir / "thumbnails"
+    thumbnails.mkdir(parents=True)
+    thumbnails.chmod(mode)
+
+    try:
+        covers(env).tidy_at_start()
+    finally:
+        thumbnails.chmod(0o755)
+
+    [warning] = warnings_in(caplog)
+    assert f"1 folder of covers, such as {thumbnails}," in warning.getMessage()
+
+
+@pytest.mark.skipif(os.geteuid() == 0, reason="root may write to it all the same")
+def test_a_config_folder_where_covers_cannot_be_made_is_named(
+    env: Env, caplog: pytest.LogCaptureFixture
+) -> None:
+    config = env.settings.config_dir
+    config.mkdir(parents=True, exist_ok=True)
+    config.chmod(0o500)
+
+    try:
+        covers(env).tidy_at_start()
+    finally:
+        config.chmod(0o755)
+
+    [warning] = warnings_in(caplog)
+    assert f"1 folder of covers, such as {config}," in warning.getMessage()
+
+
+def test_cover_folders_that_are_ours_log_nothing(
+    env: Env, caplog: pytest.LogCaptureFixture
+) -> None:
+    covers(env).save(f"v1:{'ab' * 32}", b"cover")
+
+    covers(env).tidy_at_start()
+
+    assert warnings_in(caplog) == []

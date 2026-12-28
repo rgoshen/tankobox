@@ -1,5 +1,23 @@
 # Summary
 
+## [2026-12-27 20:24] Commit Summary
+
+**Change Type:** Fix
+**Scope:** config folder
+
+**Summary:**
+At each start, one line in the log for covers and one for pages names the folders in `/config` that Tankobox can't write to, the user it runs as, and the `chown` command to run.
+
+**Rationale:**
+They are reported and not repaired, as without root there is no safe way. The user is read from the process, as `PUID` means nothing with `--user`. The test for whether a cover can be saved now shares the same check (`config_access.closed_folder`).
+
+**Bug Fix Context (if applicable):**
+With `--user`, or where `chown` is refused, a changed user left folders that nothing gave back. Covers answered 503 with nothing in the log, and pages were served but not kept, with a traceback for each.
+
+**References:**
+- TODO.md: What a killed or misconfigured container leaves in `/config`
+- Issue: GH-84
+
 ## [2026-12-27 20:22] Commit Summary
 
 **Change Type:** Fix

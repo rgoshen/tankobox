@@ -1,4 +1,5 @@
 import errno
+import logging
 import os
 import shutil
 import time
@@ -140,3 +141,80 @@ def test_a_folder_that_cannot_be_read_does_not_stop_the_start(tmp_path: Path) ->
         assert not cache.put("locked", "0", b"x")
     finally:
         locked.chmod(0o755)
+
+
+def warnings_in(caplog: pytest.LogCaptureFixture) -> list[logging.LogRecord]:
+    return [record for record in caplog.records if record.levelname == "WARNING"]
+
+
+@pytest.mark.skipif(os.geteuid() == 0, reason="root may write to any folder")
+def test_cache_folders_that_are_not_ours_are_named_once_at_start(
+    tmp_path: Path, caplog: pytest.LogCaptureFixture
+) -> None:
+    first = PageCache(tmp_path, max_bytes=1000)
+    for key in ("closed", "readonly", "good"):
+        first.put(key, "0", b"x")
+    # Which can't be removed, and so is part of the same line.
+    (tmp_path / "readonly" / "left.tmp").write_bytes(b"half")
+    (tmp_path / "closed").chmod(0o000)
+    (tmp_path / "readonly").chmod(0o500)
+
+    try:
+        cache = PageCache(tmp_path, max_bytes=1000)
+
+        assert cache.get("good", "0") == b"x"
+    finally:
+        (tmp_path / "closed").chmod(0o755)
+        (tmp_path / "readonly").chmod(0o755)
+
+    [warning] = warnings_in(caplog)
+    assert warning.exc_info is None
+    said = warning.getMessage()
+    assert "2 folders of pages" in said
+    assert str(tmp_path / "closed") in said
+    assert f"chown -R {os.geteuid()}:{os.getegid()} config" in said
+
+
+@pytest.mark.skipif(os.geteuid() == 0, reason="root may write to any folder")
+def test_a_cache_that_cannot_be_made_is_named_at_start(
+    tmp_path: Path, caplog: pytest.LogCaptureFixture
+) -> None:
+    folder = tmp_path / "cache"
+    folder.mkdir()
+    folder.chmod(0o500)
+
+    try:
+        PageCache(folder / "pages", max_bytes=1000)
+    finally:
+        folder.chmod(0o755)
+
+    [warning] = warnings_in(caplog)
+    assert f"1 folder of pages, such as {folder}," in warning.getMessage()
+
+
+@pytest.mark.skipif(os.geteuid() == 0, reason="root may write to any folder")
+def test_a_cache_that_cannot_be_listed_is_named_at_start(
+    tmp_path: Path, caplog: pytest.LogCaptureFixture
+) -> None:
+    pages = tmp_path / "pages"
+    pages.mkdir()
+    pages.chmod(0o000)
+
+    try:
+        PageCache(pages, max_bytes=1000)
+    finally:
+        pages.chmod(0o755)
+
+    [warning] = warnings_in(caplog)
+    assert warning.exc_info is None
+    assert f"1 folder of pages, such as {pages}," in warning.getMessage()
+
+
+def test_cache_folders_that_are_ours_log_nothing(
+    tmp_path: Path, caplog: pytest.LogCaptureFixture
+) -> None:
+    PageCache(tmp_path / "cache" / "pages", max_bytes=1000).put("good", "0", b"x")
+
+    PageCache(tmp_path / "cache" / "pages", max_bytes=1000)
+
+    assert warnings_in(caplog) == []

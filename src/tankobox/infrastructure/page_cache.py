@@ -17,6 +17,7 @@ from contextlib import contextmanager, suppress
 from pathlib import Path
 
 from tankobox.application.ports.images import Put
+from tankobox.infrastructure.config_access import closed_folder, not_writable
 
 log = logging.getLogger(__name__)
 
@@ -45,16 +46,25 @@ class PageCache:
         return time.monotonic() < self._failed_until
 
     def _load(self) -> None:
-        """Takes in what is on disk, and removes what a stopped process left half written."""
+        """Takes in what is on disk, removes what a stopped process left half written, and
+        names in one line of the log the folders that can't be written to.
+        """
+        closed = {top} if (top := closed_folder(self.root)) else set()
         found: list[tuple[int, str, dict[str, int]]] = []
         try:
             folders = [folder for folder in self.root.iterdir() if folder.is_dir()]
         except FileNotFoundError:
-            return
+            folders = []
+        except PermissionError:
+            closed.add(self.root)
+            folders = []
         except OSError:
             log.warning("the page cache cannot be read", exc_info=True)
-            return
+            folders = []
         for folder in folders:
+            # One that can only be read still has pages to give.
+            if closed_folder(folder) == folder:
+                closed.add(folder)
             files = {}
             try:
                 for file in folder.iterdir():
@@ -63,8 +73,12 @@ class PageCache:
                     else:
                         files[file.name] = file.stat().st_size
                 found.append((folder.stat().st_mtime_ns, folder.name, files))
+            except PermissionError:
+                closed.add(folder)
             except OSError:
                 log.warning("part of the page cache cannot be read", exc_info=True)
+        if closed:
+            log.warning(not_writable("pages", closed))
         for _, key, files in sorted(found):
             self._comics[key] = files
             self._total += sum(files.values())

@@ -28,6 +28,7 @@ from tankobox.application.ports.comics import (
 from tankobox.application.ports.images import CoverSource
 from tankobox.domain import image_rules
 from tankobox.domain.image_rules import PageImage, Served
+from tankobox.infrastructure.config_access import closed_folder, not_writable
 from tankobox.infrastructure.jxl import Jxl, is_jxl, version
 
 log = logging.getLogger(__name__)
@@ -337,11 +338,7 @@ class CoverFiles:
             return None
 
     def can_save(self, fingerprint: str) -> bool:
-        folder = self.path(fingerprint).parent
-        # The nearest there is, which the rest would be made in.
-        while not folder.exists() and folder != folder.parent:
-            folder = folder.parent
-        return os.access(folder, os.W_OK | os.X_OK)
+        return closed_folder(self.path(fingerprint).parent) is None
 
     def stored(self) -> list[str]:
         thumbnails = self._config_dir / "thumbnails"
@@ -377,31 +374,41 @@ class CoverFiles:
             return
 
     def tidy_at_start(self) -> None:
-        """Removes the covers and notes that a killed process left half written.
+        """Removes the covers and notes that a killed process left half written, and names in
+        one line of the log the folders that can't be written to.
 
         Nothing else may be writing covers, as theirs would be taken for one of those: the
         worker does this before its lanes start.
         """
         thumbnails = self._config_dir / "thumbnails"
+        closed = {top} if (top := closed_folder(thumbnails)) else set()
         removed = 0
         try:
-            with _opened(thumbnails) as top:
-                for name in _cover_folders(top):
+            with _opened(thumbnails) as listing:
+                for name in _cover_folders(listing):
+                    path = thumbnails / name
+                    if closed_folder(path) == path:
+                        closed.add(path)
+                        continue
                     try:
-                        with _opened(name, top) as folder:
-                            removed += _remove_parts(folder, thumbnails / name)
+                        with _opened(name, listing) as folder:
+                            removed += _remove_parts(folder, path)
+                    except PermissionError:
+                        closed.add(path)
                     except OSError as error:
                         log.warning(
-                            "half-written covers in %s could not be removed: %s",
-                            thumbnails / name,
-                            error,
+                            "half-written covers in %s could not be removed: %s", path, error
                         )
         except FileNotFoundError:
             pass
+        except PermissionError:
+            closed.add(thumbnails)
         except OSError as error:
             log.warning("half-written covers could not be removed: %s", error)
         if removed:
             log.info("unfinished covers removed: %d", removed)
+        if closed:
+            log.warning(not_writable("covers", closed))
 
 
 class PillowDrawing:
