@@ -1,5 +1,19 @@
 # TODO
 
+## [2026-12-27] Feature: Change a library's folder
+
+**Objective:**
+A library whose folder was renamed or moved keeps its reading progress (issue 93).
+
+**Approach:**
+As in `docs/superpowers/specs/2026-12-27-change-library-folder-design.md` and the plan of the same date, in three pull requests: the scanner's rules, the quick check and the switch, looking inside the files.
+
+**Tests:**
+Each way of moving a folder, a wrong folder with the same file names, small libraries, a scan of the old folder still running, random scans with moves, and a browser test with the keyboard only.
+
+**Risks & Tradeoffs:**
+A mistake in the scanner gives one comic's progress to another. The quick check has not been timed on a NAS.
+
 ## [2026-12-27] Feature: Search timed in a real browser
 
 **Objective:**

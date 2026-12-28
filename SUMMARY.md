@@ -1,5 +1,20 @@
 # Summary
 
+## [2026-12-28 00:05] Commit Summary
+
+**Change Type:** Docs
+**Scope:** planning, issue 93
+
+**Summary:**
+The approved design and implementation plan for changing a library's folder without losing reading progress, with the TODO entry for the feature. They are committed with pull request 1, as the plan says.
+
+**Rationale:**
+Rick approved both on 2026-12-27. The plan predates issues 76, 81 and 84, so it was checked against the code: the interfaces still match, the newest migration is 0013, and the two new migrations take 0014 and 0015.
+
+**References:**
+- TODO.md: Change a library's folder
+- Issue: 93
+
 ## [2026-12-28 05:11] Commit Summary
 
 **Change Type:** Docs
