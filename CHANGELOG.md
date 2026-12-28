@@ -2,6 +2,18 @@
 
 What changed in Tankobox, for people who run it. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and version numbers follow [Semantic Versioning](https://semver.org/). Before 1.0.0, a new minor version may need you to do something when you update, and it says so here.
 
+## [0.1.1] - 2026-12-28
+
+This version upgrades the database when it first starts. Back up `/config` before you update, as an older version can't open it afterwards.
+
+### Fixed
+
+- Update `@tanstack/react-query` and `@tanstack/react-virtual` ([#174](https://github.com/rgoshen/tankobox/pull/174)).
+- Update `node` to 24.24.0-trixie-slim ([#173](https://github.com/rgoshen/tankobox/pull/173)).
+- Remove half-written covers, name folders that can’t be written to, and never follow links when clearing the cache ([#184](https://github.com/rgoshen/tankobox/pull/184)).
+- Keep the volume and number in view under covers with long names ([#182](https://github.com/rgoshen/tankobox/pull/182)).
+- Keep the number in series names like “Kaiju No. 8” when a volume follows ([#183](https://github.com/rgoshen/tankobox/pull/183)).
+
 ## [0.1.0] - 2026-12-25
 
 The first version. It scans, browses, searches and reads. The image is `ghcr.io/rgoshen/tankobox:0.1.0`, for Intel, AMD and ARM, and the [README](https://github.com/rgoshen/tankobox#install) says how to install it.

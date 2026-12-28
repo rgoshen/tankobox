@@ -1,5 +1,19 @@
 # Summary
 
+## [2026-12-28 05:11] Commit Summary
+
+**Change Type:** Docs
+**Scope:** release 0.1.1
+
+**Summary:**
+The version is 0.1.1, and the changelog has what was merged since 0.1.0.
+
+**Rationale:**
+Worked out from the titles of the pull requests, by the "Prepare release" workflow.
+
+**References:**
+- CONTRIBUTING.md: Make a release
+
 ## [2026-12-27 21:10] Commit Summary
 
 **Change Type:** Fix
