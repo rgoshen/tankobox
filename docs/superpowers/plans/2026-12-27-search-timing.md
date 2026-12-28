@@ -29,7 +29,7 @@
 ## Decisions
 
 - **On screen** means the number of comics found and the name of every comic in the window, plus one frame, as the page turn does. Covers are not waited for: `Cover` waits another 120 ms on purpose before it asks for one. (Rick, 2026-12-27.)
-- **When it starts:** `timeStamp` of the event, not the time its handler ran, so that a busy page is not hidden. Of `keydown` and `input`, the first to come.
+- **When it starts:** `timeStamp` of the event, not the time its handler ran, so that a busy page is not hidden. Of `keydown` and `input`, the first to come. "台" comes with no `keydown`, and its `input` is stamped only when the page gets to it, so for that word the time a busy page kept it waiting is not counted.
 - **Samples:** three for each word, all printed, and the slowest of the nine is held to the limit, as for the grid. No separate warm-up: the pages before it have warmed the server, and a slow first search is a real one. (Rick, 2026-12-27.)
 - **Japanese:** the last series, 99 comics, becomes "霧の灯台", an invented name. The total stays 20,000 and Aardvark still sorts first. The word is "灯台": with two characters it is too short for the trigram index (`search_index.py`, `_TRIGRAM = 3`), so the server reads every text, which is the slow way. `test_scale.py` covers longer words and richer records.
 - "Series" then finds 19,900, "aardvark" 1 and "灯台" 99, which add up to 20,000.

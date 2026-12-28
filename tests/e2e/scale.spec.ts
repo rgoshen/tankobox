@@ -101,14 +101,19 @@ async function searchTime(
         }
         requestAnimationFrame(look)
       }
-      // A character that is not on the keyboard comes without a key.
+      // A character that is not on the keyboard comes without a key, and its `input` is stamped
+      // only when the page gets to it, so the time a busy page kept it waiting is not counted.
       window.addEventListener('keydown', typed, true)
       window.addEventListener('input', typed, true)
     },
     { count, name },
   )
   await page.keyboard.type(word.slice(-1))
-  const found = await page.waitForFunction(() => (window as { found?: number }).found)
+  const found = await page
+    .waitForFunction(() => (window as { found?: number }).found)
+    .catch((cause: unknown) => {
+      throw new Error(`searched for ${word}: never saw ${count}, each named ${name}`, { cause })
+    })
   // The results of the word without its last letter can look the same.
   expect(asked, `searched for while typing ${word}`).toEqual([word])
   return (await found.jsonValue())!

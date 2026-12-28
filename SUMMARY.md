@@ -1,5 +1,21 @@
 # Summary
 
+## [2026-12-27 21:10] Commit Summary
+
+**Change Type:** Fix
+**Scope:** browser tests
+
+**Summary:**
+A search whose results never come now fails with the word, the number expected and the name expected, not only with a timeout. A comment and the plan say that for "台", which has no `keydown`, the time a busy page keeps the `input` event waiting is not counted. What is measured is unchanged. Seen to fail with a wrong name. Final run, three samples each: "series" 316, 312, 330 ms; "aardvark" 297, 297, 294 ms; "灯台" 291, 309, 296 ms.
+
+**Rationale:**
+The timeout is caught and kept as the cause, so that waiting works as before and nothing is added to the time measured.
+
+**References:**
+- TODO.md: Search timed in a real browser
+- Issue: GH-87
+- Pull request 185
+
 ## [2026-12-27 21:04] Commit Summary
 
 **Change Type:** Feature
