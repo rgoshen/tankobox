@@ -647,7 +647,9 @@ def test_cover_folders_that_are_not_ours_are_named_once_at_start(
     said = warning.getMessage()
     assert "2 folders of covers" in said
     assert str(closed) in said
-    assert f"chown -R {os.geteuid()}:{os.getegid()} config" in said
+    # They are ours, so giving them to us again would change nothing.
+    assert "sudo chmod -R u+rwX config" in said
+    assert "chown" not in said
     assert not ours.exists()
 
 
@@ -736,3 +738,39 @@ def test_a_folder_of_covers_that_becomes_a_link_before_it_is_opened_is_left_alon
     assert not other.exists()
     [warning] = warnings_in(caplog)
     assert str(thumbnails / "ab") in warning.getMessage()
+
+
+def test_a_thumbnails_folder_that_is_a_link_is_said_to_be_one(
+    env: Env, tmp_path: Path, caplog: pytest.LogCaptureFixture
+) -> None:
+    elsewhere = tmp_path / "elsewhere"
+    outside = half_written(elsewhere / "ab")
+    env.settings.config_dir.mkdir(parents=True, exist_ok=True)
+    link = env.settings.config_dir / "thumbnails"
+    link.symlink_to(elsewhere, target_is_directory=True)
+
+    covers(env).tidy_at_start()
+
+    [warning] = warnings_in(caplog)
+    assert warning.getMessage() == (
+        f"{link} is a link, so half-written covers there are not removed."
+        " Covers are still saved through it."
+    )
+    assert outside.exists()
+
+
+@pytest.mark.skipif(os.geteuid() == 0, reason="root may enter it all the same")
+def test_a_thumbnails_folder_that_may_not_be_entered_does_not_stop_the_start(
+    env: Env, caplog: pytest.LogCaptureFixture
+) -> None:
+    thumbnails = env.settings.config_dir / "thumbnails"
+    (thumbnails / "ab").mkdir(parents=True)
+    thumbnails.chmod(0o400)
+
+    try:
+        covers(env).tidy_at_start()
+    finally:
+        thumbnails.chmod(0o755)
+
+    [warning] = warnings_in(caplog)
+    assert "sudo chmod -R u+rwX config" in warning.getMessage()

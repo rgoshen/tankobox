@@ -75,7 +75,8 @@ class PageCache:
         except FileNotFoundError:
             folders = []
         except PermissionError:
-            closed.add(self.root)
+            # The folder above, if that is what keeps us out, and not both.
+            closed.add(top or self.root)
             folders = []
         except OSError:
             log.warning("the page cache cannot be read", exc_info=True)

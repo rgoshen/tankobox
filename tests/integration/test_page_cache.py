@@ -172,7 +172,9 @@ def test_cache_folders_that_are_not_ours_are_named_once_at_start(
     said = warning.getMessage()
     assert "2 folders of pages" in said
     assert str(tmp_path / "closed") in said
-    assert f"chown -R {os.geteuid()}:{os.getegid()} config" in said
+    # They are ours, so giving them to us again would change nothing.
+    assert "sudo chmod -R u+rwX config" in said
+    assert "chown" not in said
 
 
 @pytest.mark.skipif(os.geteuid() == 0, reason="root may write to any folder")
@@ -299,3 +301,23 @@ def test_a_cache_that_is_a_link_to_nothing_makes_nothing_there(tmp_path: Path) -
 
     assert cache.put("new", "0", b"x") is Put.NO_ROOM
     assert not (tmp_path / "gone").exists()
+
+
+@pytest.mark.skipif(os.geteuid() == 0, reason="root may write to any folder")
+@pytest.mark.parametrize("made", [True, False], ids=["with pages", "empty"])
+def test_a_closed_cache_folder_is_counted_once(
+    tmp_path: Path, caplog: pytest.LogCaptureFixture, made: bool
+) -> None:
+    folder = tmp_path / "cache"
+    folder.mkdir()
+    if made:
+        (folder / "pages").mkdir()
+    folder.chmod(0o000)
+
+    try:
+        PageCache(folder / "pages", max_bytes=1000)
+    finally:
+        folder.chmod(0o755)
+
+    [warning] = warnings_in(caplog)
+    assert f"1 folder of pages, such as {folder}," in warning.getMessage()

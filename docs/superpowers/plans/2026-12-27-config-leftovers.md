@@ -104,12 +104,10 @@ Checked on `4748766`, by reading and with throwaway scripts.
 
 ## Task 4: the container, and the documents
 
-The changes to `test_container.sh` are written and pass `bash -n`, but have not been run, so their boxes and the last one stay open. The checks in the last box that need no Docker passed.
-
 **Files:** `tests/e2e/test_container.sh`, `docs/user-guide.md`, `ARCHITECTURE.md`, `CLAUDE.md`, `AGENTS.md`, `TODO.md`, `SUMMARY.md`
 
-- [ ] `test_container.sh`, in "covers and pages copied into /config as root are given back": before the folders are given to root, put `tmpabcdefgh.tmp` in the first folder of `thumbnails`. After the start, `logged "$RUN-restored" "unfinished covers removed: 1"`, and the file is gone.
-- [ ] `test_container.sh`, a new step after "a changed PUID is followed", the last to use that volume: as root, give only `/config` itself and the files directly in it to `4321:4321`, then start with `--user 4321:4321`. It becomes healthy, and `logged` finds `chown -R 4321:4321`.
+- [x] `test_container.sh`, in "covers and pages copied into /config as root are given back": before the folders are given to root, put `tmpabcdefgh.tmp` in the first folder of `thumbnails`. After the start, `logged "$RUN-restored" "unfinished covers removed: 1"`, and the file is gone.
+- [x] `test_container.sh`, a new step after "a changed PUID is followed", the last to use that volume: as root, give only `/config` itself and the files directly in it to `4321:4321`, then start with `--user 4321:4321`. It becomes healthy, and `logged` finds `chown -R 4321:4321`.
 - [x] `docs/user-guide.md`, "Back up and restore": after the paragraph on single files, say that with `--user` Tankobox can't give files back, and that the log names the folders and the command. Also that `config/cache` can't be a link, and to mount the folder instead.
 - [x] `ARCHITECTURE.md`, "Pages and covers": half-written covers are removed when the worker starts, before anything draws one.
 - [x] `CLAUDE.md` and `AGENTS.md`, under "Page images": "Only the worker writes in `/config/thumbnails`. It removes half-written covers before its lanes start (`CoverFiles.tidy_at_start`), as nothing is being written then; anything else that writes there would break that. No clean-up in `/config` follows a link."
@@ -151,7 +149,7 @@ The changes to `test_container.sh` are written and pass `bash -n`, but have not 
   - Issue: GH-84
   ```
 
-- [ ] `uv run pytest --cov=tankobox --cov-fail-under=80`, `uv run ruff check`, `uv run ruff format --check`, `uv run mypy --strict src tests/memory_uow.py`, `bash tests/e2e/test_container.sh` (needs Docker). Commit: `docs(config): say what is cleaned at start and what to do about owners`.
+- [x] `uv run pytest --cov=tankobox --cov-fail-under=80`, `uv run ruff check`, `uv run ruff format --check`, `uv run mypy --strict src tests/memory_uow.py`, `bash tests/e2e/test_container.sh` (needs Docker). Commit: `docs(config): say what is cleaned at start and what to do about owners`.
 
 ## Done when
 

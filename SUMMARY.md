@@ -1,5 +1,23 @@
 # Summary
 
+## [2026-12-27 20:53] Commit Summary
+
+**Change Type:** Fix
+**Scope:** config folder
+
+**Summary:**
+The log advises `chmod` for a folder of ours whose permissions forbid writing, `chown` for one of another user, and both where both are wrong. A linked `thumbnails` is said to be a link. A closed `cache` folder is counted once. The user guide agrees. The container test passed, so its boxes in the plan are ticked.
+
+**Rationale:**
+Who owns each folder and what its owner may do are asked of the folder itself. Where neither is wrong, the log points at a read-only disk instead of a command that changes nothing.
+
+**Bug Fix Context (if applicable):**
+Found in review. `chown` to the user that already owns a folder changes nothing, so the warning came back at every start. A linked `thumbnails` was reported as "Not a directory". With `cache` closed, it and `pages` below it were counted as two.
+
+**References:**
+- TODO.md: What a killed or misconfigured container leaves in `/config`
+- Issue: GH-84
+
 ## [2026-12-27 20:32] Commit Summary
 
 **Change Type:** Docs

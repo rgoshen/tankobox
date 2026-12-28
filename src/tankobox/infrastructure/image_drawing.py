@@ -404,7 +404,14 @@ class CoverFiles:
         except PermissionError:
             closed.add(thumbnails)
         except OSError as error:
-            log.warning("half-written covers could not be removed: %s", error)
+            if thumbnails.is_symlink():
+                log.warning(
+                    "%s is a link, so half-written covers there are not removed. Covers are"
+                    " still saved through it.",
+                    thumbnails,
+                )
+            else:
+                log.warning("half-written covers could not be removed: %s", error)
         if removed:
             log.info("unfinished covers removed: %d", removed)
         if closed:
