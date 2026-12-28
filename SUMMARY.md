@@ -1,5 +1,20 @@
 # Summary
 
+## [2026-12-28 13:38] Commit Summary
+
+**Change Type:** Refactor
+**Scope:** libraries, folder change
+
+**Summary:**
+A library's newest check of a new folder is now kept, per the folder-change plan. A `library_check` table holds at most one check per library — its id is never given out twice, and removing the library removes the check. `domain/folder_check.py` holds the quick check's rules: a comic is found if a file at its path has its size, the modified time is not compared, and a comic already missing claims no file. The `FolderChangeRepository` port and its SQLite implementation keep (`replace`, with an id no check has had), read (`find`) and spend (`move`: switches the folder, marks the library just moved, takes the confirmed comics as waiting and approved, clears what a scan left, deletes the check) that check. `SqliteRepositories` wires it as `folder_changes`.
+
+**Rationale:**
+The switch will name the check it is based on and refuse it if the library's comics changed since, so the check carries a digest of them and an id that is never reused. The rules follow the approved design: same path and size, with the modified time left out because copying to another drive often changes it. The migration takes the next free number (0015), so the test_db revision references and the title-keys test's rewind to 0010 — which drops what later migrations added — went with it.
+
+**References:**
+- TODO.md: Change a library's folder
+- Issue: 93
+
 ## [2026-12-28 12:05] Commit Summary
 
 **Change Type:** Docs
