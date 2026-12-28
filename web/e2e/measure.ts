@@ -22,3 +22,18 @@ export const under = (page: Page, selector: string) =>
       hover: hit.closest('[title]')?.getAttribute('title') ?? null,
     }
   })
+
+/** The spacing a reader may set for themselves (WCAG 1.4.12), which widens any font. */
+export const SPACED = '*, *::before, *::after { letter-spacing: 0.12em !important; word-spacing: 0.16em !important }'
+
+/** Adds a rule through the style sheet's own object, which the content security policy allows,
+ * and waits out the two frames in which the page hears of it and draws itself again. */
+export async function addRule(page: Page, rule: string): Promise<void> {
+  await page.evaluate((added) => {
+    const sheet = document.styleSheets[0]!
+    sheet.insertRule(added, sheet.cssRules.length)
+  }, rule)
+  await page.evaluate(
+    () => new Promise((drawn) => requestAnimationFrame(() => requestAnimationFrame(drawn))),
+  )
+}

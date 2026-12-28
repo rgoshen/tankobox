@@ -120,7 +120,7 @@ After the `.name` rules, which the list keeps:
 
 ## Task 3: browser test in all three engines
 
-**Status:** `covers.spec.ts` and `measure.ts` are written and pass lint and the type check. Nothing below has been run yet.
+**Status:** run on a Mac on 2026-12-27: the whole suite without `@scale`, 81 of 81 in three engines, and after two checks were tightened, `covers.spec.ts` and `list.spec.ts`, 45 of 45. The browser tests have not run on Linux (DejaVu Sans): CI's browser job must be green before the merge.
 
 **Files:** new `tests/e2e/covers.spec.ts`; new `web/e2e/measure.ts`; `tests/e2e/list.spec.ts`
 
@@ -130,16 +130,16 @@ After the `.name` rules, which the list keeps:
 - The `titled` and `numbers` sets of `make_comics.py` have what is needed, so no new comics.
 - Widths 1280, 1024, 390 and 360. How many columns there are, and any width in px, is not asserted: scroll bars and fonts differ.
 
-- [ ] `under a cover a long name keeps its volume and number`, set `titled`, comics 002 and 006 saved at page 1 (which shows as "Page 2 of 4"). At each width:
+- [x] `under a cover a long name keeps its volume and number`, set `titled`, comics 002 and 006 saved at page 1 (which shows as "Page 2 of 4"). At each width:
   - Six links, one named exactly `${LONG} Vol. 2 #7 Page 2 of 4`.
   - Each `.name-keep` is within its cell, and `cut(page, '.name-keep')` is empty. `cut(page, '.name-cut')` is not empty.
   - "Page 2 of 4" is seen twice. In every cell the last line ends above the next row's top.
   - `under` the middle of 006's `.cell-title` gives `${LONG} Vol. 2 #7`, and of 002's `.cell-detail` `${LONG} Vol. 2 #1234`. Both are in a link to `/comics/<id>`.
-- [ ] Same test, then: delete comic 006's file, scan, wait for one missing comic, reload at 360. "Missing: its file is gone" and "Vol. 2 #7" are both whole, and end above the next row's top or the grid's end.
-- [ ] `under a cover a very long number leaves the start of the name`, set `numbers`, at each width: every name shows all of itself or at least 3em (with the 0.85 allowance for the font that the list's test has). In `.cell-detail`, numbers are cut only where the name is down to 3em. In `.cell-title`, they are cut only on a line of their own. At least one is cut, with an ellipsis.
-- [ ] Check that the tests can fail: with task 2's styles taken out, the first one does.
-- [ ] `pnpm --dir web e2e covers list badges scroll-place accessibility` on the Mac. For DejaVu Sans on Linux, CI's browser job, which must be green before the merge.
-- [ ] Look at the page at 360 and 1280, light and dark. The pictures in `docs/screenshots/` have short names; retake one only if it has changed. Commit.
+- [x] Same test, then: delete comic 006's file, scan, wait for one missing comic, reload at 360. "Missing: its file is gone" and "Vol. 2 #7" are both whole, and end above the next row's top or the grid's end.
+- [x] `under a cover a very long number leaves the start of the name`, set `numbers`, at each width: every name shows all of itself or at least 3em (with the 0.85 allowance for the font that the list's test has). In `.cell-detail`, numbers are cut only where the name is down to 3em. In `.cell-title`, they are cut only on a line of their own. At least one is cut, with an ellipsis.
+- [x] Check that the tests can fail: with task 2's styles taken out, the first one does.
+- [x] `pnpm --dir web e2e covers list badges scroll-place accessibility` on the Mac. For DejaVu Sans on Linux, CI's browser job, which must be green before the merge.
+- [x] Look at the page at 360 and 1280, light and dark. The pictures in `docs/screenshots/` have short names; retake one only if it has changed. Commit.
 
 ## Task 4: documents
 

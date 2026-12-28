@@ -1,5 +1,23 @@
 # Summary
 
+## [2026-12-27 20:37] Commit Summary
+
+**Change Type:** Test
+**Scope:** covers view, browser tests
+
+**Summary:**
+`covers.spec.ts` now checks that a long name in a title has two lines, and that beside a problem it has one. The second check spaces the text as WCAG 1.4.12 allows, so that the problem takes two lines in any font. `SPACED` and `addRule` moved to `web/e2e/measure.ts`, for both views' tests.
+
+**Rationale:**
+Review found that the test passed without the title styles, and that in the Mac's font the problem fitted on one line, so the one-line rule beside it was never tried. Lines are counted in the height of the numbers' line, so no font's height is assumed. Each check was seen to fail with its rule taken out, in all three engines. Spaced text was chosen over larger text, which would cut the problem itself at 200%.
+
+**Bug Fix Context (if applicable):**
+The assertions did not create or measure the conditions that their comments named.
+
+**References:**
+- TODO.md: The volume and number under a cover
+- Issue 76
+
 ## [2026-12-27 20:19] Commit Summary
 
 **Change Type:** Docs

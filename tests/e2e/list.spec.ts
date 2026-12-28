@@ -3,7 +3,7 @@ import { rmSync, writeFileSync } from 'node:fs'
 import path from 'node:path'
 
 import { addLibrary, expect, type Page, setUp, test } from '../../web/e2e/fixtures.ts'
-import { cut, under } from '../../web/e2e/measure.ts'
+import { addRule, cut, SPACED, under } from '../../web/e2e/measure.ts'
 
 const top = async (page: Page, selector: string) =>
   (await page.locator(selector).boundingBox())!
@@ -274,9 +274,6 @@ const SORTS = [
   'last_read,status_changed,added,series,title',
 ]
 
-/** The spacing a reader may set for themselves (WCAG 1.4.12), which widens any font. */
-const SPACED = '*, *::before, *::after { letter-spacing: 0.12em !important; word-spacing: 0.16em !important }'
-
 test.describe('where dates are long', () => {
   test.use({ locale: 'pt-BR' })
 
@@ -294,17 +291,7 @@ test.describe('where dates are long', () => {
         await page.goto(`${server.url}/libraries/${library}?view=list${sorted}`)
         await expect(page.getByText('Missing: its file is gone')).toBeVisible()
         await expect(page.getByText('Unreadable: it can’t be opened')).toBeVisible()
-        // Through the style sheet's own object, which the content security policy allows.
-        if (style) {
-          await page.evaluate((rule) => {
-            const sheet = document.styleSheets[0]!
-            sheet.insertRule(rule, sheet.cssRules.length)
-          }, style)
-          // The list hears of wider text with the next frame, and draws itself again.
-          await page.evaluate(
-            () => new Promise((drawn) => requestAnimationFrame(() => requestAnimationFrame(drawn))),
-          )
-        }
+        if (style) await addRule(page, style)
         const at = `${width} px by ${sort}`
         expect.soft(await cut(page, '.state'), `status at ${at}`).toEqual([])
         expect.soft(await cut(page, '.cell-state, .cell-fact'), `cell at ${at}`).toEqual([])
@@ -542,15 +529,7 @@ test('a long volume and number leaves the start of the name to be seen', async (
     await page.setViewportSize({ width, height: 1400 })
     await page.goto(`${server.url}/libraries/${library}?view=list`)
     await expect(page.getByRole('grid').getByRole('link')).toHaveCount(5)
-    if (style) {
-      await page.evaluate((rule) => {
-        const sheet = document.styleSheets[0]!
-        sheet.insertRule(rule, sheet.cssRules.length)
-      }, style)
-      await page.evaluate(
-        () => new Promise((drawn) => requestAnimationFrame(() => requestAnimationFrame(drawn))),
-      )
-    }
+    if (style) await addRule(page, style)
     for (const name of await named(page)) {
       const at = `${name.text} at ${width} px${style && ', spaced'}`
       // The start of the name: all of a short one, and four ems or so of a long one.

@@ -4,7 +4,7 @@ import { rmSync } from 'node:fs'
 import path from 'node:path'
 
 import { addLibrary, expect, type Page, setUp, test } from '../../web/e2e/fixtures.ts'
-import { cut, under } from '../../web/e2e/measure.ts'
+import { addRule, cut, SPACED, under } from '../../web/e2e/measure.ts'
 
 const HEADERS = { 'X-Tankobox': '1' }
 const LONG = 'A very long invented name '.repeat(5).trim()
@@ -33,6 +33,14 @@ const spilling = (page: Page) =>
       })
       .map((cell) => cell.textContent),
   )
+
+/** How many lines each of these takes in a cell, counted in the line of its numbers, which is
+ * never more than one, so that no font's own height is assumed. */
+const lines = (page: Page, cell: string, part: string) =>
+  page.locator(cell).evaluate((element, selector) => {
+    const height = (of: string) => element.querySelector(of)!.getBoundingClientRect().height
+    return Math.round(height(selector) / height('.name-keep'))
+  }, part)
 
 test('under a cover a long name keeps its volume and number', async ({ page, server }) => {
   await server.start('titled')
@@ -65,6 +73,9 @@ test('under a cover a long name keeps its volume and number', async ({ page, ser
     expect(await cut(page, '.name-keep'), at).toEqual([])
     expect((await cut(page, '.name-cut')).length, at).toBeGreaterThan(0)
     expect(await spilling(page), at).toEqual([])
+    // In a title the name has two lines to be read in, over the numbers.
+    const titled = `a[href="/comics/${idOf(6)}"]`
+    expect(await lines(page, titled, '.cell-title .name-cut'), at).toBe(2)
 
     for (const [n, part, name] of [
       [6, '.cell-title', `${LONG} Vol. 2 #7`],
@@ -75,7 +86,8 @@ test('under a cover a long name keeps its volume and number', async ({ page, ser
     }
   }
 
-  // A file that is gone: the problem takes two lines, and the name one.
+  // A file that is gone. Spaced as a reader may have it, the problem takes two lines in any
+  // font, and the name over it has one.
   rmSync(path.join(server.library, 'Invented Comic 006.cbz'))
   await page.request.post(`${server.url}/api/libraries/${library}/scan`, { headers: HEADERS })
   await expect
@@ -87,12 +99,15 @@ test('under a cover a long name keeps its volume and number', async ({ page, ser
   await page.setViewportSize({ width: 360, height: 1400 })
   await page.reload()
   await expect(links).toHaveCount(6)
+  await addRule(page, SPACED)
   const gone = `a[href="/comics/${idOf(6)}"]`
   await expect(page.locator(`${gone} .cell-status`)).toHaveText('Missing: its file is gone')
   await expect(page.locator(`${gone} .name-keep`)).toHaveText('Vol. 2 #7')
   expect(await cut(page, `${gone} .cell-status`)).toEqual([])
   expect(await cut(page, `${gone} .name-keep`)).toEqual([])
   expect(await outside(page)).toBe(0)
+  expect(await lines(page, gone, '.cell-status')).toBe(2)
+  expect.soft(await lines(page, gone, '.cell-title .name-cut')).toBe(1)
   expect(await spilling(page)).toEqual([])
 })
 
