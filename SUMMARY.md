@@ -1,5 +1,20 @@
 # Summary
 
+## [2026-12-28 00:12] Commit Summary
+
+**Change Type:** Refactor
+**Scope:** scanning, database
+
+**Summary:**
+Libraries carry a `just_moved` mark (migration 0014, server default 0), and `may_be_marked` takes `only_confirmed`: for a library that has just moved, only the comics the user has confirmed as gone are marked missing, however few there are. Test helpers follow the new migration: the upgrade snapshots drop the new column from what they compare, and the fake migration chains from 0014.
+
+**Rationale:**
+The first of the scanner's two rules from the change-a-library's-folder plan (issue 93): a wrong folder must not mark a small library's comics missing without asking. Nothing reads the mark yet, so no behaviour changes until the scan uses it.
+
+**References:**
+- TODO.md: Change a library's folder
+- Issue: 93
+
 ## [2026-12-28 00:05] Commit Summary
 
 **Change Type:** Docs

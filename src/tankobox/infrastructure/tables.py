@@ -127,6 +127,9 @@ class Library(Base):
     approved_ids: Mapped[list[int]] = mapped_column(JSON, default=list)
     # The size and modified time of each file the last finished scan could not read, by path.
     unread_files: Mapped[dict[str, list[int]]] = mapped_column(JSON, default=dict)
+    # The folder has just moved: the scan after it keeps records apart and asks about
+    # everything gone, until a finished scan settles it.
+    just_moved: Mapped[bool] = mapped_column(default=False)
 
 
 class Comic(Base):

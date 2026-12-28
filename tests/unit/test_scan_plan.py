@@ -115,6 +115,13 @@ def test_marking_missing_waits_for_the_user(
     assert may_be_marked(total, gone, waiting, approved) == marked
 
 
+@pytest.mark.parametrize("count", [1, 9, 10])
+def test_after_a_move_only_confirmed_comics_are_marked(count: int) -> None:
+    gone = set(range(count))
+    assert may_be_marked(500, gone, set(), set(), only_confirmed=True) == set()
+    assert may_be_marked(500, gone, {0}, {0}, only_confirmed=True) == {0}
+
+
 def test_move_needs_exactly_one_missing_match() -> None:
     assert match_moves({"b.cbz": "f1"}, {7: "f1"}, {}) == {"b.cbz": 7}
     assert match_moves({"b.cbz": "f1"}, {}, {7: "f1"}) == {"b.cbz": 7}

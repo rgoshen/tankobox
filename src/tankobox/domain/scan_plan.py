@@ -98,7 +98,14 @@ def needs_confirmation(total: int, missing: int) -> bool:
     return missing >= CONFIRM_AT_LEAST and missing * 100 > total * CONFIRM_ABOVE_PERCENT
 
 
-def may_be_marked(total: int, gone: set[int], waiting: set[int], approved: set[int]) -> set[int]:
+def may_be_marked(
+    total: int,
+    gone: set[int],
+    waiting: set[int],
+    approved: set[int],
+    *,
+    only_confirmed: bool = False,
+) -> set[int]:
     """Which of the ``gone`` comics may be marked missing now, out of ``total``.
 
     ``waiting`` are those the user was last asked about, and ``approved`` those of them the
@@ -106,7 +113,12 @@ def may_be_marked(total: int, gone: set[int], waiting: set[int], approved: set[i
     would not need confirming by themselves, and otherwise all wait. While some are still
     unconfirmed the share of the library is not looked at again, as comics added since would
     make it smaller.
+
+    With ``only_confirmed``, for a library that has just moved, only the confirmed ones are
+    marked and nothing else is looked at: however few are gone, the rest wait.
     """
+    if only_confirmed:
+        return gone & approved
     confirmed = gone & approved
     others = gone - approved
     still_asked = bool(waiting - approved) and len(others) >= CONFIRM_AT_LEAST
