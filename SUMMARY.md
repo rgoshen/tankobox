@@ -1,5 +1,23 @@
 # Summary
 
+## [2026-12-27 18:00] Commit Summary
+
+**Change Type:** Fix
+**Scope:** Node version
+
+**Summary:**
+`web/.node-version`, `engines.node` and `CONTRIBUTING.md` say Node 24.24.0, as the `Dockerfile` does. A test checks that they agree. `TODO.md` says that the switch to `main` as the default branch is done.
+
+**Rationale:**
+CI should test on the Node that builds the image. A test was chosen over a reminder in the documents, which was there and was not enough.
+
+**Bug Fix Context (if applicable):**
+Dependabot raised Node only in the `Dockerfile` (pull request 173), and nothing compared it with the other places.
+
+**References:**
+- TODO.md: One version of Node
+- Pull request 173
+
 ## [2026-12-27 15:10] Commit Summary
 
 **Change Type:** Fix

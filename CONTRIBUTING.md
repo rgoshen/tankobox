@@ -215,7 +215,7 @@ If uv or pnpm then refuses another young version that the fix needs, let that on
 
 Dependabot does not raise these in all their files, so raise one by hand, in a pull request to `develop`, in every file that names its version:
 
-- **Node** (`24.23.0`): `web/.node-version`, which CI reads for `setup-node`; `engines.node` in `web/package.json`; and the `node` image of the `web` stage in `Dockerfile`, with its digest.
+- **Node** (`24.24.0`): `web/.node-version`, which CI reads for `setup-node`; `engines.node` in `web/package.json`; and the `node` image of the `web` stage in `Dockerfile`, with its digest.
 - **pnpm** (`12.30.1`): `packageManager` and `engines.pnpm` in `web/package.json`, which CI's pnpm setup reads; `npm install --global pnpm@…` in `Dockerfile`; and `web/pnpm-lock.yaml`, which names pnpm under `packageManagerDependencies`. Run `pnpm --dir web install` to rewrite it.
 - **uv** (`0.14.0`): `UV_VERSION` in `.github/workflows/ci.yml`; the `version` of `setup-uv` in `.github/workflows/prepare-release.yml`; and the `uv` image in `Dockerfile`, with its digest.
 - **Python** (`3.14`): `requires-python` and mypy's `python_version` in `pyproject.toml`; `PYTHON_VERSION` in `.github/workflows/ci.yml`; the `python-version` of `setup-uv` in `.github/workflows/prepare-release.yml`; the `python` image in `Dockerfile`, with its digest; `requires-python` in `uv.lock`, which `uv lock` rewrites; and the comment in `.github/dependabot.yml` that names 3.14.
