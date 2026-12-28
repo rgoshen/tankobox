@@ -1,5 +1,20 @@
 # Summary
 
+## [2026-12-28 10:27] Commit Summary
+
+**Change Type:** Fix
+**Scope:** scanning
+
+**Summary:**
+After a folder move, a record that was never read but has something of the user's — progress, a read mark, a chosen value — is displaced like a fingerprinted one: a different comic at its path gets a record of its own, and the old record keeps its marks and is asked about. The scan works out which never-read records have something of the user's only while the library is marked; a never-read record with nothing of the user's still takes the content, as the plan chose. `CLAUDE.md` and `AGENTS.md` name the exception.
+
+**Rationale:**
+Rick's review reproduced a damaged comic marked as read silently taking another comic's pages and its progress after a move, with the library settling and no question asked. The plan's "a comic that was never read still takes the content" was written for records with nothing to lose; `_spare` already worked out which they are, so the rule now protects the rest.
+
+**References:**
+- TODO.md: Change a library's folder
+- Issue: 93
+
 ## [2026-12-28 10:17] Commit Summary
 
 **Change Type:** Fix

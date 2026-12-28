@@ -223,6 +223,9 @@ class _Scan:
         self.unread_before: dict[str, list[int]] = {}
         self.thought: dict[str, str] = {}
         self.candidates: set[str] = set()
+        # Comics that were never read but have something of the user's: after a move they
+        # are displaced like fingerprinted ones, not given another comic's pages.
+        self.userful: set[int] = set()
         self.found_any = False
         self._seen_at = 0.0
         # Raises once the root is not the folder that was listed. Set by ``run``.
@@ -260,6 +263,7 @@ class _Scan:
         with self.uow.read() as repos:
             library = repos.scans.library(self.library_id)
             self.unread_before = {} if library is None else dict(library.unread_files)
+            marked = library is not None and library.just_moved
         unlisted = self._unlisted(everything, found, skipped)
         considered = [k for k in everything if k.comic.id not in unlisted]
         self.known = {k.comic.relative_path: k for k in considered}
@@ -278,6 +282,19 @@ class _Scan:
             if k.fingerprint is not None
             and (k.comic.relative_path not in listed or k.comic.relative_path in to_read)
         }
+        if marked:
+            # A record that was never read keeps its protection when it has something of
+            # the user's; one with nothing of theirs may take new content, as the plan says.
+            never_read = [
+                k.comic.id
+                for k in considered
+                if k.fingerprint is None and k.comic.relative_path in to_read
+            ]
+            if never_read:
+                with self.uow.read() as repos:
+                    self.userful = repos.scans.with_progress_or_values_from(
+                        never_read, CHOSEN_SOURCES
+                    )
         self._read(plan.to_read)
         self._finish(considered, plan.vanished, listed)
 
@@ -392,7 +409,9 @@ class _Scan:
             return
         assert result.fingerprint is not None
         if fingerprint == result.fingerprint or (
-            fingerprint is None and result.fingerprint not in self.candidates
+            fingerprint is None
+            and result.fingerprint not in self.candidates
+            and (comic_id is None or comic_id not in self.userful)
         ):
             self.batch.append((comic_id, result))
         else:
@@ -605,10 +624,12 @@ class _Scan:
                     just_moved
                     and owner is not None
                     and owner.comic.id not in moved
-                    and owner.fingerprint is not None
+                    and (owner.fingerprint is not None or owner.comic.id in self.userful)
                 ):
                     # After a move, a different comic at a known path is a new comic: the
-                    # record keeps its pages and is treated as gone, unless found elsewhere.
+                    # record keeps its pages — or, when it was never read, its user's marks
+                    # — and is treated as gone, unless found elsewhere. A record that was
+                    # never read and has nothing of the user's still takes the content.
                     displaced.append(owner.comic.id)
                     items.append((None, read))
                     continue

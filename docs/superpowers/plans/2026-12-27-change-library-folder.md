@@ -81,7 +81,7 @@ def test_after_a_move_only_confirmed_comics_are_marked(count: int) -> None:
 - Produces: `ScannedLibrary.just_moved: bool`. `ScanRepository.record_scan(library_id: int, waiting: list[int], unread: Mapping[str, list[int]], *, settled: bool) -> None`, which clears `just_moved` if `settled`.
 
 **Decisions**
-- In `_apply_moves`, a held path with no mover whose own comic has a fingerprint: the comic is `displaced`, and what was read is stored with no id. A comic that was never read still takes the content.
+- In `_apply_moves`, a held path with no mover whose own comic has a fingerprint: the comic is `displaced`, and what was read is stored with no id. A comic that was never read still takes the content — unless it has something of the user's, when it is displaced too, and `_sort` holds its read for the same reason (Rick, 2026-12-28, after review).
 - `settled` is `not asked and not fresh`. `fresh` paths have been put off by `_defer`, and the next scan decides about them. While the mark is there it is also false while a file the scan could not read differs from the record at its path (Rick, 2026-12-28, after review): such a file has never been read, so the protection lasts until it has.
 - A damaged or unreadable file at a known path is treated as today: the comic keeps everything.
 

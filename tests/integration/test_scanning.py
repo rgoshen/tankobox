@@ -1603,6 +1603,34 @@ def test_a_deleted_copy_still_waiting_does_not_take_its_twin_s_progress(env: Env
     assert env.library().just_moved
 
 
+def test_a_never_read_record_with_progress_is_not_given_other_pages(env: Env) -> None:
+    # A file that cannot be fully read leaves a record with no pages of its own, but a
+    # person can still mark it read. After a move, another comic at that path must not
+    # take the record, its progress and its history included.
+    book(env.root / "bad.cbz", 1)
+    (env.root / "bad.cbz").write_bytes((env.root / "bad.cbz").read_bytes()[:100])
+    env.scan()
+    env.read("bad.cbz", 2)
+    env.finished("bad.cbz")
+    before = env.comics()["bad.cbz"]
+    assert (before.fingerprint, before.file_status) == (None, FileStatus.UNREADABLE)
+
+    moved = moved_to(env)
+    book(moved / "bad.cbz", 9)
+    just_moved(env, moved)
+
+    env.scan()
+
+    comics = env.comics()
+    assert comics["bad.cbz"].id != before.id
+    kept = {comic.id: comic for comic in comics.values()}[before.id]
+    assert (kept.fingerprint, kept.file_status) == (None, FileStatus.UNREADABLE)
+    assert env.progress() == {before.id: 2}
+    assert env.history() == [before.id]
+    assert env.library().pending_missing == 1
+    assert env.library().just_moved
+
+
 # Confirmation
 
 
