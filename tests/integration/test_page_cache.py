@@ -218,3 +218,84 @@ def test_cache_folders_that_are_ours_log_nothing(
     PageCache(tmp_path / "cache" / "pages", max_bytes=1000)
 
     assert warnings_in(caplog) == []
+
+
+def tree(folder: Path) -> list[tuple[str, int | None]]:
+    """Every file and folder below ``folder``, with the size of each file."""
+    return sorted(
+        (str(path.relative_to(folder)), path.stat().st_size if path.is_file() else None)
+        for path in folder.rglob("*")
+    )
+
+
+def test_a_linked_folder_in_the_cache_is_left_alone(tmp_path: Path) -> None:
+    elsewhere = tmp_path / "elsewhere"
+    elsewhere.mkdir()
+    (elsewhere / "a.tmp").write_bytes(b"not ours")
+    (elsewhere / "big").write_bytes(b"x" * 2000)
+    before = tree(elsewhere)
+    pages = tmp_path / "pages"
+    pages.mkdir()
+    (pages / "link").symlink_to(elsewhere, target_is_directory=True)
+
+    cache = PageCache(pages, max_bytes=1000)
+
+    assert cache.put("other", "0", b"x") is Put.STORED
+    assert tree(elsewhere) == before
+    assert (pages / "link").is_symlink()
+
+
+def test_a_linked_file_in_the_cache_is_neither_removed_nor_counted(tmp_path: Path) -> None:
+    elsewhere = tmp_path / "elsewhere"
+    elsewhere.write_bytes(b"x" * 2000)
+    pages = tmp_path / "pages"
+    PageCache(pages, max_bytes=1000).put("comic", "0", b"x")
+    links = [pages / "comic" / "a.tmp", pages / "comic" / "1"]
+    for link in links:
+        link.symlink_to(elsewhere)
+
+    cache = PageCache(pages, max_bytes=1000)
+
+    assert all(link.is_symlink() for link in links)
+    assert elsewhere.stat().st_size == 2000
+    # The target's size is not taken for the cache's, which would push the comic out.
+    assert cache.get("comic", "0") == b"x"
+
+
+@pytest.mark.parametrize("linked", ["pages", "cache"])
+def test_a_cache_that_is_a_link_is_not_used(
+    tmp_path: Path, caplog: pytest.LogCaptureFixture, linked: str
+) -> None:
+    elsewhere = tmp_path / "elsewhere"
+    pages = tmp_path / "config" / "cache" / "pages"
+    link = pages if linked == "pages" else pages.parent
+    target = elsewhere if linked == "pages" else elsewhere / "pages"
+    (target / "old").mkdir(parents=True)
+    (target / "old" / "0").write_bytes(b"x" * 2000)
+    (target / "old" / "a.tmp").write_bytes(b"not ours")
+    before = tree(elsewhere)
+    link.parent.mkdir(parents=True)
+    link.symlink_to(elsewhere, target_is_directory=True)
+
+    cache = PageCache(pages, max_bytes=1000)
+
+    assert cache.put("new", "0", b"x") is Put.NO_ROOM
+    assert not cache.has("old", "0")
+    assert cache.get("old", "0") is None
+    cache.discard("old")
+    assert not cache.failing
+    assert tree(elsewhere) == before
+    assert link.is_symlink()
+    [warning] = warnings_in(caplog)
+    assert f"{link} is a link" in warning.getMessage()
+    assert f"mount that folder at {pages.parent}" in warning.getMessage()
+
+
+def test_a_cache_that_is_a_link_to_nothing_makes_nothing_there(tmp_path: Path) -> None:
+    pages = tmp_path / "pages"
+    pages.symlink_to(tmp_path / "gone", target_is_directory=True)
+
+    cache = PageCache(pages, max_bytes=1000)
+
+    assert cache.put("new", "0", b"x") is Put.NO_ROOM
+    assert not (tmp_path / "gone").exists()

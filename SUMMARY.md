@@ -1,5 +1,23 @@
 # Summary
 
+## [2026-12-27 20:25] Commit Summary
+
+**Change Type:** Fix
+**Scope:** page cache
+
+**Summary:**
+The clean-up at start passes over linked folders and files in the page cache. A `cache` or `cache/pages` that is itself a link is not used, and the log says to mount the folder instead. Pages are still served.
+
+**Rationale:**
+Rick's choice on 2026-12-27: keeping within the limit means removing folders, which through a link are outside `/config`. Leaving such a link working was the other choice. It is treated as a comic too large for the cache, so no new path is needed to serve pages.
+
+**Bug Fix Context (if applicable):**
+`is_dir()` follows links, so `.tmp` files were deleted at the other end of a linked folder, and through a linked `cache/pages` whole folders were.
+
+**References:**
+- TODO.md: What a killed or misconfigured container leaves in `/config`
+- Issue: GH-84
+
 ## [2026-12-27 20:24] Commit Summary
 
 **Change Type:** Fix

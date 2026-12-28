@@ -94,12 +94,13 @@ Checked on `4748766`, by reading and with throwaway scripts.
 **Files:** `src/tankobox/infrastructure/page_cache.py`, `tests/integration/test_page_cache.py`
 
 - A folder in the root that is a link is passed over in `_load`.
+- So is a link to a file in a comic's folder, neither removed nor counted (added while building, under "no link is followed or removed by a clean-up").
 - When `root` or its parent is a link, one `WARNING` says to mount the folder at `/config/cache` instead. From then on `put` is `NO_ROOM`, `has` is False, `get` is None, and nothing is removed. `NO_ROOM` and not `FAILED`, as that is the way comics larger than the cache are already read, a page at a time.
 
-- [ ] Tests first:
+- [x] Tests first:
   - `test_a_linked_folder_in_the_cache_is_left_alone`: `pages/link` leads to a folder with `a.tmp` and 2,000 bytes, limit 1,000. Both files and the link are still there, and a page of another comic is `STORED`.
   - `test_a_cache_that_is_a_link_is_not_used`, for the link being `pages` and being `cache`: the target holds `old/0` of 2,000 bytes and `old/a.tmp`, limit 1,000. After the start, `put("new", "0", b"x")` is `NO_ROOM`, `get("old", "0")` is None, `discard("old")` does nothing, `failing` is False, the target is as it was, and there is one `WARNING`.
-- [ ] Run them, see them fail. Write it, see them pass. Commit: `fix(images): follow no link when the page cache is cleaned`.
+- [x] Run them, see them fail. Write it, see them pass. Commit: `fix(images): follow no link when the page cache is cleaned`.
 
 ## Task 4: the container, and the documents
 
