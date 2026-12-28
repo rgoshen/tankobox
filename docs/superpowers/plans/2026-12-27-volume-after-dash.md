@@ -16,6 +16,7 @@ An unchanged file is not read again (`plan_scan`), so its name is not parsed aga
 
 - "Robot 8 - 12巻" and "Robot 11 - 20巻" have the same form, so both stay ranges: no volume, as today. See "Decided".
 - "Robot No. 1 - 12巻", "No. 8 - 12巻" and "Robot - No. 8 - 12巻" may well be ranges numbered with "No.", so they stay as they are today. An empty volume is better than a wrong one.
+- After a word for volume ("Volume", "Vol", "第", "全", "巻") the "No." numbers volumes, so the range stays. A word that ends in "no" after an accented letter is not "No.". Both found in review.
 - A tight hyphen ("No. 8-12巻") and a wave dash always make a range, as today.
 - Passing over "8 - 9" also finds the real range in "Kaiju No. 8 - 9-12巻", which today gives the series "Kaiju No. 8 - 9" and volume 12.
 
@@ -113,7 +114,7 @@ A column for the version of the rules would do this for every later change too, 
 
 ## Task 3: review and pull request
 
-- [ ] One reviewer on the most capable model, with "Review focus". Fixes go in this pull request.
+- [x] One reviewer on the most capable model, with "Review focus". Fixes go in this pull request.
 - [ ] When Rick says so: push, and open the pull request to `develop` with the title above and "Closes #81". Under risks: the correction comes with the first scan after the upgrade, and names like "Robot 8 - 12巻" are still read as ranges.
 - [ ] A new migration makes the daily release job wait for a person, so the release that carries this is Rick's to start.
 

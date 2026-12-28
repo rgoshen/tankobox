@@ -54,9 +54,14 @@ _SETS = re.compile(
 # A number that a title calls "No.", as in "Kaiju No. 8", is the title's own, so it begins no range
 # over a spaced dash. A title must come straight before the "No.", and the number be more than 1:
 # otherwise it may well number the volumes of a range, and no volume is better than a wrong one.
-# Accented letters count as letters, so that a word ending in "no" is not taken for "No.".
+# A word for "volume" is no title, and after one the "No." numbers volumes. Accented letters count
+# as letters, so that a word ending in "no" is not taken for "No.".
+_LATIN = r"A-Za-z\u00c0-\u024f\u1e00-\u1eff"
+_NOT_AFTER_VOLUME = "(?<![第全巻])" + "".join(
+    rf"(?<!(?<![{_LATIN}]){word})" for word in ("vol", "vols", "volume", "volumes")
+)
 _TITLE_NUMBER = re.compile(
-    rf"(?<=\w)\s*(?<![A-Za-z\u00c0-\u024f\u1e00-\u1eff])no\.?\s*({_DIGITS})", re.I
+    rf"(?<=\w){_NOT_AFTER_VOLUME}\s*(?<![{_LATIN}])no\.?\s*({_DIGITS})", re.I
 )
 # Only "#" can introduce a negative issue; elsewhere a dash is a separator.
 _HASH_ISSUE = re.compile(rf"#\s*(-?{_ISSUE})(?![0-9A-Za-z])")

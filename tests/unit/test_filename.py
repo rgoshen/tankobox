@@ -193,6 +193,8 @@ def test_parse_sets_and_folder_volumes(
         ("Kaiju_No._8_-_12巻", "Kaiju No. 8", "12"),
         ("Kaiju No. 10 - 12巻", "Kaiju No. 10", "12"),
         ("怪獣No. 8 - 12巻", "怪獣No. 8", "12"),
+        # A word that only ends like "vol" is not one for "volume".
+        ("Robovol No. 8 - 12巻", "Robovol No. 8", "12"),
     ],
 )
 def test_a_number_the_title_calls_no_is_kept(folder: str, series: str, volume: str) -> None:
@@ -223,6 +225,14 @@ def test_a_number_the_title_calls_no_is_kept(folder: str, series: str, volume: s
         ("Robot No. 8-12巻", "Robot No."),
         ("Robot - No. 8 - 12巻", "Robot - No."),
         ("No. 8 - 12巻", "No."),
+        # "No." after a word for "volume" numbers the volumes.
+        ("Robot Volume No. 8 - 12巻", "Robot Volume No."),
+        ("Robot Volumes No. 8 - 12巻", "Robot Volumes No."),
+        ("Robot Vol No. 8 - 12巻", "Robot Vol No."),
+        ("Robot VOLS No 8 - 12巻", "Robot VOLS No"),
+        ("Robot 第No. 8 - 12巻", "Robot 第No."),
+        ("Robot 全 No. 8 - 12巻", "Robot 全 No."),
+        ("Robot 巻No. 8 - 12巻", "Robot 巻No."),
     ],
 )
 def test_a_range_of_volumes_gives_no_volume(folder: str, series: str) -> None:

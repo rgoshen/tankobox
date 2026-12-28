@@ -1,5 +1,23 @@
 # Summary
 
+## [2026-12-27 20:24] Commit Summary
+
+**Change Type:** Fix
+**Scope:** file names
+
+**Summary:**
+Review fix. "No." after a word for volume, as in "Robot Volume No. 8 - 12巻", numbers the volumes, so it stays a range with no volume.
+
+**Rationale:**
+The rule asks for a title before the "No.", and "Volume", "Vol", "第", "全" or "巻" is not one. These names were read as ranges before this fix, and are again.
+
+**Bug Fix Context (if applicable):**
+Any word before "No." was taken for part of a title, so these ranges were given their last volume.
+
+**References:**
+- TODO.md: A volume after a spaced dash
+- Issue: GH-81
+
 ## [2026-12-27 20:21] Commit Summary
 
 **Change Type:** Fix
