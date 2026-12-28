@@ -36,7 +36,8 @@ _CHAPTERS = (
 # A marker on the far side of the dash only counts if the near side has one too, so that
 # "Kaiju No. 8 - v03" stays a single volume. Where the near side is a bare number, a hyphen or
 # dash with spaces about it is often what parts a title's number from a volume, as in "Mob Psycho
-# 100 - 3巻", so ``_sets`` takes it for a range only if the numbers rise.
+# 100 - 3巻", so ``_sets`` takes it for a range only if the numbers rise and the title does not
+# call the first one "No.".
 _MARK = r"(?:volume|vol\.?|v\.?|第)\s*"
 # Hyphen, en and em dash, wave dash and tilde. A full-width tilde is already a plain one.
 _TO = r"\s*[-\u2013\u2014\u301c~]\s*"
@@ -49,6 +50,18 @@ _SETS = re.compile(
     rf"|(?<![0-9.])(?P<first>{_DIGITS})(?:{_HYPHEN}|{_WAVE}|(?P<spaced>\s*{_HYPHEN}\s*)))"
     rf"(?P<last>{_DIGITS})(?:\s*巻)?(?![0-9A-Za-z])",
     re.I,
+)
+# A number that a title calls "No.", as in "Kaiju No. 8", is the title's own, so it begins no range
+# over a spaced dash. A title must come straight before the "No.", and the number be more than 1:
+# otherwise it may well number the volumes of a range, and no volume is better than a wrong one.
+# A word for "volume" is no title, and after one the "No." numbers volumes. Accented letters count
+# as letters, so that a word ending in "no" is not taken for "No.".
+_LATIN = r"A-Za-z\u00c0-\u024f\u1e00-\u1eff"
+_NOT_AFTER_VOLUME = "(?<![第全巻])" + "".join(
+    rf"(?<!(?<![{_LATIN}]){word})" for word in ("vol", "vols", "volume", "volumes")
+)
+_TITLE_NUMBER = re.compile(
+    rf"(?<=\w){_NOT_AFTER_VOLUME}\s*(?<![{_LATIN}])no\.?\s*({_DIGITS})", re.I
 )
 # Only "#" can introduce a negative issue; elsewhere a dash is a separator.
 _HASH_ISSUE = re.compile(rf"#\s*(-?{_ISSUE})(?![0-9A-Za-z])")
@@ -184,10 +197,13 @@ def _bare_number(text: str, volume: _Marker | None, in_folder: bool) -> _Marker 
 
 def _sets(text: str) -> Iterator[re.Match[str]]:
     """Where ``text`` names a whole set."""
+    # As floats, which take a run of digits however long.
+    in_title = {match.start(1) for match in _TITLE_NUMBER.finditer(text) if float(match[1]) > 1}
     position = 0
     while found := _SETS.search(text, position):
-        # As floats, which take a run of digits however long.
-        if found["spaced"] and float(found["last"]) <= float(found["first"]):
+        if found["spaced"] and (
+            found.start("first") in in_title or float(found["last"]) <= float(found["first"])
+        ):
             # Another set may begin inside what was passed over.
             position = found.start() + 1
         else:

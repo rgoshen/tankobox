@@ -25,6 +25,7 @@ import {
   short,
   shown,
 } from './listColumns'
+import { Name } from './Name'
 import { SortMark } from './SortMark'
 import { type Layout, type Props, type Table, VirtualGrid } from './VirtualGrid'
 
@@ -33,8 +34,6 @@ const browse = strings.browse
 export interface ListItem extends CoverItem {
   /** What the Series column says of it. */
   series?: string
-  /** The volume and number that end `title`, `detail` or `series`, never to be cut off. */
-  numbering?: string
   pages?: string
   /** What is wrong with it, or else how far it has been read. */
   state: string
@@ -51,25 +50,6 @@ export interface ListProps extends Props<ListItem> {
   onSort: (sort: Sort) => void
   /** The sort whose header was pressed, for its button to take the focus back once drawn. */
   focusRef: RefObject<Sort | 'row' | undefined>
-}
-
-/** A name in a series. Where there is too little room the name is cut, and not the volume and
- * number after it, which tell one comic of a series from the next. Only numbers too long to
- * leave the start of the name are cut too. */
-function Name({ text, numbering }: { text?: string; numbering?: string }) {
-  if (!text || !numbering || !text.endsWith(` ${numbering}`)) return text
-  const name = text.slice(0, -numbering.length - 1)
-  return (
-    <span className="name">
-      <span className="name-start">
-        {/* By its own script, so that either way it is the end that is cut. */}
-        <span className="name-cut" dir="auto">
-          {name}
-        </span>
-      </span>{' '}
-      <span className="name-keep">{numbering}</span>
-    </span>
-  )
 }
 
 /** An empty cell: a dash, and words for it where the dash is not seen. */

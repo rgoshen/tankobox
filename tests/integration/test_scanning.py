@@ -40,6 +40,7 @@ from tankobox.domain.comic import (
     LibraryType,
     Source,
 )
+from tankobox.domain.search import search_document, sort_keys
 from tankobox.infrastructure import archives, image_drawing
 from tankobox.infrastructure.archives import open_comic
 from tankobox.infrastructure.comicinfo import parse_comicinfo
@@ -47,6 +48,7 @@ from tankobox.infrastructure.db import session_factory, upgrade
 from tankobox.infrastructure.image_drawing import CoverFiles, PillowDrawing, cover_path
 from tankobox.infrastructure.jxl import Jxl
 from tankobox.infrastructure.library_folders import LocalLibraryFolders
+from tankobox.infrastructure.search_index import SqliteSearchIndex
 from tankobox.infrastructure.storage import LocalStorage, storage_for
 from tankobox.infrastructure.tables import Comic, ComicField, ComicRead, Library, ReadingProgress
 from tankobox.infrastructure.unit_of_work import SqliteUnitOfWork
@@ -1546,6 +1548,57 @@ def test_a_comic_that_stays_damaged_has_its_name_read_again_for_a_new_type(env: 
     assert env.comics()["Saga v02 c003.cbz"].number_sort == 3
 
 
+def test_a_name_marked_to_be_read_again_is_corrected_and_keeps_progress(
+    env: Env, spy_open: list[str]
+) -> None:
+    path = "Kaiju No. 8 - 12巻/c001.cbz"
+    env.service.update(env.library_id, type=LibraryType.MANGA)
+    book(env.root / path, 1, comicinfo=info(Publisher="Shueisha"))
+    env.scan()
+    env.read(path, 2)
+    env.finished(path)
+
+    def stored() -> tuple[object, ...]:
+        comic = env.comics()[path]
+        with env.engine.connect() as connection:
+            rows = [
+                connection.exec_driver_sql(
+                    f"SELECT * FROM {table} WHERE rowid = ?", (comic.id,)
+                ).all()
+                for table in ("comic_search", "comic_search_trigram")
+            ]
+        keys = (comic.series_sort, comic.volume_sort, comic.number_sort, comic.title_sort)
+        return comic.id, comic.filename_type, keys, rows
+
+    before = stored()
+    progress, history = env.progress(), env.history()
+    # What the old rule stored for this name, marked to be read again.
+    old = {"Series": "Kaiju No.", "Number": "1", "Publisher": "Shueisha"}
+    with env.sessions.begin() as session:
+        comic = session.get_one(Comic, env.comics()[path].id)
+        comic.filename_type = None
+        keys = sort_keys(old, path)
+        comic.series_sort, comic.volume_sort, comic.number_sort, comic.title_sort = keys
+        for row in session.scalars(select(ComicField)):
+            if row.name == "Series":
+                row.value = old["Series"]
+            elif row.name == "Volume":
+                session.delete(row)
+        SqliteSearchIndex(session).write({comic.id: search_document(old, path)})
+    assert stored() != before
+    spy_open.clear()
+
+    env.scan()
+
+    assert spy_open == []
+    fields = env.fields(path)
+    assert fields["Series"] == ("Kaiju No. 8", Source.FILENAME)
+    assert fields["Volume"] == ("12", Source.FILENAME)
+    assert fields["Publisher"] == ("Shueisha", Source.FILE)
+    assert stored() == before
+    assert (env.progress(), env.history()) == (progress, history)
+
+
 @pytest.mark.parametrize("fault", ["cover", "read"])
 def test_the_log_says_which_comic_failed(
     env: Env, monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture, fault: str
@@ -1946,6 +1999,33 @@ def test_the_worker_process_scans_at_start(env: Env, tmp_path: Path) -> None:
 
     assert statuses(env) == {"a.cbz": FileStatus.PRESENT}, output.decode()
     assert child.returncode == 0
+
+
+def test_the_worker_process_clears_half_written_covers_at_start(env: Env, tmp_path: Path) -> None:
+    book(env.root / "a.cbz", 1)
+    left = tmp_path / "thumbnails" / "ab" / "tmpabcdefgh.tmp"
+    left.parent.mkdir(parents=True)
+    left.write_bytes(b"half")
+    child = subprocess.Popen(
+        [sys.executable, "-c", "from tankobox.worker.main import run; run()"],
+        env=os.environ
+        | {
+            "TANKOBOX_CONFIG_DIR": str(tmp_path),
+            "TANKOBOX_LIBRARIES_DIR": str(env.settings.libraries_dir),
+        },
+        stdout=subprocess.PIPE,
+        stderr=subprocess.STDOUT,
+    )
+    try:
+        deadline = time.monotonic() + 30
+        while not env.comics() and time.monotonic() < deadline:
+            time.sleep(0.05)
+    finally:
+        child.terminate()
+        output, _ = child.communicate(timeout=30)
+
+    assert statuses(env) == {"a.cbz": FileStatus.PRESENT}, output.decode()
+    assert not left.exists(), output.decode()
 
 
 def test_a_scan_keeps_no_search_text_once_it_is_written(

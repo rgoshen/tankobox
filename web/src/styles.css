@@ -966,6 +966,47 @@ select {
   white-space: nowrap;
 }
 
+/* A title under a cover has lines to spare, so the numbers move down when they don't fit beside
+ * the name, and the name is cut after two lines rather than one. The cut moves to the name
+ * itself, so that it can't take the numbers. */
+.cell-title:has(> .name) {
+  display: block;
+}
+
+.cell-title > .name {
+  flex-wrap: wrap;
+}
+
+/* As wide as the name on one line, at most the cell's: the numbers move down exactly when both
+ * don't fit, with nothing measured by script. */
+.cell-title .name-start {
+  flex: 0 1 auto;
+  width: auto;
+  max-width: 100%;
+}
+
+/* Left-aligned as the other names are, also for one in a right-to-left script. */
+.cell-title .name-cut {
+  display: -webkit-box;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  text-align: left;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  line-clamp: 2;
+}
+
+/* The name, the numbers and two lines of problem are all the four lines a cell has room for. */
+.cell-title:has(~ .problem) .name-cut {
+  -webkit-line-clamp: 1;
+  line-clamp: 1;
+}
+
+/* A cell is narrower than the list's column, and four ems of name would cut a year and a number. */
+.cell-detail .name-start {
+  width: 3em;
+}
+
 /* Why a file has a problem must not be cut off. */
 .list .virtual-row > .cell-state {
   font-weight: 600;

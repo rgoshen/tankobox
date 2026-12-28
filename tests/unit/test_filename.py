@@ -157,8 +157,6 @@ def test_parse_other_names(path: str, kind: LibraryType, expected: dict[str, str
         # A spaced dash between numbers that rise is a range.
         ("Naruto 11 - 20巻/11.cbz", MANGA, {"Series": "Naruto", "Number": "11"}),
         ("Naruto 21 \u2013 30巻/Naruto 21話.cbz", MANGA, {"Series": "Naruto", "Number": "21"}),
-        # A known limit: the volume is larger than the title's number, so it reads as a range.
-        ("Kaiju No. 8 - 12巻/c001.cbz", MANGA, {"Series": "Kaiju No.", "Number": "1"}),
         # A range is also one counted from the first volume, written tight or with a wave dash.
         ("進撃の巨人 1 - 34巻/c002.cbz", MANGA, {"Series": "進撃の巨人", "Number": "2"}),
         ("進撃の巨人 01 - 34巻/c002.cbz", MANGA, {"Series": "進撃の巨人", "Number": "2"}),
@@ -184,6 +182,61 @@ def test_parse_sets_and_folder_volumes(
     path: str, kind: LibraryType, expected: dict[str, str]
 ) -> None:
     assert parse_filename(path, kind) == expected
+
+
+@pytest.mark.parametrize(
+    "folder, series, volume",
+    [
+        ("Kaiju No. 8 - 12巻", "Kaiju No. 8", "12"),
+        ("Kaiju No. 8 \u2013 12 巻", "Kaiju No. 8", "12"),
+        ("Kaiju No 8 - 12巻", "Kaiju No 8", "12"),
+        ("Kaiju_No._8_-_12巻", "Kaiju No. 8", "12"),
+        ("Kaiju No. 10 - 12巻", "Kaiju No. 10", "12"),
+        ("怪獣No. 8 - 12巻", "怪獣No. 8", "12"),
+        # A word that only ends like "vol" is not one for "volume".
+        ("Robovol No. 8 - 12巻", "Robovol No. 8", "12"),
+    ],
+)
+def test_a_number_the_title_calls_no_is_kept(folder: str, series: str, volume: str) -> None:
+    assert parse_filename(f"{folder}/c001.cbz", MANGA) == {
+        "Series": series,
+        "Volume": volume,
+        "Number": "1",
+    }
+
+
+@pytest.mark.parametrize(
+    "folder, series",
+    [
+        ("Kaiju No. 8 - 9 - 12巻", "Kaiju No. 8"),
+        ("Kaiju No. 8 - 9-12巻", "Kaiju No. 8"),
+        ("Kaiju No. 8 - 9巻 - 12巻", "Kaiju No. 8"),
+        ("Kaiju No. 8 - 第9-12巻", "Kaiju No. 8"),
+        ("Kaiju No. 8 - v01-12", "Kaiju No. 8"),
+        ("Kaiju No. 8 全12巻", "Kaiju No. 8"),
+        # Without "No.", a title's number looks the same as the start of a range.
+        ("Robot 8 - 12巻", "Robot"),
+        ("Casino 8 - 12巻", "Casino"),
+        # A word that ends in "no" after an accented letter is not the word "No".
+        ("Robot Péno 8 - 12巻", "Robot Péno"),
+        ("Robot Ti\u1ebfno 8 - 12巻", "Robot Ti\u1ebfno"),
+        # A 1, or a "No." with no title straight before it, may begin a range.
+        ("Robot No. 1 - 12巻", "Robot No."),
+        ("Robot No. 8-12巻", "Robot No."),
+        ("Robot - No. 8 - 12巻", "Robot - No."),
+        ("No. 8 - 12巻", "No."),
+        # "No." after a word for "volume" numbers the volumes.
+        ("Robot Volume No. 8 - 12巻", "Robot Volume No."),
+        ("Robot Volumes No. 8 - 12巻", "Robot Volumes No."),
+        ("Robot Vol No. 8 - 12巻", "Robot Vol No."),
+        ("Robot VOLS No 8 - 12巻", "Robot VOLS No"),
+        ("Robot 第No. 8 - 12巻", "Robot 第No."),
+        ("Robot 全 No. 8 - 12巻", "Robot 全 No."),
+        ("Robot 巻No. 8 - 12巻", "Robot 巻No."),
+    ],
+)
+def test_a_range_of_volumes_gives_no_volume(folder: str, series: str) -> None:
+    assert parse_filename(f"{folder}/c001.cbz", MANGA) == {"Series": series, "Number": "1"}
 
 
 @pytest.mark.parametrize("dash", ["-", "\u2013", "\u2014", "\u301c", "\uff5e", "~"])
@@ -227,6 +280,8 @@ def test_decomposed_japanese_name_parses_like_composed() -> None:
         "v1" + " " * 100_000 + "x/v1",
         "全" + " " * 100_000 + "v1/v1",
         "1巻" + " " * 100_000 + "/x",
+        "a no. 2 - 3 " * 25_000 + "巻/x",
+        "a no" + " " * 100_000 + "1巻/x",
     ],
 )
 def test_hostile_names_are_parsed_quickly(name: str) -> None:
