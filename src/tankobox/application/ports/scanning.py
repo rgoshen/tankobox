@@ -27,6 +27,9 @@ class ScannedLibrary:
     # The comics a scan last asked about, and those of them the user has since confirmed.
     waiting_ids: Sequence[int]
     approved_ids: Sequence[int]
+    # The folder has just moved: the scan keeps records apart and asks about everything
+    # gone, until a finished scan settles it.
+    just_moved: bool
 
 
 @dataclass(frozen=True)
@@ -147,10 +150,17 @@ class ScanRepository(Protocol):
     def mark_missing(self, comic_ids: Sequence[int]) -> None: ...
 
     def record_scan(
-        self, library_id: int, waiting: list[int], unread: Mapping[str, list[int]]
+        self,
+        library_id: int,
+        waiting: list[int],
+        unread: Mapping[str, list[int]],
+        *,
+        settled: bool,
     ) -> None:
         """Keeps what a finished scan leaves for the next: the comics it asks about, and the
-        files it could not read. Any approval is spent.
+        files it could not read. Any approval is spent. A scan that leaves nothing waiting and
+        nothing newly unreadable settles the library, clearing the just-moved mark if there is
+        one.
         """
 
 

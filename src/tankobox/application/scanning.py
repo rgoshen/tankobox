@@ -405,14 +405,24 @@ class _Scan:
         self._check_before_finishing(may_be_missing=bool(vanished) or bool(self.held))
         with self.uow.write() as repos:
             library = self.library(repos)
-            gone = self._apply_moves(repos, library.type, considered, set(vanished), listed)
+            gone = self._apply_moves(
+                repos, library.type, considered, set(vanished), listed, library.just_moved
+            )
             approved = set(library.approved_ids)
-            marked = may_be_marked(total, set(gone), set(library.waiting_ids), approved)
+            marked = may_be_marked(
+                total,
+                set(gone),
+                set(library.waiting_ids),
+                approved,
+                only_confirmed=library.just_moved,
+            )
             asked = [comic_id for comic_id in gone if comic_id not in marked]
             if fresh:
                 marked -= self._still_wanted(considered) - approved
             repos.scans.mark_missing([comic_id for comic_id in gone if comic_id in marked])
-            repos.scans.record_scan(self.library_id, asked, self.unread)
+            repos.scans.record_scan(
+                self.library_id, asked, self.unread, settled=not asked and not fresh
+            )
 
     def _prepare(self, considered: list[KnownRecord]) -> None:
         """Folds what the held comics will be searched by, before the write lock is taken.
@@ -515,6 +525,7 @@ class _Scan:
         considered: list[KnownRecord],
         vanished: set[int],
         listed: set[str],
+        just_moved: bool,
     ) -> list[int]:
         """Writes the held and damaged results, following moved comics.
 
@@ -559,6 +570,17 @@ class _Scan:
             owner = self.known.get(path)
             mover = moves.get(path)
             if mover is None:
+                if (
+                    just_moved
+                    and owner is not None
+                    and owner.comic.id not in moved
+                    and owner.fingerprint is not None
+                ):
+                    # After a move, a different comic at a known path is a new comic: the
+                    # record keeps its pages and is treated as gone, unless found elsewhere.
+                    displaced.append(owner.comic.id)
+                    items.append((None, read))
+                    continue
                 # The path's own comic takes the new content, unless it has moved on.
                 items.append(
                     (None if owner is None or owner.comic.id in moved else owner.comic.id, read)

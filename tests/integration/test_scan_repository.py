@@ -74,6 +74,7 @@ def test_the_libraries_and_what_a_scan_needs_of_one(uow: SqliteUnitOfWork) -> No
             {"x.cbz": [1, 2]},
             [5],
             [6],
+            False,
         )
 
 
@@ -217,12 +218,24 @@ def test_a_finished_scan_ends_the_approval_and_keeps_what_it_asks_and_could_not_
     uow: SqliteUnitOfWork, engine: Engine
 ) -> None:
     with uow.write() as repos:
-        repos.scans.record_scan(1, [7, 8], {"y.cbz": [3, 4]})
+        repos.scans.record_scan(1, [7, 8], {"y.cbz": [3, 4]}, settled=False)
 
     with session_factory(engine)() as session:
         library = session.get_one(Library, 1)
         assert (library.waiting_ids, library.pending_missing) == ([7, 8], 2)
         assert (library.approved_ids, library.unread_files) == ([], {"y.cbz": [3, 4]})
+
+
+def test_only_a_settled_scan_clears_the_just_moved_mark(
+    uow: SqliteUnitOfWork, engine: Engine
+) -> None:
+    for settled in (False, True):
+        with write_transaction(session_factory(engine)) as session:
+            session.get_one(Library, 1).just_moved = True
+        with uow.write() as repos:
+            repos.scans.record_scan(1, [], {}, settled=settled)
+        with session_factory(engine)() as session:
+            assert session.get_one(Library, 1).just_moved is not settled
 
 
 def test_the_fingerprints_of_every_librarys_comics_are_listed(uow: SqliteUnitOfWork) -> None:

@@ -1,5 +1,20 @@
 # Summary
 
+## [2026-12-28 07:40] Commit Summary
+
+**Change Type:** Refactor
+**Scope:** scanning
+
+**Summary:**
+The scanner obeys the `just_moved` mark: while it is set, a record at a path never takes the pages of another file (the old record keeps its progress, is treated as gone and asked about), every comic that is gone and not confirmed is asked about however few there are, and a finished scan clears the mark once nothing waits and nothing is newly unreadable. `ScannedLibrary` carries the mark, and `record_scan` takes `settled`. The random scans move the library's folder now and then, and confirm what waits before each round's changes.
+
+**Rationale:**
+The second of the scanner's two rules from the change-a-library's-folder plan (issue 93): pointing a library at its folder's new place must keep every comic's progress. The 5000-trial random scans found that a deleted copy still waiting for confirmation could block the move of its same-pages twin, leaving the twin's progress on a record headed for missing. Rick decided the scanner stays as planned and is conservative there; the harness now confirms what waits before each round, as a person would answer before renaming, and the edge case is written into the fuzz's list of what it leaves out.
+
+**References:**
+- TODO.md: Change a library's folder
+- Issue: 93
+
 ## [2026-12-28 00:12] Commit Summary
 
 **Change Type:** Refactor

@@ -1374,6 +1374,165 @@ def test_a_damaged_comic_that_then_cannot_be_read_is_not_displaced(
     assert ids(env)["copy.cbz"] != original
 
 
+# A library whose folder has just moved
+
+
+def just_moved(env: Env, root: Path) -> None:
+    """Marks the library as having just moved to ``root``. Nothing is renamed here."""
+    with env.sessions.begin() as session:
+        library = session.get_one(Library, env.library_id)
+        library.root_path = str(root.relative_to(env.settings.libraries_dir))
+        library.just_moved = True
+        library.unread_files = {}
+    env.root = root
+
+
+def moved_to(env: Env, name: str = "moved") -> Path:
+    """An empty folder under the libraries folder, for a test to put files in."""
+    root = env.settings.libraries_dir / name
+    root.mkdir()
+    return root
+
+
+def test_after_a_move_another_comic_at_the_same_path_is_a_new_one(env: Env) -> None:
+    book(env.root / "c001.cbz", 1)
+    env.scan()
+    env.read("c001.cbz", 2)
+    first = env.comics()["c001.cbz"]
+
+    moved = moved_to(env)
+    book(moved / "c001.cbz", 9)
+    just_moved(env, moved)
+
+    env.scan()
+
+    # The record at the path keeps its own pages and its progress; the file gets a new comic.
+    assert env.comics()["c001.cbz"].id != first.id
+    kept = {comic.id: comic for comic in env.comics().values()}[first.id]
+    assert kept.fingerprint == first.fingerprint
+    assert env.progress() == {first.id: 2}
+    assert env.library().pending_missing == 1
+    assert env.library().just_moved
+
+
+def test_after_a_move_a_small_library_is_asked_about(env: Env) -> None:
+    for number in range(9):
+        book(env.root / f"{number:02}.cbz", number)
+    env.scan()
+
+    moved = moved_to(env)
+    book(moved / "other.cbz", 99)
+    just_moved(env, moved)
+
+    env.scan()
+
+    # Nine is too few to ask about by size alone; a move asks about everything gone.
+    assert missing(env) == 0
+    assert env.library().pending_missing == 9
+    assert env.library().just_moved
+
+
+def test_after_a_move_confirmed_comics_are_marked(env: Env) -> None:
+    for number in range(9):
+        book(env.root / f"{number:02}.cbz", number)
+    env.scan()
+    moved = moved_to(env)
+    book(moved / "other.cbz", 99)
+    just_moved(env, moved)
+    env.scan()
+    assert env.library().pending_missing == 9
+
+    job_id = env.service.confirm_missing(env.library_id)
+    env.queue.cancel(job_id)
+
+    env.scan()
+
+    assert missing(env) == 9
+    assert env.library().pending_missing == 0
+    assert env.library().just_moved is False
+
+
+def test_the_protection_lasts_until_a_file_can_be_read(
+    env: Env, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    book(env.root / "c001.cbz", 1)
+    env.scan()
+    env.read("c001.cbz", 2)
+    before = env.comics()["c001.cbz"]
+
+    moved = moved_to(env)
+    book(moved / "c001.cbz", 9)
+    just_moved(env, moved)
+    fail_on(monkeypatch, "c001.cbz", PermissionError(errno.EACCES, "Permission denied"))
+
+    env.scan()
+
+    # The file could not be read, so the path keeps its protection and its record.
+    assert env.library().just_moved
+    assert env.comics()["c001.cbz"].id == before.id
+
+    monkeypatch.setattr(archives, "open_comic", open_comic)
+    env.scan()
+
+    kept = {comic.id: comic for comic in env.comics().values()}[before.id]
+    assert kept.fingerprint == before.fingerprint
+    assert env.progress() == {before.id: 2}
+
+
+def test_an_offline_scan_keeps_the_protection(env: Env) -> None:
+    book(env.root / "c001.cbz", 1)
+    env.scan()
+
+    just_moved(env, moved_to(env))
+
+    env.scan()
+
+    assert env.library().status is LibraryStatus.OFFLINE
+    assert env.library().just_moved
+
+
+def test_a_moved_library_that_is_all_there_settles_at_once(env: Env, spy_open: list[str]) -> None:
+    for number in range(3):
+        book(env.root / f"{number:02}.cbz", number)
+    env.scan()
+    for number in range(3):
+        env.read(f"{number:02}.cbz", 2)
+    before = env.state()
+
+    moved = moved_to(env)
+    for number in range(3):
+        shutil.copy2(env.root / f"{number:02}.cbz", moved / f"{number:02}.cbz")
+    just_moved(env, moved)
+    spy_open.clear()
+
+    env.scan()
+
+    # Every file is there by size and time, so none is opened and nothing changes.
+    assert spy_open == []
+    assert env.library().just_moved is False
+    assert env.state() == before
+
+
+def test_after_a_move_a_comic_found_elsewhere_keeps_its_progress(env: Env) -> None:
+    book(env.root / "c001.cbz", 1)
+    env.scan()
+    env.read("c001.cbz", 2)
+    first = env.comics()["c001.cbz"]
+
+    moved = moved_to(env)
+    (moved / "sub").mkdir()
+    book(moved / "c001.cbz", 9)
+    shutil.copy2(env.root / "c001.cbz", moved / "sub" / "c001.cbz")
+    just_moved(env, moved)
+
+    env.scan()
+
+    assert env.comics()["sub/c001.cbz"].id == first.id
+    assert env.comics()["sub/c001.cbz"].fingerprint == first.fingerprint
+    assert env.progress() == {first.id: 2}
+    assert env.comics()["c001.cbz"].id != first.id
+
+
 # Confirmation
 
 
@@ -1738,7 +1897,7 @@ def test_a_crash_in_the_last_step_changes_nothing_there(
         monkeypatch.setattr(scanning, "merge_scan", crash)
     else:
 
-        def late(*args: Any) -> bool:
+        def late(*args: Any, **kwargs: Any) -> bool:
             raise RuntimeError("boom")
 
         monkeypatch.setattr(scanning, "may_be_marked", late)
@@ -2062,9 +2221,11 @@ def test_a_scan_writes_the_title_keys_that_the_upgrade_does(env: Env) -> None:
     scanned = keys()
     assert scanned["z2.cbz"].startswith("saga\x01")
     # As a database of revision 0010 had them: by title, or else file name. Only the keys
-    # differ, so the revision is all there is to put back.
+    # differ, so the revision is all there is to put back. The mark of revision 0014 goes
+    # with it, as that migration adds the column.
     with env.engine.begin() as connection:
         connection.exec_driver_sql("UPDATE comic SET title_sort = 'old'")
+        connection.exec_driver_sql("ALTER TABLE library DROP COLUMN just_moved")
         connection.exec_driver_sql("UPDATE alembic_version SET version_num = '0010'")
     upgrade(env.engine)
 

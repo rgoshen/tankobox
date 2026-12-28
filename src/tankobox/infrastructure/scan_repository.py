@@ -74,6 +74,7 @@ class SqliteScans:
             row.unread_files,
             row.waiting_ids,
             row.approved_ids,
+            row.just_moved,
         )
 
     def set_status(self, library_id: int, status: LibraryStatus) -> None:
@@ -228,9 +229,16 @@ class SqliteScans:
             )
 
     def record_scan(
-        self, library_id: int, waiting: list[int], unread: Mapping[str, list[int]]
+        self,
+        library_id: int,
+        waiting: list[int],
+        unread: Mapping[str, list[int]],
+        *,
+        settled: bool,
     ) -> None:
         library = self._session.get_one(Library, library_id)
         library.waiting_ids, library.pending_missing = waiting, len(waiting)
         library.approved_ids = []
         library.unread_files = dict(unread)
+        if settled:
+            library.just_moved = False
