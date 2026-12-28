@@ -1,5 +1,23 @@
 # Summary
 
+## [2026-12-27 20:53] Commit Summary
+
+**Change Type:** Fix
+**Scope:** config folder
+
+**Summary:**
+The log advises `chmod` for a folder of ours whose permissions forbid writing, `chown` for one of another user, and both where both are wrong. A linked `thumbnails` is said to be a link. A closed `cache` folder is counted once. The user guide agrees. The container test passed, so its boxes in the plan are ticked.
+
+**Rationale:**
+Who owns each folder and what its owner may do are asked of the folder itself. Where neither is wrong, the log points at a read-only disk instead of a command that changes nothing.
+
+**Bug Fix Context (if applicable):**
+Found in review. `chown` to the user that already owns a folder changes nothing, so the warning came back at every start. A linked `thumbnails` was reported as "Not a directory". With `cache` closed, it and `pages` below it were counted as two.
+
+**References:**
+- TODO.md: What a killed or misconfigured container leaves in `/config`
+- Issue: GH-84
+
 ## [2026-12-27 20:37] Commit Summary
 
 **Change Type:** Test
@@ -17,6 +35,90 @@ The assertions did not create or measure the conditions that their comments name
 **References:**
 - TODO.md: The volume and number under a cover
 - Issue 76
+
+## [2026-12-27 20:32] Commit Summary
+
+**Change Type:** Docs
+**Scope:** config folder, container test
+
+**Summary:**
+The user guide says what to do about owners with `--user`, and that the page cache can't be a link. `ARCHITECTURE.md`, `CLAUDE.md` and `AGENTS.md` say when half-written covers are removed. `test_container.sh` checks the removal and the log of folders that can't be written to.
+
+**Rationale:**
+The log can't repair a folder, so the guide has to say what will. The changes to `test_container.sh` pass `bash -n` and `shellcheck` but have not been run.
+
+**References:**
+- TODO.md: What a killed or misconfigured container leaves in `/config`
+- Issue: GH-84
+
+## [2026-12-27 20:32] Commit Summary
+
+**Change Type:** Fix
+**Scope:** covers, tests
+
+**Summary:**
+Tests for a folder of covers that may be written to but not listed, and for one that becomes a link between listing and opening.
+
+**Rationale:**
+Both are ways for the clean-up at start to fail at one folder, and it has to name it and go on with the rest. No test reached either. Each was seen to fail with its handler taken out.
+
+**References:**
+- TODO.md: What a killed or misconfigured container leaves in `/config`
+- Issue: GH-84
+
+## [2026-12-27 20:25] Commit Summary
+
+**Change Type:** Fix
+**Scope:** page cache
+
+**Summary:**
+The clean-up at start passes over linked folders and files in the page cache. A `cache` or `cache/pages` that is itself a link is not used, and the log says to mount the folder instead. Pages are still served.
+
+**Rationale:**
+Rick's choice on 2026-12-27: keeping within the limit means removing folders, which through a link are outside `/config`. Leaving such a link working was the other choice. It is treated as a comic too large for the cache, so no new path is needed to serve pages.
+
+**Bug Fix Context (if applicable):**
+`is_dir()` follows links, so `.tmp` files were deleted at the other end of a linked folder, and through a linked `cache/pages` whole folders were.
+
+**References:**
+- TODO.md: What a killed or misconfigured container leaves in `/config`
+- Issue: GH-84
+
+## [2026-12-27 20:24] Commit Summary
+
+**Change Type:** Fix
+**Scope:** config folder
+
+**Summary:**
+At each start, one line in the log for covers and one for pages names the folders in `/config` that Tankobox can't write to, the user it runs as, and the `chown` command to run.
+
+**Rationale:**
+They are reported and not repaired, as without root there is no safe way. The user is read from the process, as `PUID` means nothing with `--user`. The test for whether a cover can be saved now shares the same check (`config_access.closed_folder`).
+
+**Bug Fix Context (if applicable):**
+With `--user`, or where `chown` is refused, a changed user left folders that nothing gave back. Covers answered 503 with nothing in the log, and pages were served but not kept, with a traceback for each.
+
+**References:**
+- TODO.md: What a killed or misconfigured container leaves in `/config`
+- Issue: GH-84
+
+## [2026-12-27 20:22] Commit Summary
+
+**Change Type:** Fix
+**Scope:** covers
+
+**Summary:**
+The worker removes half-written covers and notes from `/config/thumbnails` when it starts.
+
+**Rationale:**
+Before its lanes start nothing is being written, so no age or lock is needed. The tidy-up after a scan was not used, as the cover job writes at the same time.
+
+**Bug Fix Context (if applicable):**
+A cover is written to a `.tmp` file and renamed. A process killed in between left it, and the tidy-up looks only for finished covers and notes.
+
+**References:**
+- TODO.md: What a killed or misconfigured container leaves in `/config`
+- Issue: GH-84
 
 ## [2026-12-27 20:19] Commit Summary
 

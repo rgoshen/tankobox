@@ -4,8 +4,14 @@ A cover is Tankobox's own and can be drawn again, but the sweep must still keep 
 a comic has, and touch nothing else in its folder.
 """
 
+import errno
+import logging
 import os
 import shutil
+import signal
+import subprocess
+import sys
+import tempfile
 import threading
 from pathlib import Path
 
@@ -455,3 +461,316 @@ def test_an_unused_cover_that_may_not_be_read_is_still_removed(env: Env) -> None
     env.scan()
 
     assert not store.path(fingerprint).exists()
+
+
+# What a killed process leaves behind, which the worker clears before anything can write.
+
+
+def half_written(folder: Path, name: str = "tmpabcdefgh.tmp") -> Path:
+    folder.mkdir(parents=True, exist_ok=True)
+    path = folder / name
+    path.write_bytes(b"half")
+    return path
+
+
+KILLED_WHILE_SAVING = """
+import os, signal, sys
+from pathlib import Path
+from tankobox.infrastructure.image_drawing import CoverFiles
+
+Path.replace = lambda self, target: os.kill(os.getpid(), signal.SIGKILL)
+CoverFiles(Path(sys.argv[1])).save("v1:" + "ab" * 32, b"cover")
+"""
+
+
+def test_a_cover_left_half_written_by_a_killed_process_is_removed_at_start(
+    env: Env, caplog: pytest.LogCaptureFixture
+) -> None:
+    caplog.set_level(logging.INFO)
+    child = subprocess.run(
+        [sys.executable, "-c", KILLED_WHILE_SAVING, str(env.settings.config_dir)],
+        check=False,
+        timeout=60,
+    )
+    assert child.returncode == -signal.SIGKILL
+    folder = env.settings.config_dir / "thumbnails" / "ab"
+    [left] = folder.iterdir()
+    assert left.suffix == ".tmp"
+
+    covers(env).tidy_at_start()
+
+    assert list(folder.iterdir()) == []
+    assert ("INFO", "unfinished covers removed: 1") in [
+        (record.levelname, record.getMessage()) for record in caplog.records
+    ]
+
+
+def test_the_names_of_temporary_files_are_those_that_are_removed(env: Env) -> None:
+    folder = env.settings.config_dir / "thumbnails" / "ab"
+    folder.mkdir(parents=True)
+    for _ in range(200):
+        descriptor, _name = tempfile.mkstemp(dir=folder, suffix=".tmp")
+        os.close(descriptor)
+
+    covers(env).tidy_at_start()
+
+    assert list(folder.iterdir()) == []
+
+
+def test_tidying_at_start_removes_only_half_written_covers(env: Env, tmp_path: Path) -> None:
+    store = covers(env)
+    cover = store.save(f"v1:{'ab' * 32}", b"cover")
+    note = cover.with_suffix(".failed")
+    note.write_text("{}")
+    thumbnails = env.settings.config_dir / "thumbnails"
+    others = [
+        cover,
+        note,
+        half_written(thumbnails / "ab", "part.tmp"),
+        half_written(thumbnails / "ab", "tmpabcdefgh.tmp.bak"),
+        half_written(thumbnails),
+        half_written(thumbnails / "notes"),
+    ]
+    (thumbnails / "ab" / "tmpabcdefgh.tmp").mkdir()
+    others.append(half_written(thumbnails / "ab" / "tmpabcdefgh.tmp"))
+    outside = half_written(tmp_path / "elsewhere")
+    link = thumbnails / "ab" / "tmpbbbbbbbb.tmp"
+    link.symlink_to(outside)
+
+    store.tidy_at_start()
+
+    assert all(path.exists() for path in others)
+    assert link.is_symlink()
+    assert outside.exists()
+
+
+@pytest.mark.parametrize("linked", ["thumbnails", "thumbnails/ab"])
+def test_tidying_at_start_follows_no_link(env: Env, tmp_path: Path, linked: str) -> None:
+    elsewhere = tmp_path / "elsewhere"
+    # Where the link to all the covers would find it, and where the link to one folder would.
+    outside = half_written(elsewhere / "ab" if linked == "thumbnails" else elsewhere)
+    link = env.settings.config_dir / linked
+    link.parent.mkdir(parents=True)
+    link.symlink_to(elsewhere, target_is_directory=True)
+
+    covers(env).tidy_at_start()
+
+    assert outside.exists()
+    assert link.is_symlink()
+
+
+def test_a_folder_of_covers_swapped_for_a_link_while_tidying_loses_no_file(
+    env: Env, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    folder = env.settings.config_dir / "thumbnails" / "ab"
+    half_written(folder)
+    elsewhere = tmp_path / "elsewhere"
+    outside = half_written(elsewhere)
+    listed = os.scandir
+
+    def swapped_once_open(path: int | str | Path) -> object:
+        # The folder of covers is listed by its descriptor, which is open by now.
+        if isinstance(path, int) and os.path.samestat(os.fstat(path), folder.lstat()):
+            folder.rename(tmp_path / "moved")
+            folder.symlink_to(elsewhere, target_is_directory=True)
+        return listed(path)
+
+    monkeypatch.setattr(os, "scandir", swapped_once_open)
+
+    covers(env).tidy_at_start()
+
+    assert outside.exists()
+    assert not (tmp_path / "moved" / "tmpabcdefgh.tmp").exists()
+
+
+def test_tidying_at_start_with_no_covers_yet_is_no_fault(
+    env: Env, caplog: pytest.LogCaptureFixture
+) -> None:
+    caplog.set_level(logging.INFO)
+    env.settings.config_dir.mkdir(parents=True, exist_ok=True)
+    caplog.clear()
+
+    covers(env).tidy_at_start()
+
+    assert caplog.records == []
+
+
+def test_a_half_written_cover_that_cannot_be_removed_is_logged_and_the_rest_still_go(
+    env: Env, monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture
+) -> None:
+    folder = env.settings.config_dir / "thumbnails" / "ab"
+    both = [half_written(folder, "tmpaaaaaaaa.tmp"), half_written(folder, "tmpbbbbbbbb.tmp")]
+    unlink = os.unlink
+    stuck: list[str] = []
+
+    def failing(path: str, *, dir_fd: int | None = None) -> None:
+        if not stuck:
+            stuck.append(path)
+            raise OSError(errno.EIO, "Input/output error")
+        unlink(path, dir_fd=dir_fd)
+
+    monkeypatch.setattr(os, "unlink", failing)
+
+    covers(env).tidy_at_start()
+
+    assert [path.name for path in both if path.exists()] == stuck
+    [warning] = [record for record in caplog.records if record.levelname != "INFO"]
+    assert warning.levelname == "WARNING"
+    assert "Input/output error" in warning.getMessage()
+
+
+def warnings_in(caplog: pytest.LogCaptureFixture) -> list[logging.LogRecord]:
+    return [record for record in caplog.records if record.levelname == "WARNING"]
+
+
+@pytest.mark.skipif(os.geteuid() == 0, reason="root may write to it all the same")
+def test_cover_folders_that_are_not_ours_are_named_once_at_start(
+    env: Env, caplog: pytest.LogCaptureFixture
+) -> None:
+    thumbnails = env.settings.config_dir / "thumbnails"
+    closed, read_only = thumbnails / "ab", thumbnails / "cd"
+    closed.mkdir(parents=True)
+    # One there that can't be removed is part of the same line.
+    half_written(read_only)
+    ours = half_written(thumbnails / "ef")
+    closed.chmod(0o000)
+    read_only.chmod(0o500)
+
+    try:
+        covers(env).tidy_at_start()
+    finally:
+        closed.chmod(0o755)
+        read_only.chmod(0o755)
+
+    [warning] = warnings_in(caplog)
+    assert warning.exc_info is None
+    said = warning.getMessage()
+    assert "2 folders of covers" in said
+    assert str(closed) in said
+    # They are ours, so giving them to us again would change nothing.
+    assert "sudo chmod -R u+rwX config" in said
+    assert "chown" not in said
+    assert not ours.exists()
+
+
+@pytest.mark.skipif(os.geteuid() == 0, reason="root may write to it all the same")
+@pytest.mark.parametrize("mode", [0o300, 0o500], ids=["may not be listed", "read only"])
+def test_a_thumbnails_folder_that_is_not_ours_is_named(
+    env: Env, caplog: pytest.LogCaptureFixture, mode: int
+) -> None:
+    thumbnails = env.settings.config_dir / "thumbnails"
+    thumbnails.mkdir(parents=True)
+    thumbnails.chmod(mode)
+
+    try:
+        covers(env).tidy_at_start()
+    finally:
+        thumbnails.chmod(0o755)
+
+    [warning] = warnings_in(caplog)
+    assert f"1 folder of covers, such as {thumbnails}," in warning.getMessage()
+
+
+@pytest.mark.skipif(os.geteuid() == 0, reason="root may write to it all the same")
+def test_a_config_folder_where_covers_cannot_be_made_is_named(
+    env: Env, caplog: pytest.LogCaptureFixture
+) -> None:
+    config = env.settings.config_dir
+    config.mkdir(parents=True, exist_ok=True)
+    config.chmod(0o500)
+
+    try:
+        covers(env).tidy_at_start()
+    finally:
+        config.chmod(0o755)
+
+    [warning] = warnings_in(caplog)
+    assert f"1 folder of covers, such as {config}," in warning.getMessage()
+
+
+def test_cover_folders_that_are_ours_log_nothing(
+    env: Env, caplog: pytest.LogCaptureFixture
+) -> None:
+    covers(env).save(f"v1:{'ab' * 32}", b"cover")
+
+    covers(env).tidy_at_start()
+
+    assert warnings_in(caplog) == []
+
+
+@pytest.mark.skipif(os.geteuid() == 0, reason="root may list it all the same")
+def test_a_cover_folder_that_may_not_be_listed_is_named(
+    env: Env, caplog: pytest.LogCaptureFixture
+) -> None:
+    folder = env.settings.config_dir / "thumbnails" / "ab"
+    folder.mkdir(parents=True)
+    folder.chmod(0o300)
+
+    try:
+        covers(env).tidy_at_start()
+    finally:
+        folder.chmod(0o755)
+
+    [warning] = warnings_in(caplog)
+    assert f"1 folder of covers, such as {folder}," in warning.getMessage()
+
+
+def test_a_folder_of_covers_that_becomes_a_link_before_it_is_opened_is_left_alone(
+    env: Env, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture
+) -> None:
+    thumbnails = env.settings.config_dir / "thumbnails"
+    half_written(thumbnails / "ab")
+    other = half_written(thumbnails / "cd")
+    outside = half_written(tmp_path / "elsewhere")
+    opened = os.open
+
+    def swapped_first(path: Path | str, flags: int, mode: int = 0o777, *, dir_fd=None) -> int:
+        if path == "ab":
+            (thumbnails / "ab").rename(tmp_path / "moved")
+            (thumbnails / "ab").symlink_to(outside.parent, target_is_directory=True)
+        return opened(path, flags, mode, dir_fd=dir_fd)
+
+    monkeypatch.setattr(os, "open", swapped_first)
+
+    covers(env).tidy_at_start()
+
+    assert outside.exists()
+    assert not other.exists()
+    [warning] = warnings_in(caplog)
+    assert str(thumbnails / "ab") in warning.getMessage()
+
+
+def test_a_thumbnails_folder_that_is_a_link_is_said_to_be_one(
+    env: Env, tmp_path: Path, caplog: pytest.LogCaptureFixture
+) -> None:
+    elsewhere = tmp_path / "elsewhere"
+    outside = half_written(elsewhere / "ab")
+    env.settings.config_dir.mkdir(parents=True, exist_ok=True)
+    link = env.settings.config_dir / "thumbnails"
+    link.symlink_to(elsewhere, target_is_directory=True)
+
+    covers(env).tidy_at_start()
+
+    [warning] = warnings_in(caplog)
+    assert warning.getMessage() == (
+        f"{link} is a link, so half-written covers there are not removed."
+        " Covers are still saved through it."
+    )
+    assert outside.exists()
+
+
+@pytest.mark.skipif(os.geteuid() == 0, reason="root may enter it all the same")
+def test_a_thumbnails_folder_that_may_not_be_entered_does_not_stop_the_start(
+    env: Env, caplog: pytest.LogCaptureFixture
+) -> None:
+    thumbnails = env.settings.config_dir / "thumbnails"
+    (thumbnails / "ab").mkdir(parents=True)
+    thumbnails.chmod(0o400)
+
+    try:
+        covers(env).tidy_at_start()
+    finally:
+        thumbnails.chmod(0o755)
+
+    [warning] = warnings_in(caplog)
+    assert "sudo chmod -R u+rwX config" in warning.getMessage()

@@ -14,6 +14,20 @@ Unit tests for the parts, the hover text and the spoken name. Browser tests in t
 **Risks & Tradeoffs:**
 Cells keep their height, so under a title of its own a year and a four-digit number can still be cut in a narrow cell with a wide font.
 
+## [2026-12-27] Fix: What a killed or misconfigured container leaves in `/config`
+
+**Objective:**
+Half-written covers don't stay for good, and a folder with the wrong owner is explained (issue 84).
+
+**Approach:**
+As in `docs/superpowers/plans/2026-12-27-config-leftovers.md`: the worker clears half-written covers before its lanes start, each process names the folders it can't write to, and the page cache follows no link when it cleans up.
+
+**Tests:**
+A process killed while saving a cover, links in every place a clean-up looks, folders closed to us, and the container started with `--user` on another user's `/config`.
+
+**Risks & Tradeoffs:**
+It relies on only the worker writing covers. A folder with the wrong owner is reported and not repaired, as that needs root.
+
 ## [2026-12-27] Fix: One version of Node
 
 **Objective:**

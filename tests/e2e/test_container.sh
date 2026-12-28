@@ -383,6 +383,9 @@ docker rm "$RUN-second" >/dev/null
 say "covers and pages copied into /config as root are given back"
 docker run --rm --name "$RUN-copy" -v "$RUN-config:/config" --entrypoint sh "$IMAGE" -c '
   set -e
+  # As a process killed while saving a cover leaves it.
+  set -- /config/thumbnails/*
+  echo half >"$1/tmpabcdefgh.tmp"
   for folder in /config/thumbnails/* /config/cache/pages/*; do
     [ -d "$folder" ]
     chown -R 0:0 "$folder"
@@ -391,6 +394,9 @@ start "$RUN-restored" "${MOUNTS[@]}"
 healthy "$RUN-restored"
 owned_by "$RUN-restored" 1234 2345
 echo "given back"
+logged "$RUN-restored" "unfinished covers removed: 1"
+left=$(docker exec "$RUN-restored" find /config/thumbnails -name tmpabcdefgh.tmp)
+[ -z "$left" ] || fail "a half-written cover was left: $left"
 docker rm -f "$RUN-restored" >/dev/null
 
 say "read-only, with only the capabilities the entrypoint needs"
@@ -419,6 +425,19 @@ owned_by "$RUN-owner" 5555 6666
   fail "a folder outside /config changed owner"
 only_as "$RUN-owner" 5555 6666
 docker rm -f "$RUN-owner" >/dev/null
+
+say "with --user, folders that can't be written to are named, with what to do"
+# The database is the new user's, and the covers and pages are still the one's before.
+docker run --rm --name "$RUN-half" -v "$RUN-config:/config" --entrypoint sh "$IMAGE" -c '
+  set -e
+  chown 4321:4321 /config
+  find /config -maxdepth 1 -type f -exec chown 4321:4321 {} +'
+start "$RUN-kept" --user 4321:4321 -v "$RUN-config:/config"
+healthy "$RUN-kept"
+logged "$RUN-kept" "of covers, such as /config/thumbnails"
+logged "$RUN-kept" "of pages, such as /config/cache/pages"
+logged "$RUN-kept" "sudo chown -R 4321:4321 config"
+docker rm -f "$RUN-kept" >/dev/null
 
 say "started as another user with --user"
 start "$RUN-user" --user 4321:4321 --tmpfs /config:mode=1777

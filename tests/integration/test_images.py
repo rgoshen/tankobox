@@ -39,6 +39,7 @@ from tankobox.infrastructure.comicinfo import parse_comicinfo
 from tankobox.infrastructure.db import session_factory, upgrade
 from tankobox.infrastructure.image_drawing import CoverFiles, PillowDrawing, cover_path
 from tankobox.infrastructure.jxl import Jxl
+from tankobox.infrastructure.page_cache import PageCache
 from tankobox.infrastructure.storage import storage_for
 from tankobox.infrastructure.tables import Comic, Job, Library
 from tankobox.infrastructure.unit_of_work import SqliteUnitOfWork
@@ -191,6 +192,28 @@ def test_original_page_is_served_as_it_is(
     assert response.headers["cache-control"] == IMMUTABLE
     assert response.headers["etag"] == f'"{comic.fingerprint}-1-original"'
     assert "x-page-error" not in response.headers
+
+
+def test_pages_are_served_and_nothing_is_written_when_the_cache_is_a_link(
+    admin_client: TestClient,
+    service: ImageService,
+    comic: Comic,
+    settings: Settings,
+    tmp_path: Path,
+) -> None:
+    elsewhere = tmp_path / "elsewhere"
+    elsewhere.mkdir()
+    (settings.config_dir / "cache").symlink_to(elsewhere, target_is_directory=True)
+    # As the web process makes it when it starts.
+    service.cache = PageCache(settings.config_dir / "cache" / "pages", images.CACHE_BYTES)
+
+    for _ in range(2):
+        response = admin_client.get(url(comic, 1))
+        assert (response.status_code, response.content) == (200, page_image(1, (1000, 1500)))
+    assert admin_client.get(url(comic, 2, width=800)).status_code == 200
+    assert len(admin_client.get(f"/api/comics/{comic.id}/pages").json()) == 5
+
+    assert list(elsewhere.iterdir()) == []
 
 
 @pytest.mark.parametrize("v", [None, "v1:stale"])
