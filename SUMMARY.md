@@ -1,5 +1,23 @@
 # Summary
 
+## [2026-12-27 20:21] Commit Summary
+
+**Change Type:** Fix
+**Scope:** file names
+
+**Summary:**
+A word that ends in "no" after an accented letter is no longer taken for "No.", so "Robot Péno 8 - 12巻" stays a range with no volume.
+
+**Rationale:**
+The rule asks for the word "No". Naming the Latin letters keeps "怪獣No." working, where a Japanese letter comes straight before it.
+
+**Bug Fix Context (if applicable):**
+Only the letters A to Z were counted as part of a word, so a real range after such a word was given a volume.
+
+**References:**
+- TODO.md: A volume after a spaced dash
+- Issue: GH-81
+
 ## [2026-12-27 20:20] Commit Summary
 
 **Change Type:** Fix

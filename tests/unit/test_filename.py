@@ -215,6 +215,9 @@ def test_a_number_the_title_calls_no_is_kept(folder: str, series: str, volume: s
         # Without "No.", a title's number looks the same as the start of a range.
         ("Robot 8 - 12巻", "Robot"),
         ("Casino 8 - 12巻", "Casino"),
+        # A word that ends in "no" after an accented letter is not the word "No".
+        ("Robot Péno 8 - 12巻", "Robot Péno"),
+        ("Robot Ti\u1ebfno 8 - 12巻", "Robot Ti\u1ebfno"),
         # A 1, or a "No." with no title straight before it, may begin a range.
         ("Robot No. 1 - 12巻", "Robot No."),
         ("Robot No. 8-12巻", "Robot No."),
