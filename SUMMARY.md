@@ -1,5 +1,20 @@
 # Summary
 
+## [2026-12-28 09:05] Commit Summary
+
+**Change Type:** Test
+**Scope:** scanning, random scans
+
+**Summary:**
+A test pins the scanner's conservative answer when a deleted copy still waiting for confirmation stands between its pages and its renamed twin: the file gets a new record, both old comics are asked about, and no progress moves between ids. The random scans' list of what they leave out points at the test.
+
+**Rationale:**
+Rick's review of pull request 1 noted that the ruling — confirm what waits before each round's changes — leaves this state with nothing watching it, and that a future change letting the scanner guess between two comics of the same pages would pass every test. The guess is the worst possible failure, so the state gets pinned here.
+
+**References:**
+- TODO.md: Change a library's folder
+- Issue: 93
+
 ## [2026-12-28 09:00] Commit Summary
 
 **Change Type:** Fix

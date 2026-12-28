@@ -12,7 +12,8 @@ between scans; and a deleted copy's name is not used again. Each round also conf
 waits before changing anything, as a person would answer before renaming; a file renamed
 while its deleted twin's question is still open is left out, and the scanner's answer
 there is the safe one: the file gets a new record, the old keeps its pages and is asked
-about.
+about. That answer is pinned by
+`test_a_deleted_copy_still_waiting_does_not_take_its_twin_s_progress` in `test_scanning.py`.
 
 ``TANKOBOX_FUZZ_TRIALS`` raises the number of trials.
 """

@@ -1566,6 +1566,43 @@ def test_after_a_move_a_comic_found_elsewhere_keeps_its_progress(env: Env) -> No
     assert env.comics()["c001.cbz"].id != first.id
 
 
+def test_a_deleted_copy_still_waiting_does_not_take_its_twin_s_progress(env: Env) -> None:
+    # Two comics of the same pages; one is deleted and waits for its word, and the other's
+    # file is then renamed. The scanner cannot tell which comic the file is, so it gives
+    # the file a new record and asks about both — the random scans leave this state out,
+    # as a person would answer before renaming.
+    book(env.root / "a.cbz", 1)
+    book(env.root / "b.cbz", 1)
+    env.scan()
+    env.read("a.cbz", 2)
+    twin = env.comics()["a.cbz"]
+    copy = env.comics()["b.cbz"]
+    (env.root / "b.cbz").unlink()
+
+    moved = moved_to(env)
+    shutil.copy2(env.root / "a.cbz", moved / "a.cbz")
+    just_moved(env, moved)
+
+    env.scan()
+    # The deleted copy waits, and the mark stays while it does.
+    assert list(env.library().waiting_ids) == [copy.id]
+    assert env.library().just_moved
+
+    (moved / "a.cbz").rename(moved / "c.cbz")
+
+    env.scan()
+
+    comics = env.comics()
+    assert comics["c.cbz"].id not in (twin.id, copy.id)
+    assert comics["c.cbz"].fingerprint == twin.fingerprint
+    # Both old comics are asked about, and no progress moved between ids.
+    assert set(env.library().waiting_ids) == {twin.id, copy.id}
+    assert env.library().pending_missing == 2
+    assert env.progress() == {twin.id: 2}
+    assert comics["a.cbz"].id == twin.id
+    assert env.library().just_moved
+
+
 # Confirmation
 
 
