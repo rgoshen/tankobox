@@ -128,6 +128,12 @@ If `PUID` is not your own user, you may need `sudo` for `tar`. Your comics are n
 
 **If you copy single files into `config` as another user,** with `sudo cp` say, give them back with `sudo chown -R 1000:1000 config`, using your own `PUID` and `PGID`. At each start Tankobox gives back any file or folder in `config` that has the wrong owner, except inside `thumbnails` and `cache`: it goes through those two only when the folder itself, or a folder that files are made in, has the wrong owner. It does not check every cover and cached page, to keep starting quick on slow disks.
 
+**If Tankobox can't write to a folder in `config`,** the log says so at each start: how many such folders there are, one of them by name, and what puts it right. Where they belong to another user, that is `chown`: it can happen if you start Tankobox with `--user` (`user:` in `compose.yml`), when it can't give files back, or where the container may not change owners. Where their permissions forbid writing, after a restore say, it is `chmod`, as Tankobox does not change permissions. Where both are wrong, the log gives both commands.
+
+**Don't make `config/cache` or `config/cache/pages` a link.** Tankobox does not use a linked page cache, so that clearing it out can't delete anything outside `config`: pages are still served, but open more slowly, and the log says so. To keep the cache on another disk, mount an empty folder of its own at `/config/cache` instead.
+
+A `config/thumbnails` that is a link works, but Tankobox never removes anything there, so half-written and unused covers stay, and the log says that it is a link.
+
 ## Update, and go back
 
 The foot of the home page shows the version you are running. The [changelog](../CHANGELOG.md) says what changed in each version.

@@ -1,5 +1,89 @@
 # Summary
 
+## [2026-12-27 20:53] Commit Summary
+
+**Change Type:** Fix
+**Scope:** config folder
+
+**Summary:**
+The log advises `chmod` for a folder of ours whose permissions forbid writing, `chown` for one of another user, and both where both are wrong. A linked `thumbnails` is said to be a link. A closed `cache` folder is counted once. The user guide agrees. The container test passed, so its boxes in the plan are ticked.
+
+**Rationale:**
+Who owns each folder and what its owner may do are asked of the folder itself. Where neither is wrong, the log points at a read-only disk instead of a command that changes nothing.
+
+**Bug Fix Context (if applicable):**
+Found in review. `chown` to the user that already owns a folder changes nothing, so the warning came back at every start. A linked `thumbnails` was reported as "Not a directory". With `cache` closed, it and `pages` below it were counted as two.
+
+**References:**
+- TODO.md: What a killed or misconfigured container leaves in `/config`
+- Issue: GH-84
+
+## [2026-12-27 20:37] Commit Summary
+
+**Change Type:** Test
+**Scope:** covers view, browser tests
+
+**Summary:**
+`covers.spec.ts` now checks that a long name in a title has two lines, and that beside a problem it has one. The second check spaces the text as WCAG 1.4.12 allows, so that the problem takes two lines in any font. `SPACED` and `addRule` moved to `web/e2e/measure.ts`, for both views' tests.
+
+**Rationale:**
+Review found that the test passed without the title styles, and that in the Mac's font the problem fitted on one line, so the one-line rule beside it was never tried. Lines are counted in the height of the numbers' line, so no font's height is assumed. Each check was seen to fail with its rule taken out, in all three engines. Spaced text was chosen over larger text, which would cut the problem itself at 200%.
+
+**Bug Fix Context (if applicable):**
+The assertions did not create or measure the conditions that their comments named.
+
+**References:**
+- TODO.md: The volume and number under a cover
+- Issue 76
+
+## [2026-12-27 20:32] Commit Summary
+
+**Change Type:** Docs
+**Scope:** config folder, container test
+
+**Summary:**
+The user guide says what to do about owners with `--user`, and that the page cache can't be a link. `ARCHITECTURE.md`, `CLAUDE.md` and `AGENTS.md` say when half-written covers are removed. `test_container.sh` checks the removal and the log of folders that can't be written to.
+
+**Rationale:**
+The log can't repair a folder, so the guide has to say what will. The changes to `test_container.sh` pass `bash -n` and `shellcheck` but have not been run.
+
+**References:**
+- TODO.md: What a killed or misconfigured container leaves in `/config`
+- Issue: GH-84
+
+## [2026-12-27 20:32] Commit Summary
+
+**Change Type:** Fix
+**Scope:** covers, tests
+
+**Summary:**
+Tests for a folder of covers that may be written to but not listed, and for one that becomes a link between listing and opening.
+
+**Rationale:**
+Both are ways for the clean-up at start to fail at one folder, and it has to name it and go on with the rest. No test reached either. Each was seen to fail with its handler taken out.
+
+**References:**
+- TODO.md: What a killed or misconfigured container leaves in `/config`
+- Issue: GH-84
+
+## [2026-12-27 20:25] Commit Summary
+
+**Change Type:** Fix
+**Scope:** page cache
+
+**Summary:**
+The clean-up at start passes over linked folders and files in the page cache. A `cache` or `cache/pages` that is itself a link is not used, and the log says to mount the folder instead. Pages are still served.
+
+**Rationale:**
+Rick's choice on 2026-12-27: keeping within the limit means removing folders, which through a link are outside `/config`. Leaving such a link working was the other choice. It is treated as a comic too large for the cache, so no new path is needed to serve pages.
+
+**Bug Fix Context (if applicable):**
+`is_dir()` follows links, so `.tmp` files were deleted at the other end of a linked folder, and through a linked `cache/pages` whole folders were.
+
+**References:**
+- TODO.md: What a killed or misconfigured container leaves in `/config`
+- Issue: GH-84
+
 ## [2026-12-27 20:24] Commit Summary
 
 **Change Type:** Fix
@@ -17,6 +101,42 @@ Any word before "No." was taken for part of a title, so these ranges were given 
 **References:**
 - TODO.md: A volume after a spaced dash
 - Issue: GH-81
+
+## [2026-12-27 20:24] Commit Summary
+
+**Change Type:** Fix
+**Scope:** config folder
+
+**Summary:**
+At each start, one line in the log for covers and one for pages names the folders in `/config` that Tankobox can't write to, the user it runs as, and the `chown` command to run.
+
+**Rationale:**
+They are reported and not repaired, as without root there is no safe way. The user is read from the process, as `PUID` means nothing with `--user`. The test for whether a cover can be saved now shares the same check (`config_access.closed_folder`).
+
+**Bug Fix Context (if applicable):**
+With `--user`, or where `chown` is refused, a changed user left folders that nothing gave back. Covers answered 503 with nothing in the log, and pages were served but not kept, with a traceback for each.
+
+**References:**
+- TODO.md: What a killed or misconfigured container leaves in `/config`
+- Issue: GH-84
+
+## [2026-12-27 20:22] Commit Summary
+
+**Change Type:** Fix
+**Scope:** covers
+
+**Summary:**
+The worker removes half-written covers and notes from `/config/thumbnails` when it starts.
+
+**Rationale:**
+Before its lanes start nothing is being written, so no age or lock is needed. The tidy-up after a scan was not used, as the cover job writes at the same time.
+
+**Bug Fix Context (if applicable):**
+A cover is written to a `.tmp` file and renamed. A process killed in between left it, and the tidy-up looks only for finished covers and notes.
+
+**References:**
+- TODO.md: What a killed or misconfigured container leaves in `/config`
+- Issue: GH-84
 
 ## [2026-12-27 20:21] Commit Summary
 
@@ -53,6 +173,54 @@ The name of an unchanged file is not read again, so the new rule alone would not
 **References:**
 - TODO.md: A volume after a spaced dash
 - Issue: GH-81
+
+## [2026-12-27 20:19] Commit Summary
+
+**Change Type:** Docs
+**Scope:** contributor instructions
+
+**Summary:**
+`CLAUDE.md` and `AGENTS.md` say to draw a comic's name through `Name`, and that a caption under a cover has room for four lines.
+
+**Rationale:**
+The rows are placed by number and never measured, so a line too many would run into the next cover.
+
+**References:**
+- TODO.md: The volume and number under a cover
+- Issue 76
+
+## [2026-12-27 20:19] Commit Summary
+
+**Change Type:** Test
+**Scope:** covers view, browser tests
+
+**Summary:**
+`tests/e2e/covers.spec.ts` checks long names and numbers under covers: what is cut, what is read and shown on hover, and that no caption runs into the next row, with a progress status and a missing file. `cut` and `under` moved from `list.spec.ts` to `web/e2e/measure.ts`. Linted and type-checked; not yet run against the container.
+
+**Rationale:**
+Only a browser that lays the page out can show what is cut. No pixel width of one font and no number of columns is asserted.
+
+**References:**
+- TODO.md: The volume and number under a cover
+- Issue 76
+
+## [2026-12-27 20:17] Commit Summary
+
+**Change Type:** Fix
+**Scope:** covers view
+
+**Summary:**
+Under a cover, a long series name is cut and the volume and number stay. In a title they take a line of their own when they don't fit beside the name. Hovering over the line under a title shows all of it.
+
+**Rationale:**
+The list's `Name` is shared, so both views follow one rule. The list's single line was not used for titles, as it would show less of the name than before. A taller cell was not needed: a comic named by its series has no second line. Cells keep their height (Rick's choice).
+
+**Bug Fix Context (if applicable):**
+The name was one text cut at its end, which is where the volume and number are.
+
+**References:**
+- TODO.md: The volume and number under a cover
+- Issue 76
 
 ## [2026-12-27 20:15] Commit Summary
 

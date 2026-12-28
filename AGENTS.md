@@ -118,6 +118,7 @@ Two interfaces keep the rest of the code independent of where and how comics are
 - Cache pages and covers by fingerprint, never by comic id (a comic's file can be replaced). Never store or serve a page before the opened file's fingerprint has matched the database.
 - Only a URL whose `v` is the current fingerprint is `immutable`. Placeholders, 202s and errors are `no-store`. Image errors carry a `code` for the web app to translate.
 - Covers no comic record has (missing comics keep theirs) are removed after each scan and library removal (`application/tidying.py`). This runs only in the scan lane: a scan saves a cover before its record.
+- Only the worker writes in `/config/thumbnails`. It removes half-written covers before its lanes start (`CoverFiles.tidy_at_start`), as nothing is being written then; anything else that writes there would break that. No clean-up in `/config` follows a link.
 - Only the web process may own the page cache (`/config/cache/pages`). JXL pages are decoded by libjxl's `djxl` and `jxlinfo` (`infrastructure/jxl.py`), never by Pillow; without them they are placeholders. Only still images are decoded (an animated or layered one is a placeholder), and one `djxl` runs at a time in each process, as each can take over 1 GiB.
 
 **Metadata**
@@ -141,6 +142,7 @@ Two interfaces keep the rest of the code independent of where and how comics are
 - UI text lives in `web/src/strings.ts`. API types are generated from FastAPI's schema with `openapi-typescript`, and CI fails if they are out of date.
 - Call the server only through `api()` (`web/src/api.ts`): it adds the header, retries a locked database and handles sign-out.
 - Show a cover only through `Cover` (`components/Cover.tsx`): asking for one can queue a job, so it waits for the cell to settle and takes its turn (`coverQueue.ts`). While a list is sorted anew its last answer stays on screen (`useLastAnswer`), for a change of order only. Long lists use `VirtualGrid`, which also owns the scroll position of a library's page (the list view passes it a `table`, whose header row is sticky and whose height the virtualiser must be told); the router's scroll restoration is off for `/libraries/`. The list's column widths and narrow row height come from measuring its widest texts in the page's own font (`components/listColumns.tsx`); don't fit them to one machine's font. The library page draws that ruler, as it also decides from it whether the boxes that sort are needed beside the headers.
+- Draw a comic's name through `Name` (`components/Name.tsx`), which cuts the series and not the volume and number after it. Under a cover there is room for four lines (`CAPTION_REM`), and the rows are not measured: a new line there must take the place of another.
 - jsdom has no layout: `web/src/test/layout.ts` gives the grid a width and a scroll position. Check anything about size or scrolling in a real browser too.
 - Colours are tokens in `web/src/theme.css`, checked for contrast by a test. The theme follows the system, so no script runs before the page is drawn.
 - The content security policy allows nothing from another host and no inline script. Fonts are bundled.

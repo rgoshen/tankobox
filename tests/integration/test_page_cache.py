@@ -1,4 +1,5 @@
 import errno
+import logging
 import os
 import shutil
 import time
@@ -140,3 +141,183 @@ def test_a_folder_that_cannot_be_read_does_not_stop_the_start(tmp_path: Path) ->
         assert not cache.put("locked", "0", b"x")
     finally:
         locked.chmod(0o755)
+
+
+def warnings_in(caplog: pytest.LogCaptureFixture) -> list[logging.LogRecord]:
+    return [record for record in caplog.records if record.levelname == "WARNING"]
+
+
+@pytest.mark.skipif(os.geteuid() == 0, reason="root may write to any folder")
+def test_cache_folders_that_are_not_ours_are_named_once_at_start(
+    tmp_path: Path, caplog: pytest.LogCaptureFixture
+) -> None:
+    first = PageCache(tmp_path, max_bytes=1000)
+    for key in ("closed", "readonly", "good"):
+        first.put(key, "0", b"x")
+    # Which can't be removed, and so is part of the same line.
+    (tmp_path / "readonly" / "left.tmp").write_bytes(b"half")
+    (tmp_path / "closed").chmod(0o000)
+    (tmp_path / "readonly").chmod(0o500)
+
+    try:
+        cache = PageCache(tmp_path, max_bytes=1000)
+
+        assert cache.get("good", "0") == b"x"
+    finally:
+        (tmp_path / "closed").chmod(0o755)
+        (tmp_path / "readonly").chmod(0o755)
+
+    [warning] = warnings_in(caplog)
+    assert warning.exc_info is None
+    said = warning.getMessage()
+    assert "2 folders of pages" in said
+    assert str(tmp_path / "closed") in said
+    # They are ours, so giving them to us again would change nothing.
+    assert "sudo chmod -R u+rwX config" in said
+    assert "chown" not in said
+
+
+@pytest.mark.skipif(os.geteuid() == 0, reason="root may write to any folder")
+def test_a_cache_that_cannot_be_made_is_named_at_start(
+    tmp_path: Path, caplog: pytest.LogCaptureFixture
+) -> None:
+    folder = tmp_path / "cache"
+    folder.mkdir()
+    folder.chmod(0o500)
+
+    try:
+        PageCache(folder / "pages", max_bytes=1000)
+    finally:
+        folder.chmod(0o755)
+
+    [warning] = warnings_in(caplog)
+    assert f"1 folder of pages, such as {folder}," in warning.getMessage()
+
+
+@pytest.mark.skipif(os.geteuid() == 0, reason="root may write to any folder")
+def test_a_cache_that_cannot_be_listed_is_named_at_start(
+    tmp_path: Path, caplog: pytest.LogCaptureFixture
+) -> None:
+    pages = tmp_path / "pages"
+    pages.mkdir()
+    pages.chmod(0o000)
+
+    try:
+        PageCache(pages, max_bytes=1000)
+    finally:
+        pages.chmod(0o755)
+
+    [warning] = warnings_in(caplog)
+    assert warning.exc_info is None
+    assert f"1 folder of pages, such as {pages}," in warning.getMessage()
+
+
+def test_cache_folders_that_are_ours_log_nothing(
+    tmp_path: Path, caplog: pytest.LogCaptureFixture
+) -> None:
+    PageCache(tmp_path / "cache" / "pages", max_bytes=1000).put("good", "0", b"x")
+
+    PageCache(tmp_path / "cache" / "pages", max_bytes=1000)
+
+    assert warnings_in(caplog) == []
+
+
+def tree(folder: Path) -> list[tuple[str, int | None]]:
+    """Every file and folder below ``folder``, with the size of each file."""
+    return sorted(
+        (str(path.relative_to(folder)), path.stat().st_size if path.is_file() else None)
+        for path in folder.rglob("*")
+    )
+
+
+def test_a_linked_folder_in_the_cache_is_left_alone(tmp_path: Path) -> None:
+    elsewhere = tmp_path / "elsewhere"
+    elsewhere.mkdir()
+    (elsewhere / "a.tmp").write_bytes(b"not ours")
+    (elsewhere / "big").write_bytes(b"x" * 2000)
+    before = tree(elsewhere)
+    pages = tmp_path / "pages"
+    pages.mkdir()
+    (pages / "link").symlink_to(elsewhere, target_is_directory=True)
+
+    cache = PageCache(pages, max_bytes=1000)
+
+    assert cache.put("other", "0", b"x") is Put.STORED
+    assert tree(elsewhere) == before
+    assert (pages / "link").is_symlink()
+
+
+def test_a_linked_file_in_the_cache_is_neither_removed_nor_counted(tmp_path: Path) -> None:
+    elsewhere = tmp_path / "elsewhere"
+    elsewhere.write_bytes(b"x" * 2000)
+    pages = tmp_path / "pages"
+    PageCache(pages, max_bytes=1000).put("comic", "0", b"x")
+    links = [pages / "comic" / "a.tmp", pages / "comic" / "1"]
+    for link in links:
+        link.symlink_to(elsewhere)
+
+    cache = PageCache(pages, max_bytes=1000)
+
+    assert all(link.is_symlink() for link in links)
+    assert elsewhere.stat().st_size == 2000
+    # The target's size is not taken for the cache's, which would push the comic out.
+    assert cache.get("comic", "0") == b"x"
+
+
+@pytest.mark.parametrize("linked", ["pages", "cache"])
+def test_a_cache_that_is_a_link_is_not_used(
+    tmp_path: Path, caplog: pytest.LogCaptureFixture, linked: str
+) -> None:
+    elsewhere = tmp_path / "elsewhere"
+    pages = tmp_path / "config" / "cache" / "pages"
+    link = pages if linked == "pages" else pages.parent
+    target = elsewhere if linked == "pages" else elsewhere / "pages"
+    (target / "old").mkdir(parents=True)
+    (target / "old" / "0").write_bytes(b"x" * 2000)
+    (target / "old" / "a.tmp").write_bytes(b"not ours")
+    before = tree(elsewhere)
+    link.parent.mkdir(parents=True)
+    link.symlink_to(elsewhere, target_is_directory=True)
+
+    cache = PageCache(pages, max_bytes=1000)
+
+    assert cache.put("new", "0", b"x") is Put.NO_ROOM
+    assert not cache.has("old", "0")
+    assert cache.get("old", "0") is None
+    cache.discard("old")
+    assert not cache.failing
+    assert tree(elsewhere) == before
+    assert link.is_symlink()
+    [warning] = warnings_in(caplog)
+    assert f"{link} is a link" in warning.getMessage()
+    assert f"mount that folder at {pages.parent}" in warning.getMessage()
+
+
+def test_a_cache_that_is_a_link_to_nothing_makes_nothing_there(tmp_path: Path) -> None:
+    pages = tmp_path / "pages"
+    pages.symlink_to(tmp_path / "gone", target_is_directory=True)
+
+    cache = PageCache(pages, max_bytes=1000)
+
+    assert cache.put("new", "0", b"x") is Put.NO_ROOM
+    assert not (tmp_path / "gone").exists()
+
+
+@pytest.mark.skipif(os.geteuid() == 0, reason="root may write to any folder")
+@pytest.mark.parametrize("made", [True, False], ids=["with pages", "empty"])
+def test_a_closed_cache_folder_is_counted_once(
+    tmp_path: Path, caplog: pytest.LogCaptureFixture, made: bool
+) -> None:
+    folder = tmp_path / "cache"
+    folder.mkdir()
+    if made:
+        (folder / "pages").mkdir()
+    folder.chmod(0o000)
+
+    try:
+        PageCache(folder / "pages", max_bytes=1000)
+    finally:
+        folder.chmod(0o755)
+
+    [warning] = warnings_in(caplog)
+    assert f"1 folder of pages, such as {folder}," in warning.getMessage()
