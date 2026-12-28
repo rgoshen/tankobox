@@ -1,5 +1,20 @@
 # Summary
 
+## [2026-12-28 10:36] Commit Summary
+
+**Change Type:** Fix
+**Scope:** scanning
+
+**Summary:**
+Two fixes to the last step, from Rick's review. A scan that could not list every known comic no longer settles the library: a record whose file the listing could not show might take another comic's pages once it can be shown, so the just-moved mark stays until the listing covers everything. And `_prepare` now knows that after a move a held file whose record is protected becomes a comic of its own, so its search text is folded before the write lock is taken instead of folded again under it.
+
+**Rationale:**
+The listing gap is reachable with later storages that skip more names; the wrong guess cost a fold of every displaced comic under the lock, about 0.15 s per 10,000. Each has a test: the mocked walk that skips a known comic keeps the mark, and the fold spy sees nothing under the lock when displaced comics' new files lack the old records' titles.
+
+**References:**
+- TODO.md: Change a library's folder
+- Issue: 93
+
 ## [2026-12-28 10:27] Commit Summary
 
 **Change Type:** Fix

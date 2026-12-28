@@ -296,7 +296,7 @@ class _Scan:
                         never_read, CHOSEN_SOURCES
                     )
         self._read(plan.to_read)
-        self._finish(considered, plan.vanished, listed)
+        self._finish(considered, plan.vanished, listed, unlisted=bool(unlisted))
 
     def _load(self) -> list[KnownRecord]:
         with self.uow.read() as repos:
@@ -427,7 +427,9 @@ class _Scan:
             _store(repos, self.library_id, library.type, self.batch, Documents())
         self.batch = []
 
-    def _finish(self, considered: list[KnownRecord], vanished: list[int], listed: set[str]) -> None:
+    def _finish(
+        self, considered: list[KnownRecord], vanished: list[int], listed: set[str], unlisted: bool
+    ) -> None:
         """Moves, then comics that are gone, all in one transaction."""
         # A file that was already like this the last time is not waited for any longer.
         fresh = {path for path, seen in self.unread.items() if self.unread_before.get(path) != seen}
@@ -452,11 +454,13 @@ class _Scan:
             if fresh:
                 marked -= self._still_wanted(considered) - approved
             repos.scans.mark_missing([comic_id for comic_id in gone if comic_id in marked])
-            # A scan settles the library when nothing waits and nothing is newly unreadable.
-            # While the mark is there, a file it could not read that differs from the record
-            # at its path holds it too: that file has never been read, and a record taking
-            # its pages would hand the comic's progress to another file.
-            settled = not asked and not fresh
+            # A scan settles the library when nothing waits, nothing is newly unreadable,
+            # and the listing showed every known comic: a record whose file the listing
+            # could not show might take another comic's pages once it can be shown. While
+            # the mark is there, a file the scan could not read that differs from the
+            # record at its path holds it too: that file has never been read, and a record
+            # taking its pages would hand the comic's progress to another file.
+            settled = not asked and not fresh and not unlisted
             if settled and library.just_moved and self._unreconciled():
                 settled = False
             repos.scans.record_scan(self.library_id, asked, self.unread, settled=settled)
@@ -470,17 +474,28 @@ class _Scan:
         by_fingerprint: defaultdict[str | None, list[int]] = defaultdict(list)
         for k in considered:
             by_fingerprint[k.fingerprint].append(k.comic.id)
-        targets: dict[str, int | None] = {}
-        for path, read in self.held.items():
-            same = by_fingerprint.get(read.fingerprint, [])
-            owner = self.known.get(path)
-            own = None if owner is None else owner.comic.id
-            targets[path] = same[0] if len(same) == 1 else own
         with self.uow.read() as repos:
             library = repos.scans.library(self.library_id)
             if library is None:
                 return
             library_type = library.type
+            targets: dict[str, int | None] = {}
+            for path, read in self.held.items():
+                same = by_fingerprint.get(read.fingerprint, [])
+                owner = self.known.get(path)
+                if len(same) == 1:
+                    targets[path] = same[0]
+                elif (
+                    library.just_moved
+                    and owner is not None
+                    and (owner.fingerprint is not None or owner.comic.id in self.userful)
+                ):
+                    # After a move the file becomes a comic of its own, with none of the
+                    # old record's fields: guessing from them folds the wrong text, and it
+                    # is folded again under the lock.
+                    targets[path] = None
+                else:
+                    targets[path] = None if owner is None else owner.comic.id
             fields = repos.scans.fields([i for i in targets.values() if i is not None])
         for path, target in targets.items():
             stored = {} if target is None else fields.get(target, {})

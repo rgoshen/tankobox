@@ -1142,6 +1142,31 @@ def test_a_known_comic_the_walk_cannot_list_is_not_missing(
     assert env.queue.failures(job.id) == [("sub", "Its name is not valid UTF-8. Rename it.")]
 
 
+def test_a_scan_that_could_not_list_every_comic_does_not_settle(
+    env: Env, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    book(env.root / "a.cbz", 1)
+    book(env.root / "sub" / "b.cbz", 2)
+    env.scan()
+    real = LocalStorage.walk
+
+    def walk(storage: LocalStorage, skipped: Any = None) -> Any:
+        for file in real(storage, skipped):
+            if file.relative_path != "sub/b.cbz":
+                yield file
+        skipped(scanning.Skipped("sub", "Its name is not valid UTF-8. Rename it."))
+
+    monkeypatch.setattr(LocalStorage, "walk", walk)
+    just_moved(env, env.root)
+
+    env.scan()
+
+    # The comic the listing could not show keeps the library from settling: once its
+    # folder can be listed again, its record must not quietly take another's pages.
+    assert statuses(env)["sub/b.cbz"] is FileStatus.PRESENT
+    assert env.library().just_moved
+
+
 # Comics that wait for files that could not be read
 
 
@@ -2174,6 +2199,52 @@ def test_what_moved_comics_are_searched_by_is_folded_before_the_lock(
     event.remove(env.engine, "before_cursor_execute", note)
     event.remove(env.engine, "commit", ended)
     assert sorted(env.comics()) == [f"Paper Girls {number:03}.cbz" for number in range(3)]
+    assert under_lock == []
+
+
+def test_what_displaced_comics_are_searched_by_is_folded_before_the_lock(
+    env: Env, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    for number in range(3):
+        book(
+            env.root / f"Saga {number:03}.cbz",
+            number,
+            pages=1,
+            comicinfo=info(Title=f"Old {number}"),
+        )
+    env.scan()
+    # The new files have no titles, so a guess made from the old records' fields folds
+    # the wrong text and has to be folded again under the lock.
+    for number in range(3):
+        book(env.root / f"Saga {number:03}.cbz", 100 + number, pages=1)
+    just_moved(env, env.root)
+    locked = False
+    under_lock: list[str] = []
+    real = catalog.search_document
+
+    def note(connection: Any, cursor: Any, statement: str, *args: Any) -> None:
+        nonlocal locked
+        locked = locked or statement == "BEGIN IMMEDIATE"
+
+    def ended(connection: Any) -> None:
+        nonlocal locked
+        locked = False
+
+    def folding(fields: Any, path: str) -> Any:
+        if locked:
+            under_lock.append(path)
+        return real(fields, path)
+
+    event.listen(env.engine, "before_cursor_execute", note)
+    event.listen(env.engine, "commit", ended)
+    monkeypatch.setattr(catalog, "search_document", folding)
+
+    env.scan()
+
+    event.remove(env.engine, "before_cursor_execute", note)
+    event.remove(env.engine, "commit", ended)
+    paths = [path for path in env.comics() if not path.startswith("/")]
+    assert sorted(paths) == [f"Saga {number:03}.cbz" for number in range(3)]
     assert under_lock == []
 
 
