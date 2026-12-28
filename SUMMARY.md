@@ -1,5 +1,23 @@
 # Summary
 
+## [2026-12-27 20:15] Commit Summary
+
+**Change Type:** Fix
+**Scope:** file names
+
+**Summary:**
+A number that a title calls "No.", as in "Kaiju No. 8 - 12巻", stays in the series, and the volume after the dash is read. Ranges still give no volume.
+
+**Rationale:**
+"No." is the only sign in the name itself that tells the two apart. A 1, or a "No." with no title straight before it, may begin a range, so those stay as they were. Rick decided that "Robot 8 - 12巻", with no "No.", stays a range.
+
+**Bug Fix Context (if applicable):**
+Two rising numbers with a spaced dash between them were always taken for a range.
+
+**References:**
+- TODO.md: A volume after a spaced dash
+- Issue: GH-81
+
 ## [2026-12-27 18:00] Commit Summary
 
 **Change Type:** Fix

@@ -1,5 +1,19 @@
 # TODO
 
+## [2026-12-27] Fix: A volume after a spaced dash
+
+**Objective:**
+"Kaiju No. 8 - 12巻" is volume 12 of "Kaiju No. 8", for new comics and for those already scanned (issue 81).
+
+**Approach:**
+As in `docs/superpowers/plans/2026-12-27-volume-after-dash.md`: a number that a title calls "No." does not begin a range over a spaced dash. Migration 0013 marks the names that have 巻, and the next scan reads them again.
+
+**Tests:**
+Single volumes and ranges in `tests/unit/test_filename.py`, what the migration marks, and a scan that corrects a comic and keeps its progress.
+
+**Risks & Tradeoffs:**
+"Robot 8 - 12巻" looks the same as a range, so its volume stays empty and the series is "Robot". Details change with the first scan after the upgrade, not during it.
+
 ## [2026-12-27] Fix: One version of Node
 
 **Objective:**
