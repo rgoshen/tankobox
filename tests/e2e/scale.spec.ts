@@ -3,7 +3,16 @@ import { addLibrary, expect, type Page, setUp, signIn, test, where } from '../..
 // The targets of the design spec, section 12.
 const GRID_MS = 2000
 const TURN_MS = 200
+const SEARCH_MS = 500
 const COMICS = 20_000
+
+// What to type, how many comics that finds, and what each of their names says.
+const SEARCHES = [
+  { word: 'series', count: '19,900 comics', name: 'Series' },
+  { word: 'aardvark', count: '1 comic', name: 'Aardvark' },
+  // Two characters, too few for the index: the server reads through every text.
+  { word: '灯台', count: '99 comics', name: '霧の灯台' },
+]
 
 const since = (began: number) => ((Date.now() - began) / 1000).toFixed(0)
 
@@ -51,7 +60,66 @@ async function turnTime(page: Page, key: string, number: number): Promise<number
   return (await turned.jsonValue())!
 }
 
-test('20,000 comics: grid usable within 2 s, preloaded page turn within 200 ms', {
+/** Types a word in the search box, and says how long it was from its last key until its results
+ * were on screen: their number, and the name of every comic in the window. Covers come later. */
+async function searchTime(
+  page: Page,
+  { word, count, name }: (typeof SEARCHES)[number],
+): Promise<number> {
+  const asked: string[] = []
+  page.on('request', (request) => {
+    const url = new URL(request.url())
+    const q = url.searchParams.get('q')
+    if (url.pathname === '/api/comics' && q) asked.push(q)
+  })
+  await page.getByRole('searchbox', { name: 'Search' }).fill(word.slice(0, -1))
+  // Listening before the last key is pressed, or it could be missed.
+  await page.evaluate(
+    ({ count, name }) => {
+      const here = () => {
+        const cells = [...document.querySelectorAll('[role="gridcell"]')].filter((cell) => {
+          const box = cell.getBoundingClientRect()
+          return box.top < window.innerHeight && box.bottom > 0
+        })
+        return (
+          document.querySelector('main p.hint')?.textContent === count &&
+          cells.length > 0 &&
+          cells.every((cell) => cell.textContent.includes(name))
+        )
+      }
+      const typed = (event: Event) => {
+        window.removeEventListener('keydown', typed, true)
+        window.removeEventListener('input', typed, true)
+        const look = () => {
+          if (!here()) requestAnimationFrame(look)
+          // One more frame, so that the one that holds them has been drawn.
+          else {
+            requestAnimationFrame(() =>
+              Object.assign(window, { found: performance.now() - event.timeStamp }),
+            )
+          }
+        }
+        requestAnimationFrame(look)
+      }
+      // A character that is not on the keyboard comes without a key, and its `input` is stamped
+      // only when the page gets to it, so the time a busy page kept it waiting is not counted.
+      window.addEventListener('keydown', typed, true)
+      window.addEventListener('input', typed, true)
+    },
+    { count, name },
+  )
+  await page.keyboard.type(word.slice(-1))
+  const found = await page
+    .waitForFunction(() => (window as { found?: number }).found)
+    .catch((cause: unknown) => {
+      throw new Error(`searched for ${word}: never saw ${count}, each named ${name}`, { cause })
+    })
+  // The results of the word without its last letter can look the same.
+  expect(asked, `searched for while typing ${word}`).toEqual([word])
+  return (await found.jsonValue())!
+}
+
+test('20,000 comics: grid usable within 2 s, search within 500 ms, preloaded page turn within 200 ms', {
   tag: '@scale',
 }, async ({ page, server, browser }) => {
   test.setTimeout(45 * 60_000)
@@ -84,6 +152,25 @@ test('20,000 comics: grid usable within 2 s, preloaded page turn within 200 ms',
     grids.push(Math.round(ms))
     report(`grid: ${covers} covers on screen ${Math.round(ms)} ms after asking for the page`)
     await context.close()
+  }
+
+  // Each search three times, on a page loaded anew, as a page keeps the answers it has had.
+  const searches: number[] = []
+  for (const search of SEARCHES) {
+    const times: number[] = []
+    for (let n = 0; n < 3; n++) {
+      const context = await browser.newContext()
+      const fresh = await context.newPage()
+      await signIn(fresh, server)
+      await fresh.addInitScript(watchForTheGrid)
+      await fresh.goto(`${server.url}/libraries/${library}`)
+      // Not while the covers of the whole library are still coming.
+      await fresh.waitForFunction(() => (window as { grid?: object }).grid)
+      times.push(Math.round(await searchTime(fresh, search)))
+      await context.close()
+    }
+    searches.push(...times)
+    report(`search for ${search.word}: ${search.count} on screen after ${times.join(', ')} ms`)
   }
 
   // The reader, on pages the size of scanned ones.
@@ -119,6 +206,10 @@ test('20,000 comics: grid usable within 2 s, preloaded page turn within 200 ms',
   report(`preloaded page turns: ${turns.join(', ')} ms`)
 
   expect(Math.max(...grids), `grid within ${GRID_MS} ms: ${grids.join(', ')}`).toBeLessThan(GRID_MS)
+  expect(
+    Math.max(...searches),
+    `search within ${SEARCH_MS} ms: ${searches.join(', ')}`,
+  ).toBeLessThan(SEARCH_MS)
   expect(Math.max(...turns), `page turn within ${TURN_MS} ms: ${turns.join(', ')}`).toBeLessThan(
     TURN_MS,
   )

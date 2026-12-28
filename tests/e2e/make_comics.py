@@ -83,6 +83,7 @@ elif wanted == "move":
     comic("Series A/Invented 002.cbz", pages=3, first=100)
 elif wanted == "scale":
     # 20,000 comics, one of which has large pages for the reader. It sorts first.
+    # The last series has a Japanese name, for the search timing to look for.
     out.joinpath("Aardvark").mkdir(parents=True)
     make_cbz(
         out / "Aardvark/Aardvark 001.cbz",
@@ -90,6 +91,7 @@ elif wanted == "scale":
     )
     for number in range(SCALE_SERIES * SCALE_ISSUES - 1):
         series, issue = divmod(number, SCALE_ISSUES)
-        comic(f"Series {series:03}/Series {series:03} {issue + 1:03}.cbz", pages=1, first=number)
+        name = "霧の灯台" if series == SCALE_SERIES - 1 else f"Series {series:03}"
+        comic(f"{name}/{name} {issue + 1:03}.cbz", pages=1, first=number)
 else:
     sys.exit(f"no such set of comics: {wanted}")

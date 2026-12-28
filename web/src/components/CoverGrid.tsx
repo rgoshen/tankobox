@@ -1,5 +1,6 @@
 /** Comics, or series, as a wall of covers. */
 import { Cover } from './Cover'
+import { Name } from './Name'
 import { type Badge, StatusBadge } from './StatusBadge'
 import { type Layout, type Props, VirtualGrid } from './VirtualGrid'
 
@@ -10,6 +11,8 @@ export interface CoverItem {
   cover: string | null
   /** A line under the title. */
   detail?: string
+  /** The volume and number that end `title`, `detail` or a column, never to be cut off. */
+  numbering?: string
   /** What the person should know about it, such as that it is missing. */
   status?: string
   /** The status says what is wrong with it, and needs the detail's line too. */
@@ -47,9 +50,14 @@ export function CoverGrid(props: Props<CoverItem>) {
             retry={item.retry}
           />
           <span className="cell-title" title={item.title}>
-            {item.title}
+            {/* Under a title of its own is its place; without one, the title is the place. */}
+            <Name text={item.title} numbering={item.detail ? undefined : item.numbering} />
           </span>{' '}
-          {!item.problem && item.detail && <span className="cell-detail">{item.detail}</span>}{' '}
+          {!item.problem && item.detail && (
+            <span className="cell-detail" title={item.detail}>
+              <Name text={item.detail} numbering={item.numbering} />
+            </span>
+          )}{' '}
           {item.status && (
             <span className={item.problem ? 'cell-status problem' : 'cell-status'}>
               {item.status}

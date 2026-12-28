@@ -297,6 +297,47 @@ test('a cell whose comic could not be fetched says so', () => {
   expect(screen.getAllByRole('gridcell').map((c) => c.textContent)).toEqual(['Loading…', 'Not loaded'])
 })
 
+/** A comic named by its place in its series, and one with a title of its own over it. */
+const issues = [
+  item(0, { title: 'Saga Vol. 2 #8', numbering: 'Vol. 2 #8' }),
+  item(1, { title: 'The Siege', detail: 'Saga Vol. 2 #7', numbering: 'Vol. 2 #7' }),
+]
+
+const part = (index: number, selector: string) =>
+  screen.getAllByRole('link')[index]!.querySelector(selector)
+
+test('the volume and number stay apart from the name, in the title or under it', async () => {
+  show(issues.length, (index) => issues[index])
+
+  expect(part(0, '.cell-title .name-cut')).toHaveTextContent(/^Saga$/)
+  expect(part(0, '.cell-title .name-keep')).toHaveTextContent(/^Vol\. 2 #8$/)
+  expect(part(1, '.cell-title .name')).toBeNull()
+  expect(part(1, '.cell-detail .name-cut')).toHaveTextContent(/^Saga$/)
+  expect(part(1, '.cell-detail .name-keep')).toHaveTextContent(/^Vol\. 2 #7$/)
+  await expectNoViolations()
+})
+
+test('a cut name is whole on hover and to a screen reader', () => {
+  show(issues.length, (index) => issues[index])
+
+  expect(part(0, '.cell-title')).toHaveAttribute('title', 'Saga Vol. 2 #8')
+  expect(part(1, '.cell-title')).toHaveAttribute('title', 'The Siege')
+  expect(part(1, '.cell-detail')).toHaveAttribute('title', 'Saga Vol. 2 #7')
+  expect(screen.getByRole('link', { name: 'Saga Vol. 2 #8' })).toHaveAttribute('href', '/comics/0')
+  expect(screen.getByRole('link', { name: 'The Siege Saga Vol. 2 #7' })).toHaveAttribute(
+    'href',
+    '/comics/1',
+  )
+})
+
+test('a title of its own that ends like its number is left whole', () => {
+  show(1, () => item(0, { title: 'Annual #7', detail: 'Saga #7', numbering: '#7' }))
+
+  expect(part(0, '.cell-title .name')).toBeNull()
+  expect(part(0, '.cell-title')).toHaveTextContent(/^Annual #7$/)
+  expect(part(0, '.cell-detail .name-keep')).toHaveTextContent(/^#7$/)
+})
+
 test('a problem has the lines under the title to itself, and both of them', () => {
   show(1, () => item(0, { detail: 'Saga #1', status: 'Unreadable', problem: true }))
 
@@ -306,6 +347,12 @@ test('a problem has the lines under the title to itself, and both of them', () =
   const rule = styles.match(/\n\.cell-status\.problem\s*{([^}]*)}/)?.[1]
   expect(rule).toMatch(/line-clamp:\s*2;/)
   expect(rule).toMatch(/white-space:\s*normal;/)
+})
+
+test('beside a problem a long name has one line, so that the problem keeps two', () => {
+  const styles = readFileSync(join(import.meta.dirname, '..', 'styles.css'), 'utf8')
+  const rule = styles.match(/\n\.cell-title:has\(~ \.problem\) \.name-cut\s*{([^}]*)}/)?.[1]
+  expect(rule).toMatch(/line-clamp:\s*1;/)
 })
 
 test('a comic that will get no cover gives up on the first answer without one', () => {

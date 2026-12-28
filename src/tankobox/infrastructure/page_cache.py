@@ -3,6 +3,9 @@
 Each comic has a folder, named by its key, and is used and removed as one. The files are the
 index: it is rebuilt from them at start, with a folder's modified time as when it was last used.
 Files may vanish underneath it, and a disk that fails only means that nothing is kept.
+
+A cache folder that is a link, or is in one, is not used: keeping within its limit means removing
+folders, which would be those at the other end.
 """
 
 import logging
@@ -17,6 +20,7 @@ from contextlib import contextmanager, suppress
 from pathlib import Path
 
 from tankobox.application.ports.images import Put
+from tankobox.infrastructure.config_access import closed_folder, not_writable
 
 log = logging.getLogger(__name__)
 
@@ -37,7 +41,19 @@ class PageCache:
         self._comics: OrderedDict[str, dict[str, int]] = OrderedDict()
         self._total = 0
         self._failed_until = 0.0
-        self._load()
+        self._linked = False
+        for folder in (root.parent, root):
+            if folder.is_symlink():
+                self._linked = True
+                log.warning(
+                    "%s is a link, so no pages are cached and nothing there is touched. To keep"
+                    " the page cache in another folder, mount that folder at %s instead.",
+                    folder,
+                    root.parent,
+                )
+                break
+        if not self._linked:
+            self._load()
 
     @property
     def failing(self) -> bool:
@@ -45,26 +61,46 @@ class PageCache:
         return time.monotonic() < self._failed_until
 
     def _load(self) -> None:
-        """Takes in what is on disk, and removes what a stopped process left half written."""
+        """Takes in what is on disk, removes what a stopped process left half written, and
+        names in one line of the log the folders that can't be written to.
+        """
+        closed = {top} if (top := closed_folder(self.root)) else set()
         found: list[tuple[int, str, dict[str, int]]] = []
         try:
-            folders = [folder for folder in self.root.iterdir() if folder.is_dir()]
+            folders = [
+                folder
+                for folder in self.root.iterdir()
+                if folder.is_dir() and not folder.is_symlink()
+            ]
         except FileNotFoundError:
-            return
+            folders = []
+        except PermissionError:
+            # The folder above, if that is what keeps us out, and not both.
+            closed.add(top or self.root)
+            folders = []
         except OSError:
             log.warning("the page cache cannot be read", exc_info=True)
-            return
+            folders = []
         for folder in folders:
+            # One that can only be read still has pages to give.
+            if closed_folder(folder) == folder:
+                closed.add(folder)
             files = {}
             try:
                 for file in folder.iterdir():
+                    if file.is_symlink():
+                        continue
                     if file.suffix == _PART:
                         file.unlink(missing_ok=True)
                     else:
                         files[file.name] = file.stat().st_size
                 found.append((folder.stat().st_mtime_ns, folder.name, files))
+            except PermissionError:
+                closed.add(folder)
             except OSError:
                 log.warning("part of the page cache cannot be read", exc_info=True)
+        if closed:
+            log.warning(not_writable("pages", closed))
         for _, key, files in sorted(found):
             self._comics[key] = files
             self._total += sum(files.values())
@@ -110,9 +146,11 @@ class PageCache:
         user, say, is made again and replaced.
         """
         path = self.root / key / name
-        return path.is_file() and os.access(path, os.R_OK)
+        return not self._linked and path.is_file() and os.access(path, os.R_OK)
 
     def get(self, key: str, name: str) -> bytes | None:
+        if self._linked:
+            return None
         with self.pinned(key):
             try:
                 data = (self.root / key / name).read_bytes()
@@ -129,7 +167,8 @@ class PageCache:
 
     def put(self, key: str, name: str, data: bytes) -> Put:
         """Stores the file in one step, or leaves nothing and says why."""
-        if len(data) > self.max_bytes:
+        # As a comic too large for the cache, which is then read a page at a time.
+        if self._linked or len(data) > self.max_bytes:
             return Put.NO_ROOM
         with self.pinned(key):
             folder = self.root / key
@@ -162,5 +201,7 @@ class PageCache:
 
     def discard(self, key: str) -> None:
         """Removes a comic's files, whether or not it is in use."""
+        if self._linked:
+            return
         with self._lock:
             self._remove(key)

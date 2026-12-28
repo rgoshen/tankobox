@@ -98,7 +98,7 @@ On Linux, add `--with-deps` to the first command.
 
 - The run builds the image. To reuse one you already have, set `TANKOBOX_IMAGE` to its name.
 - Each test starts its own container, named `tankobox-e2e-…`, on a free port of this machine only, and removes it afterwards. All comics are generated.
-- The timing test makes 20,000 comics and runs in Chromium only. Leave it out with `--grep-invert @scale`.
+- The timing test makes 20,000 comics, times the cover grid, searches and page turns, and runs in Chromium only. Leave it out with `--grep-invert @scale`.
 - A failed test leaves a screenshot and a trace in `web/test-results/`.
 - On one Mac, Firefox would not start from the terminal it was run in ("Could not find profile folder"). Running with `CFFIXED_USER_HOME` set to an empty folder fixed it. The cause was not found.
 
