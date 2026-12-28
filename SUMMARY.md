@@ -1,5 +1,20 @@
 # Summary
 
+## [2026-12-27 20:32] Commit Summary
+
+**Change Type:** Fix
+**Scope:** covers, tests
+
+**Summary:**
+Tests for a folder of covers that may be written to but not listed, and for one that becomes a link between listing and opening.
+
+**Rationale:**
+Both are ways for the clean-up at start to fail at one folder, and it has to name it and go on with the rest. No test reached either. Each was seen to fail with its handler taken out.
+
+**References:**
+- TODO.md: What a killed or misconfigured container leaves in `/config`
+- Issue: GH-84
+
 ## [2026-12-27 20:25] Commit Summary
 
 **Change Type:** Fix

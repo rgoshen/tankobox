@@ -694,3 +694,45 @@ def test_cover_folders_that_are_ours_log_nothing(
     covers(env).tidy_at_start()
 
     assert warnings_in(caplog) == []
+
+
+@pytest.mark.skipif(os.geteuid() == 0, reason="root may list it all the same")
+def test_a_cover_folder_that_may_not_be_listed_is_named(
+    env: Env, caplog: pytest.LogCaptureFixture
+) -> None:
+    folder = env.settings.config_dir / "thumbnails" / "ab"
+    folder.mkdir(parents=True)
+    folder.chmod(0o300)
+
+    try:
+        covers(env).tidy_at_start()
+    finally:
+        folder.chmod(0o755)
+
+    [warning] = warnings_in(caplog)
+    assert f"1 folder of covers, such as {folder}," in warning.getMessage()
+
+
+def test_a_folder_of_covers_that_becomes_a_link_before_it_is_opened_is_left_alone(
+    env: Env, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture
+) -> None:
+    thumbnails = env.settings.config_dir / "thumbnails"
+    half_written(thumbnails / "ab")
+    other = half_written(thumbnails / "cd")
+    outside = half_written(tmp_path / "elsewhere")
+    opened = os.open
+
+    def swapped_first(path: Path | str, flags: int, mode: int = 0o777, *, dir_fd=None) -> int:
+        if path == "ab":
+            (thumbnails / "ab").rename(tmp_path / "moved")
+            (thumbnails / "ab").symlink_to(outside.parent, target_is_directory=True)
+        return opened(path, flags, mode, dir_fd=dir_fd)
+
+    monkeypatch.setattr(os, "open", swapped_first)
+
+    covers(env).tidy_at_start()
+
+    assert outside.exists()
+    assert not other.exists()
+    [warning] = warnings_in(caplog)
+    assert str(thumbnails / "ab") in warning.getMessage()
