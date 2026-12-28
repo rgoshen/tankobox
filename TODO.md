@@ -1,5 +1,19 @@
 # TODO
 
+## [2026-12-27] Fix: One version of Node
+
+**Objective:**
+CI and the web app's settings use the Node that builds the image, 24.24.0.
+
+**Approach:**
+Raise it in the places Dependabot does not change (`web/.node-version`, `web/package.json`, `CONTRIBUTING.md`), and test that they agree with the `Dockerfile`.
+
+**Tests:**
+`tests/unit/test_node_version.py`, one test for each place. CI's web and browser checks then run on 24.24.0.
+
+**Risks & Tradeoffs:**
+An update of Node from Dependabot now fails `pytest` until a person raises the other places in it.
+
 ## [2026-12-27] Fix: TypeScript 7 beside the tools that need 6
 
 **Objective:**
@@ -17,7 +31,7 @@ Dependabot does not update packages under another name, so both are raised by ha
 ## [2026-12-27] Feature: `main` as the default branch
 
 **Status, 2026-12-27:**
-Code and documents done. Still to do: the switch itself, then see a security fix, and a release prepared through the API, for the first time.
+Done: `main` is the default, and the `automation` environment accepts only `main`. Still to see for the first time: a security fix moved to `develop`, and a release prepared through the API.
 
 **Objective:**
 Set up like `task-tracker`: `main` is the default, and Dependabot's version updates still go to `develop`.
