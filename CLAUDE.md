@@ -118,6 +118,7 @@ Two interfaces keep the rest of the code independent of where and how comics are
 - Cache pages and covers by fingerprint, never by comic id (a comic's file can be replaced). Never store or serve a page before the opened file's fingerprint has matched the database.
 - Only a URL whose `v` is the current fingerprint is `immutable`. Placeholders, 202s and errors are `no-store`. Image errors carry a `code` for the web app to translate.
 - Covers no comic record has (missing comics keep theirs) are removed after each scan and library removal (`application/tidying.py`). This runs only in the scan lane: a scan saves a cover before its record.
+- Only the worker writes in `/config/thumbnails`. It removes half-written covers before its lanes start (`CoverFiles.tidy_at_start`), as nothing is being written then; anything else that writes there would break that. No clean-up in `/config` follows a link.
 - Only the web process may own the page cache (`/config/cache/pages`). JXL pages are decoded by libjxl's `djxl` and `jxlinfo` (`infrastructure/jxl.py`), never by Pillow; without them they are placeholders. Only still images are decoded (an animated or layered one is a placeholder), and one `djxl` runs at a time in each process, as each can take over 1 GiB.
 
 **Metadata**

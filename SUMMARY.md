@@ -2,6 +2,21 @@
 
 ## [2026-12-27 20:32] Commit Summary
 
+**Change Type:** Docs
+**Scope:** config folder, container test
+
+**Summary:**
+The user guide says what to do about owners with `--user`, and that the page cache can't be a link. `ARCHITECTURE.md`, `CLAUDE.md` and `AGENTS.md` say when half-written covers are removed. `test_container.sh` checks the removal and the log of folders that can't be written to.
+
+**Rationale:**
+The log can't repair a folder, so the guide has to say what will. The changes to `test_container.sh` pass `bash -n` and `shellcheck` but have not been run.
+
+**References:**
+- TODO.md: What a killed or misconfigured container leaves in `/config`
+- Issue: GH-84
+
+## [2026-12-27 20:32] Commit Summary
+
 **Change Type:** Fix
 **Scope:** covers, tests
 
