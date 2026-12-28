@@ -208,6 +208,8 @@ def run(handlers: Mapping[str, Handler] | None = None, settings: Settings | None
         queue = JobQueue(uow)
         if handlers is None:
             covers = CoverFiles(settings.config_dir)
+            # Before the lanes start, as nothing is writing a cover yet.
+            covers.tidy_at_start()
             drawing = PillowDrawing(Jxl())
             storages = partial(storage_for, libraries_dir=settings.libraries_dir)
             handlers = {

@@ -10,7 +10,7 @@ import re
 import tempfile
 import threading
 from collections.abc import Callable, Iterator
-from contextlib import nullcontext, suppress
+from contextlib import contextmanager, nullcontext, suppress
 from io import BytesIO
 from pathlib import Path
 from typing import Any
@@ -126,6 +126,9 @@ def _flatten(image: Image.Image) -> Image.Image:
 # What a cover, or the note of one that failed, can be called, and the folder it is in.
 _COVER_FOLDER = re.compile(r"[0-9a-f]{2}")
 _COVER_NAME = re.compile(r"(?P<version>v[0-9]+)-(?P<digest>[0-9a-f]{64})\.(?:webp|failed)")
+# What either is called while it is being written: the names ``mkstemp`` makes here.
+_PART_NAME = re.compile(r"tmp[a-z0-9_]{8}\.tmp")
+_NO_LINK = os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW
 
 
 def cover_path(config_dir: Path, fingerprint: str) -> Path:
@@ -261,6 +264,45 @@ def convert(data: bytes) -> Served:
 # Behind the application's ports. Each method calls the function of the same name.
 
 
+@contextmanager
+def _opened(path: Path | str, dir_fd: int | None = None) -> Iterator[int]:
+    """A folder, opened only if it is not itself a link."""
+    folder = os.open(path, _NO_LINK, dir_fd=dir_fd)
+    try:
+        yield folder
+    finally:
+        os.close(folder)
+
+
+def _cover_folders(thumbnails: int) -> list[str]:
+    with os.scandir(thumbnails) as entries:
+        return sorted(
+            entry.name
+            for entry in entries
+            if _COVER_FOLDER.fullmatch(entry.name) and entry.is_dir(follow_symlinks=False)
+        )
+
+
+def _remove_parts(folder: int, path: Path) -> int:
+    """Removes what is half written in the open ``folder``, and says how many."""
+    with os.scandir(folder) as entries:
+        parts = [
+            entry.name
+            for entry in entries
+            if _PART_NAME.fullmatch(entry.name) and entry.is_file(follow_symlinks=False)
+        ]
+    removed = 0
+    for name in parts:
+        try:
+            os.unlink(name, dir_fd=folder)
+            removed += 1
+        except FileNotFoundError:
+            pass
+        except OSError as error:
+            log.warning("a half-written cover in %s could not be removed: %s", path, error)
+    return removed
+
+
 def _covers_in(folder: os.DirEntry[str]) -> Iterator[str]:
     """The fingerprints of what is kept in one folder of covers."""
     if not folder.is_dir(follow_symlinks=False):
@@ -323,21 +365,43 @@ class CoverFiles:
         ``OSError`` if either is now a link.
         """
         cover = self.path(fingerprint)
-        no_link = os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW
         try:
-            thumbnails = os.open(cover.parent.parent, no_link)
-            try:
-                folder = os.open(cover.parent.name, no_link, dir_fd=thumbnails)
-            finally:
-                os.close(thumbnails)
+            with (
+                _opened(cover.parent.parent) as thumbnails,
+                _opened(cover.parent.name, thumbnails) as folder,
+            ):
+                for name in (cover.name, cover.with_suffix(".failed").name):
+                    with suppress(FileNotFoundError):
+                        os.unlink(name, dir_fd=folder)
         except FileNotFoundError:
             return
+
+    def tidy_at_start(self) -> None:
+        """Removes the covers and notes that a killed process left half written.
+
+        Nothing else may be writing covers, as theirs would be taken for one of those: the
+        worker does this before its lanes start.
+        """
+        thumbnails = self._config_dir / "thumbnails"
+        removed = 0
         try:
-            for name in (cover.name, cover.with_suffix(".failed").name):
-                with suppress(FileNotFoundError):
-                    os.unlink(name, dir_fd=folder)
-        finally:
-            os.close(folder)
+            with _opened(thumbnails) as top:
+                for name in _cover_folders(top):
+                    try:
+                        with _opened(name, top) as folder:
+                            removed += _remove_parts(folder, thumbnails / name)
+                    except OSError as error:
+                        log.warning(
+                            "half-written covers in %s could not be removed: %s",
+                            thumbnails / name,
+                            error,
+                        )
+        except FileNotFoundError:
+            pass
+        except OSError as error:
+            log.warning("half-written covers could not be removed: %s", error)
+        if removed:
+            log.info("unfinished covers removed: %d", removed)
 
 
 class PillowDrawing:

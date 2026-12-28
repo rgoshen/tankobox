@@ -1948,6 +1948,33 @@ def test_the_worker_process_scans_at_start(env: Env, tmp_path: Path) -> None:
     assert child.returncode == 0
 
 
+def test_the_worker_process_clears_half_written_covers_at_start(env: Env, tmp_path: Path) -> None:
+    book(env.root / "a.cbz", 1)
+    left = tmp_path / "thumbnails" / "ab" / "tmpabcdefgh.tmp"
+    left.parent.mkdir(parents=True)
+    left.write_bytes(b"half")
+    child = subprocess.Popen(
+        [sys.executable, "-c", "from tankobox.worker.main import run; run()"],
+        env=os.environ
+        | {
+            "TANKOBOX_CONFIG_DIR": str(tmp_path),
+            "TANKOBOX_LIBRARIES_DIR": str(env.settings.libraries_dir),
+        },
+        stdout=subprocess.PIPE,
+        stderr=subprocess.STDOUT,
+    )
+    try:
+        deadline = time.monotonic() + 30
+        while not env.comics() and time.monotonic() < deadline:
+            time.sleep(0.05)
+    finally:
+        child.terminate()
+        output, _ = child.communicate(timeout=30)
+
+    assert statuses(env) == {"a.cbz": FileStatus.PRESENT}, output.decode()
+    assert not left.exists(), output.decode()
+
+
 def test_a_scan_keeps_no_search_text_once_it_is_written(
     env: Env, monkeypatch: pytest.MonkeyPatch
 ) -> None:

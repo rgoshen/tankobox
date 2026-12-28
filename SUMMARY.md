@@ -1,5 +1,23 @@
 # Summary
 
+## [2026-12-27 20:22] Commit Summary
+
+**Change Type:** Fix
+**Scope:** covers
+
+**Summary:**
+The worker removes half-written covers and notes from `/config/thumbnails` when it starts.
+
+**Rationale:**
+Before its lanes start nothing is being written, so no age or lock is needed. The tidy-up after a scan was not used, as the cover job writes at the same time.
+
+**Bug Fix Context (if applicable):**
+A cover is written to a `.tmp` file and renamed. A process killed in between left it, and the tidy-up looks only for finished covers and notes.
+
+**References:**
+- TODO.md: What a killed or misconfigured container leaves in `/config`
+- Issue: GH-84
+
 ## [2026-12-27 18:00] Commit Summary
 
 **Change Type:** Fix
