@@ -1,5 +1,19 @@
 # Summary
 
+## [2026-12-28 12:05] Commit Summary
+
+**Change Type:** Docs
+**Scope:** TODO.md
+
+**Summary:**
+Records the two comments on pull request 187 that are deferred to pull request 2, with what each needs: the approvals kept while deferred, which only the folder-change switch can make reachable, and the displaced comic that still looks readable, whose answer needs the library's card to exist.
+
+**Rationale:**
+Both deferrals are promises made in the pull request's threads, left open on purpose. Writing them down where the next plan reads keeps them from being lost between pull requests; neither can hurt users before pull request 2, as nothing sets the mark in production until then.
+
+**References:**
+- Issue: 93
+
 ## [2026-12-28 12:03] Commit Summary
 
 **Change Type:** Test
