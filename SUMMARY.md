@@ -1,5 +1,169 @@
 # Summary
 
+## [2026-12-28 12:05] Commit Summary
+
+**Change Type:** Docs
+**Scope:** TODO.md
+
+**Summary:**
+Records the two comments on pull request 187 that are deferred to pull request 2, with what each needs: the approvals kept while deferred, which only the folder-change switch can make reachable, and the displaced comic that still looks readable, whose answer needs the library's card to exist.
+
+**Rationale:**
+Both deferrals are promises made in the pull request's threads, left open on purpose. Writing them down where the next plan reads keeps them from being lost between pull requests; neither can hurt users before pull request 2, as nothing sets the mark in production until then.
+
+**References:**
+- Issue: 93
+
+## [2026-12-28 12:03] Commit Summary
+
+**Change Type:** Test
+**Scope:** scanning fuzz
+
+**Summary:**
+The fuzz gains the change Rick's review asked for — `replace`, which writes pages no file on disk holds and no record was made from over a file, with a move of the folder when the mark is not up — and settle now asserts the two things the rules add: the comic a replaced file used to hold keeps its pages, and nothing unconfirmed is missing while the mark is set. Two harness fixes came with it, found by the 5000-trial run: settle rescans while anything is put off (three times at most), and `replace` spends its spare seed so `new` and `insert` never write pages a record was not made from.
+
+**Rationale:**
+Trial 45: a junk file grew fresh again when the folder moved, its read put off the record whose pages it might be part of, and settle checked records before the next scan decided. Trial 306: `replace` handed out a seed `insert` used again, two files held the same pages, and the scanner correctly refused to guess which record they belonged to — it parked the old one and made new records, breaking the harness's expectation. The scanner was right in both; the harness was wrong. With the two rules switched off the fuzz now fails at once, which is the check the review asked for; with them on, 5000 trials pass.
+
+**References:**
+- TODO.md: Change a library's folder
+- Issue: 93
+
+## [2026-12-28 11:44] Commit Summary
+
+**Change Type:** Docs
+**Scope:** ARCHITECTURE.md
+
+**Summary:**
+"Following moved files" now says the just-moved exception: while the library is marked as just moved, a path's record never takes other pages, the pages that arrived get a record of their own, and the record that was there keeps its pages and progress until its file is confirmed gone or found again under its new name.
+
+**Rationale:**
+Rick's review asked for it: the document said a file whose pages changed but whose path did not is still the same comic, with no mention of the mark, which is the one case where that does not hold. Wording follows the scanner's rule as written in CLAUDE.md and the design spec.
+
+**References:**
+- TODO.md: Change a library's folder
+- Issue: 93
+
+## [2026-12-28 10:36] Commit Summary
+
+**Change Type:** Fix
+**Scope:** scanning
+
+**Summary:**
+Two fixes to the last step, from Rick's review. A scan that could not list every known comic no longer settles the library: a record whose file the listing could not show might take another comic's pages once it can be shown, so the just-moved mark stays until the listing covers everything. And `_prepare` now knows that after a move a held file whose record is protected becomes a comic of its own, so its search text is folded before the write lock is taken instead of folded again under it.
+
+**Rationale:**
+The listing gap is reachable with later storages that skip more names; the wrong guess cost a fold of every displaced comic under the lock, about 0.15 s per 10,000. Each has a test: the mocked walk that skips a known comic keeps the mark, and the fold spy sees nothing under the lock when displaced comics' new files lack the old records' titles.
+
+**References:**
+- TODO.md: Change a library's folder
+- Issue: 93
+
+## [2026-12-28 10:27] Commit Summary
+
+**Change Type:** Fix
+**Scope:** scanning
+
+**Summary:**
+After a folder move, a record that was never read but has something of the user's — progress, a read mark, a chosen value — is displaced like a fingerprinted one: a different comic at its path gets a record of its own, and the old record keeps its marks and is asked about. The scan works out which never-read records have something of the user's only while the library is marked; a never-read record with nothing of the user's still takes the content, as the plan chose. `CLAUDE.md` and `AGENTS.md` name the exception.
+
+**Rationale:**
+Rick's review reproduced a damaged comic marked as read silently taking another comic's pages and its progress after a move, with the library settling and no question asked. The plan's "a comic that was never read still takes the content" was written for records with nothing to lose; `_spare` already worked out which they are, so the rule now protects the rest.
+
+**References:**
+- TODO.md: Change a library's folder
+- Issue: 93
+
+## [2026-12-28 10:17] Commit Summary
+
+**Change Type:** Fix
+**Scope:** scanning, database
+
+**Summary:**
+New comics are written together with one flush (`ScanRepository.add_many`) instead of one flush per comic, and comics whose records were removed while the scan was reading join that same batch. A scan that displaces many comics after a folder move no longer holds the write lock for a flush per comic: the 10,000-comic case that took 4.3 to 6.2 s now takes under a second, well inside the 5 s busy timeout CLAUDE.md speaks of. The lock test gains a "the mark" case: 60 displaced comics must fit a bound of one insert each, which the old code missed at 192 statements.
+
+**Rationale:**
+Rick's review measured the last step of a displacement-heavy scan crossing the busy timeout, so other writes failed with `database_busy`. `replace_content` was already batched; the per-comic `add` flush and the bookkeeping it dragged along were not. One flush keeps the moves and the new comics in the last step's single transaction, as the crash tests require.
+
+**References:**
+- TODO.md: Change a library's folder
+- Issue: 93
+
+## [2026-12-28 09:05] Commit Summary
+
+**Change Type:** Test
+**Scope:** scanning, random scans
+
+**Summary:**
+A test pins the scanner's conservative answer when a deleted copy still waiting for confirmation stands between its pages and its renamed twin: the file gets a new record, both old comics are asked about, and no progress moves between ids. The random scans' list of what they leave out points at the test.
+
+**Rationale:**
+Rick's review of pull request 1 noted that the ruling — confirm what waits before each round's changes — leaves this state with nothing watching it, and that a future change letting the scanner guess between two comics of the same pages would pass every test. The guess is the worst possible failure, so the state gets pinned here.
+
+**References:**
+- TODO.md: Change a library's folder
+- Issue: 93
+
+## [2026-12-28 09:00] Commit Summary
+
+**Change Type:** Fix
+**Scope:** scanning
+
+**Summary:**
+A just-moved mark is no longer cleared while a file the scan could not read differs from the record at its path: that file has never been read, and once the mark is gone a record taking its pages would give the comic's progress to another file. The spec, the plan, `CLAUDE.md` and `AGENTS.md` say the rule now, and `test_a_file_that_fails_twice_still_holds_the_protection` covers two failures and then a read of other pages.
+
+**Rationale:**
+Reviewers found the mark lapsing on a second identical failure — the spec's literal wording ("could not read for the first time") allows it, but the plan's review focus says a path must not lose the protection before it has been read. Rick chose to block settling on the mismatch rather than on any unreadable file, accepting one exotic gap: a file damaged mid-window has its record updated by `mark_damaged`, so its values match and it can still clear the mark; telling that apart from a file damaged before the move needs state the mark does not keep.
+
+**References:**
+- TODO.md: Change a library's folder
+- Issue: 93
+
+## [2026-12-28 07:40] Commit Summary
+
+**Change Type:** Refactor
+**Scope:** scanning
+
+**Summary:**
+The scanner obeys the `just_moved` mark: while it is set, a record at a path never takes the pages of another file (the old record keeps its progress, is treated as gone and asked about), every comic that is gone and not confirmed is asked about however few there are, and a finished scan clears the mark once nothing waits and nothing is newly unreadable. `ScannedLibrary` carries the mark, and `record_scan` takes `settled`. The random scans move the library's folder now and then, and confirm what waits before each round's changes.
+
+**Rationale:**
+The second of the scanner's two rules from the change-a-library's-folder plan (issue 93): pointing a library at its folder's new place must keep every comic's progress. The 5000-trial random scans found that a deleted copy still waiting for confirmation could block the move of its same-pages twin, leaving the twin's progress on a record headed for missing. Rick decided the scanner stays as planned and is conservative there; the harness now confirms what waits before each round, as a person would answer before renaming, and the edge case is written into the fuzz's list of what it leaves out.
+
+**References:**
+- TODO.md: Change a library's folder
+- Issue: 93
+
+## [2026-12-28 00:12] Commit Summary
+
+**Change Type:** Refactor
+**Scope:** scanning, database
+
+**Summary:**
+Libraries carry a `just_moved` mark (migration 0014, server default 0), and `may_be_marked` takes `only_confirmed`: for a library that has just moved, only the comics the user has confirmed as gone are marked missing, however few there are. Test helpers follow the new migration: the upgrade snapshots drop the new column from what they compare, and the fake migration chains from 0014.
+
+**Rationale:**
+The first of the scanner's two rules from the change-a-library's-folder plan (issue 93): a wrong folder must not mark a small library's comics missing without asking. Nothing reads the mark yet, so no behaviour changes until the scan uses it.
+
+**References:**
+- TODO.md: Change a library's folder
+- Issue: 93
+
+## [2026-12-28 00:05] Commit Summary
+
+**Change Type:** Docs
+**Scope:** planning, issue 93
+
+**Summary:**
+The approved design and implementation plan for changing a library's folder without losing reading progress, with the TODO entry for the feature. They are committed with pull request 1, as the plan says.
+
+**Rationale:**
+Rick approved both on 2026-12-27. The plan predates issues 76, 81 and 84, so it was checked against the code: the interfaces still match, the newest migration is 0013, and the two new migrations take 0014 and 0015.
+
+**References:**
+- TODO.md: Change a library's folder
+- Issue: 93
+
 ## [2026-12-28 05:11] Commit Summary
 
 **Change Type:** Docs

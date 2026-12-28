@@ -1,5 +1,19 @@
 # TODO
 
+## [2026-12-27] Feature: Change a library's folder
+
+**Objective:**
+A library whose folder was renamed or moved keeps its reading progress (issue 93).
+
+**Approach:**
+As in `docs/superpowers/specs/2026-12-27-change-library-folder-design.md` and the plan of the same date, in three pull requests: the scanner's rules, the quick check and the switch, looking inside the files.
+
+**Tests:**
+Each way of moving a folder, a wrong folder with the same file names, small libraries, a scan of the old folder still running, random scans with moves, and a browser test with the keyboard only.
+
+**Risks & Tradeoffs:**
+A mistake in the scanner gives one comic's progress to another. The quick check has not been timed on a NAS.
+
 ## [2026-12-27] Feature: Search timed in a real browser
 
 **Objective:**
@@ -468,3 +482,31 @@ Everything after the heading must be the same in both files.
 
 **Risks & Tradeoffs:**
 Every change to one file must be made in the other, and the test fails until it is.
+
+## [2026-12-28] Deferred from PR 1 review: two items that land with PR 2
+
+**Objective:**
+Two comments on pull request 187 are safe to defer because PR 1 changes no user-visible
+behaviour (nothing sets the mark in production until PR 2):
+
+1. Approvals kept while deferred (#5075421419): while the mark is set, keep the approved
+   ids a scan neither marked nor found, and clear them when the library settles. Only
+   reachable once PR 2's folder-change switch records confirmed comics before the first
+   scan; land it with the switch and a test.
+2. A displaced comic still looks readable (#5075477467): its parked path (`/1/c001.cbz`)
+   offers "Start reading" and opening it answers 409 `outside_library` with advice that
+   does not help. The answer — the comic's file is gone and is waiting on the library's
+   card, or at least `file_unavailable` — lands with PR 2's card and window.
+
+**Approach:**
+Both are noted in the SDD ledger and answered in the pull request's threads, left open.
+PR 2's plan picks them up as tasks beside the folder-change switch.
+
+**Tests:**
+Item 1: a confirmed comic put off by one unreadable file is not asked again.
+Item 2: opening a displaced comic answers that its file is gone and waiting, not
+`outside_library`.
+
+**Risks & Tradeoffs:**
+Neither can hurt users before PR 2 lands, because the mark is only set by tests until
+then. Leaving the threads open keeps the promise visible.
