@@ -100,16 +100,16 @@ A column for the version of the rules would do this for every later change too, 
 
 **Files:** `migrations/versions/0013_volume_after_dash.py` (new), `tests/integration/test_db.py`, `tests/integration/test_scanning.py`, `src/tankobox/infrastructure/tables.py` and `src/tankobox/application/scanning.py` (comments only), `CLAUDE.md`, `AGENTS.md`, `SUMMARY.md`
 
-- [ ] Tests first.
+- [x] Tests first.
   - `test_db.py`, `test_only_names_the_new_rule_may_change_are_marked_to_be_read_again`: at 0012, three comics with `filename_type` "manga" (`Kaiju No. 8 - 12巻/c001.cbz`; `/2/Kaiju No. 8 - 12巻/c002.cbz`, the placeholder path of a comic whose own went to another; `Saga 001.cbz`), each with a `Series` field, the first with progress. After `migrate_to(engine, "0013")` the types are `[None, None, "manga"]`, and `snapshot` is otherwise the same. It goes to 0013 and not to the newest, so that later migrations don't break it.
   - `test_db.py`: the two places that name `"0012"` as the newest (`add_migration` and `test_a_failed_upgrade_changes_nothing`) say `"0013"`.
   - `test_scanning.py`, under "Library type", `test_a_name_marked_to_be_read_again_is_corrected_and_keeps_progress`: a manga library, `Kaiju No. 8 - 12巻/c001.cbz` with `Publisher` in its `ComicInfo.xml`, scanned, on page 2 and once finished. Then put back what the old rule stored (series "Kaiju No.", no volume, old sort keys and search row) with `filename_type` empty, and scan. Expected: series "Kaiju No. 8" and volume 12 from the file name, publisher kept, sort keys and search row as after the first scan, same id, progress and history, and no file opened (`spy_open`). It needs `search_document` and `SqliteSearchIndex` to put the old search row back.
-- [ ] Run both files. The two tests that need 0013 to exist fail, and so do those that use `add_migration`. The scanning test passes already with Task 1 in place: it holds the behaviour the migration relies on. See it fail once with `Comic.filename_type.is_(None)` taken out of `typed_otherwise` (`infrastructure/scan_repository.py`), then put that back.
-- [ ] Write the migration: one `op.execute("UPDATE comic SET filename_type = NULL WHERE relative_path LIKE '%巻%'")`. Its docstring says that the next scan reads these names again, and why only those with 巻.
-- [ ] Comments: `Comic.filename_type` and `_rederive` say that an empty type also means "read the name again".
-- [ ] `CLAUDE.md` and `AGENTS.md`, at the end of the paragraph on search rows and sort keys: "An unchanged file's name is not read again, so a change to what `domain/filename.py` gives needs a migration that empties `comic.filename_type` for the names it may change; the next scan reads those again without opening the files."
-- [ ] Run `uv run pytest`, then `uv run ruff check && uv run ruff format --check` and `uv run mypy --strict src tests/memory_uow.py`. All pass.
-- [ ] `SUMMARY.md` entry 2. Commit: `fix(scanning): read names with a volume again after the upgrade`.
+- [x] Run both files. The two tests that need 0013 to exist fail, and so do those that use `add_migration`. The scanning test passes already with Task 1 in place: it holds the behaviour the migration relies on. See it fail once with `Comic.filename_type.is_(None)` taken out of `typed_otherwise` (`infrastructure/scan_repository.py`), then put that back.
+- [x] Write the migration: one `op.execute("UPDATE comic SET filename_type = NULL WHERE relative_path LIKE '%巻%'")`. Its docstring says that the next scan reads these names again, and why only those with 巻.
+- [x] Comments: `Comic.filename_type` and `_rederive` say that an empty type also means "read the name again".
+- [x] `CLAUDE.md` and `AGENTS.md`, at the end of the paragraph on search rows and sort keys: "An unchanged file's name is not read again, so a change to what `domain/filename.py` gives needs a migration that empties `comic.filename_type` for the names it may change; the next scan reads those again without opening the files."
+- [x] Run `uv run pytest`, then `uv run ruff check && uv run ruff format --check` and `uv run mypy --strict src tests/memory_uow.py`. All pass.
+- [x] `SUMMARY.md` entry 2. Commit: `fix(scanning): read names with a volume again after the upgrade`.
 
 ## Task 3: review and pull request
 

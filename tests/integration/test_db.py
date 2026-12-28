@@ -474,7 +474,7 @@ def add_migration(monkeypatch: pytest.MonkeyPatch, tmp_path: Path, body: str) ->
         "import sqlalchemy as sa\n"
         "from alembic import op\n"
         'revision = "9999"\n'
-        'down_revision = "0012"\n'
+        'down_revision = "0013"\n'
         "branch_labels = depends_on = None\n"
         f"def upgrade():\n{body}"
     )
@@ -540,7 +540,7 @@ def test_a_failed_upgrade_changes_nothing(
 
     assert "half_done" not in inspect(engine).get_table_names()
     with engine.connect() as c:
-        assert c.exec_driver_sql("SELECT version_num FROM alembic_version").scalar() == "0012"
+        assert c.exec_driver_sql("SELECT version_num FROM alembic_version").scalar() == "0013"
         assert c.exec_driver_sql("SELECT count(*) FROM job_item").scalar() == 0
 
 
@@ -671,3 +671,43 @@ def test_title_keys_of_a_large_library_are_worked_out_quickly(engine: Engine) ->
 
     print(f"20,000 title keys: {time.monotonic() - started:.2f} s")
     assert time.monotonic() - started < 20
+
+
+def test_only_names_the_new_rule_may_change_are_marked_to_be_read_again(engine: Engine) -> None:
+    library_of_revision(engine, "0012")
+    paths = [
+        "Kaiju No. 8 - 12巻/c001.cbz",
+        # The placeholder path of a comic whose own went to another.
+        "/2/Kaiju No. 8 - 12巻/c002.cbz",
+        "Saga 001.cbz",
+    ]
+    with engine.begin() as connection:
+        for comic_id, path in enumerate(paths, 1):
+            connection.exec_driver_sql(
+                "INSERT INTO comic (id, library_id, relative_path, disk_path, format, size,"
+                " mtime_ns, file_status, added_at, filename_type)"
+                " VALUES (?, 1, ?, 'x', 'cbz', 1, 1, 'present', '2026-01-01 00:00:00', 'manga')",
+                (comic_id, path),
+            )
+            connection.exec_driver_sql(
+                "INSERT INTO comic_field VALUES (?, 'Series', 'Kaiju No.', 1, 0)", (comic_id,)
+            )
+        connection.exec_driver_sql(
+            "INSERT INTO reading_progress (comic_id, last_page, finished, last_read_at, again)"
+            " VALUES (1, 2, 0, '2026-02-03 04:05:06.000007', 0)"
+        )
+
+    def types_and_the_rest() -> tuple[list[str | None], dict[str, object]]:
+        rows = snapshot(engine)
+        comics: list[Any] = rows["comic"]  # type: ignore[assignment]
+        kept = [dict(row._mapping) for row in comics]
+        return [comic.pop("filename_type") for comic in kept], {**rows, "comic": kept}
+
+    _, before = types_and_the_rest()
+
+    # Not to the newest, so that later migrations don't break this.
+    migrate_to(engine, "0013")
+
+    types, after = types_and_the_rest()
+    assert types == [None, None, "manga"]
+    assert after == before

@@ -1,5 +1,23 @@
 # Summary
 
+## [2026-12-27 20:20] Commit Summary
+
+**Change Type:** Fix
+**Scope:** scanning, database
+
+**Summary:**
+Migration 0013 empties `filename_type` for comics with 巻 in their path, so the next scan reads those names again without opening the files.
+
+**Rationale:**
+The scan already ranks sources, keeps edits and writes the search rows and sort keys. Working it all out in the migration would need a frozen copy of each of those rules.
+
+**Bug Fix Context (if applicable):**
+The name of an unchanged file is not read again, so the new rule alone would not reach comics already scanned.
+
+**References:**
+- TODO.md: A volume after a spaced dash
+- Issue: GH-81
+
 ## [2026-12-27 20:15] Commit Summary
 
 **Change Type:** Fix
