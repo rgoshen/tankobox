@@ -1,5 +1,20 @@
 # Summary
 
+## [2026-12-28 11:44] Commit Summary
+
+**Change Type:** Docs
+**Scope:** ARCHITECTURE.md
+
+**Summary:**
+"Following moved files" now says the just-moved exception: while the library is marked as just moved, a path's record never takes other pages, the pages that arrived get a record of their own, and the record that was there keeps its pages and progress until its file is confirmed gone or found again under its new name.
+
+**Rationale:**
+Rick's review asked for it: the document said a file whose pages changed but whose path did not is still the same comic, with no mention of the mark, which is the one case where that does not hold. Wording follows the scanner's rule as written in CLAUDE.md and the design spec.
+
+**References:**
+- TODO.md: Change a library's folder
+- Issue: 93
+
 ## [2026-12-28 10:36] Commit Summary
 
 **Change Type:** Fix
