@@ -18,6 +18,24 @@ Found in review. `chown` to the user that already owns a folder changes nothing,
 - TODO.md: What a killed or misconfigured container leaves in `/config`
 - Issue: GH-84
 
+## [2026-12-27 20:37] Commit Summary
+
+**Change Type:** Test
+**Scope:** covers view, browser tests
+
+**Summary:**
+`covers.spec.ts` now checks that a long name in a title has two lines, and that beside a problem it has one. The second check spaces the text as WCAG 1.4.12 allows, so that the problem takes two lines in any font. `SPACED` and `addRule` moved to `web/e2e/measure.ts`, for both views' tests.
+
+**Rationale:**
+Review found that the test passed without the title styles, and that in the Mac's font the problem fitted on one line, so the one-line rule beside it was never tried. Lines are counted in the height of the numbers' line, so no font's height is assumed. Each check was seen to fail with its rule taken out, in all three engines. Spaced text was chosen over larger text, which would cut the problem itself at 200%.
+
+**Bug Fix Context (if applicable):**
+The assertions did not create or measure the conditions that their comments named.
+
+**References:**
+- TODO.md: The volume and number under a cover
+- Issue 76
+
 ## [2026-12-27 20:32] Commit Summary
 
 **Change Type:** Docs
@@ -101,6 +119,54 @@ A cover is written to a `.tmp` file and renamed. A process killed in between lef
 **References:**
 - TODO.md: What a killed or misconfigured container leaves in `/config`
 - Issue: GH-84
+
+## [2026-12-27 20:19] Commit Summary
+
+**Change Type:** Docs
+**Scope:** contributor instructions
+
+**Summary:**
+`CLAUDE.md` and `AGENTS.md` say to draw a comic's name through `Name`, and that a caption under a cover has room for four lines.
+
+**Rationale:**
+The rows are placed by number and never measured, so a line too many would run into the next cover.
+
+**References:**
+- TODO.md: The volume and number under a cover
+- Issue 76
+
+## [2026-12-27 20:19] Commit Summary
+
+**Change Type:** Test
+**Scope:** covers view, browser tests
+
+**Summary:**
+`tests/e2e/covers.spec.ts` checks long names and numbers under covers: what is cut, what is read and shown on hover, and that no caption runs into the next row, with a progress status and a missing file. `cut` and `under` moved from `list.spec.ts` to `web/e2e/measure.ts`. Linted and type-checked; not yet run against the container.
+
+**Rationale:**
+Only a browser that lays the page out can show what is cut. No pixel width of one font and no number of columns is asserted.
+
+**References:**
+- TODO.md: The volume and number under a cover
+- Issue 76
+
+## [2026-12-27 20:17] Commit Summary
+
+**Change Type:** Fix
+**Scope:** covers view
+
+**Summary:**
+Under a cover, a long series name is cut and the volume and number stay. In a title they take a line of their own when they don't fit beside the name. Hovering over the line under a title shows all of it.
+
+**Rationale:**
+The list's `Name` is shared, so both views follow one rule. The list's single line was not used for titles, as it would show less of the name than before. A taller cell was not needed: a comic named by its series has no second line. Cells keep their height (Rick's choice).
+
+**Bug Fix Context (if applicable):**
+The name was one text cut at its end, which is where the volume and number are.
+
+**References:**
+- TODO.md: The volume and number under a cover
+- Issue 76
 
 ## [2026-12-27 18:00] Commit Summary
 
