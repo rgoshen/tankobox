@@ -1,5 +1,20 @@
 # Summary
 
+## [2026-12-28 12:03] Commit Summary
+
+**Change Type:** Test
+**Scope:** scanning fuzz
+
+**Summary:**
+The fuzz gains the change Rick's review asked for — `replace`, which writes pages no file on disk holds and no record was made from over a file, with a move of the folder when the mark is not up — and settle now asserts the two things the rules add: the comic a replaced file used to hold keeps its pages, and nothing unconfirmed is missing while the mark is set. Two harness fixes came with it, found by the 5000-trial run: settle rescans while anything is put off (three times at most), and `replace` spends its spare seed so `new` and `insert` never write pages a record was not made from.
+
+**Rationale:**
+Trial 45: a junk file grew fresh again when the folder moved, its read put off the record whose pages it might be part of, and settle checked records before the next scan decided. Trial 306: `replace` handed out a seed `insert` used again, two files held the same pages, and the scanner correctly refused to guess which record they belonged to — it parked the old one and made new records, breaking the harness's expectation. The scanner was right in both; the harness was wrong. With the two rules switched off the fuzz now fails at once, which is the check the review asked for; with them on, 5000 trials pass.
+
+**References:**
+- TODO.md: Change a library's folder
+- Issue: 93
+
 ## [2026-12-28 11:44] Commit Summary
 
 **Change Type:** Docs
