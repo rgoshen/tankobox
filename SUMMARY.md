@@ -1,5 +1,20 @@
 # Summary
 
+## [2026-12-28 15:24] Commit Summary
+
+**Change Type:** Refactor
+**Scope:** libraries
+
+**Summary:**
+The folder rules LibraryService kept private are now a FolderRules class, shared by adding and — next — changing a library's folder: resolve, subfolders, holds_anything, usable (the old _checked_folder, then _subfolders) and refuse_overlap. LibraryService delegates to it. No change of behaviour: the rules and API tests pass unedited.
+
+**Rationale:**
+The check-and-switch use case needs the same folder refusals as adding a library, and duplicating the try/except wrappers would invite the two to drift apart. FolderRules lives in libraries.py because it raises those error classes, and a separate module would be a circular import — the plan allows it to live beside them.
+
+**References:**
+- TODO.md: Change a library's folder
+- Issue: 93
+
 ## [2026-12-28 13:38] Commit Summary
 
 **Change Type:** Refactor
