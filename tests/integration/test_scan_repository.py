@@ -238,6 +238,25 @@ def test_only_a_settled_scan_clears_the_just_moved_mark(
             assert session.get_one(Library, 1).just_moved is not settled
 
 
+def test_add_many_writes_each_new_comic_and_gives_its_id_back(
+    uow: SqliteUnitOfWork, engine: Engine
+) -> None:
+    contents = [
+        replace(FILE, relative_path=name, disk_path=name, fingerprint=fp)
+        for name, fp in [("a.cbz", "v1:a"), ("b.cbz", "v1:b"), ("c.cbz", "v1:c")]
+    ]
+    with uow.write() as repos:
+        ids = repos.scans.add_many(1, contents)
+    assert len(set(ids)) == 3
+    with session_factory(engine)() as session:
+        rows = session.scalars(select(Comic).order_by(Comic.id)).all()
+    assert [(row.relative_path, row.fingerprint) for row in rows] == [
+        ("a.cbz", "v1:a"),
+        ("b.cbz", "v1:b"),
+        ("c.cbz", "v1:c"),
+    ]
+
+
 def test_the_fingerprints_of_every_librarys_comics_are_listed(uow: SqliteUnitOfWork) -> None:
     with uow.write() as repos:
         gone, _shared = [

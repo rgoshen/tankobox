@@ -2065,7 +2065,7 @@ def statements_holding_the_lock(env: Env, scan: Callable[[], object]) -> list[st
     return max(transactions, key=len)
 
 
-@pytest.mark.parametrize("renamed", ["the folder", "every file"])
+@pytest.mark.parametrize("renamed", ["the folder", "every file", "the mark"])
 def test_the_lock_is_not_held_longer_for_each_comic_moved(env: Env, renamed: str) -> None:
     def statements(count: int) -> list[str]:
         folder = env.root / f"{count}"
@@ -2074,21 +2074,42 @@ def test_the_lock_is_not_held_longer_for_each_comic_moved(env: Env, renamed: str
         env.scan()
         if renamed == "the folder":
             folder.rename(env.root / f"moved {count}")
-        else:
+        elif renamed == "every file":
             for number in range(count):
                 (folder / f"Saga {number:03}.cbz").rename(folder / f"Paper Girls {number:03}.cbz")
+        else:
+            for number in range(count):
+                book(
+                    folder / f"Saga {number:03}.cbz",
+                    2 * count + number,
+                    pages=1,
+                    comicinfo=info(Title=f"New {count:02}-{number:03}"),
+                )
+            # The library is marked as just moved, so every changed file displaces its
+            # record and gets a comic of its own in the last step.
+            just_moved(env, env.root)
         return statements_holding_the_lock(env, env.scan)
 
     few, many = statements(3), statements(60)
 
-    assert len(many) <= len(few) + 2
+    if renamed == "the mark":
+        # Each displaced comic gets one insert of its own, which is the work; what must
+        # not grow per comic is the bookkeeping the writes used to drag along.
+        assert len(many) <= len(few) + 2 * 60
+    else:
+        assert len(many) <= len(few) + 2
     indexed = [s for s in many if "comic_search" in s and not s.startswith("SELECT")]
     # A folder's name is not searched, so its comics' index rows stay as they are.
     assert len(indexed) == (0 if renamed == "the folder" else 4)
     with env.sessions() as session:
         query = "SELECT count(*) FROM comic_search WHERE comic_search MATCH :q"
-        word = "saga" if renamed == "the folder" else "paper"
-        assert session.scalar(text(query), {"q": word}) == 63
+        if renamed == "the mark":
+            # The displaced records' own index rows stay as they were, so the new
+            # titles are what counts the new comics.
+            assert session.scalar(text(query), {"q": "new"}) == 63
+        else:
+            word = "saga" if renamed == "the folder" else "paper"
+            assert session.scalar(text(query), {"q": word}) == 63
 
 
 def test_what_moved_comics_are_searched_by_is_folded_before_the_lock(

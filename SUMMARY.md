@@ -1,5 +1,20 @@
 # Summary
 
+## [2026-12-28 10:17] Commit Summary
+
+**Change Type:** Fix
+**Scope:** scanning, database
+
+**Summary:**
+New comics are written together with one flush (`ScanRepository.add_many`) instead of one flush per comic, and comics whose records were removed while the scan was reading join that same batch. A scan that displaces many comics after a folder move no longer holds the write lock for a flush per comic: the 10,000-comic case that took 4.3 to 6.2 s now takes under a second, well inside the 5 s busy timeout CLAUDE.md speaks of. The lock test gains a "the mark" case: 60 displaced comics must fit a bound of one insert each, which the old code missed at 192 statements.
+
+**Rationale:**
+Rick's review measured the last step of a displacement-heavy scan crossing the busy timeout, so other writes failed with `database_busy`. `replace_content` was already batched; the per-comic `add` flush and the bookkeeping it dragged along were not. One flush keeps the moves and the new comics in the last step's single transaction, as the crash tests require.
+
+**References:**
+- TODO.md: Change a library's folder
+- Issue: 93
+
 ## [2026-12-28 09:05] Commit Summary
 
 **Change Type:** Test

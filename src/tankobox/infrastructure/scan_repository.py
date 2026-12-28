@@ -157,6 +157,21 @@ class SqliteScans:
         self._fields[comic.id] = {}
         return comic.id
 
+    def add_many(self, library_id: int, contents: Sequence[FileContent]) -> list[int]:
+        comics = []
+        for content in contents:
+            comic = Comic(library_id=library_id)
+            _set_content(comic, content)
+            self._session.add(comic)
+            comics.append(comic)
+        self._session.flush()
+        ids = []
+        for comic in comics:
+            self._comics[comic.id] = comic
+            self._fields[comic.id] = {}
+            ids.append(comic.id)
+        return ids
+
     def replace_content(self, comic_id: int, content: FileContent) -> None:
         _set_content(self._comics[comic_id], content)
 

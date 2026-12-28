@@ -150,6 +150,19 @@ def _store(
 ) -> None:
     """Writes what was read to the comic with the id, or to a new comic where there is none."""
     comics = repos.scans.comics([comic_id for comic_id, _ in items if comic_id is not None])
+    # New comics — those with no id yet, and those whose record was removed while the scan
+    # was reading — are written together, with one flush: a scan that displaces many of
+    # them would otherwise hold the write lock for a flush per comic.
+    new_ids = iter(
+        repos.scans.add_many(
+            library_id,
+            [
+                _content(read)
+                for comic_id, read in items
+                if comic_id is None or comic_id not in comics
+            ],
+        )
+    )
     changed: dict[int, Document] = {}
     for comic_id, read in items:
         # Taken out, so that what has been written is not all held until the end.
@@ -157,7 +170,7 @@ def _store(
         content = _content(read)
         renamed = False
         if comic is None:
-            new_id = repos.scans.add(library_id, content)
+            new_id = next(new_ids)
             comic = StoredComic(new_id, content.relative_path, content.fingerprint, None, {})
         elif read.damaged is not None and comic.fingerprint is not None:
             # It was a good comic once: everything about it is kept.

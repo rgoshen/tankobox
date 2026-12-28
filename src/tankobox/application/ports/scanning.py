@@ -116,6 +116,11 @@ class ScanRepository(Protocol):
     def add(self, library_id: int, content: FileContent) -> int:
         """Writes a new comic with no fields and returns its id, which no comic has had."""
 
+    def add_many(self, library_id: int, contents: Sequence[FileContent]) -> list[int]:
+        """Writes these new comics with no fields and gives their ids back in order,
+        with one flush. None of them has had an id before.
+        """
+
     def replace_content(self, comic_id: int, content: FileContent) -> None:
         """For a comic that ``comics`` gave in this transaction."""
 
