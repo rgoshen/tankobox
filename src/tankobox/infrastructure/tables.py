@@ -154,7 +154,8 @@ class Comic(Base):
     volume_sort: Mapped[float | None]
     number_sort: Mapped[float | None]
     title_sort: Mapped[str] = mapped_column(default="", server_default="")
-    # The library type the values from the file's name were worked out for.
+    # The library type the values from the file's name were worked out for. Empty also asks a
+    # scan to read the name again, as a migration does after the rules for names change.
     filename_type: Mapped[LibraryType | None]
 
 

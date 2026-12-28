@@ -87,6 +87,24 @@ Rick's choice on 2026-12-27: keeping within the limit means removing folders, wh
 ## [2026-12-27 20:24] Commit Summary
 
 **Change Type:** Fix
+**Scope:** file names
+
+**Summary:**
+Review fix. "No." after a word for volume, as in "Robot Volume No. 8 - 12巻", numbers the volumes, so it stays a range with no volume.
+
+**Rationale:**
+The rule asks for a title before the "No.", and "Volume", "Vol", "第", "全" or "巻" is not one. These names were read as ranges before this fix, and are again.
+
+**Bug Fix Context (if applicable):**
+Any word before "No." was taken for part of a title, so these ranges were given their last volume.
+
+**References:**
+- TODO.md: A volume after a spaced dash
+- Issue: GH-81
+
+## [2026-12-27 20:24] Commit Summary
+
+**Change Type:** Fix
 **Scope:** config folder
 
 **Summary:**
@@ -119,6 +137,42 @@ A cover is written to a `.tmp` file and renamed. A process killed in between lef
 **References:**
 - TODO.md: What a killed or misconfigured container leaves in `/config`
 - Issue: GH-84
+
+## [2026-12-27 20:21] Commit Summary
+
+**Change Type:** Fix
+**Scope:** file names
+
+**Summary:**
+A word that ends in "no" after an accented letter is no longer taken for "No.", so "Robot Péno 8 - 12巻" stays a range with no volume.
+
+**Rationale:**
+The rule asks for the word "No". Naming the Latin letters keeps "怪獣No." working, where a Japanese letter comes straight before it.
+
+**Bug Fix Context (if applicable):**
+Only the letters A to Z were counted as part of a word, so a real range after such a word was given a volume.
+
+**References:**
+- TODO.md: A volume after a spaced dash
+- Issue: GH-81
+
+## [2026-12-27 20:20] Commit Summary
+
+**Change Type:** Fix
+**Scope:** scanning, database
+
+**Summary:**
+Migration 0013 empties `filename_type` for comics with 巻 in their path, so the next scan reads those names again without opening the files.
+
+**Rationale:**
+The scan already ranks sources, keeps edits and writes the search rows and sort keys. Working it all out in the migration would need a frozen copy of each of those rules.
+
+**Bug Fix Context (if applicable):**
+The name of an unchanged file is not read again, so the new rule alone would not reach comics already scanned.
+
+**References:**
+- TODO.md: A volume after a spaced dash
+- Issue: GH-81
 
 ## [2026-12-27 20:19] Commit Summary
 
@@ -167,6 +221,24 @@ The name was one text cut at its end, which is where the volume and number are.
 **References:**
 - TODO.md: The volume and number under a cover
 - Issue 76
+
+## [2026-12-27 20:15] Commit Summary
+
+**Change Type:** Fix
+**Scope:** file names
+
+**Summary:**
+A number that a title calls "No.", as in "Kaiju No. 8 - 12巻", stays in the series, and the volume after the dash is read. Ranges still give no volume.
+
+**Rationale:**
+"No." is the only sign in the name itself that tells the two apart. A 1, or a "No." with no title straight before it, may begin a range, so those stay as they were. Rick decided that "Robot 8 - 12巻", with no "No.", stays a range.
+
+**Bug Fix Context (if applicable):**
+Two rising numbers with a spaced dash between them were always taken for a range.
+
+**References:**
+- TODO.md: A volume after a spaced dash
+- Issue: GH-81
 
 ## [2026-12-27 18:00] Commit Summary
 

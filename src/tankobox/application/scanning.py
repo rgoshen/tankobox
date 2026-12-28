@@ -304,7 +304,10 @@ class _Scan:
         self._rederive(library_type)
 
     def _rederive(self, library_type: LibraryType) -> None:
-        """Reads names again for comics whose values were worked out for another library type."""
+        """Reads names again for comics whose values were worked out for another library type.
+
+        An empty type also means that the name is to be read again.
+        """
         # Those about to be read too: a damaged one keeps its values whatever the read gives.
         with self.uow.read() as repos:
             stale = repos.scans.typed_otherwise(self.library_id, library_type)
