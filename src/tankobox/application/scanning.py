@@ -215,6 +215,9 @@ class _Scan:
         self.known: dict[str, KnownRecord] = {}
         # Read results that wait for all the others: possible moves, and comics gone bad.
         self.held: dict[str, Read] = {}
+        # Paths whose read was put off by a file that could not be read: their comics are
+        # undecided this scan, so a confirmation of them stays approved for the next one.
+        self.deferred: set[str] = set()
         self.damaged: list[tuple[int, Read]] = []
         self.batch: list[tuple[int | None, Read]] = []
         # The size and modified time of each file whose content is not known this time, and of
@@ -463,7 +466,14 @@ class _Scan:
             settled = not asked and not fresh and not unlisted
             if settled and library.just_moved and self._unreconciled():
                 settled = False
-            repos.scans.record_scan(self.library_id, asked, self.unread, settled=settled)
+            # An approval is spent when the scan resolved the comic: marked it gone, or
+            # found it. One it could not decide stays for the next scan while the mark is
+            # up — a file put off, a comic the listing could not show, or one gone that
+            # was not marked. Settling spends them all.
+            undecided = {self.known[path].comic.id for path in self.deferred if path in self.known}
+            found = {k.comic.id for k in considered} - undecided - set(gone)
+            kept = sorted(approved - marked - found)
+            repos.scans.record_scan(self.library_id, asked, self.unread, settled=settled, kept=kept)
 
     def _prepare(self, considered: list[KnownRecord]) -> None:
         """Folds what the held comics will be searched by, before the write lock is taken.
@@ -538,6 +548,7 @@ class _Scan:
             for path in tied.pop(doubted.pop(), ()):
                 if path in self.held:
                     del self.held[path]
+                    self.deferred.add(path)
                     self.ctx.item_failed(path, _LATER)
                     doubted.extend(ties[path])
 

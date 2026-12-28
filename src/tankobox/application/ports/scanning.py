@@ -161,10 +161,13 @@ class ScanRepository(Protocol):
         unread: Mapping[str, list[int]],
         *,
         settled: bool,
+        kept: Sequence[int],
     ) -> None:
-        """Keeps what a finished scan leaves for the next: the comics it asks about, and the
-        files it could not read. Any approval is spent. ``settled`` clears the just-moved
-        mark, if there is one; what makes a scan settled is the scanner's rule, not this.
+        """Keeps what a finished scan leaves for the next: the comics it asks about, the
+        files it could not read, and the approvals of comics it could not decide, in
+        ``kept`` — kept while the library is marked as just moved. ``settled`` clears the
+        just-moved mark and spends every approval; what makes a scan settled is the
+        scanner's rule, not this.
         """
 
 

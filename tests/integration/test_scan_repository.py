@@ -218,7 +218,7 @@ def test_a_finished_scan_ends_the_approval_and_keeps_what_it_asks_and_could_not_
     uow: SqliteUnitOfWork, engine: Engine
 ) -> None:
     with uow.write() as repos:
-        repos.scans.record_scan(1, [7, 8], {"y.cbz": [3, 4]}, settled=False)
+        repos.scans.record_scan(1, [7, 8], {"y.cbz": [3, 4]}, settled=False, kept=[6])
 
     with session_factory(engine)() as session:
         library = session.get_one(Library, 1)
@@ -233,9 +233,23 @@ def test_only_a_settled_scan_clears_the_just_moved_mark(
         with write_transaction(session_factory(engine)) as session:
             session.get_one(Library, 1).just_moved = True
         with uow.write() as repos:
-            repos.scans.record_scan(1, [], {}, settled=settled)
+            repos.scans.record_scan(1, [], {}, settled=settled, kept=[])
         with session_factory(engine)() as session:
             assert session.get_one(Library, 1).just_moved is not settled
+
+
+def test_while_the_mark_is_up_an_unsettled_scan_keeps_the_approvals_it_could_not_use(
+    uow: SqliteUnitOfWork, engine: Engine
+) -> None:
+    for settled, expected in [(False, [6]), (True, [])]:
+        with write_transaction(session_factory(engine)) as session:
+            library = session.get_one(Library, 1)
+            library.just_moved = True
+            library.approved_ids = [6]
+        with uow.write() as repos:
+            repos.scans.record_scan(1, [], {}, settled=settled, kept=[6])
+        with session_factory(engine)() as session:
+            assert session.get_one(Library, 1).approved_ids == expected
 
 
 def test_add_many_writes_each_new_comic_and_gives_its_id_back(

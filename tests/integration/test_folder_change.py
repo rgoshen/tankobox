@@ -3,6 +3,7 @@ and history through a folder change, and nothing is written for a folder the lib
 left.
 """
 
+import errno
 import shutil
 from functools import partial
 from pathlib import Path
@@ -223,6 +224,50 @@ def test_a_scan_of_the_old_folder_writes_nothing_after_the_switch(
 
     assert "new.cbz" not in env.comics()
     assert env.library().root_path == "renamed"
+
+
+def test_a_confirmation_is_not_asked_about_again_when_a_scan_puts_it_off(
+    env: Env, change: FolderChange, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    book(env.root / "a.cbz", 1)
+    book(env.root / "b.cbz", 2)
+    env.scan()
+    env.read("a.cbz", 2)
+    comic_a = env.comics()["a.cbz"].id
+
+    # The new folder is half copied: a.cbz is not there, so the check shows it as
+    # not found and the switch records the confirmation.
+    target = env.settings.libraries_dir / "moved"
+    target.mkdir()
+    shutil.copy(env.root / "b.cbz", target / "b.cbz")
+    check = change.check(env.library_id, "moved")
+    assert (check.found, check.missing) == (1, 1)
+    change.use(env.library_id, check.id)
+
+    # The rest of the copy arrives, but a.cbz comes wrong — a different comic
+    # where the old one was — and a new file the first scan cannot read.
+    book(target / "a.cbz", 9)
+    book(target / "new.cbz", 8)
+    real_open = archives.open_comic
+
+    def fail_new(source: Any, limits: Any = None) -> Any:
+        if source.name.endswith("new.cbz"):
+            raise PermissionError(errno.EACCES, "Permission denied")
+        return real_open(source, limits)
+
+    monkeypatch.setattr(archives, "open_comic", fail_new)
+    env.scan()
+    monkeypatch.undo()
+
+    # The second scan decides the wrong copy is a comic of its own. The
+    # confirmation must still mark the old comic, not ask about it again.
+    env.scan()
+
+    comics = env.comics()
+    assert comics["a.cbz"].id != comic_a
+    assert comics[f"/{comic_a}/a.cbz"].file_status is FileStatus.MISSING
+    assert env.progress() == {comic_a: 2}
+    assert env.library().pending_missing == 0
 
 
 def test_a_changed_library_makes_the_check_outdated(env: Env, change: FolderChange) -> None:

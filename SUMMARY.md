@@ -1,5 +1,20 @@
 # Summary
 
+## [2026-12-28 16:24] Commit Summary
+
+**Change Type:** Fix
+**Scope:** scanning
+
+**Summary:**
+A confirmation the scan could not decide now stays approved for the next scan while the library is marked as just moved. Every finished scan used to spend all approvals, even when `_defer` put a confirmed comic's file off because another file could not be read — the next scan then found the comic gone and unconfirmed and asked about it again, exactly what the folder-change switch records confirmations to avoid. The scanner now keeps the approvals of comics it neither marked nor found — a file put off, one the listing could not show, or one gone without being marked — and spends them all when the library settles.
+
+**Rationale:**
+Rick's review (#5075421419) prescribed the rule: "while the mark is set, keep the approved ids that this scan neither marked nor found, and clear them when the library settles." The end-to-end test is his reproduction: a confirmed comic, one unreadable file in the first scan, and the second scan marks the comic instead of asking.
+
+**References:**
+- TODO.md: Change a library's folder
+- Issue: 93
+
 ## [2026-12-28 15:38] Commit Summary
 
 **Change Type:** Feature
