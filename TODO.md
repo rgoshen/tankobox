@@ -1,5 +1,19 @@
 # TODO
 
+## [2026-12-27] Feature: Search timed in a real browser
+
+**Objective:**
+Know that search meets the design's 500 ms with 20,000 comics where people see it, not only on the server (issue 87).
+
+**Approach:**
+As in `docs/superpowers/plans/2026-12-27-search-timing.md`. The `@scale` test also times a common word, a rare one and Japanese text, from the last key press, the box's pause of 250 ms included.
+
+**Tests:**
+`tests/e2e/scale.spec.ts`, seen to fail with a slower search, an earlier word's results, wrong results and no Japanese comics.
+
+**Risks & Tradeoffs:**
+Half of the 500 ms is the pause. Covers are not timed. The comics have little metadata, and composing Japanese is tested only in `SearchBox.test.tsx`.
+
 ## [2026-12-27] Fix: A volume after a spaced dash
 
 **Objective:**
