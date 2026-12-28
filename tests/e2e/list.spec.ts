@@ -3,6 +3,7 @@ import { rmSync, writeFileSync } from 'node:fs'
 import path from 'node:path'
 
 import { addLibrary, expect, type Page, setUp, test } from '../../web/e2e/fixtures.ts'
+import { cut, under } from '../../web/e2e/measure.ts'
 
 const top = async (page: Page, selector: string) =>
   (await page.locator(selector).boundingBox())!
@@ -209,14 +210,6 @@ test('the indicator shows which way, and nothing moves as it changes', async ({ 
   await expect.poll(() => indicators(page)).toEqual(sorted({ Title: 'down', 'Date added': 'up' }))
 })
 
-/** Every element asked for that has more in it than it shows. */
-const cut = (page: Page, selector: string) =>
-  page.locator(selector).evaluateAll((elements) =>
-    elements
-      .filter((e) => e.scrollWidth > e.clientWidth + 1 || e.scrollHeight > e.clientHeight + 1)
-      .map((e) => e.textContent),
-  )
-
 /** Comics with titles of their own and without, a long title and series, two part read, one
  * whose file is gone, which was part read, and one whose file can't be opened. */
 async function troubled(page: Page, server: Parameters<typeof setUp>[1]) {
@@ -351,20 +344,6 @@ test.describe('where dates are long', () => {
   })
   }
 })
-
-/** What is under the pointer in the middle of an element: the link it is part of, and the text
- * shown on hover, which is that of the nearest element that has one. */
-const under = (page: Page, selector: string) =>
-  page.locator(selector).first().evaluate((element) => {
-    // Only what is in the window can be pointed at.
-    element.scrollIntoView({ block: 'center' })
-    const box = element.getBoundingClientRect()
-    const hit = document.elementFromPoint(box.x + box.width / 2, box.y + box.height / 2)!
-    return {
-      link: hit.closest('a')?.getAttribute('href') ?? null,
-      hover: hit.closest('[title]')?.getAttribute('title') ?? null,
-    }
-  })
 
 const LONG = 'A very long invented name '.repeat(5).trim()
 

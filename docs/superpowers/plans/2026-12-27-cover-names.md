@@ -120,6 +120,8 @@ After the `.name` rules, which the list keeps:
 
 ## Task 3: browser test in all three engines
 
+**Status:** `covers.spec.ts` and `measure.ts` are written and pass lint and the type check. Nothing below has been run yet.
+
 **Files:** new `tests/e2e/covers.spec.ts`; new `web/e2e/measure.ts`; `tests/e2e/list.spec.ts`
 
 **Decisions**

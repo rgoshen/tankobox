@@ -1,5 +1,20 @@
 # Summary
 
+## [2026-12-27 20:19] Commit Summary
+
+**Change Type:** Test
+**Scope:** covers view, browser tests
+
+**Summary:**
+`tests/e2e/covers.spec.ts` checks long names and numbers under covers: what is cut, what is read and shown on hover, and that no caption runs into the next row, with a progress status and a missing file. `cut` and `under` moved from `list.spec.ts` to `web/e2e/measure.ts`. Linted and type-checked; not yet run against the container.
+
+**Rationale:**
+Only a browser that lays the page out can show what is cut. No pixel width of one font and no number of columns is asserted.
+
+**References:**
+- TODO.md: The volume and number under a cover
+- Issue 76
+
 ## [2026-12-27 20:17] Commit Summary
 
 **Change Type:** Fix
