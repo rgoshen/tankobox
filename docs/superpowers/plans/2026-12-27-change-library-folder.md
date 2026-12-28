@@ -82,7 +82,7 @@ def test_after_a_move_only_confirmed_comics_are_marked(count: int) -> None:
 
 **Decisions**
 - In `_apply_moves`, a held path with no mover whose own comic has a fingerprint: the comic is `displaced`, and what was read is stored with no id. A comic that was never read still takes the content.
-- `settled` is `not asked and not fresh`. `fresh` paths have been put off by `_defer`, and the next scan decides about them.
+- `settled` is `not asked and not fresh`. `fresh` paths have been put off by `_defer`, and the next scan decides about them. While the mark is there it is also false while a file the scan could not read differs from the record at its path (Rick, 2026-12-28, after review): such a file has never been read, so the protection lasts until it has.
 - A damaged or unreadable file at a known path is treated as today: the comic keeps everything.
 
 - [ ] **Tests** in `test_scanning.py`. A helper `just_moved(env, root)` renames nothing: it sets `root_path`, `just_moved=True`, `unread_files={}` and points `env.root` at the new folder.

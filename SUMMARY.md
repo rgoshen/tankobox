@@ -1,5 +1,20 @@
 # Summary
 
+## [2026-12-28 09:00] Commit Summary
+
+**Change Type:** Fix
+**Scope:** scanning
+
+**Summary:**
+A just-moved mark is no longer cleared while a file the scan could not read differs from the record at its path: that file has never been read, and once the mark is gone a record taking its pages would give the comic's progress to another file. The spec, the plan, `CLAUDE.md` and `AGENTS.md` say the rule now, and `test_a_file_that_fails_twice_still_holds_the_protection` covers two failures and then a read of other pages.
+
+**Rationale:**
+Reviewers found the mark lapsing on a second identical failure — the spec's literal wording ("could not read for the first time") allows it, but the plan's review focus says a path must not lose the protection before it has been read. Rick chose to block settling on the mismatch rather than on any unreadable file, accepting one exotic gap: a file damaged mid-window has its record updated by `mark_damaged`, so its values match and it can still clear the mark; telling that apart from a file damaged before the move needs state the mark does not keep.
+
+**References:**
+- TODO.md: Change a library's folder
+- Issue: 93
+
 ## [2026-12-28 07:40] Commit Summary
 
 **Change Type:** Refactor

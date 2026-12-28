@@ -158,9 +158,8 @@ class ScanRepository(Protocol):
         settled: bool,
     ) -> None:
         """Keeps what a finished scan leaves for the next: the comics it asks about, and the
-        files it could not read. Any approval is spent. A scan that leaves nothing waiting and
-        nothing newly unreadable settles the library, clearing the just-moved mark if there is
-        one.
+        files it could not read. Any approval is spent. ``settled`` clears the just-moved
+        mark, if there is one; what makes a scan settled is the scanner's rule, not this.
         """
 
 

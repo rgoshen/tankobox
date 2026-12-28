@@ -1479,6 +1479,39 @@ def test_the_protection_lasts_until_a_file_can_be_read(
     assert env.progress() == {before.id: 2}
 
 
+def test_a_file_that_fails_twice_still_holds_the_protection(
+    env: Env, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    book(env.root / "c001.cbz", 1)
+    env.scan()
+    env.read("c001.cbz", 2)
+    before = env.comics()["c001.cbz"]
+
+    moved = moved_to(env)
+    book(moved / "c001.cbz", 9)
+    just_moved(env, moved)
+    fail_on(monkeypatch, "c001.cbz", PermissionError(errno.EACCES, "Permission denied"))
+
+    env.scan()
+    assert env.library().just_moved
+
+    # The same failure again: the file is not newly unreadable, but it has still never
+    # been read, and the record at its path describes another file. The mark stays.
+    env.scan()
+
+    assert env.library().just_moved
+    assert env.comics()["c001.cbz"].id == before.id
+
+    monkeypatch.setattr(archives, "open_comic", open_comic)
+    env.scan()
+
+    # Read at last: a different comic at the path, so a new record takes it.
+    kept = {comic.id: comic for comic in env.comics().values()}[before.id]
+    assert kept.fingerprint == before.fingerprint
+    assert env.progress() == {before.id: 2}
+    assert env.library().pending_missing == 1
+
+
 def test_an_offline_scan_keeps_the_protection(env: Env) -> None:
     book(env.root / "c001.cbz", 1)
     env.scan()

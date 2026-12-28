@@ -420,9 +420,14 @@ class _Scan:
             if fresh:
                 marked -= self._still_wanted(considered) - approved
             repos.scans.mark_missing([comic_id for comic_id in gone if comic_id in marked])
-            repos.scans.record_scan(
-                self.library_id, asked, self.unread, settled=not asked and not fresh
-            )
+            # A scan settles the library when nothing waits and nothing is newly unreadable.
+            # While the mark is there, a file it could not read that differs from the record
+            # at its path holds it too: that file has never been read, and a record taking
+            # its pages would hand the comic's progress to another file.
+            settled = not asked and not fresh
+            if settled and library.just_moved and self._unreconciled():
+                settled = False
+            repos.scans.record_scan(self.library_id, asked, self.unread, settled=settled)
 
     def _prepare(self, considered: list[KnownRecord]) -> None:
         """Folds what the held comics will be searched by, before the write lock is taken.
@@ -503,6 +508,19 @@ class _Scan:
             and k.fingerprint is not None
             and k.fingerprint in older
         }
+
+    def _unreconciled(self) -> bool:
+        """Whether a file this scan could not read is not as the record at its path has it.
+
+        Such a file has never been read since the library moved, and the record there still
+        describes the file from before. A file unreadable before the move and unchanged
+        matches its record, and a file with no record is nobody's; neither holds the mark.
+        """
+        return any(
+            seen != [record.comic.size, record.comic.mtime_ns]
+            for path, seen in self.unread.items()
+            if (record := self.known.get(path)) is not None
+        )
 
     def _check_before_finishing(self, *, may_be_missing: bool) -> None:
         self.ctx.raise_if_cancelled()

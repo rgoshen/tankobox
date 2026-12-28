@@ -77,7 +77,7 @@ Two rules hold while a library is marked just moved. Without them, today's scann
 - **A different comic at a known path is a new comic.** Today the record at that path takes the new content, and so the progress of the old comic. Here the old one keeps its progress and is treated as gone, unless it is found elsewhere.
 - **Anything gone that was not confirmed is asked about, however few.** Today the question comes only for 10 comics or more, and more than 20% of the library. A library of nine could otherwise be marked missing with no question.
 
-The mark is cleared by the first finished scan that leaves no comic waiting for an answer and no file that it could not read for the first time, as what depends on such a file is decided by the scan after. An offline or stopped scan does not clear it. While the mark is there, a file replaced by one with other pages is a new comic too **(call)**.
+The mark is cleared by the first finished scan that leaves no comic waiting for an answer, no file that it could not read for the first time, and no file it could not read that differs from the record at its path: a file that has never been read keeps the protection, as a record taking its pages would give the comic's progress to another file, and what depends on such a file is decided by the scan after. An offline or stopped scan does not clear it. While the mark is there, a file replaced by one with other pages is a new comic too **(call)**.
 
 Files whose modified time has changed are read again by that scan. After a copy to another drive that can be all of them. Comics can be read meanwhile.
 
