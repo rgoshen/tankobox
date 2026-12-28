@@ -1,5 +1,20 @@
 # Summary
 
+## [2026-12-27 21:04] Commit Summary
+
+**Change Type:** Feature
+**Scope:** browser tests
+
+**Summary:**
+The timing test with 20,000 comics also times searches for a common word, a rare one and Japanese text. The last of its generated series has a Japanese name. Measured on one Mac, from the last key to the results, three samples each, in two runs: "series" 296, 298, 313 and 311, 329, 314 ms; "aardvark" 295, 296, 296 and 297, 296, 296 ms; "灯台" 308, 308, 309 and 323, 307, 307 ms. All are under 500 ms. In the same runs the grid took 225 to 259 ms and a page turn 2 to 29 ms. The test was seen to fail with 300 ms added to every search or to one, with an earlier word's results, with a wrong name, and before the Japanese series existed.
+
+**Rationale:**
+It times from the last key press to the names on screen, so the box's pause counts, as it does for a person. The slowest sample must meet the limit, as for the grid: a median would hide a search that is slow now and then. The test also fails if more than the pause passes before the last key, as the word without its last letter is then searched for. That took 4 to 6 ms here, so no sample is tried again for it.
+
+**References:**
+- TODO.md: Search timed in a real browser
+- Issue: GH-87
+
 ## [2026-12-27 18:00] Commit Summary
 
 **Change Type:** Fix
