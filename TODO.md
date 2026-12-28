@@ -1,5 +1,19 @@
 # TODO
 
+## [2026-12-27] Fix: The volume and number under a cover
+
+**Objective:**
+Issues of a series with a long name can be told apart in the covers view (issue 76).
+
+**Approach:**
+As in `docs/superpowers/plans/2026-12-27-cover-names.md`: the list's `Name`, shared. In a title the numbers take their own line when they don't fit; in the line under it the name gives way.
+
+**Tests:**
+Unit tests for the parts, the hover text and the spoken name. Browser tests in three engines, at phone and desktop widths, with very long names and numbers, a status and a missing file.
+
+**Risks & Tradeoffs:**
+Cells keep their height, so under a title of its own a year and a four-digit number can still be cut in a narrow cell with a wide font.
+
 ## [2026-12-27] Fix: One version of Node
 
 **Objective:**

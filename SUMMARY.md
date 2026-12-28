@@ -1,5 +1,23 @@
 # Summary
 
+## [2026-12-27 20:17] Commit Summary
+
+**Change Type:** Fix
+**Scope:** covers view
+
+**Summary:**
+Under a cover, a long series name is cut and the volume and number stay. In a title they take a line of their own when they don't fit beside the name. Hovering over the line under a title shows all of it.
+
+**Rationale:**
+The list's `Name` is shared, so both views follow one rule. The list's single line was not used for titles, as it would show less of the name than before. A taller cell was not needed: a comic named by its series has no second line. Cells keep their height (Rick's choice).
+
+**Bug Fix Context (if applicable):**
+The name was one text cut at its end, which is where the volume and number are.
+
+**References:**
+- TODO.md: The volume and number under a cover
+- Issue 76
+
 ## [2026-12-27 18:00] Commit Summary
 
 **Change Type:** Fix
