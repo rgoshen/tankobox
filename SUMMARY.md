@@ -1,5 +1,20 @@
 # Summary
 
+## [2026-12-28 15:38] Commit Summary
+
+**Change Type:** Feature
+**Scope:** libraries, folder change
+
+**Summary:**
+A library's new folder can now be checked and switched to. `FolderChange.check` lists the folder without opening any file, compares it with the comics on record by path and size, and keeps the numbers as the library's newest check. `FolderChange.current` reads that check back. `FolderChange.use` switches in one transaction: the check's id and the digest of the library's comics are verified again, the overlap with every other library is checked again, the library's jobs are cancelled, the folder changes, the comics the check showed as not found are recorded as confirmed, the library is marked as just moved, and a scan is queued. `CheckOutdated` refuses a stale check, `NothingFound` refuses a folder with none of the library's comics, and the present folder is refused too.
+
+**Rationale:**
+The design requires that nothing changes before "Use this folder", that the switch names the check it is based on and refuses it if the library or the check changed since, and that the comics shown as not found are recorded as confirmed so the scan that follows marks them without asking again. The tests go through the real switch and scan, comparing comic ids, progress, history, fields and the library's state before and after: a renamed or re-copied folder keeps everything, a half-copied one marks only what the check showed, and a scan of the old folder writes nothing after the switch.
+
+**References:**
+- TODO.md: Change a library's folder
+- Issue: 93
+
 ## [2026-12-28 15:24] Commit Summary
 
 **Change Type:** Refactor
