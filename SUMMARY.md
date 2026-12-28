@@ -2,6 +2,21 @@
 
 ## [2026-12-27 20:19] Commit Summary
 
+**Change Type:** Docs
+**Scope:** contributor instructions
+
+**Summary:**
+`CLAUDE.md` and `AGENTS.md` say to draw a comic's name through `Name`, and that a caption under a cover has room for four lines.
+
+**Rationale:**
+The rows are placed by number and never measured, so a line too many would run into the next cover.
+
+**References:**
+- TODO.md: The volume and number under a cover
+- Issue 76
+
+## [2026-12-27 20:19] Commit Summary
+
 **Change Type:** Test
 **Scope:** covers view, browser tests
 

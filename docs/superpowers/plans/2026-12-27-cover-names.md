@@ -145,8 +145,8 @@ After the `.name` rules, which the list keeps:
 
 **Files:** `TODO.md`, `SUMMARY.md`, `CLAUDE.md`, `AGENTS.md`
 
-- [ ] `CLAUDE.md` and `AGENTS.md`, under "Web app": "Draw a comic's name through `Name` (`components/Name.tsx`), which cuts the series and not the volume and number after it. Under a cover there is room for four lines (`CAPTION_REM`), and the rows are not measured: a new line there must take the place of another." Then `uv run pytest tests/unit/test_agents_file.py`.
-- [ ] `TODO.md`, written before task 1:
+- [x] `CLAUDE.md` and `AGENTS.md`, under "Web app": "Draw a comic's name through `Name` (`components/Name.tsx`), which cuts the series and not the volume and number after it. Under a cover there is room for four lines (`CAPTION_REM`), and the rows are not measured: a new line there must take the place of another." Then `uv run pytest tests/unit/test_agents_file.py`.
+- [x] `TODO.md`, written before task 1:
 
 ```md
 ## [2026-12-27] Fix: The volume and number under a cover
@@ -164,7 +164,7 @@ Unit tests for the parts, the hover text and the spoken name. Browser tests in t
 Cells keep their height, so under a title of its own a year and a four-digit number can still be cut in a narrow cell with a wide font.
 ```
 
-- [ ] `SUMMARY.md`, at the top before each commit; for tasks 1 and 2:
+- [x] `SUMMARY.md`, at the top before each commit; for tasks 1 and 2:
 
 ```md
 ## [2026-12-27 HH:MM] Commit Summary
