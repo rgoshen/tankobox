@@ -275,6 +275,74 @@ def test_a_confirmation_is_not_asked_about_again_when_a_scan_puts_it_off(
     assert env.library().pending_missing == 0
 
 
+def test_a_confirmation_survives_a_file_it_could_not_read(
+    env: Env, change: FolderChange, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    book(env.root / "a.cbz", 1)
+    book(env.root / "b.cbz", 2)
+    env.scan()
+    env.read("a.cbz", 2)
+    comic_a = env.comics()["a.cbz"].id
+
+    # The new folder is half copied: a.cbz is not there, so the check shows it as
+    # not found and the switch records the confirmation.
+    target = env.settings.libraries_dir / "moved"
+    target.mkdir()
+    shutil.copy(env.root / "b.cbz", target / "b.cbz")
+    check = change.check(env.library_id, "moved")
+    assert (check.found, check.missing) == (1, 1)
+    change.use(env.library_id, check.id)
+
+    # The copy of a.cbz arrives, but the first scan cannot read it.
+    (target / "a.cbz").write_bytes(b"not a comic")
+    real_open = archives.open_comic
+
+    def fail_a(source: Any, limits: Any = None) -> Any:
+        if source.name.endswith("a.cbz"):
+            raise PermissionError(errno.EACCES, "Permission denied")
+        return real_open(source, limits)
+
+    monkeypatch.setattr(archives, "open_comic", fail_a)
+    env.scan()
+    monkeypatch.undo()
+
+    # A comic the scan could not read is not resolved, so the confirmation
+    # stays for the next scan.
+    assert env.library().approved_ids == [comic_a]
+
+    # The second scan can read it, with pages of its own.
+    book(target / "a.cbz", 9)
+    env.scan()
+
+    comics = env.comics()
+    assert comics["a.cbz"].id != comic_a
+    assert comics[f"/{comic_a}/a.cbz"].file_status is FileStatus.MISSING
+    assert env.progress() == {comic_a: 2}
+    assert env.library().pending_missing == 0
+
+
+def test_a_confirmation_survives_a_damaged_file(env: Env, change: FolderChange) -> None:
+    book(env.root / "a.cbz", 1)
+    book(env.root / "b.cbz", 2)
+    env.scan()
+    comic_a = env.comics()["a.cbz"].id
+
+    target = env.settings.libraries_dir / "moved"
+    target.mkdir()
+    shutil.copy(env.root / "b.cbz", target / "b.cbz")
+    check = change.check(env.library_id, "moved")
+    change.use(env.library_id, check.id)
+
+    # The copy of a.cbz arrives cut short: the first scan cannot read it through.
+    (target / "a.cbz").write_bytes((env.root / "a.cbz").read_bytes()[:24])
+    env.scan()
+    assert env.library().approved_ids == [comic_a]
+
+    book(target / "a.cbz", 9)
+    env.scan()
+    assert env.library().pending_missing == 0
+
+
 def test_a_changed_library_makes_the_check_outdated(env: Env, change: FolderChange) -> None:
     for number in range(3):
         book(env.root / f"{number}.cbz", number)

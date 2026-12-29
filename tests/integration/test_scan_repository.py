@@ -50,6 +50,19 @@ def uow(engine: Engine) -> SqliteUnitOfWork:
     return SqliteUnitOfWork(session_factory(engine))
 
 
+def test_approving_the_waiting_keeps_the_approvals_already_there(
+    uow: SqliteUnitOfWork, engine: Engine
+) -> None:
+    # The fixture's library waits on 5 and already holds the approval of 6: a
+    # confirmation must add to the approvals, not replace them.
+    with write_transaction(session_factory(engine)) as session:
+        session.get_one(Library, 1).pending_missing = 1
+    with uow.write() as repos:
+        assert repos.libraries.approve_waiting(1)
+    with session_factory(engine)() as session:
+        assert sorted(session.get_one(Library, 1).approved_ids) == [5, 6]
+
+
 def rows(engine: Engine) -> dict[int, Comic]:
     with session_factory(engine)() as session:
         return {comic.id: comic for comic in session.scalars(select(Comic))}

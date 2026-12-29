@@ -1,5 +1,35 @@
 # Summary
 
+## [2026-12-29 07:05] Commit Summary
+
+**Change Type:** Fix
+**Scope:** scan, libraries
+
+**Summary:**
+Two confirmations could still be lost after a switch. A comic whose own file the scan
+could not read — or that came out damaged — counted as found, so its approval was spent
+and the person was asked about it again; and confirming the comics on the card replaced
+the kept approvals instead of adding to them. Now a comic the scan could not read or
+that came out damaged is undecided, so its approval stays while the mark is up, unless
+the comic was followed to another path, which resolves it; and a confirmation adds to
+the approvals it already holds.
+
+**Rationale:**
+The pull request 2 review, with reproductions for both. The rule written in CLAUDE.md
+and AGENTS.md says an approval the scan could not decide is kept for the next scan;
+these were the two holes left in it. The moved set now comes out of _apply_moves with
+the gone comics, so _finish can tell a comic the scan followed to another path from
+one it could not decide at all.
+
+**Bug Fix Context (if applicable):**
+Root cause: _finish counted a comic as found unless it was deferred or gone, and a file
+that failed to read put its comic in neither, so the approval was spent on a comic the
+scan had not resolved at all. approve_waiting set approved_ids to waiting_ids, dropping
+the approvals an earlier scan had kept, which were not in waiting_ids.
+
+**References:**
+- Issue: 93
+
 ## [2026-12-28 21:20] Commit Summary
 
 **Change Type:** Docs
