@@ -1,5 +1,32 @@
 # Summary
 
+## [2026-12-28 21:00] Commit Summary
+
+**Change Type:** Fix
+**Scope:** libraries, folder change
+
+**Summary:**
+A quick check reads the library, lists the candidate folder — which can take seconds on a
+big folder or a NAS — and writes the check in a second transaction. If the library was
+removed in between, the write met a foreign-key violation and answered 500 with a
+traceback. The write transaction now re-checks that the library is still there and answers
+404, the way the switch already did.
+
+**Rationale:**
+The whole-branch review (minor item 1), the only item with a runtime consequence. The
+pattern is the one use() already follows: verify existence inside the write transaction.
+The test removes the library between the listing and the write, so the race is made
+deterministic rather than interleaved.
+
+**Bug Fix Context (if applicable):**
+Root cause: library_check.library_id is a foreign key to the library with on-delete
+cascade; inserting a check for a library that has just gone violates it, and nothing
+caught it. Rare in a one-admin app — two tabs — and harmless on a retry, which answers
+404, but a traceback is a traceback.
+
+**References:**
+- Issue: 93
+
 ## [2026-12-28 20:11] Commit Summary
 
 **Change Type:** Feature

@@ -112,6 +112,9 @@ class FolderChange:
             raise UnusableFolder(str(error)) from error
         comparison = compare_folder(known, found)
         with self._uow.write() as repos:
+            if repos.libraries.find(library_id) is None:
+                # The library went away while the folder was being listed.
+                raise LibraryNotFound
             stored = repos.folder_changes.replace(
                 NewCheck(
                     library_id=library_id,

@@ -13,9 +13,14 @@ import pytest
 from sqlalchemy import Engine
 from test_scanning import Env, book, info
 
+from tankobox.application import folder_change
 from tankobox.application.folder_change import CheckOutdated, FolderChange, NothingFound
 from tankobox.application.jobs import JobStopped
-from tankobox.application.libraries import OverlappingLibrary, UnusableFolder
+from tankobox.application.libraries import (
+    LibraryNotFound,
+    OverlappingLibrary,
+    UnusableFolder,
+)
 from tankobox.domain.comic import FileStatus, LibraryStatus, LibraryType
 from tankobox.infrastructure import archives
 from tankobox.infrastructure.db import upgrade
@@ -304,6 +309,25 @@ def test_the_present_folder_is_refused(env: Env, change: FolderChange) -> None:
 
     with pytest.raises(UnusableFolder, match="already"):
         change.check(env.library_id, "comics")
+
+
+def test_a_check_made_after_the_library_is_gone_says_so(
+    env: Env, change: FolderChange, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    book(env.root / "0.cbz", 0)
+    env.scan()
+    copy_to(env, "moved", ["0.cbz"])
+    listing = folder_change.find_comics
+
+    def gone(storage: Any, skipped: Any = None) -> Any:
+        # The library is removed while the folder is being listed.
+        env.service.delete(env.library_id)
+        return listing(storage, skipped)
+
+    monkeypatch.setattr(folder_change, "find_comics", gone)
+
+    with pytest.raises(LibraryNotFound):
+        change.check(env.library_id, "moved")
 
 
 def test_the_new_folder_may_be_inside_the_old_one(env: Env, change: FolderChange) -> None:
