@@ -1,5 +1,28 @@
 # Summary
 
+## [2026-12-29 07:55] Commit Summary
+
+**Change Type:** Docs
+**Scope:** docs
+
+**Summary:**
+The user guide now says what the check does — it looks for each comic at the same place
+and size it had — so someone who renamed or rearranged files during the move knows why
+their comics show as not found, and that the scan after the switch follows renamed
+comics by what is in them. The probe-file sentence includes changing a folder, since the
+switch tests writing in the new one. And the README's roadmap no longer promises "more
+comic formats" as a plan: taking the finished item out had turned a perhaps into a
+promise.
+
+**Rationale:**
+The pull request 2 review: the guide's claim that a comic is recognised "by what is in
+it, not by its name or where it sits" contradicted the check's path-and-size comparison
+for anyone renaming files mid-move; the probe sentence left the switch's write test out;
+and the roadmap line had lost its hedge when the finished item came off it.
+
+**References:**
+- Issue: 93
+
 ## [2026-12-29 07:50] Commit Summary
 
 **Change Type:** Fix

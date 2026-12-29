@@ -146,7 +146,7 @@ In the order planned. There are no dates, and plans can change. Each link lists 
 | [First version](https://github.com/rgoshen/tankobox/issues/118) | Libraries, scanning, browsing and reading | 0.1.0 |
 | [Real collections and devices](https://github.com/rgoshen/tankobox/issues/119) | Trials with real manga, phones, Linux servers and screen readers | Next |
 | [Better browsing and reading](https://github.com/rgoshen/tankobox/issues/120) | Fixes for the covers, the list, search and the reader | Next |
-| [More dependable libraries](https://github.com/rgoshen/tankobox/issues/121) | More comic formats | Next |
+| [More dependable libraries](https://github.com/rgoshen/tankobox/issues/121) | Perhaps more comic formats | Next |
 | [Cloud storage](https://github.com/rgoshen/tankobox/issues/122) | Read comics kept in iCloud Drive and Google Drive | Planned |
 | [Back up, edit and organize](https://github.com/rgoshen/tankobox/issues/123) | Backup in the app, editing details, and renaming, moving and repacking files, with undo | Planned |
 | [Plugins, converting and Comic Vine](https://github.com/rgoshen/tankobox/issues/124) | A plugin system, conversion for e-readers, and details from Comic Vine | Planned |
