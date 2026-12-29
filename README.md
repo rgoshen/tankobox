@@ -9,6 +9,15 @@ One box for your manga and your comics. Tankobox is a web app you run on your ow
 
 ![A wall of comic covers, with a search box and choices for view, order and filter](docs/screenshots/library-grid-light.png)
 
+## Why "Tankobox"?
+
+The name joins two words for how each half of a collection is kept:
+
+- **Tankōbon** (単行本): the Japanese term for a collected manga volume, such as *One Piece* vol. 3.
+- **Longbox**: the long cardboard box American comic collectors store their issues in.
+
+Put together, it means one box for both. It fits because Tankobox is mainly about storing and organizing a collection, with reading as one part of it.
+
 ## Contents
 
 - [Features](#features)
@@ -22,7 +31,6 @@ One box for your manga and your comics. Tankobox is a web app you run on your ow
 - [Contributing](#contributing)
 - [Security](#security)
 - [Licence](#licence)
-- [Why "Tankobox"?](#why-tankobox)
 
 ## Features
 
@@ -180,12 +188,3 @@ Tankobox is free software under the [GNU Affero General Public License, version 
 In short: you may use, study, change and share it, and charge for it. If you share it, changed or not, or let others use a changed version over a network, you must offer them its source under the same licence. It comes with no warranty. The licence is what counts, not this summary.
 
 The image also holds other people's software, such as Python, `unar` and libjxl, each under its own licence. Most of it comes unchanged from Debian, which publishes [its source](https://sources.debian.org/). The web app's are listed at `/licenses/bundled.md` on your own Tankobox.
-
-## Why "Tankobox"?
-
-The name joins two words for how each half of a collection is kept:
-
-- **Tankōbon** (単行本): the Japanese term for a collected manga volume, such as *One Piece* vol. 3.
-- **Longbox**: the long cardboard box American comic collectors store their issues in.
-
-Put together, it means one box for both. It fits because Tankobox is mainly about storing and organizing a collection, with reading as one part of it.
