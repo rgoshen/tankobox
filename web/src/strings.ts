@@ -64,6 +64,7 @@ export const strings = {
     wholeFolder: 'the libraries folder',
     offline:
       'This library is offline: Tankobox can’t find its files. Nothing has been removed. Check the drive or share, then scan again.',
+    folderMoved: 'Has its folder moved?',
     gone: (n: number) =>
       n === 1
         ? '1 comic is no longer in its folder.'
@@ -78,6 +79,7 @@ export const strings = {
     browse: 'Browse comics',
     scanNow: 'Scan now',
     edit: 'Edit',
+    changeFolder: 'Change folder…',
     remove: 'Remove',
     editTitle: (name: string) => `Edit “${name}”`,
     typeChange: 'Changing the type scans the library again, to re-read file names.',
@@ -88,6 +90,26 @@ export const strings = {
       'Tankobox forgets this library, including reading progress. Your files are not deleted.',
     keep: 'Keep library',
     removeConfirm: 'Remove library',
+  },
+  changeFolder: {
+    title: (name: string) => `Change folder of “${name}”`,
+    now: 'Now:',
+    new: 'New:',
+    checking: 'Checking the folder…',
+    found: (found: number, total: number) =>
+      `${found.toLocaleString('en')} of ${total.toLocaleString('en')} comics found here.`,
+    notFound: (n: number) =>
+      n === 1
+        ? '1 not found: it keeps its progress and shows as missing.'
+        : `${n.toLocaleString('en')} not found: they keep their progress and show as missing.`,
+    newFiles: (n: number) =>
+      n === 1
+        ? '1 file here is new and will be added.'
+        : `${n.toLocaleString('en')} files here are new and will be added.`,
+    noneFound: 'None of this library’s comics were found here. Choose another folder.',
+    use: 'Use this folder',
+    chooseAnother: 'Choose another folder',
+    cancel: 'Cancel',
   },
   add: {
     title: 'Where is your library?',

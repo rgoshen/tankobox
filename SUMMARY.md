@@ -1,5 +1,33 @@
 # Summary
 
+## [2026-12-28 20:11] Commit Summary
+
+**Change Type:** Feature
+**Scope:** web, libraries
+
+**Summary:**
+A library can now be moved to its folder's new place from the app. Edit has "Change
+folder…", and an offline card has "Has its folder moved?"; both open a window that starts
+at the folder picker, checks the folder chosen, and says what it found: how many of the
+library's comics are there, how many were not (they keep their progress and show as
+missing), and how many files are no known comic. "Use this folder" switches the library
+and queues a scan; it is not drawn when nothing was found, and when the check was outdated
+the dialog makes it again by itself and keeps that message above the new numbers. The user
+guide, the README's roadmap and the main design say so now, and the two deferrals from the
+first pull request's review are recorded as landed.
+
+**Rationale:**
+Issue #93: pointing a library at its folder's new place must keep every comic's progress.
+The scanner's rules (pull request 1) and the check and switch (tasks 4 and 5) are the
+machinery; this window is how a person works it. The picker opens at the top of the
+libraries folder, because an offline library's folder may be gone, and a picker that errored
+on open would be a bad first impression. The numbers use the app's usual formatting, and
+Cancel is drawn at every stage so each has a visible way out.
+
+**References:**
+- TODO.md: Deferred from PR 1 review: two items that land with PR 2
+- Issue: 93
+
 ## [2026-12-28 18:38] Commit Summary
 
 **Change Type:** Fix

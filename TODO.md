@@ -502,6 +502,10 @@ behaviour (nothing sets the mark in production until PR 2):
 Both are noted in the SDD ledger and answered in the pull request's threads, left open.
 PR 2's plan picks them up as tasks beside the folder-change switch.
 
+Landed: item 1 in 51254c1 (fix(scan): keep a confirmation while the scan cannot decide
+it); item 2 in e3d8e81 (fix(images): say a displaced comic's file is gone and waiting).
+The pull request's threads are answered when pull request 2 is pushed.
+
 **Tests:**
 Item 1: a confirmed comic put off by one unreadable file is not asked again.
 Item 2: opening a displaced comic answers that its file is gone and waiting, not
