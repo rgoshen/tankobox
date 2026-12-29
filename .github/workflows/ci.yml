@@ -8,6 +8,12 @@ on:
 permissions:
   contents: read
 
+# A newer push to a pull request cancels its older run. A push to develop or main has no number, so
+# its run is alone in its group and always finishes.
+concurrency:
+  group: ci-${{ github.event.pull_request.number || github.run_id }}
+  cancel-in-progress: true
+
 env:
   UV_VERSION: "0.14.0"
   PYTHON_VERSION: "3.14"

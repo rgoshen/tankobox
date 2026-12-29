@@ -1,5 +1,19 @@
 # TODO
 
+## [2026-12-29] Feature: Shorter waits for CI on a branch
+
+**Objective:**
+Cut the wait for a pull request's checks from about 18 minutes to about 6, with the same tests.
+
+**Approach:**
+Two pull requests. First, a newer push cancels the older run of its pull request. Then each browser and the timings with 20,000 comics get a job of their own, beside the container test.
+
+**Tests:**
+Check the concurrency group, with its fallback for pushes. Check that every browser of the Playwright configuration and the timings have a job, and that the new jobs obey the documentation rule. Check the workflow with actionlint.
+
+**Risks & Tradeoffs:**
+A replaced commit gets no full result. Each new job builds the image again, from the cache. The new jobs protect a merge only once the rulesets require them.
+
 ## [2026-12-29] Feature: Skip container work for documentation changes
 
 **Objective:**
