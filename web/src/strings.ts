@@ -387,7 +387,8 @@ export const strings = {
       page_not_found: 'There is no such page.',
       file_changed: 'This comic’s file has changed.',
       outside_library: 'This comic’s file is not inside its library. Scan the library again.',
-      file_gone: 'This comic’s file is gone. It is waiting for an answer on the library’s card.',
+      file_gone:
+        'This comic’s file is gone. It is waiting for a scan, or for an answer on the library’s card.',
       library_offline: 'This comic’s library is offline.',
       file_unavailable: 'This comic’s file can’t be opened.',
       tool_missing: 'A program Tankobox needs to read this comic is not installed.',

@@ -748,6 +748,8 @@ def test_a_displaced_comic_says_its_file_is_gone_and_waiting(
     response = admin_client.get(url(comic, 0))
 
     assert error_of(response) == (409, "file_gone")
+    # A scan may bring it back before any card is answered, so the answer says both.
+    assert "waiting for a scan" in response.json()["detail"]
     assert error_of(admin_client.get(f"/api/comics/{comic.id}/pages")) == (409, "file_gone")
     cover_path(scan.settings.config_dir, comic.fingerprint).unlink()
     assert error_of(admin_client.get(f"/api/comics/{comic.id}/cover")) == (409, "file_gone")

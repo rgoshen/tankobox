@@ -1,5 +1,26 @@
 # Summary
 
+## [2026-12-29 07:40] Commit Summary
+
+**Change Type:** Fix
+**Scope:** images, web
+
+**Summary:**
+The answer for a displaced comic now says a scan may bring the file back before any card
+is answered: "This comic's file is gone. It is waiting for a scan, or for an answer on
+the library's card." After a second switch, before its scan has run, the comic still
+holds the parked path but the card asks nothing, so the old wording sent people to a
+question that is not there.
+
+**Rationale:**
+The pull request 2 review: move sets pending_missing to 0 and records the comic as
+confirmed, and it stays so until the next scan finishes — which can be long after a
+copy, and never if the scan is cancelled or the library goes offline. The wording covers
+both cases, in the server's detail and in the web app's translation of the code.
+
+**References:**
+- Issue: 93
+
 ## [2026-12-29 07:30] Commit Summary
 
 **Change Type:** Fix
