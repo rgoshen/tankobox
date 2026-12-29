@@ -1,5 +1,20 @@
 # Summary
 
+## [2026-12-29 16:01] Commit Summary
+
+**Change Type:** Chore
+**Scope:** dependencies
+
+**Summary:**
+The five Python packages that were locked before they were a week old, `fastapi`, `pypdfium2`, `texttable`, `hypothesis` and `pygments`, follow the same rule as the others again. No version changes.
+
+**Rationale:**
+Their exemptions were fixed dates, so they also kept the five from any version after 22 December. The locked versions are now more than a week old, so the lock file is accepted without them.
+
+**References:**
+- TODO.md: Dependency updates that merge by themselves
+- docs/superpowers/plans/2026-12-25-dependency-updates.md: Task 5, Step 6
+
 ## [2026-12-29 22:25] Commit Summary
 
 **Change Type:** Docs

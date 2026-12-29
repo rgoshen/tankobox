@@ -166,7 +166,7 @@ Minor and patch updates from Dependabot merge into `develop` once CI passes, `ma
 As in `docs/superpowers/plans/2026-12-25-dependency-updates.md`: Dependabot's settings, a script that rates each update, a daily script that decides on a release, and a GitHub App that merges.
 
 **Status, 2026-12-26:**
-Set up and switched on. Still open: remove `exclude-newer-package` from `pyproject.toml` from 2026-12-29 15:22 UTC, and see each part work for the first time.
+Set up and switched on. `exclude-newer-package` was removed from `pyproject.toml` on 2026-12-29. Still open: see each part work for the first time.
 
 **Tests:**
 Each rule of both scripts, the settings, and that a job with the App's key uses no action that merges by itself. Then the first real updates, watched to the end.
