@@ -1,5 +1,19 @@
 # Summary
 
+## [2026-12-29 07:43] Commit Summary
+
+**Change Type:** Feature
+**Scope:** Pull request branch names
+
+**Summary:**
+Allow `docs/` and `chore/` wherever `feature/` and `bugfix/` are accepted. Update the rejection message, branch tests and contributor and agent guides.
+
+**Rationale:**
+Contributors can identify documentation and maintenance work by branch name. The same short-name rules apply, and only releases and hotfixes can target `main`. Versioning still follows pull request titles.
+
+**References:**
+- TODO.md — Documentation and maintenance branches
+
 ## [2026-12-28 12:05] Commit Summary
 
 **Change Type:** Docs

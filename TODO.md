@@ -1,5 +1,19 @@
 # TODO
 
+## [2026-12-29] Feature: Documentation and maintenance branches
+
+**Objective:**
+Allow `docs/` and `chore/` branches for pull requests into `develop`.
+
+**Approach:**
+Extend the existing short-name rule, its error message and the contributor and agent guides.
+
+**Tests:**
+Run the CI branch checker through its existing command-line tests. Check both prefixes, malformed names and rejection on `main`.
+
+**Risks & Tradeoffs:**
+Keep the release and hotfix restrictions on `main`. PR titles continue to determine version bumps.
+
 ## [2026-12-27] Feature: Change a library's folder
 
 **Objective:**

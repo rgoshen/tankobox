@@ -108,7 +108,9 @@ On Linux, add `--with-deps` to the first command.
 
   | Branch | For | Goes to |
   |---|---|---|
-  | `feature/short-name` | something new, documents and upkeep included | `develop` |
+  | `feature/short-name` | a new feature | `develop` |
+  | `docs/short-name` | documentation changes | `develop` |
+  | `chore/short-name` | routine maintenance | `develop` |
   | `bugfix/short-name` | a fix that waits for the next release | `develop` |
   | `release/X.Y.Z` | a [release](#make-a-release) | `main` |
   | `hotfix/X.Y.Z` | an urgent fix to a release | `main` |
