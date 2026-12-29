@@ -6,6 +6,7 @@ from fastapi import APIRouter, Depends, Path, Query, Request
 from pydantic import BaseModel, ConfigDict, Field, StringConstraints
 from starlette.responses import JSONResponse
 
+from tankobox.application.folder_change import CheckOutdated, NothingFound
 from tankobox.application.libraries import (
     LibraryError,
     LibraryNotFound,
@@ -68,12 +69,27 @@ class ScanStarted(BaseModel):
     job_id: int
 
 
+# Stable codes for the web app to translate; the other refusals carry only a detail.
+_CODES: dict[type[LibraryError], str] = {
+    CheckOutdated: "check_outdated",
+    NothingFound: "nothing_found",
+}
+
+
 def library_error(request: Request, error: Exception) -> JSONResponse:
     assert isinstance(error, LibraryError)
-    status = {LibraryNotFound: 404, OverlappingLibrary: 409, NothingToConfirm: 409}.get(
-        type(error), 422
-    )
-    return JSONResponse({"detail": error.reason}, status)
+    kind = type(error)
+    status = {
+        LibraryNotFound: 404,
+        OverlappingLibrary: 409,
+        NothingToConfirm: 409,
+        CheckOutdated: 409,
+        NothingFound: 409,
+    }.get(kind, 422)
+    body: dict[str, str] = {"detail": error.reason}
+    if (code := _CODES.get(kind)) is not None:
+        body["code"] = code
+    return JSONResponse(body, status)
 
 
 def get_libraries(request: Request) -> LibraryService:

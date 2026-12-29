@@ -250,10 +250,14 @@ class SqliteScans:
         unread: Mapping[str, list[int]],
         *,
         settled: bool,
+        kept: Sequence[int],
     ) -> None:
         library = self._session.get_one(Library, library_id)
         library.waiting_ids, library.pending_missing = waiting, len(waiting)
-        library.approved_ids = []
+        if settled or not library.just_moved:
+            library.approved_ids = []
+        else:
+            library.approved_ids = list(kept)
         library.unread_files = dict(unread)
         if settled:
             library.just_moved = False

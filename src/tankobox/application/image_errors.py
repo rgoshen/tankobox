@@ -38,6 +38,16 @@ class OutsideLibraryError(ImageError):
     detail = "This comic's file is not inside its library. Scan the library again."
 
 
+class FileGoneError(ImageError):
+    # A move displaced the comic: its record waits under a path no file can have,
+    # until a scan finds it again or the question on the library's card is answered.
+    status, code = 409, "file_gone"
+    detail = (
+        "This comic's file is gone. It is waiting for a scan, "
+        "or for an answer on the library's card."
+    )
+
+
 class LibraryOfflineError(ImageError):
     status, code, detail = 503, "library_offline", "This comic's library is offline."
 
