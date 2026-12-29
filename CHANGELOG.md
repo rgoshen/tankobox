@@ -2,6 +2,15 @@
 
 What changed in Tankobox, for people who run it. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and version numbers follow [Semantic Versioning](https://semver.org/). Before 1.0.0, a new minor version may need you to do something when you update, and it says so here.
 
+## [0.2.0] - 2026-12-29
+
+This version upgrades the database when it first starts. Back up `/config` before you update, as an older version can't open it afterwards.
+
+### Added
+
+- Change a library's folder without losing reading progress ([#188](https://github.com/rgoshen/tankobox/pull/188)).
+- Find comics that were also renamed when a library's folder changes ([#193](https://github.com/rgoshen/tankobox/pull/193)).
+
 ## [0.1.1] - 2026-12-28
 
 This version upgrades the database when it first starts. Back up `/config` before you update, as an older version can't open it afterwards.

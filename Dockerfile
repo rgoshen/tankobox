@@ -36,7 +36,7 @@ RUN --mount=type=cache,target=/root/.cache/uv \
 FROM python AS image
 # The version in pyproject.toml, which a test holds this to: a plain `docker build` passes no
 # arguments.
-ARG VERSION=0.1.1
+ARG VERSION=0.2.0
 ARG REVISION=unknown
 LABEL org.opencontainers.image.title="Tankobox" \
       org.opencontainers.image.description="Self-hosted web app for organizing and reading comics and manga" \

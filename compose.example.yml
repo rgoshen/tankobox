@@ -4,7 +4,7 @@ services:
   tankobox:
     # To update, back up, then change the version here. How to do that, or to build the image
     # yourself: https://github.com/rgoshen/tankobox/blob/main/docs/user-guide.md
-    image: ghcr.io/rgoshen/tankobox:0.1.1
+    image: ghcr.io/rgoshen/tankobox:0.2.0
     # The name the app's own commands use, as in "docker logs tankobox". A second copy on the same
     # computer needs a name of its own.
     container_name: tankobox
