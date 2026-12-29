@@ -25,7 +25,7 @@ from tankobox.application.libraries import (
     OverlappingLibrary,
     UnusableFolder,
 )
-from tankobox.application.ports.comics import MissingToolError, OpenComic
+from tankobox.application.ports.comics import MissingToolError, OpenComic, UnreadableComic
 from tankobox.domain.comic import FileStatus, LibraryStatus, LibraryType
 from tankobox.infrastructure import archives
 from tankobox.infrastructure.db import upgrade
@@ -876,13 +876,89 @@ def test_a_file_needing_a_missing_tool_is_passed_over(env: Env, change: FolderCh
     )
 
 
-def test_a_storage_that_goes_away_fails_the_look(env: Env, change: FolderChange) -> None:
+def test_a_file_that_cannot_be_read_is_passed_over_while_the_storage_is_there(
+    env: Env, change: FolderChange
+) -> None:
+    for seed, name in enumerate(("a", "b", "c"), start=1):
+        book(env.root / f"{name}.cbz", seed)
+    env.scan()
+    copy_renamed(
+        env,
+        "moved",
+        [("a.cbz", "renamed.cbz"), ("b.cbz", "other.cbz"), ("c.cbz", "third.cbz")],
+    )
+    check = change.check(env.library_id, "moved")
+
+    def unreadable(source: Any, limits: Any = None) -> Any:
+        if source.name == "renamed.cbz":
+            raise PermissionError(errno.EACCES, "Permission denied")
+        if source.name == "other.cbz":
+            raise MemoryError()
+        return archives.open_comic(source, limits)
+
+    job = start_look(env, change, env.library_id, check.id)
+    assert run_look(env, job, open_comic=unreadable).state is JobState.DONE
+
+    looked = change.current(env.library_id)
+    assert looked is not None
+    # The two files are passed over and stay new; the third is found by its
+    # pages, and the job goes on to record.
+    assert (looked.looking, looked.found, looked.missing, looked.new_files) == ("done", 1, 2, 2)
+
+
+def test_a_share_that_drops_while_a_file_is_read_is_seen(env: Env, change: FolderChange) -> None:
     book(env.root / "a.cbz", 1)
     env.scan()
     copy_renamed(env, "moved", [("a.cbz", "renamed.cbz")])
     check = change.check(env.library_id, "moved")
 
+    def dropped(source: Any, limits: Any = None) -> Any:
+        # The share goes away mid-read, and the good file looks cut off.
+        (env.settings.libraries_dir / "moved" / "renamed.cbz").unlink()
+        raise UnreadableComic("It looks cut off.")
+
+    job = start_look(env, change, env.library_id, check.id)
+    with pytest.raises(OSError):
+        run_look(env, job, open_comic=dropped)
+
+    assert env.queue.get(job.id).state is JobState.FAILED
+    looked = change.current(env.library_id)
+    assert looked is not None
+    # Nothing is recorded: the error of the storage is seen, not passed over.
+    assert (looked.looking, looked.found, looked.missing) == ("failed", 0, 1)
+
+
+def test_every_file_advances_the_progress_and_the_job_keeps_its_word(
+    env: Env, change: FolderChange
+) -> None:
+    book(env.root / "a.cbz", 1)
+    env.scan()
+    target = env.settings.libraries_dir / "moved"
+    target.mkdir()
+    shutil.copy(env.root / "a.cbz", target / "renamed.cbz")
+    (target / "junk.cbz").write_bytes(b"not a comic")
+    check = change.check(env.library_id, "moved")
+
+    job = start_look(env, change, env.library_id, check.id)
+    finished = run_look(env, job)
+
+    assert finished.message == "Looking inside the files"
+    looked = change.current(env.library_id)
+    assert looked is not None
+    # The damaged file is passed over, and still counts as looked at.
+    assert (looked.looked_at, looked.to_look_at) == (2, 2)
+
+
+def test_a_storage_that_goes_away_fails_the_look(env: Env, change: FolderChange) -> None:
+    book(env.root / "a.cbz", 1)
+    env.scan()
+    moved = copy_renamed(env, "moved", [("a.cbz", "renamed.cbz")])
+    check = change.check(env.library_id, "moved")
+
     def gone(source: Any, limits: Any = None) -> Any:
+        # The share is unplugged while the job reads: the file is not the only
+        # thing that goes.
+        shutil.rmtree(moved)
         raise OSError(errno.EIO, "Input/output error")
 
     job = start_look(env, change, env.library_id, check.id)

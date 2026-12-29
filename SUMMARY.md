@@ -1,5 +1,23 @@
 # Summary
 
+## [2026-12-29 14:05] Commit Summary
+
+**Change Type:** Fix
+**Scope:** libraries
+
+**Summary:**
+The deeper check of a library's new folder now goes on past a file it cannot read, as the scanner's own reading does. A file that is not readable — one of mode 000, one that went since the listing, one out of memory, one needing a missing tool — is passed over and stays a new file; the progress and the job's message go on for every file, passed over or not. A share that drops is still seen: a file that is not a readable comic is opened again before it is passed over, and an error from a file ends the job only when the storage has gone away, as the design says a storage failure ends it.
+
+**Rationale:**
+Comments on pull request 193: one file of mode 000 failed the whole check, and the window's "Try again" failed the same way each time; a share that dropped mid-read could count a good comic as "not a comic" and record the check as done; and the files passed over stood still in the progress, blanking the job's message. The scanner's `_read_comic` is the model this follows: per-file passing, `check_still_there` after an unreadable file, and a storage failure ending the job.
+
+**Bug Fix Context:**
+Root cause: look_inside caught only UnreadableComic, PathOutsideRoot and ToolError per file, so an OSError or a MemoryError propagated and ended the job; the UnreadableComic case passed the file over without looking whether the storage had gone; and the `continue` for a passed-over file skipped its progress write, which also stored an empty message over the job's. The fix catches OSError per file and ends the job only when the storage checks not OK, passes a MemoryError over, opens an unreadable file again with check_still_there, and reports the progress with the message for every file.
+
+**References:**
+- TODO.md — Change a library's folder
+- Issue: #93
+
 ## [2026-12-29 12:38] Commit Summary
 
 **Change Type:** Fix

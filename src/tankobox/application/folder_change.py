@@ -14,6 +14,7 @@ import logging
 from dataclasses import dataclass, replace
 from typing import Any, Literal
 
+from tankobox.application.comic_files import check_still_there
 from tankobox.application.jobs import (
     UNFINISHED,
     Job,
@@ -37,7 +38,7 @@ from tankobox.application.ports.folder_change import (
     StoredCheck,
 )
 from tankobox.application.ports.folders import LibraryFolders, LibraryLocation
-from tankobox.application.ports.storage import PathOutsideRoot, Storages
+from tankobox.application.ports.storage import PathOutsideRoot, Storages, StorageStatus
 from tankobox.application.ports.unit_of_work import UnitOfWork
 from tankobox.domain.folder_check import compare_folder, digest
 from tankobox.domain.scan_plan import match_moves
@@ -46,6 +47,9 @@ log = logging.getLogger(__name__)
 
 # Where the deeper check of a library's newest check is.
 Looking = Literal["no", "running", "done", "failed"]
+
+# The message the job records as it goes through the files.
+_MESSAGE = "Looking inside the files"
 
 
 class CheckOutdated(LibraryError):  # noqa: N818
@@ -303,22 +307,42 @@ def look_inside(
         if fingerprint is not None:
             left[comic_id] = fingerprint
     unmatched = comparison.unmatched
-    ctx.progress(0, len(unmatched), "Looking inside the files")
+    ctx.progress(0, len(unmatched), _MESSAGE)
     new: dict[str, str] = {}
     for done, file in enumerate(unmatched, start=1):
         ctx.raise_if_cancelled()
         try:
             with open_comic(storage.source(file.disk_path)) as comic:
                 new[file.relative_path] = comic.fingerprint()
-        except UnreadableComic, PathOutsideRoot:
-            # A file that is not a comic here is passed over, as a scan passes it over.
-            continue
+        except PathOutsideRoot:
+            # A path that leads outside the library is passed over.
+            pass
+        except UnreadableComic:
+            # A share that drops can make a good file look cut off, so the file is
+            # opened again: the error of the storage is seen, not passed over.
+            check_still_there(storage, file.disk_path)
+        except OSError:
+            # The file may simply not be readable — a mode 000, or one that went
+            # since the listing. The job ends only if the storage has gone away,
+            # as the design says a storage failure ends it.
+            if storage.check() is not StorageStatus.OK:
+                raise
+            log.warning(
+                "passed over %s of check %d: it could not be read",
+                file.relative_path,
+                check_id,
+            )
+        except MemoryError:
+            log.warning(
+                "passed over %s of check %d: it could not be read for want of memory",
+                file.relative_path,
+                check_id,
+            )
         except ToolError as error:
             # A program Tankobox needs, or a fault of ours: the scanner's own reading
             # passes a file over per file, and so does this. The job goes on.
             log.warning("passed over %s of check %d: %s", file.relative_path, check_id, error)
-            continue
-        ctx.progress(done, len(unmatched))
+        ctx.progress(done, len(unmatched), _MESSAGE)
     moves = match_moves(new, left, {})
     matched = set(moves.values())
     result = NewCheck(
