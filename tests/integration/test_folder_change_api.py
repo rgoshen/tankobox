@@ -1,5 +1,6 @@
 """The folder-change routes: what a check answers, and what the switch may do."""
 
+import shutil
 from collections.abc import Iterator
 from pathlib import Path
 
@@ -11,7 +12,7 @@ from sqlalchemy import Engine
 from tankobox.config import Settings
 from tankobox.domain.comic import ComicFormat, LibraryType
 from tankobox.infrastructure.db import session_factory, upgrade
-from tankobox.infrastructure.tables import Comic, Library
+from tankobox.infrastructure.tables import Comic, Job, Library
 from tankobox.web.app import create_app
 
 
@@ -116,8 +117,40 @@ def test_using_the_folder_switches_and_spends_the_check(
     )
 
     assert switched.status_code == 200, switched.text
-    assert switched.json()["path"] == "moved"
+    # The answer carries the scan the switch queued, so the card can announce it.
+    job_id = switched.json()["job_id"]
+    assert isinstance(job_id, int)
+    with session_factory(engine)() as session:
+        job = session.get_one(Job, job_id)
+        assert job.kind == "scan"
+        assert job.payload.get("library_id") == library_id
+    listed = admin_client.get("/api/libraries").json()
+    assert [lib["path"] for lib in listed if lib["id"] == library_id] == ["moved"]
     assert admin_client.get(f"/api/libraries/{library_id}/folder-check").json() is None
+
+
+def test_an_older_check_is_outdated_when_the_newer_folders_folder_is_gone(
+    admin_client: TestClient, engine: Engine, libraries: Path
+) -> None:
+    make(libraries, "comics")
+    library_id = add(admin_client, "comics")
+    comics(engine, library_id, "a.cbz")
+    make(libraries, "moved", "a.cbz")
+    older = admin_client.post(f"/api/libraries/{library_id}/folder-check", json={"path": "moved"})
+    assert older.status_code == 201, older.text
+    make(libraries, "temp", "a.cbz")
+    newer = admin_client.post(f"/api/libraries/{library_id}/folder-check", json={"path": "temp"})
+    assert newer.status_code == 201, newer.text
+    shutil.rmtree(libraries / "temp")
+
+    response = admin_client.put(
+        f"/api/libraries/{library_id}/folder", json={"check_id": older.json()["id"]}
+    )
+
+    # The newer check's folder has gone: the answer is the older check being
+    # outdated, not a refusal about that folder.
+    assert response.status_code == 409
+    assert response.json()["code"] == "check_outdated"
 
 
 def test_routes_need_a_login(app: FastAPI) -> None:

@@ -7,7 +7,7 @@ from pydantic import BaseModel, ConfigDict, Field
 
 from tankobox.application.folder_change import FolderChange
 from tankobox.web.deps import coded_errors, require_admin
-from tankobox.web.routes.libraries import _MAX_PATH, FromAttributes, Library, LibraryId
+from tankobox.web.routes.libraries import _MAX_PATH, FromAttributes, LibraryId, ScanStarted
 
 router = APIRouter(prefix="/api", tags=["libraries"], dependencies=[Depends(require_admin)])
 
@@ -66,8 +66,8 @@ def current_check(library_id: LibraryId, change: FolderChanges) -> FolderCheck |
 
 @router.put(
     "/libraries/{library_id}/folder",
-    response_model=Library,
+    response_model=ScanStarted,
     responses=coded_errors(401, 403, 404, 409, 422),
 )
-def use_folder(library_id: LibraryId, body: UseCheck, change: FolderChanges) -> Library:
-    return Library.model_validate(change.use(library_id, body.check_id))
+def use_folder(library_id: LibraryId, body: UseCheck, change: FolderChanges) -> ScanStarted:
+    return ScanStarted(job_id=change.use(library_id, body.check_id))

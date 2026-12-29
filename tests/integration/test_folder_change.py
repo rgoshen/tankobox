@@ -3,8 +3,10 @@ and history through a folder change, and nothing is written for a folder the lib
 left.
 """
 
+import contextlib
 import errno
 import shutil
+from collections.abc import Iterator
 from functools import partial
 from pathlib import Path
 from typing import Any
@@ -17,6 +19,7 @@ from tankobox.application import folder_change
 from tankobox.application.folder_change import CheckOutdated, FolderChange, NothingFound
 from tankobox.application.jobs import JobStopped
 from tankobox.application.libraries import (
+    FolderRules,
     LibraryNotFound,
     OverlappingLibrary,
     UnusableFolder,
@@ -273,6 +276,108 @@ def test_a_confirmation_is_not_asked_about_again_when_a_scan_puts_it_off(
     assert comics[f"/{comic_a}/a.cbz"].file_status is FileStatus.MISSING
     assert env.progress() == {comic_a: 2}
     assert env.library().pending_missing == 0
+
+
+class Locked(SqliteUnitOfWork):
+    """A unit of work that says whether a write is open."""
+
+    writing = False
+
+    @contextlib.contextmanager
+    def write(self) -> Iterator[Any]:
+        self.writing = True
+        try:
+            with super().write() as repos:
+                yield repos
+        finally:
+            self.writing = False
+
+
+def test_no_file_system_call_while_the_database_is_locked(
+    env: Env, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    book(env.root / "a.cbz", 1)
+    env.scan()
+    target = env.settings.libraries_dir / "moved"
+    target.mkdir()
+    shutil.copy(env.root / "a.cbz", target / "a.cbz")
+
+    uow = Locked(env.sessions)
+    change = FolderChange(
+        uow,
+        env.queue,
+        LocalLibraryFolders(env.settings.libraries_dir),
+        partial(storage_for, libraries_dir=env.settings.libraries_dir),
+    )
+    calls: list[tuple[str, bool]] = []
+    real_refuse = FolderRules.refuse_overlap
+    real_probe = LocalLibraryFolders.probe_write
+
+    def refuse(self: FolderRules, libraries: Any, path: str) -> None:
+        calls.append(("overlap", uow.writing))
+        return real_refuse(self, libraries, path)
+
+    def probe(self: LocalLibraryFolders, path: str) -> Any:
+        calls.append(("probe", uow.writing))
+        return real_probe(self, path)
+
+    monkeypatch.setattr(FolderRules, "refuse_overlap", refuse)
+    monkeypatch.setattr(LocalLibraryFolders, "probe_write", probe)
+
+    check = change.check(env.library_id, "moved")
+    change.use(env.library_id, check.id)
+
+    # A share that stopped answering would hang the write lock, and with it every
+    # other write, so the file system is asked only outside the lock.
+    assert calls
+    assert all(writing is False for _, writing in calls)
+
+
+def test_an_older_check_is_outdated_before_the_folder_is_probed(
+    env: Env, change: FolderChange
+) -> None:
+    book(env.root / "a.cbz", 1)
+    env.scan()
+    make = env.settings.libraries_dir
+    (make / "moved").mkdir()
+    shutil.copy(env.root / "a.cbz", make / "moved" / "a.cbz")
+    older = change.check(env.library_id, "moved")
+    (make / "temp").mkdir()
+    shutil.copy(env.root / "a.cbz", make / "temp" / "a.cbz")
+    change.check(env.library_id, "temp")
+    shutil.rmtree(make / "temp")
+
+    # The newer check's folder has gone: the answer is the older check being
+    # outdated, not a refusal about that folder.
+    with pytest.raises(CheckOutdated):
+        change.use(env.library_id, older.id)
+
+
+def test_an_overlap_is_refused_before_the_folder_is_probed(
+    env: Env, change: FolderChange, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    book(env.root / "a.cbz", 1)
+    env.scan()
+    target = env.settings.libraries_dir / "free"
+    target.mkdir()
+    check = change.check(env.library_id, "free")
+    # The folder is taken by another library after the check was made.
+    env.service.add("Later", LibraryType.COMICS, "free")
+
+    probed: list[str] = []
+    real_probe = LocalLibraryFolders.probe_write
+
+    def probe(self: LocalLibraryFolders, path: str) -> Any:
+        probed.append(path)
+        return real_probe(self, path)
+
+    monkeypatch.setattr(LocalLibraryFolders, "probe_write", probe)
+
+    with pytest.raises(OverlappingLibrary):
+        change.use(env.library_id, check.id)
+
+    # A probe is never run in another library's folder.
+    assert probed == []
 
 
 def test_a_confirmation_survives_a_file_it_could_not_read(

@@ -1,5 +1,33 @@
 # Summary
 
+## [2026-12-29 07:20] Commit Summary
+
+**Change Type:** Fix
+**Scope:** libraries, api, folder change
+
+**Summary:**
+The switch now refuses an older check, or a folder another library has taken, before it
+lists or probes anything, so a probe is never run in another library's folder or in an
+older check's; and the file system is not asked while the database is locked — the
+overlap is checked before the write and again inside it only if the libraries have
+changed since, as adding a library does. The answer to the switch carries the scan it
+queued, so the card can announce it even when the scan ends at once.
+
+**Rationale:**
+The pull request 2 review, with reproductions: a share that stopped answering would have
+hung the write lock, and with it every other write; and an older check against a folder
+that has since gone answered a refusal about that folder instead of check_outdated. The
+scan's id in the answer is what the card's announcement gate needs.
+
+**Bug Fix Context (if applicable):**
+Root cause: use() listed and probed the folder, and checked the overlap, in an order that
+ran the file system before the refusals, and it ran refuse_overlap inside the write
+transaction. The route answered the library, which the web app never read, and the scan
+it queued had no id the card could announce.
+
+**References:**
+- Issue: 93
+
 ## [2026-12-29 07:10] Commit Summary
 
 **Change Type:** Fix

@@ -15,7 +15,6 @@ from tankobox.application.libraries import (
     LibraryError,
     LibraryNotFound,
     UnusableFolder,
-    _found,
     queue_scan,
 )
 from tankobox.application.listing import find_comics
@@ -25,7 +24,6 @@ from tankobox.application.ports.folder_change import (
     StoredCheck,
 )
 from tankobox.application.ports.folders import LibraryFolders, LibraryLocation
-from tankobox.application.ports.libraries import LibraryInfo
 from tankobox.application.ports.storage import Storages
 from tankobox.application.ports.unit_of_work import UnitOfWork
 from tankobox.domain.folder_check import compare_folder, digest
@@ -89,7 +87,7 @@ class FolderChange:
         """Compares the comics on record with a folder the library does not live in yet.
 
         The listing decides nothing; it is kept so the switch can be refused if the
-        library or the folder has changed since.
+        library has changed since, or the check replaced.
         """
         with self._uow.read() as repos:
             info = repos.libraries.find(library_id)
@@ -135,42 +133,51 @@ class FolderChange:
             stored = repos.folder_changes.find(library_id)
         return None if stored is None else _check_of(stored)
 
-    def use(self, library_id: int, check_id: int) -> LibraryInfo:
+    def use(self, library_id: int, check_id: int) -> int:
         """Switches the library to the folder its named check looked at.
 
         Refuses a check that has been replaced or whose library has changed since,
         and one that found none of the library's comics. The comics it showed as
         not found are recorded as confirmed, so the scan that follows marks them
-        without asking again.
+        without asking again. Returns the scan the switch queued.
         """
         with self._uow.read() as repos:
-            if repos.libraries.find(library_id) is None:
-                raise LibraryNotFound
-            stored = repos.folder_changes.find(library_id)
-            if stored is None:
-                raise CheckOutdated
-        path = self._rules.usable(stored.root_path)
-        access = self._folders.probe_write(path)
-        with self._uow.write() as repos:
-            current = repos.folder_changes.find(library_id)
-            if current is None or current.id != check_id:
-                raise CheckOutdated
-            known = [k.comic for k in repos.scans.known(library_id)]
-            if digest(known) != current.digest:
-                raise CheckOutdated
-            found = current.total - len(current.missing_ids)
-            if current.total > 0 and found == 0:
-                raise NothingFound
             info = repos.libraries.find(library_id)
             if info is None:
                 raise LibraryNotFound
+            stored = repos.folder_changes.find(library_id)
+            if stored is None or stored.id != check_id:
+                raise CheckOutdated
             others = [
                 library for library in repos.libraries.local() if library.root_path != info.path
             ]
-            self._rules.refuse_overlap(others, path)
+        # Refused before the folder is probed, so a probe is never run in another
+        # library's folder or in an older check's.
+        path = self._rules.usable(stored.root_path)
+        self._rules.refuse_overlap(others, path)
+        access = self._folders.probe_write(path)
+        with self._uow.write() as repos:
+            newest = repos.folder_changes.find(library_id)
+            if newest is None or newest.id != check_id:
+                raise CheckOutdated
+            known = [k.comic for k in repos.scans.known(library_id)]
+            if digest(known) != newest.digest:
+                raise CheckOutdated
+            if repos.libraries.find(library_id) is None:
+                raise LibraryNotFound
+            # Again if another request has changed the libraries since, where no more
+            # can. Otherwise the file system isn't asked while the database is locked.
+            if (
+                current := [
+                    library for library in repos.libraries.local() if library.root_path != info.path
+                ]
+            ) != others:
+                self._rules.refuse_overlap(current, path)
+            found = newest.total - len(newest.missing_ids)
+            if newest.total > 0 and found == 0:
+                raise NothingFound
             cancel_library_jobs(repos, library_id)
-            repos.folder_changes.move(library_id, path, access, current.missing_ids)
-            queue_scan(self._queue, repos, library_id)
-            result = _found(repos, library_id)
+            repos.folder_changes.move(library_id, path, access, newest.missing_ids)
+            job_id = queue_scan(self._queue, repos, library_id)
         log.info("library %d switched to its checked folder", library_id)
-        return result
+        return job_id
