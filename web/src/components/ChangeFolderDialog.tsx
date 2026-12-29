@@ -13,7 +13,8 @@ const text = strings.changeFolder
 interface Props {
   library: Library
   onClose: () => void
-  onChanged: () => void
+  /** The scan the switch queued, once it has settled however it ended. */
+  onChanged: (scanJobId: number) => void
 }
 
 export function ChangeFolderDialog({ library, onClose, onChanged }: Props) {
@@ -32,7 +33,12 @@ export function ChangeFolderDialog({ library, onClose, onChanged }: Props) {
 
   const switching = useMutation({
     mutationFn: (checkId: number) =>
-      api<Library>(`${url}/folder`, { method: 'PUT', json: { check_id: checkId } }),
+      api<{ job_id: number }>(`${url}/folder`, { method: 'PUT', json: { check_id: checkId } }),
+    // The card hears of the switch from here, so a closed window or a reset does
+    // not skip the refresh, however late the answer lands.
+    onSettled: (result) => {
+      if (result !== undefined) onChanged(result.job_id)
+    },
     onError: (error) => {
       setNote(errorText(error))
       if (error instanceof ApiError && error.code === 'check_outdated') {
@@ -59,7 +65,16 @@ export function ChangeFolderDialog({ library, onClose, onChanged }: Props) {
     <Dialog title={text.title(library.name)} onClose={onClose}>
       {(close) => (
         <>
-          {check.isPending && <p role="status">{text.checking}</p>}
+          {check.isPending && (
+            <>
+              <p role="status">{text.checking}</p>
+              <div className="actions">
+                <button type="button" onClick={close}>
+                  {text.cancel}
+                </button>
+              </div>
+            </>
+          )}
           {check.isError && (
             <>
               {note !== undefined && (
@@ -96,9 +111,11 @@ export function ChangeFolderDialog({ library, onClose, onChanged }: Props) {
                 </p>
               )}
               <h3 ref={heading} tabIndex={-1}>
-                {check.data.usable
-                  ? text.found(check.data.found, check.data.total)
-                  : text.noneFound}
+                {check.data.total === 0
+                  ? text.noComics
+                  : check.data.usable
+                    ? text.found(check.data.found, check.data.total)
+                    : text.noneFound}
               </h3>
               <p>
                 {text.now} {where(library.path)}
@@ -121,12 +138,7 @@ export function ChangeFolderDialog({ library, onClose, onChanged }: Props) {
                     onClick={() => {
                       const result = check.data
                       if (result === undefined || switching.isPending) return
-                      switching.mutate(result.id, {
-                        onSuccess: () => {
-                          close()
-                          onChanged()
-                        },
-                      })
+                      switching.mutate(result.id, { onSuccess: close })
                     }}
                   >
                     {text.use}
@@ -134,7 +146,9 @@ export function ChangeFolderDialog({ library, onClose, onChanged }: Props) {
                 )}
                 <button
                   type="button"
+                  aria-disabled={switching.isPending}
                   onClick={() => {
+                    if (switching.isPending) return
                     setNote(undefined)
                     check.reset()
                     switching.reset()
@@ -142,7 +156,13 @@ export function ChangeFolderDialog({ library, onClose, onChanged }: Props) {
                 >
                   {text.chooseAnother}
                 </button>
-                <button type="button" onClick={close}>
+                <button
+                  type="button"
+                  aria-disabled={switching.isPending}
+                  onClick={() => {
+                    if (!switching.isPending) close()
+                  }}
+                >
                   {text.cancel}
                 </button>
               </div>

@@ -107,6 +107,7 @@ export const strings = {
         ? '1 file here is new and will be added.'
         : `${n.toLocaleString('en')} files here are new and will be added.`,
     noneFound: 'None of this library’s comics were found here. Choose another folder.',
+    noComics: 'This library has no comics yet.',
     use: 'Use this folder',
     chooseAnother: 'Choose another folder',
     cancel: 'Cancel',
@@ -389,6 +390,8 @@ export const strings = {
       outside_library: 'This comic’s file is not inside its library. Scan the library again.',
       file_gone:
         'This comic’s file is gone. It is waiting for a scan, or for an answer on the library’s card.',
+      check_outdated: 'The library or the check has changed. Look at the new numbers.',
+      nothing_found: 'None of this library’s comics are in that folder.',
       library_offline: 'This comic’s library is offline.',
       file_unavailable: 'This comic’s file can’t be opened.',
       tool_missing: 'A program Tankobox needs to read this comic is not installed.',

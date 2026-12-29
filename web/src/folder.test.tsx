@@ -1,10 +1,10 @@
-import { screen, waitFor, within } from '@testing-library/react'
+import { act, screen, waitFor, within } from '@testing-library/react'
 import { expect, test } from 'vitest'
 
 import type { components } from './api-types'
 import { expectNoViolations } from './test/axe'
 import { renderApp } from './test/render'
-import { json, library, Server } from './test/server'
+import { job, json, library, Server } from './test/server'
 
 type FolderCheck = components['schemas']['FolderCheck']
 
@@ -25,6 +25,10 @@ function withLibrary(changes: Parameters<typeof library>[0] = {}) {
   const server = new Server()
   server.libraries = [library(changes)]
   return server
+}
+
+function card(name: string) {
+  return screen.findByRole('article', { name })
 }
 
 function answers(server: Server, result: FolderCheck) {
@@ -237,6 +241,110 @@ test('a check that fails by itself after an outdated one keeps the message', asy
   ).toBeInTheDocument()
   expect(screen.getByText('That folder does not exist.')).toBeInTheDocument()
   expect(await within(dialog).findByRole('listbox')).toBeInTheDocument()
+})
+
+test('a library with no comics says so, whatever the folder holds', async () => {
+  const server = withLibrary({ comic_count: 0 })
+  server.on('POST', '/api/libraries/1/folder-check', () =>
+    json(check({ total: 0, found: 0, missing: 0, new_files: 3, usable: true })),
+  )
+  const { user } = renderApp('/')
+
+  const dialog = await openFromEdit(user)
+  await chooseManga(user)
+
+  expect(
+    await within(dialog).findByRole('heading', { name: 'This library has no comics yet.' }),
+  ).toBeInTheDocument()
+  expect(dialog).toHaveTextContent('3 files here are new and will be added.')
+  await expectNoViolations()
+})
+
+test('a switch that is on its way still refreshes the card when it lands', async () => {
+  const server = withLibrary()
+  answers(server, check())
+  server.jobs = [job({ id: 9, state: 'done' })]
+  let release: (response: Response) => void = () => {}
+  server.on(
+    'PUT',
+    '/api/libraries/1/folder',
+    () => new Promise<Response>((resolve) => { release = resolve }),
+  )
+  const { user } = renderApp('/')
+
+  const dialog = await openFromEdit(user)
+  await chooseManga(user)
+  await user.click(within(dialog).getByRole('button', { name: 'Use this folder' }))
+
+  // While the switch is on its way the other buttons say they cannot be pressed.
+  await waitFor(() =>
+    expect(
+      within(dialog).getByRole('button', { name: 'Choose another folder' }),
+    ).toHaveAttribute('aria-disabled', 'true'),
+  )
+  // The browser's Escape closes the window even now; jsdom has no Escape, so the
+  // dialog is closed as the browser would close it.
+  const element = screen.getByRole<HTMLDialogElement>('dialog')
+  act(() => element.close())
+  await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument())
+
+  server.libraries = [library({ path: 'manga' })]
+  release(json({ job_id: 9 }, 200))
+
+  // The card hears of the switch and of the scan it queued, however late both land.
+  await waitFor(() =>
+    expect(screen.getByRole('article', { name: 'Shelf' })).toHaveTextContent('in manga'),
+  )
+  await waitFor(() =>
+    expect(
+      within(screen.getByRole('article', { name: 'Shelf' })).getByRole('status'),
+    ).toHaveTextContent('Scan of Shelf finished.'),
+  )
+})
+
+test('the window has a way out while the folder is being checked', async () => {
+  const server = withLibrary()
+  let release: (response: Response) => void = () => {}
+  server.on(
+    'POST',
+    '/api/libraries/1/folder-check',
+    () => new Promise<Response>((resolve) => { release = resolve }),
+  )
+  const { user } = renderApp('/')
+
+  const dialog = await openFromEdit(user)
+  await chooseManga(user)
+
+  expect(within(dialog).getByRole('status')).toHaveTextContent('Checking the folder…')
+  await user.click(within(dialog).getByRole('button', { name: 'Cancel' }))
+  await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument())
+  release(json(check(), 201))
+})
+
+test('cancel from Edit leaves the focus on the card', async () => {
+  const server = withLibrary()
+  answers(server, check())
+  const { user } = renderApp('/')
+
+  const dialog = await openFromEdit(user)
+  await user.click(within(dialog).getByRole('button', { name: 'Cancel' }))
+
+  await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument())
+  const shelf = await card('Shelf')
+  expect(within(shelf).getByRole('heading', { name: 'Shelf' })).toHaveFocus()
+})
+
+test('cancel from the card leaves the focus where the browser puts it', async () => {
+  withLibrary({ status: 'offline' })
+  const { user } = renderApp('/')
+
+  await user.click(await screen.findByRole('button', { name: 'Has its folder moved?' }))
+  const dialog = await screen.findByRole('dialog', { name: 'Change folder of “Shelf”' })
+  await user.click(within(dialog).getByRole('button', { name: 'Cancel' }))
+
+  await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument())
+  const shelf = await card('Shelf')
+  expect(within(shelf).getByRole('heading', { name: 'Shelf' })).not.toHaveFocus()
 })
 
 test('Cancel sends nothing', async () => {

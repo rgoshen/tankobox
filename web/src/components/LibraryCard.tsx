@@ -30,6 +30,11 @@ interface Props {
 export function LibraryCard({ library, job, onRemoved }: Props) {
   const queryClient = useQueryClient()
   const [dialog, setDialog] = useState<'edit' | 'remove' | 'folder'>()
+  // Where the folder window was opened from: Edit's button is gone afterwards, the
+  // card's is not, and the browser puts the focus back to what is still there.
+  const [folderFrom, setFolderFrom] = useState<'edit' | 'card'>()
+  // The scan the switch queued, announced even when it ends at once.
+  const [switchAsked, setSwitchAsked] = useState(0)
   const id = useId()
   const title = useRef<HTMLHeadingElement>(null)
   // For a button that is about to go: the focus would otherwise fall to the top of the page.
@@ -61,7 +66,7 @@ export function LibraryCard({ library, job, onRemoved }: Props) {
   const problem = [scan, confirm].find((asked) => asked.isError && asked.variables === job?.id)?.error
 
   // The newest scan this page asked for, which is announced even if it ends at once.
-  const asked = Math.max(scan.data?.job_id ?? 0, confirm.data?.job_id ?? 0)
+  const asked = Math.max(scan.data?.job_id ?? 0, confirm.data?.job_id ?? 0, switchAsked)
 
   return (
     <article className={`volume ${library.type}`} aria-labelledby={id}>
@@ -78,7 +83,13 @@ export function LibraryCard({ library, job, onRemoved }: Props) {
         <div className="obi">
           <p>{text.offline}</p>
           <div className="answer">
-            <button type="button" onClick={() => setDialog('folder')}>
+            <button
+              type="button"
+              onClick={() => {
+                setFolderFrom('card')
+                setDialog('folder')
+              }}
+            >
               {text.folderMoved}
             </button>
           </div>
@@ -167,7 +178,10 @@ export function LibraryCard({ library, job, onRemoved }: Props) {
           scanOwedRef={scanOwedRef}
           onClose={() => setDialog(undefined)}
           onSaved={refresh}
-          onChangeFolder={() => setDialog('folder')}
+          onChangeFolder={() => {
+            setFolderFrom('edit')
+            setDialog('folder')
+          }}
         />
       )}
       {dialog === 'folder' && (
@@ -175,9 +189,14 @@ export function LibraryCard({ library, job, onRemoved }: Props) {
           library={library}
           onClose={() => {
             setDialog(undefined)
+            setFolderFrom(undefined)
+            if (folderFrom === 'edit') keepFocus()
+          }}
+          onChanged={(jobId) => {
+            setSwitchAsked(jobId)
+            refresh()
             keepFocus()
           }}
-          onChanged={refresh}
         />
       )}
       {dialog === 'remove' && (

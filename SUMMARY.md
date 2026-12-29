@@ -1,5 +1,33 @@
 # Summary
 
+## [2026-12-29 07:50] Commit Summary
+
+**Change Type:** Fix
+**Scope:** web, folder change
+
+**Summary:**
+The window now tells the truth about itself while the switch is on its way: the other
+buttons say they cannot be pressed, a slow check has a Cancel like every stage, and a
+library with no comics is told so instead of "0 of 0 comics found here." The card hears
+of the switch from the mutation's own settling, so a window closed or reset while the
+answer is in the air still refreshes the card and announces the scan the switch queued,
+even when that scan ends at once. Cancel and Escape from a window opened from the card
+leave the focus where the browser puts it; from Edit they leave it on the card, whose
+button is gone by then. The two refusal codes the web app translates were missing from
+its texts.
+
+**Rationale:**
+The pull request 2 review: the buttons looked as if they stopped the switch but the
+library moved all the same and the card said nothing until the next live update; a phone
+has no Escape, so a slow check had no visible way out; "0 of 0 comics found here."
+describes a library with no comics as if the folder held nothing; the announcement gate
+only knew the scans the page started, and the switch's scan ended at once after a
+rename, unheard; and keepFocus ran on every close, moving the focus off a button that
+was still there.
+
+**References:**
+- Issue: 93
+
 ## [2026-12-29 07:40] Commit Summary
 
 **Change Type:** Fix
