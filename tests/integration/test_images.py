@@ -738,15 +738,30 @@ def test_an_unreadable_comic_is_said_to_be(
     assert_placeholder(admin_client.get(f"/api/comics/{comic.id}/cover"))
 
 
-def test_a_temporary_path_of_the_scanner_is_outside_the_library(
+def test_a_displaced_comic_says_its_file_is_gone_and_waiting(
     admin_client: TestClient, comic: Comic, scan: Scanned, settings: Settings
 ) -> None:
+    # A move can displace a comic: its record keeps a path no file can have
+    # (scanning's ``_no_file``) until the library's card is answered.
     scan.change(comic, disk_path=f"/{comic.id}/a.cbz")
 
     response = admin_client.get(url(comic, 0))
 
-    assert error_of(response) == (409, "outside_library")
+    assert error_of(response) == (409, "file_gone")
+    # A scan may bring it back before any card is answered, so the answer says both.
+    assert "waiting for a scan" in response.json()["detail"]
+    assert error_of(admin_client.get(f"/api/comics/{comic.id}/pages")) == (409, "file_gone")
+    cover_path(scan.settings.config_dir, comic.fingerprint).unlink()
+    assert error_of(admin_client.get(f"/api/comics/{comic.id}/cover")) == (409, "file_gone")
     assert str(settings.libraries_dir) not in response.text
+
+
+def test_a_path_that_leaves_the_library_still_says_outside_library(
+    admin_client: TestClient, comic: Comic, scan: Scanned
+) -> None:
+    scan.change(comic, disk_path="../a.cbz")
+
+    assert error_of(admin_client.get(url(comic, 0))) == (409, "outside_library")
 
 
 def test_a_cached_comic_stays_readable_while_its_library_is_offline(

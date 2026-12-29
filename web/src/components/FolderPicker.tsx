@@ -18,9 +18,11 @@ interface Props {
   /** The folder open at first. */
   start: string
   onChoose: (path: string, name: string) => void
+  /** Said when the person moves through the folders, before they choose one. */
+  onNavigate?: () => void
 }
 
-export function FolderPicker({ start, onChoose }: Props) {
+export function FolderPicker({ start, onChoose, onNavigate }: Props) {
   const [path, setPath] = useState(start)
   // By name, so that it stays put when the list is filtered or read again.
   const [activeName, setActiveName] = useState<string>()
@@ -54,6 +56,7 @@ export function FolderPicker({ start, onChoose }: Props) {
   }, [activeId])
 
   const go = (to: string, highlight?: string) => {
+    onNavigate?.()
     setPath(to)
     setActiveName(highlight)
     setFilter('')

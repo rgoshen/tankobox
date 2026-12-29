@@ -92,7 +92,10 @@ class SqliteLibraries:
         row = self._row(library_id)
         if row is None or not row.pending_missing:
             return False
-        row.approved_ids = row.waiting_ids
+        # Added to the approvals, not replacing them: the approvals a scan kept are
+        # not in waiting_ids, and replacing them would drop the very confirmations
+        # it could not spend.
+        row.approved_ids = sorted(set(row.approved_ids) | set(row.waiting_ids))
         self._session.flush()
         return True
 

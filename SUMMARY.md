@@ -1,5 +1,867 @@
 # Summary
 
+## [2026-12-29 22:25] Commit Summary
+
+**Change Type:** Docs
+**Scope:** release 0.2.0
+
+**Summary:**
+The version is 0.2.0, and the changelog has what was merged since 0.1.1.
+
+**Rationale:**
+Worked out from the titles of the pull requests, by the "Prepare release" workflow.
+
+**References:**
+- CONTRIBUTING.md: Make a release
+
+## [2026-12-29 14:40] Commit Summary
+
+**Change Type:** Fix
+**Scope:** web
+
+**Summary:**
+The change-folder window now gives the person a way out while the deeper check runs — "Use this folder" when the quick check found some, and "Choose another folder", which cancels the look by making a new check — instead of only Cancel, which left them coming back to the running view. The note of a refused look no longer stands above the result of a look that worked, and a look that finds the check outdated makes the check again by itself, as a refused switch does. The each-second ask ignores a late answer and never has two under way, so a slow answer cannot pull the person back into the look or cover a new check with the old one; moving through the picker's folders counts as a start, so the ask on opening never lands over someone already using the picker. The window no longer says "0 of 0" while the job has no number, the keyboard follows the look into its view, the words of a failed look belong to the heading for a screen reader, and the window opens at a look that failed rather than at a silent picker. The timing tests have a limit of their own, the handlers use the check they already have, and the file ends with a line break.
+
+**Rationale:**
+Thirteen comments on pull request 193: the running view trapped the keyboard and offered no way to change the folder until the job ended; a refused look's note stood above later results and its 409 was answered the same way each press; overlapping polls could set state after the window moved on; a slow opening answer could jump a person two folders deep into a result they never asked for; and the states of the look were not all announced or opened at.
+
+**Bug Fix Context:**
+Root causes: the running view drew only Cancel; look.onError set the note without the re-check a refused switch gets; look.onSuccess kept the old note; the poll had no liveness guard and could overlap; the opening ask was gated only on choosing a folder, not on moving through the picker; the progress line drew at 0 of 0; the running view took no focus; the failed words were a plain paragraph; and the opening condition counted only "running" and "done". Each is fixed at its cause, with a test that was watched failing first.
+
+**References:**
+- TODO.md — Change a library's folder
+- Issue: #93
+
+## [2026-12-29 14:24] Commit Summary
+
+**Change Type:** Fix
+**Scope:** libraries
+
+**Summary:**
+The deeper check is now tied to the check in one transaction — the job and the check's tie to it are written together — so a newer check can never replace the check in between and leave the job orphaned, and the answer to "ask for a look" is built from the check as it is after that transaction. The answer and the "current check" are both read once more when the job has ended and the check is not looked at, because the numbers are always written before the job ends: a look that worked can no longer be answered as failed, and the window no longer stops at "failed" and starts the whole look again. A check already looked inside is answered as it is: nothing is queued again.
+
+**Rationale:**
+Three comments on pull request 193: pressing "Look inside the files" on a small folder could answer "failed" although the look worked, the job having ended between the two transactions the answer was built from; a window asking each second could be told the folder could not be read and start the whole look again; and a check that had already been looked inside was read all over again when it was asked for once more.
+
+**Bug Fix Context:**
+Root cause: look() enqueued the job in one transaction and tied it in a later one, and built its answer from the check as read before both; current() read the check and its job without a shared snapshot, and _check_of called an ended-but-not-looked job "failed". The fix uses enqueue_in and start_looking in one write transaction, answers from the check read after it, and reads the check once more when the job has ended and the check is not looked at.
+
+**References:**
+- TODO.md — Change a library's folder
+- Issue: #93
+
+## [2026-12-29 14:20] Commit Summary
+
+**Change Type:** Fix
+**Scope:** libraries
+
+**Summary:**
+The deeper check's numbers are now recorded as a check of their own: under a check id no check has had before, and with a digest of the comics the numbers were worked out from. A window still showing the quick numbers is therefore refused as outdated and shows the new ones, instead of switching with comics the person was never shown confirmed as missing; and a library that changed between the quick check and the job no longer makes a good result one that can never be used.
+
+**Rationale:**
+Two comments on pull request 193: the deeper check changed the not-found list under the same check id, so an older window could approve comics the person was never shown; and the numbers came from the comics on record when the job started, while the check kept the digest from before it, so a scan in between made the switch answer check_outdated however often it was tried.
+
+**Bug Fix Context:**
+Root cause: record_looked updated the check row in place, and the handler kept the check's old digest. The fix deletes the row and inserts the looked result under a fresh id, writing the digest of the records the numbers were worked out from; the switch still re-reads the newest check and its digest, so a changed library is still refused — with numbers the person can see and use.
+
+**References:**
+- TODO.md — Change a library's folder
+- Issue: #93
+
+## [2026-12-29 14:10] Commit Summary
+
+**Change Type:** Fix
+**Scope:** libraries
+
+**Summary:**
+The deeper check now ends — as for a storage that failed, with nothing recorded — when the new folder lists nothing at all where the quick check had seen files in it. An unmounted share often leaves an empty folder behind, which lists without an error; before, the deeper check took that for "nothing here" and recorded it as done, overwriting good numbers and refusing the right folder "also by their pages", with no button to look again. A folder that was empty when the quick check looked at it is still recorded as done with none found, and is refused.
+
+**Rationale:**
+Comment on pull request 193: the quick check found 100 of 120 comics, the machine restarted, and the worker ran the job again before the share was mounted — the good numbers were overwritten with 0 found. A scan calls an unexpectedly empty library offline, and this follows it: the job ends before anything is written, so nothing is recorded, and the window offers the look again.
+
+**Bug Fix Context:**
+Root cause: look_inside took an empty listing for "nothing here" and recorded the deeper check's numbers as done. The fix raises StorageUnavailable when nothing is listed but the quick check had seen files — some found, or some new — which ends the job with nothing recorded.
+
+**References:**
+- TODO.md — Change a library's folder
+- Issue: #93
+
+## [2026-12-29 14:05] Commit Summary
+
+**Change Type:** Fix
+**Scope:** libraries
+
+**Summary:**
+The deeper check of a library's new folder now goes on past a file it cannot read, as the scanner's own reading does. A file that is not readable — one of mode 000, one that went since the listing, one out of memory, one needing a missing tool — is passed over and stays a new file; the progress and the job's message go on for every file, passed over or not. A share that drops is still seen: a file that is not a readable comic is opened again before it is passed over, and an error from a file ends the job only when the storage has gone away, as the design says a storage failure ends it.
+
+**Rationale:**
+Comments on pull request 193: one file of mode 000 failed the whole check, and the window's "Try again" failed the same way each time; a share that dropped mid-read could count a good comic as "not a comic" and record the check as done; and the files passed over stood still in the progress, blanking the job's message. The scanner's `_read_comic` is the model this follows: per-file passing, `check_still_there` after an unreadable file, and a storage failure ending the job.
+
+**Bug Fix Context:**
+Root cause: look_inside caught only UnreadableComic, PathOutsideRoot and ToolError per file, so an OSError or a MemoryError propagated and ended the job; the UnreadableComic case passed the file over without looking whether the storage had gone; and the `continue` for a passed-over file skipped its progress write, which also stored an empty message over the job's. The fix catches OSError per file and ends the job only when the storage checks not OK, passes a MemoryError over, opens an unreadable file again with check_still_there, and reports the progress with the message for every file.
+
+**References:**
+- TODO.md — Change a library's folder
+- Issue: #93
+
+## [2026-12-29 12:38] Commit Summary
+
+**Change Type:** Fix
+**Scope:** libraries
+
+**Summary:**
+The deeper check now passes over a file it cannot read because a program Tankobox needs is missing — a CBR where unar is not installed, say — per file, as the scanner's own reading does, and the job goes on to record the rest. Before, such a file failed the whole check, and the window's "Try again" could only fail the same way.
+
+**Rationale:**
+The whole-branch review of the third pull request: the plan says a file that can't be read as a comic is passed over, and the repository supports running without unar, where a scan completes with a per-file failure. The fix mirrors the scanner: a ToolError is caught per file, logged, and the file is left counted as new; a storage failure still ends the job with nothing recorded, as the design decides.
+
+**Bug Fix Context:**
+Root cause: look_inside caught only UnreadableComic and PathOutsideRoot per file, so MissingToolError — a ToolError — propagated and ended the job with nothing recorded. The fix adds a per-file ToolError clause beside them.
+
+**References:**
+- TODO.md — Change a library's folder
+- Issue: #93
+
+## [2026-12-29 12:09] Commit Summary
+
+**Change Type:** Feature
+**Scope:** web, documents
+
+**Summary:**
+The change-folder window offers "Look inside the files" when some comics are not found and the deeper check has not run or failed. Pressing it asks for the job, and the window says it can take a while and that the result will be here: the progress is announced once, at the start, in a live region, while the numbers of where it has got are shown but not announced for each file. While it runs the check is asked for each second, and only while the window is open. The window now opens at the library's newest check when it is running or done, and at the picker otherwise, so a result survives closing the window. After looking inside, with none found, the folder is said to be refused also by their pages, and only another folder is offered. A failed look says the folder could not be read to the end.
+
+**Rationale:**
+Task 8 of docs/superpowers/plans/2026-12-27-change-library-folder.md, the web half of issue 93's third pull request. The dialog keeps the check it opens with, the check it makes, and the deeper check's in one place, because all three are the library's newest check and the views differ only by where it is. The parked suggestion from pull request 2's review — the dialog pre-checks the library's newest check when it opens — is what "opens at the result" needs, and TODO.md says so. The user guide names what the button is for, including that a comic never read has nothing to compare by.
+
+**References:**
+- TODO.md — Change a library's folder; For pull request 3's plan: the dialog and the library's newest check
+- Issue: #93
+
+## [2026-12-29 11:43] Commit Summary
+
+**Change Type:** Feature
+**Scope:** libraries, worker, API
+
+**Summary:**
+The deeper check of a library's new folder is now a job of the long lane: it lists and compares the folder again, reads only the files the quick check could not match one at a time for their fingerprints alone — no cover, no metadata — and matches them with the scanner's own rule, one file and one comic with the same pages. Its numbers are kept with the check, and `POST /api/libraries/{id}/folder-check/look-inside` queues it and answers where it is, with how far it has got.
+
+**Rationale:**
+Task 7 of docs/superpowers/plans/2026-12-27-change-library-folder.md, the third pull request of issue 93. The job writes once, at the end, and only while the check is still the library's newest, so a restart of the worker runs it again and a replaced check's job writes nothing. A file that is not a readable comic is passed over; a storage that fails ends the job with nothing recorded, which the check shows as "failed". The new check cancels the job of the one it replaces, and the switch cancels it too, as it cancels every job of the library. A check already being looked inside is not queued again. The card and the live updates go on showing the library's scan, as they filter on the scan kind already.
+
+**References:**
+- TODO.md — Change a library's folder
+- Issue: #93
+
+## [2026-12-29 09:46] Commit Summary
+
+**Change Type:** Refactor
+**Scope:** CI
+
+**Summary:**
+Each browser and the timings with 20,000 comics run in checks of their own, beside the two container tests.
+
+**Rationale:**
+The three browsers ran one after another in one job, so a pull request waited about 18 minutes. All six checks are entries of one matrix job, which keeps one rule for skipping documentation changes. Building the image once and passing it on was not chosen, as it would make every browser wait for it. The same 84 browser tests and the timings run as before. The four new checks block a merge only once the rulesets require them.
+
+**References:**
+- TODO.md — Shorter waits for CI on a branch
+
+## [2026-12-29 09:44] Commit Summary
+
+**Change Type:** Feature
+**Scope:** CI
+
+**Summary:**
+A newer push to a pull request cancels the CI run of its older commit.
+
+**Rationale:**
+23 of the last 100 pull request runs were still going when a newer one started, with about 6 hours of run time left. The group is the pull request's number. A push has none and falls back to its run's id, so runs on develop and main are never cancelled.
+
+**References:**
+- TODO.md — Shorter waits for CI on a branch
+
+## [2026-12-29 09:15] Commit Summary
+
+**Change Type:** Docs
+**Scope:** SUMMARY.md
+
+**Summary:**
+Merged develop into the CI branch and kept both sets of log entries in descending timestamp order.
+
+**Rationale:**
+PRs #188 and #190 added entries above the same README summary.
+
+**References:**
+- TODO.md — Skip container work for documentation changes
+
+## [2026-12-29 08:30] Commit Summary
+
+**Change Type:** Fix
+**Scope:** Container CI on PR #190
+
+**Summary:**
+Limit the documentation shortcut to pull requests into develop with a regular README. Always run container tests for releases, hotfixes and pushes. Test downstream step conditions and move the guide text below the commands.
+
+**Rationale:**
+Retargeting a stacked PR can change its diff without rerunning CI. A green documentation push could hide a failing build, and a README link can point outside the Docker build context.
+
+**References:**
+- TODO.md — Skip container work for documentation changes
+
+## [2026-12-29 08:20] Commit Summary
+
+**Change Type:** Fix
+**Scope:** libraries, folder check
+
+**Summary:**
+The quick check's unmatched-files list built the union of the alive and gone key sets
+inside the loop over the found files — one union per file — so a check of 20,000 comics
+took 3.8 s against the design's two, and the scale test caught it. The union is now
+built once, before the loop, and the check is quick again: 136 ms for 20,000 comics.
+
+**Rationale:**
+The branch-end coverage run failed the scale test after the comparison change. The
+per-iteration union was set work on every file against every comic; building the known
+keys once keeps the comparison plain and quick, as the design asks.
+
+**Bug Fix Context (if applicable):**
+Root cause: `(file.relative_path, file.size) not in alive_keys | gone_keys` inside a
+comprehension evaluates the union for every file. Hoisted to known_keys before the loop.
+
+**References:**
+- Issue: 93
+
+## [2026-12-29 08:13] Commit Summary
+
+**Change Type:** Docs
+**Scope:** SUMMARY.md
+
+**Summary:**
+Merged develop after PR #189 and kept the README and CI entries in chronological order, newest first.
+
+**Rationale:**
+Both branches added entries at the top of the same log.
+
+## [2026-12-29 08:11] Commit Summary
+
+**Change Type:** Feature
+**Scope:** Container CI
+
+**Summary:**
+Both required container jobs check the complete diff and skip Docker and Playwright for documentation-only changes. The lint job installs a non-editable wheel to check README packaging.
+
+**Rationale:**
+Checking paths keeps mixed changes covered on any branch. Comparing both sides of renames catches files moved out of the build. An unavailable base or empty diff keeps the full checks.
+
+**References:**
+- TODO.md — Skip container work for documentation changes
+
+## [2026-12-29 07:55] Commit Summary
+
+**Change Type:** Docs
+**Scope:** docs
+
+**Summary:**
+The user guide now says what the check does — it looks for each comic at the same place
+and size it had — so someone who renamed or rearranged files during the move knows why
+their comics show as not found, and that the scan after the switch follows renamed
+comics by what is in them. The probe-file sentence includes changing a folder, since the
+switch tests writing in the new one. And the README's roadmap no longer promises "more
+comic formats" as a plan: taking the finished item out had turned a perhaps into a
+promise.
+
+**Rationale:**
+The pull request 2 review: the guide's claim that a comic is recognised "by what is in
+it, not by its name or where it sits" contradicted the check's path-and-size comparison
+for anyone renaming files mid-move; the probe sentence left the switch's write test out;
+and the roadmap line had lost its hedge when the finished item came off it.
+
+**References:**
+- Issue: 93
+
+## [2026-12-29 07:50] Commit Summary
+
+**Change Type:** Fix
+**Scope:** web, folder change
+
+**Summary:**
+The window now tells the truth about itself while the switch is on its way: the other
+buttons say they cannot be pressed, a slow check has a Cancel like every stage, and a
+library with no comics is told so instead of "0 of 0 comics found here." The card hears
+of the switch from the mutation's own settling, so a window closed or reset while the
+answer is in the air still refreshes the card and announces the scan the switch queued,
+even when that scan ends at once. Cancel and Escape from a window opened from the card
+leave the focus where the browser puts it; from Edit they leave it on the card, whose
+button is gone by then. The two refusal codes the web app translates were missing from
+its texts.
+
+**Rationale:**
+The pull request 2 review: the buttons looked as if they stopped the switch but the
+library moved all the same and the card said nothing until the next live update; a phone
+has no Escape, so a slow check had no visible way out; "0 of 0 comics found here."
+describes a library with no comics as if the folder held nothing; the announcement gate
+only knew the scans the page started, and the switch's scan ended at once after a
+rename, unheard; and keepFocus ran on every close, moving the focus off a button that
+was still there.
+
+**References:**
+- Issue: 93
+
+## [2026-12-29 07:43] Commit Summary
+
+**Change Type:** Feature
+**Scope:** Pull request branch names
+
+**Summary:**
+Allow `docs/` and `chore/` wherever `feature/` and `bugfix/` are accepted. Update the rejection message, branch tests and contributor and agent guides.
+
+**Rationale:**
+Contributors can identify documentation and maintenance work by branch name. The same short-name rules apply, and only releases and hotfixes can target `main`. Versioning still follows pull request titles.
+
+**References:**
+- TODO.md — Documentation and maintenance branches
+
+## [2026-12-29 07:40] Commit Summary
+
+**Change Type:** Fix
+**Scope:** images, web
+
+**Summary:**
+The answer for a displaced comic now says a scan may bring the file back before any card
+is answered: "This comic's file is gone. It is waiting for a scan, or for an answer on
+the library's card." After a second switch, before its scan has run, the comic still
+holds the parked path but the card asks nothing, so the old wording sent people to a
+question that is not there.
+
+**Rationale:**
+The pull request 2 review: move sets pending_missing to 0 and records the comic as
+confirmed, and it stays so until the next scan finishes — which can be long after a
+copy, and never if the scan is cancelled or the library goes offline. The wording covers
+both cases, in the server's detail and in the web app's translation of the code.
+
+**References:**
+- Issue: 93
+
+## [2026-12-29 07:31] Commit Summary
+
+**Change Type:** Docs
+**Scope:** README.md
+
+**Summary:**
+Moved “Why Tankobox” above Contents and removed its link from the list.
+
+**Rationale:**
+Readers now see the origin of the name in the introduction. Contents lists the sections that follow.
+
+## [2026-12-29 07:30] Commit Summary
+
+**Change Type:** Fix
+**Scope:** api
+
+**Summary:**
+The folder-change routes describe their refusals truthfully: the code is optional,
+because most refusals carry only the server's words, and a body too large is listed, as
+the routes that take a body already did. The generated types follow.
+
+**Rationale:**
+The pull request 2 review: coded_errors made the code required in the description while
+overlap, a path outside the libraries folder, the present folder and no such library
+answer only the detail, and the two routes with a body did not list 413. The description
+and the generated types said what these routes do not do.
+
+**References:**
+- Issue: 93
+
+## [2026-12-29 07:20] Commit Summary
+
+**Change Type:** Fix
+**Scope:** libraries, api, folder change
+
+**Summary:**
+The switch now refuses an older check, or a folder another library has taken, before it
+lists or probes anything, so a probe is never run in another library's folder or in an
+older check's; and the file system is not asked while the database is locked — the
+overlap is checked before the write and again inside it only if the libraries have
+changed since, as adding a library does. The answer to the switch carries the scan it
+queued, so the card can announce it even when the scan ends at once.
+
+**Rationale:**
+The pull request 2 review, with reproductions: a share that stopped answering would have
+hung the write lock, and with it every other write; and an older check against a folder
+that has since gone answered a refusal about that folder instead of check_outdated. The
+scan's id in the answer is what the card's announcement gate needs.
+
+**Bug Fix Context (if applicable):**
+Root cause: use() listed and probed the folder, and checked the overlap, in an order that
+ran the file system before the refusals, and it ran refuse_overlap inside the write
+transaction. The route answered the library, which the web app never read, and the scan
+it queued had no id the card could announce.
+
+**References:**
+- Issue: 93
+
+## [2026-12-29 07:10] Commit Summary
+
+**Change Type:** Fix
+**Scope:** libraries, folder check
+
+**Summary:**
+The quick check now compares a comic by the path its file would have — a move parks a
+displaced comic under a path no file can have, and the folder holding its own file finds
+it — and a file at a comic already marked missing is no longer counted as a new one: the
+scan gives the comic back with its progress, and the folder holds it, so it counts in the
+total and the found. A folder holding comics marked missing without a question is now
+usable instead of being refused as holding none of the library's comics.
+
+**Rationale:**
+The pull request 2 review, with reproductions: going back to the old folder after a move
+missed the displaced comic, and a library whose comics had been marked missing without a
+question was told the right folder held none of them. The comparison goes through
+real_path, as the file names and the sort keys do, so one rule knows the parked shape.
+
+**Bug Fix Context (if applicable):**
+Root cause: compare_folder matched the record's stored path against the listing, and a
+parked path matches nothing; and a missing comic's file was unmatched, so it counted as a
+new file and left the folder without any comic it could "find".
+
+**References:**
+- Issue: 93
+
+## [2026-12-29 07:05] Commit Summary
+
+**Change Type:** Fix
+**Scope:** scan, libraries
+
+**Summary:**
+Two confirmations could still be lost after a switch. A comic whose own file the scan
+could not read — or that came out damaged — counted as found, so its approval was spent
+and the person was asked about it again; and confirming the comics on the card replaced
+the kept approvals instead of adding to them. Now a comic the scan could not read or
+that came out damaged is undecided, so its approval stays while the mark is up, unless
+the comic was followed to another path, which resolves it; and a confirmation adds to
+the approvals it already holds.
+
+**Rationale:**
+The pull request 2 review, with reproductions for both. The rule written in CLAUDE.md
+and AGENTS.md says an approval the scan could not decide is kept for the next scan;
+these were the two holes left in it. The moved set now comes out of _apply_moves with
+the gone comics, so _finish can tell a comic the scan followed to another path from
+one it could not decide at all.
+
+**Bug Fix Context (if applicable):**
+Root cause: _finish counted a comic as found unless it was deferred or gone, and a file
+that failed to read put its comic in neither, so the approval was spent on a comic the
+scan had not resolved at all. approve_waiting set approved_ids to waiting_ids, dropping
+the approvals an earlier scan had kept, which were not in waiting_ids.
+
+**References:**
+- Issue: 93
+
+## [2026-12-28 21:20] Commit Summary
+
+**Change Type:** Docs
+**Scope:** TODO.md
+
+**Summary:**
+TODO.md now records, for pull request 3's plan, the review's suggestion that the
+change-folder dialog pre-check the library's newest check when it opens.
+
+**Rationale:**
+The whole-branch review suggested it, and the design keeps a look-inside result with the
+library and shows it when the dialog opens again, which pull request 3's task 8 needs. It
+is a planning note, not work for this pull request.
+
+**References:**
+- Issue: 93
+
+## [2026-12-28 21:10] Commit Summary
+
+**Change Type:** Docs
+**Scope:** docs, pictures
+
+**Summary:**
+Two pictures of the change-folder window go into docs/pictures/, one at a 360 px viewport
+and one at 1280 px, both after a check that found every comic. The second pull request's
+description links them by commit SHA, so they stay viewable after the branch is deleted.
+
+**Rationale:**
+The plan asks pull request 2 to carry pictures at 360 and 1280 px. Rick chose committing
+them under docs/: a gist refuses binary files and GitHub has no API route for attachments
+in a pull request body. Linking by SHA keeps the links valid after the merge deletes the
+branch, because the commits land on develop with it.
+
+**References:**
+- Issue: 93
+
+## [2026-12-28 21:02] Commit Summary
+
+**Change Type:** Docs
+**Scope:** CLAUDE.md, AGENTS.md
+
+**Summary:**
+The "Files and scanning" section of both files now records the approvals rule: while the
+just-moved mark is up, an approval the scan could not decide — a path it put off, or a
+comic it neither marked missing nor found — is kept for the next scan, and settling the
+library clears it.
+
+**Rationale:**
+The whole-branch review (minor item 2). That section exists for the rules that are easy to
+break, and the kept approvals from 51254c1 had a regression test but no written rule. Both
+files carry the same instructions and change together; tests/unit/test_agents_file.py
+checks it.
+
+**References:**
+- TODO.md: Deferred from PR 1 review: two items that land with PR 2
+- Issue: 93
+
+## [2026-12-28 21:01] Commit Summary
+
+**Change Type:** Fix
+**Scope:** web, folder change
+
+**Summary:**
+When a switch was refused as check_outdated the dialog made the check again by itself and
+kept that message above the new numbers. If the check made again failed too — the folder
+went away — the message was dropped and only the new error showed. It now stays above the
+new error, so the thread of what happened is kept. The three new files of this feature
+also end with a newline, as the rest of the repository does.
+
+**Rationale:**
+The whole-branch review (minor items 3 and 4). The plan says the message stays above the
+numbers; with no numbers there is nothing to anchor to, but dropping it lost the
+explanation of why a fresh check was running. The trailing newlines are repository-wide
+consistency; eslint does not enforce eol-last.
+
+**References:**
+- Issue: 93
+
+## [2026-12-28 21:00] Commit Summary
+
+**Change Type:** Fix
+**Scope:** libraries, folder change
+
+**Summary:**
+A quick check reads the library, lists the candidate folder — which can take seconds on a
+big folder or a NAS — and writes the check in a second transaction. If the library was
+removed in between, the write met a foreign-key violation and answered 500 with a
+traceback. The write transaction now re-checks that the library is still there and answers
+404, the way the switch already did.
+
+**Rationale:**
+The whole-branch review (minor item 1), the only item with a runtime consequence. The
+pattern is the one use() already follows: verify existence inside the write transaction.
+The test removes the library between the listing and the write, so the race is made
+deterministic rather than interleaved.
+
+**Bug Fix Context (if applicable):**
+Root cause: library_check.library_id is a foreign key to the library with on-delete
+cascade; inserting a check for a library that has just gone violates it, and nothing
+caught it. Rare in a one-admin app — two tabs — and harmless on a retry, which answers
+404, but a traceback is a traceback.
+
+**References:**
+- Issue: 93
+
+## [2026-12-28 20:11] Commit Summary
+
+**Change Type:** Feature
+**Scope:** web, libraries
+
+**Summary:**
+A library can now be moved to its folder's new place from the app. Edit has "Change
+folder…", and an offline card has "Has its folder moved?"; both open a window that starts
+at the folder picker, checks the folder chosen, and says what it found: how many of the
+library's comics are there, how many were not (they keep their progress and show as
+missing), and how many files are no known comic. "Use this folder" switches the library
+and queues a scan; it is not drawn when nothing was found, and when the check was outdated
+the dialog makes it again by itself and keeps that message above the new numbers. The user
+guide, the README's roadmap and the main design say so now, and the two deferrals from the
+first pull request's review are recorded as landed.
+
+**Rationale:**
+Issue #93: pointing a library at its folder's new place must keep every comic's progress.
+The scanner's rules (pull request 1) and the check and switch (tasks 4 and 5) are the
+machinery; this window is how a person works it. The picker opens at the top of the
+libraries folder, because an offline library's folder may be gone, and a picker that errored
+on open would be a bad first impression. The numbers use the app's usual formatting, and
+Cancel is drawn at every stage so each has a visible way out.
+
+**References:**
+- TODO.md: Deferred from PR 1 review: two items that land with PR 2
+- Issue: 93
+
+## [2026-12-28 18:38] Commit Summary
+
+**Change Type:** Fix
+**Scope:** images, comic serving
+
+**Summary:**
+A comic a move displaced keeps its record under a path no file can have until the question
+on the library’s card is answered. Opening it used to answer 409 outside_library — “Scan the
+library again” — which does not help, because only the card’s question ends it. It now
+answers 409 file_gone: “This comic’s file is gone. It is waiting for an answer on the
+library’s card.” The web app translates the new code. A genuinely outside path (a link that
+leads away) still answers outside_library.
+
+**Rationale:**
+Rick’s pull request 1 review (#5075477467) asked for exactly this: “for a path that no file
+can have, answer that the comic’s file is gone and is waiting for an answer on the library’s
+card (or at least file_unavailable), instead of asking for another scan.” The parked path’s
+shape (/{id}/…, scanning’s _no_file) is recognised by is_parked beside _no_file, so one
+place knows the convention. The check sits in check_readable and cover, mirroring how a
+missing comic is answered: pages and the page list refuse before any cache, and the cover
+serves a cached cover first (a displaced comic keeps its cover, as a missing one does) and
+otherwise answers. The cover job’s own answer is left alone: with cover() checking first, no
+job is queued for a parked comic.
+
+**Bug Fix Context (if applicable):**
+Root cause: the parked path’s PathOutsideRoot was mapped to OutsideLibraryError, whose
+advice (“scan again”) cannot end the state — only the library card’s confirmation can. The
+fix answers the true state instead.
+
+**References:**
+- TODO.md: Deferred from PR 1 review: two items that land with PR 2
+- Issue: 93
+
+## [2026-12-28 17:29] Commit Summary
+
+**Change Type:** Feature
+**Scope:** api, folder change
+
+**Summary:**
+The folder change is now reachable from the API: `POST /api/libraries/{id}/folder-check` runs the quick check and answers its numbers with 201, `GET /api/libraries/{id}/folder-check` answers the library's newest check or null, and `PUT /api/libraries/{id}/folder` switches to the checked folder and answers the library. An outdated check is refused with 409 `check_outdated`, a folder with none of the library's comics with 409 `nothing_found`, an overlap with 409 as before, a path outside the libraries folder with 422, and PATCH still refuses a path. The generated API types were regenerated. A check of 20,000 comics takes about 0.16 s, well inside the two seconds the design asks for.
+
+**Rationale:**
+The design requires the check to be made while the person waits, the switch to name the check it is based on and refuse it if the library or the check changed since, and PATCH to keep refusing a path so the check can't be skipped. GET answers 404 for a library that is not there, like the other per-library routes, so `FolderChange.current` now raises `LibraryNotFound` for a gone library. The two new refusals carry stable codes for the web app to translate; the older ones keep their plain detail.
+
+**References:**
+- TODO.md: Change a library's folder
+- Issue: 93
+
+## [2026-12-28 16:24] Commit Summary
+
+**Change Type:** Fix
+**Scope:** scanning
+
+**Summary:**
+A confirmation the scan could not decide now stays approved for the next scan while the library is marked as just moved. Every finished scan used to spend all approvals, even when `_defer` put a confirmed comic's file off because another file could not be read — the next scan then found the comic gone and unconfirmed and asked about it again, exactly what the folder-change switch records confirmations to avoid. The scanner now keeps the approvals of comics it neither marked nor found — a file put off, one the listing could not show, or one gone without being marked — and spends them all when the library settles.
+
+**Rationale:**
+Rick's review (#5075421419) prescribed the rule: "while the mark is set, keep the approved ids that this scan neither marked nor found, and clear them when the library settles." The end-to-end test is his reproduction: a confirmed comic, one unreadable file in the first scan, and the second scan marks the comic instead of asking.
+
+**References:**
+- TODO.md: Change a library's folder
+- Issue: 93
+
+## [2026-12-28 15:38] Commit Summary
+
+**Change Type:** Feature
+**Scope:** libraries, folder change
+
+**Summary:**
+A library's new folder can now be checked and switched to. `FolderChange.check` lists the folder without opening any file, compares it with the comics on record by path and size, and keeps the numbers as the library's newest check. `FolderChange.current` reads that check back. `FolderChange.use` switches in one transaction: the check's id and the digest of the library's comics are verified again, the overlap with every other library is checked again, the library's jobs are cancelled, the folder changes, the comics the check showed as not found are recorded as confirmed, the library is marked as just moved, and a scan is queued. `CheckOutdated` refuses a stale check, `NothingFound` refuses a folder with none of the library's comics, and the present folder is refused too.
+
+**Rationale:**
+The design requires that nothing changes before "Use this folder", that the switch names the check it is based on and refuses it if the library or the check changed since, and that the comics shown as not found are recorded as confirmed so the scan that follows marks them without asking again. The tests go through the real switch and scan, comparing comic ids, progress, history, fields and the library's state before and after: a renamed or re-copied folder keeps everything, a half-copied one marks only what the check showed, and a scan of the old folder writes nothing after the switch.
+
+**References:**
+- TODO.md: Change a library's folder
+- Issue: 93
+
+## [2026-12-28 15:24] Commit Summary
+
+**Change Type:** Refactor
+**Scope:** libraries
+
+**Summary:**
+The folder rules LibraryService kept private are now a FolderRules class, shared by adding and — next — changing a library's folder: resolve, subfolders, holds_anything, usable (the old _checked_folder, then _subfolders) and refuse_overlap. LibraryService delegates to it. No change of behaviour: the rules and API tests pass unedited.
+
+**Rationale:**
+The check-and-switch use case needs the same folder refusals as adding a library, and duplicating the try/except wrappers would invite the two to drift apart. FolderRules lives in libraries.py because it raises those error classes, and a separate module would be a circular import — the plan allows it to live beside them.
+
+**References:**
+- TODO.md: Change a library's folder
+- Issue: 93
+
+## [2026-12-28 13:38] Commit Summary
+
+**Change Type:** Refactor
+**Scope:** libraries, folder change
+
+**Summary:**
+A library's newest check of a new folder is now kept, per the folder-change plan. A `library_check` table holds at most one check per library — its id is never given out twice, and removing the library removes the check. `domain/folder_check.py` holds the quick check's rules: a comic is found if a file at its path has its size, the modified time is not compared, and a comic already missing claims no file. The `FolderChangeRepository` port and its SQLite implementation keep (`replace`, with an id no check has had), read (`find`) and spend (`move`: switches the folder, marks the library just moved, takes the confirmed comics as waiting and approved, clears what a scan left, deletes the check) that check. `SqliteRepositories` wires it as `folder_changes`.
+
+**Rationale:**
+The switch will name the check it is based on and refuse it if the library's comics changed since, so the check carries a digest of them and an id that is never reused. The rules follow the approved design: same path and size, with the modified time left out because copying to another drive often changes it. The migration takes the next free number (0015), so the test_db revision references and the title-keys test's rewind to 0010 — which drops what later migrations added — went with it.
+
+**References:**
+- TODO.md: Change a library's folder
+- Issue: 93
+
+## [2026-12-28 12:05] Commit Summary
+
+**Change Type:** Docs
+**Scope:** TODO.md
+
+**Summary:**
+Records the two comments on pull request 187 that are deferred to pull request 2, with what each needs: the approvals kept while deferred, which only the folder-change switch can make reachable, and the displaced comic that still looks readable, whose answer needs the library's card to exist.
+
+**Rationale:**
+Both deferrals are promises made in the pull request's threads, left open on purpose. Writing them down where the next plan reads keeps them from being lost between pull requests; neither can hurt users before pull request 2, as nothing sets the mark in production until then.
+
+**References:**
+- Issue: 93
+
+## [2026-12-28 12:03] Commit Summary
+
+**Change Type:** Test
+**Scope:** scanning fuzz
+
+**Summary:**
+The fuzz gains the change Rick's review asked for — `replace`, which writes pages no file on disk holds and no record was made from over a file, with a move of the folder when the mark is not up — and settle now asserts the two things the rules add: the comic a replaced file used to hold keeps its pages, and nothing unconfirmed is missing while the mark is set. Two harness fixes came with it, found by the 5000-trial run: settle rescans while anything is put off (three times at most), and `replace` spends its spare seed so `new` and `insert` never write pages a record was not made from.
+
+**Rationale:**
+Trial 45: a junk file grew fresh again when the folder moved, its read put off the record whose pages it might be part of, and settle checked records before the next scan decided. Trial 306: `replace` handed out a seed `insert` used again, two files held the same pages, and the scanner correctly refused to guess which record they belonged to — it parked the old one and made new records, breaking the harness's expectation. The scanner was right in both; the harness was wrong. With the two rules switched off the fuzz now fails at once, which is the check the review asked for; with them on, 5000 trials pass.
+
+**References:**
+- TODO.md: Change a library's folder
+- Issue: 93
+
+## [2026-12-28 11:44] Commit Summary
+
+**Change Type:** Docs
+**Scope:** ARCHITECTURE.md
+
+**Summary:**
+"Following moved files" now says the just-moved exception: while the library is marked as just moved, a path's record never takes other pages, the pages that arrived get a record of their own, and the record that was there keeps its pages and progress until its file is confirmed gone or found again under its new name.
+
+**Rationale:**
+Rick's review asked for it: the document said a file whose pages changed but whose path did not is still the same comic, with no mention of the mark, which is the one case where that does not hold. Wording follows the scanner's rule as written in CLAUDE.md and the design spec.
+
+**References:**
+- TODO.md: Change a library's folder
+- Issue: 93
+
+## [2026-12-28 10:36] Commit Summary
+
+**Change Type:** Fix
+**Scope:** scanning
+
+**Summary:**
+Two fixes to the last step, from Rick's review. A scan that could not list every known comic no longer settles the library: a record whose file the listing could not show might take another comic's pages once it can be shown, so the just-moved mark stays until the listing covers everything. And `_prepare` now knows that after a move a held file whose record is protected becomes a comic of its own, so its search text is folded before the write lock is taken instead of folded again under it.
+
+**Rationale:**
+The listing gap is reachable with later storages that skip more names; the wrong guess cost a fold of every displaced comic under the lock, about 0.15 s per 10,000. Each has a test: the mocked walk that skips a known comic keeps the mark, and the fold spy sees nothing under the lock when displaced comics' new files lack the old records' titles.
+
+**References:**
+- TODO.md: Change a library's folder
+- Issue: 93
+
+## [2026-12-28 10:27] Commit Summary
+
+**Change Type:** Fix
+**Scope:** scanning
+
+**Summary:**
+After a folder move, a record that was never read but has something of the user's — progress, a read mark, a chosen value — is displaced like a fingerprinted one: a different comic at its path gets a record of its own, and the old record keeps its marks and is asked about. The scan works out which never-read records have something of the user's only while the library is marked; a never-read record with nothing of the user's still takes the content, as the plan chose. `CLAUDE.md` and `AGENTS.md` name the exception.
+
+**Rationale:**
+Rick's review reproduced a damaged comic marked as read silently taking another comic's pages and its progress after a move, with the library settling and no question asked. The plan's "a comic that was never read still takes the content" was written for records with nothing to lose; `_spare` already worked out which they are, so the rule now protects the rest.
+
+**References:**
+- TODO.md: Change a library's folder
+- Issue: 93
+
+## [2026-12-28 10:17] Commit Summary
+
+**Change Type:** Fix
+**Scope:** scanning, database
+
+**Summary:**
+New comics are written together with one flush (`ScanRepository.add_many`) instead of one flush per comic, and comics whose records were removed while the scan was reading join that same batch. A scan that displaces many comics after a folder move no longer holds the write lock for a flush per comic: the 10,000-comic case that took 4.3 to 6.2 s now takes under a second, well inside the 5 s busy timeout CLAUDE.md speaks of. The lock test gains a "the mark" case: 60 displaced comics must fit a bound of one insert each, which the old code missed at 192 statements.
+
+**Rationale:**
+Rick's review measured the last step of a displacement-heavy scan crossing the busy timeout, so other writes failed with `database_busy`. `replace_content` was already batched; the per-comic `add` flush and the bookkeeping it dragged along were not. One flush keeps the moves and the new comics in the last step's single transaction, as the crash tests require.
+
+**References:**
+- TODO.md: Change a library's folder
+- Issue: 93
+
+## [2026-12-28 09:05] Commit Summary
+
+**Change Type:** Test
+**Scope:** scanning, random scans
+
+**Summary:**
+A test pins the scanner's conservative answer when a deleted copy still waiting for confirmation stands between its pages and its renamed twin: the file gets a new record, both old comics are asked about, and no progress moves between ids. The random scans' list of what they leave out points at the test.
+
+**Rationale:**
+Rick's review of pull request 1 noted that the ruling — confirm what waits before each round's changes — leaves this state with nothing watching it, and that a future change letting the scanner guess between two comics of the same pages would pass every test. The guess is the worst possible failure, so the state gets pinned here.
+
+**References:**
+- TODO.md: Change a library's folder
+- Issue: 93
+
+## [2026-12-28 09:00] Commit Summary
+
+**Change Type:** Fix
+**Scope:** scanning
+
+**Summary:**
+A just-moved mark is no longer cleared while a file the scan could not read differs from the record at its path: that file has never been read, and once the mark is gone a record taking its pages would give the comic's progress to another file. The spec, the plan, `CLAUDE.md` and `AGENTS.md` say the rule now, and `test_a_file_that_fails_twice_still_holds_the_protection` covers two failures and then a read of other pages.
+
+**Rationale:**
+Reviewers found the mark lapsing on a second identical failure — the spec's literal wording ("could not read for the first time") allows it, but the plan's review focus says a path must not lose the protection before it has been read. Rick chose to block settling on the mismatch rather than on any unreadable file, accepting one exotic gap: a file damaged mid-window has its record updated by `mark_damaged`, so its values match and it can still clear the mark; telling that apart from a file damaged before the move needs state the mark does not keep.
+
+**References:**
+- TODO.md: Change a library's folder
+- Issue: 93
+
+## [2026-12-28 07:40] Commit Summary
+
+**Change Type:** Refactor
+**Scope:** scanning
+
+**Summary:**
+The scanner obeys the `just_moved` mark: while it is set, a record at a path never takes the pages of another file (the old record keeps its progress, is treated as gone and asked about), every comic that is gone and not confirmed is asked about however few there are, and a finished scan clears the mark once nothing waits and nothing is newly unreadable. `ScannedLibrary` carries the mark, and `record_scan` takes `settled`. The random scans move the library's folder now and then, and confirm what waits before each round's changes.
+
+**Rationale:**
+The second of the scanner's two rules from the change-a-library's-folder plan (issue 93): pointing a library at its folder's new place must keep every comic's progress. The 5000-trial random scans found that a deleted copy still waiting for confirmation could block the move of its same-pages twin, leaving the twin's progress on a record headed for missing. Rick decided the scanner stays as planned and is conservative there; the harness now confirms what waits before each round, as a person would answer before renaming, and the edge case is written into the fuzz's list of what it leaves out.
+
+**References:**
+- TODO.md: Change a library's folder
+- Issue: 93
+
+## [2026-12-28 00:12] Commit Summary
+
+**Change Type:** Refactor
+**Scope:** scanning, database
+
+**Summary:**
+Libraries carry a `just_moved` mark (migration 0014, server default 0), and `may_be_marked` takes `only_confirmed`: for a library that has just moved, only the comics the user has confirmed as gone are marked missing, however few there are. Test helpers follow the new migration: the upgrade snapshots drop the new column from what they compare, and the fake migration chains from 0014.
+
+**Rationale:**
+The first of the scanner's two rules from the change-a-library's-folder plan (issue 93): a wrong folder must not mark a small library's comics missing without asking. Nothing reads the mark yet, so no behaviour changes until the scan uses it.
+
+**References:**
+- TODO.md: Change a library's folder
+- Issue: 93
+
+## [2026-12-28 00:05] Commit Summary
+
+**Change Type:** Docs
+**Scope:** planning, issue 93
+
+**Summary:**
+The approved design and implementation plan for changing a library's folder without losing reading progress, with the TODO entry for the feature. They are committed with pull request 1, as the plan says.
+
+**Rationale:**
+Rick approved both on 2026-12-27. The plan predates issues 76, 81 and 84, so it was checked against the code: the interfaces still match, the newest migration is 0013, and the two new migrations take 0014 and 0015.
+
+**References:**
+- TODO.md: Change a library's folder
+- Issue: 93
+
 ## [2026-12-28 05:11] Commit Summary
 
 **Change Type:** Docs

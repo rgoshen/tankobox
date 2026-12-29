@@ -16,6 +16,8 @@ def check(head: str, base: str) -> subprocess.CompletedProcess[str]:
     ("head", "base"),
     [
         ("feature/branch-names", "develop"),
+        ("docs/readme", "develop"),
+        ("chore/clean-up", "develop"),
         ("bugfix/issue-76", "develop"),
         ("bugfix/merge-0.1.0", "develop"),
         ("release/0.2.0", "develop"),
@@ -38,7 +40,11 @@ def test_a_branch_named_by_the_rules_passes(head: str, base: str) -> None:
     ("head", "base"),
     [
         ("my-change", "develop"),
-        ("docs/readme", "develop"),
+        ("docs/", "develop"),
+        ("chore/Two", "develop"),
+        ("chores/cleanup", "develop"),
+        ("docs/readme", "main"),
+        ("chore/clean-up", "main"),
         ("spike/cloud", "develop"),
         ("feature/", "develop"),
         ("feature/Two Words", "develop"),

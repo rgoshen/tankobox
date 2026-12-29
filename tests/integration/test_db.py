@@ -353,6 +353,11 @@ def test_ids_are_never_used_again_after_the_upgrade(engine: Engine) -> None:
     after = snapshot(engine)
     progress: list[tuple[object, ...]] = after["reading_progress"]  # type: ignore[assignment]
     after["reading_progress"] = [row[:6] for row in progress]
+    # A later migration marks libraries as just moved; what was there is as it was.
+    library: list[Any] = after["library"]  # type: ignore[assignment]
+    after["library"] = [row[:-1] for row in library]
+    shape: tuple[Any, ...] = after["library shape"]  # type: ignore[assignment]
+    after["library shape"] = (shape[0][:-1], *shape[1:])
     assert without_title_keys(after) == without_title_keys(before)
     with engine.begin() as connection:
         assert connection.exec_driver_sql("PRAGMA foreign_key_check").all() == []
@@ -431,6 +436,11 @@ def test_progress_already_saved_is_given_the_time_it_was_last_read(engine: Engin
         (3, 0, 1, "2026-03-04 05:06:07.000000", None, None, "2026-03-04 05:06:07.000000", 0),
     ]
     del before["reading_progress"]
+    # A later migration marks libraries as just moved; what was there is as it was.
+    library: list[Any] = after["library"]  # type: ignore[assignment]
+    after["library"] = [row[:-1] for row in library]
+    shape: tuple[Any, ...] = after["library shape"]  # type: ignore[assignment]
+    after["library shape"] = (shape[0][:-1], *shape[1:])
     assert without_title_keys(after) == without_title_keys(before)
 
 
@@ -474,7 +484,7 @@ def add_migration(monkeypatch: pytest.MonkeyPatch, tmp_path: Path, body: str) ->
         "import sqlalchemy as sa\n"
         "from alembic import op\n"
         'revision = "9999"\n'
-        'down_revision = "0013"\n'
+        'down_revision = "0015"\n'
         "branch_labels = depends_on = None\n"
         f"def upgrade():\n{body}"
     )
@@ -540,8 +550,23 @@ def test_a_failed_upgrade_changes_nothing(
 
     assert "half_done" not in inspect(engine).get_table_names()
     with engine.connect() as c:
-        assert c.exec_driver_sql("SELECT version_num FROM alembic_version").scalar() == "0013"
+        assert c.exec_driver_sql("SELECT version_num FROM alembic_version").scalar() == "0015"
         assert c.exec_driver_sql("SELECT count(*) FROM job_item").scalar() == 0
+
+
+def test_libraries_from_before_have_not_just_moved(engine: Engine) -> None:
+    migrate_to(engine, "0013")
+    with engine.begin() as connection:
+        connection.exec_driver_sql(
+            "INSERT INTO library (id, name, type, location, root_path, status, writable,"
+            " pending_missing, unread_files) VALUES (1, 'L', 'comics', 'local', '', 'online', 0,"
+            " 0, '{}')"
+        )
+
+    upgrade(engine)
+
+    with engine.connect() as connection:
+        assert connection.exec_driver_sql("SELECT just_moved FROM library").scalar() == 0
 
 
 def test_failed_statements_do_not_report_their_values(session: Session) -> None:

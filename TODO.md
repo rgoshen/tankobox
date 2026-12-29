@@ -1,5 +1,61 @@
 # TODO
 
+## [2026-12-29] Feature: Shorter waits for CI on a branch
+
+**Objective:**
+Cut the wait for a pull request's checks from about 18 minutes to about 6, with the same tests.
+
+**Approach:**
+Two pull requests. First, a newer push cancels the older run of its pull request. Then each browser and the timings with 20,000 comics get a job of their own, beside the container test.
+
+**Tests:**
+Check the concurrency group, with its fallback for pushes. Check that every browser of the Playwright configuration and the timings have a job, and that the new jobs obey the documentation rule. Check the workflow with actionlint.
+
+**Risks & Tradeoffs:**
+A replaced commit gets no full result. Each new job builds the image again, from the cache. The new jobs protect a merge only once the rulesets require them.
+
+## [2026-12-29] Feature: Skip container work for documentation changes
+
+**Objective:**
+Save both image builds and the browser tests when only documentation changes.
+
+**Approach:**
+Keep both required matrix checks. Compare the checked-out commit with the PR base only for pull requests targeting `develop`. Always test pushes, other targets, releases and hotfixes. Keep a non-editable Python package build for README changes.
+
+**Tests:**
+Exercise the workflow step in temporary Git repositories with documentation, mixed changes, renames, a linked README, different targets and unavailable history. Verify that later steps honor the decision and check the workflow with actionlint.
+
+**Risks & Tradeoffs:**
+Only known documentation paths qualify. Empty or incomplete comparisons and a linked README run the full checks. Testing every push costs more but keeps earlier failures visible (PR #190).
+
+## [2026-12-29] Feature: Documentation and maintenance branches
+
+**Objective:**
+Allow `docs/` and `chore/` branches for pull requests into `develop`.
+
+**Approach:**
+Extend the existing short-name rule, its error message and the contributor and agent guides.
+
+**Tests:**
+Run the CI branch checker through its existing command-line tests. Check both prefixes, malformed names and rejection on `main`.
+
+**Risks & Tradeoffs:**
+Keep the release and hotfix restrictions on `main`. PR titles continue to determine version bumps.
+
+## [2026-12-27] Feature: Change a library's folder
+
+**Objective:**
+A library whose folder was renamed or moved keeps its reading progress (issue 93).
+
+**Approach:**
+As in `docs/superpowers/specs/2026-12-27-change-library-folder-design.md` and the plan of the same date, in three pull requests: the scanner's rules, the quick check and the switch, looking inside the files.
+
+**Tests:**
+Each way of moving a folder, a wrong folder with the same file names, small libraries, a scan of the old folder still running, random scans with moves, and a browser test with the keyboard only.
+
+**Risks & Tradeoffs:**
+A mistake in the scanner gives one comic's progress to another. The quick check has not been timed on a NAS.
+
 ## [2026-12-27] Feature: Search timed in a real browser
 
 **Objective:**
@@ -468,3 +524,60 @@ Everything after the heading must be the same in both files.
 
 **Risks & Tradeoffs:**
 Every change to one file must be made in the other, and the test fails until it is.
+
+## [2026-12-28] Deferred from PR 1 review: two items that land with PR 2
+
+**Objective:**
+Two comments on pull request 187 are safe to defer because PR 1 changes no user-visible
+behaviour (nothing sets the mark in production until PR 2):
+
+1. Approvals kept while deferred (#5075421419): while the mark is set, keep the approved
+   ids a scan neither marked nor found, and clear them when the library settles. Only
+   reachable once PR 2's folder-change switch records confirmed comics before the first
+   scan; land it with the switch and a test.
+2. A displaced comic still looks readable (#5075477467): its parked path (`/1/c001.cbz`)
+   offers "Start reading" and opening it answers 409 `outside_library` with advice that
+   does not help. The answer — the comic's file is gone and is waiting on the library's
+   card, or at least `file_unavailable` — lands with PR 2's card and window.
+
+**Approach:**
+Both are noted in the SDD ledger and answered in the pull request's threads, left open.
+PR 2's plan picks them up as tasks beside the folder-change switch.
+
+Landed: item 1 in 51254c1 (fix(scan): keep a confirmation while the scan cannot decide
+it); item 2 in e3d8e81 (fix(images): say a displaced comic's file is gone and waiting).
+The pull request's threads are answered when pull request 2 is pushed.
+
+**Tests:**
+Item 1: a confirmed comic put off by one unreadable file is not asked again.
+Item 2: opening a displaced comic answers that its file is gone and waiting, not
+`outside_library`.
+
+**Risks & Tradeoffs:**
+Neither can hurt users before PR 2 lands, because the mark is only set by tests until
+then. Leaving the threads open keeps the promise visible.
+
+## [2026-12-28] For pull request 3's plan: the dialog and the library's newest check
+
+**Objective:**
+The whole-branch review of pull request 2 suggests the change-folder dialog pre-check
+`current()` (GET `/api/libraries/{id}/folder-check`) when it opens: the design keeps a
+look-inside result with the library and shows it when "Change folder" is opened again,
+which pull request 3's task 8 needs anyway.
+
+**Approach:**
+Not in pull request 2. When pull request 3's plan is written, decide whether the dialog
+opens on the stored check or always at the picker, and build the rest of task 8 around
+the answer.
+
+Landed 2026-12-29, with pull request 3's task 8: the plan decides the dialog opens at
+the result when the library's newest check is "running" or "done", and at the picker
+otherwise, so the dialog asks for the newest check when it opens. The tests are in
+`web/src/folder.test.tsx`.
+
+**Tests:**
+Whatever pull request 3's plan asks for.
+
+**Risks & Tradeoffs:**
+Opening on a stored check can show numbers a folder change has outgrown; the picker-first
+flow is honest and is what is built and tested now.

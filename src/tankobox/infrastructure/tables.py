@@ -127,6 +127,31 @@ class Library(Base):
     approved_ids: Mapped[list[int]] = mapped_column(JSON, default=list)
     # The size and modified time of each file the last finished scan could not read, by path.
     unread_files: Mapped[dict[str, list[int]]] = mapped_column(JSON, default=dict)
+    # The folder has just moved: the scan after it keeps records apart and asks about
+    # everything gone, until a finished scan settles it.
+    just_moved: Mapped[bool] = mapped_column(default=False)
+
+
+class LibraryCheck(Base):
+    __tablename__ = "library_check"
+    # An id is never given out twice: the switch names the check it is based on.
+    __table_args__ = {"sqlite_autoincrement": True}  # noqa: RUF012
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    library_id: Mapped[int] = mapped_column(
+        ForeignKey("library.id", ondelete="CASCADE"), unique=True
+    )
+    root_path: Mapped[str]
+    # Comics that are not missing, those the quick check could not find, and files that
+    # are no known comic.
+    total: Mapped[int]
+    missing_ids: Mapped[list[int]] = mapped_column(JSON)
+    new_files: Mapped[int]
+    # A stamp of the comics on record, so the switch can refuse a stale check.
+    digest: Mapped[str]
+    # Whether the deeper check has recorded its numbers, and the job doing it if not yet.
+    looked: Mapped[bool] = mapped_column(default=False)
+    job_id: Mapped[int | None]
 
 
 class Comic(Base):

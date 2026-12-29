@@ -76,9 +76,19 @@ class CodedErrorResponse(ErrorResponse):
     code: str
 
 
+class MaybeCodedErrorResponse(ErrorResponse):
+    # A stable code, where the server gives one: some refusals carry it and some do not.
+    code: str | None = None
+
+
 def coded_errors(*statuses: int) -> dict[int | str, dict[str, Any]]:
     """Like ``errors``, for answers that also carry a ``code``."""
     return {status: {"model": CodedErrorResponse} for status in statuses}
+
+
+def maybe_coded_errors(*statuses: int) -> dict[int | str, dict[str, Any]]:
+    """Like ``coded_errors``, for routes whose refusals do not all carry a ``code``."""
+    return {status: {"model": MaybeCodedErrorResponse} for status in statuses}
 
 
 def errors(*statuses: int) -> dict[int | str, dict[str, Any]]:

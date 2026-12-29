@@ -1142,6 +1142,31 @@ def test_a_known_comic_the_walk_cannot_list_is_not_missing(
     assert env.queue.failures(job.id) == [("sub", "Its name is not valid UTF-8. Rename it.")]
 
 
+def test_a_scan_that_could_not_list_every_comic_does_not_settle(
+    env: Env, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    book(env.root / "a.cbz", 1)
+    book(env.root / "sub" / "b.cbz", 2)
+    env.scan()
+    real = LocalStorage.walk
+
+    def walk(storage: LocalStorage, skipped: Any = None) -> Any:
+        for file in real(storage, skipped):
+            if file.relative_path != "sub/b.cbz":
+                yield file
+        skipped(scanning.Skipped("sub", "Its name is not valid UTF-8. Rename it."))
+
+    monkeypatch.setattr(LocalStorage, "walk", walk)
+    just_moved(env, env.root)
+
+    env.scan()
+
+    # The comic the listing could not show keeps the library from settling: once its
+    # folder can be listed again, its record must not quietly take another's pages.
+    assert statuses(env)["sub/b.cbz"] is FileStatus.PRESENT
+    assert env.library().just_moved
+
+
 # Comics that wait for files that could not be read
 
 
@@ -1372,6 +1397,263 @@ def test_a_damaged_comic_that_then_cannot_be_read_is_not_displaced(
 
     assert ids(env)["01.cbz"] == original
     assert ids(env)["copy.cbz"] != original
+
+
+# A library whose folder has just moved
+
+
+def just_moved(env: Env, root: Path) -> None:
+    """Marks the library as having just moved to ``root``. Nothing is renamed here."""
+    with env.sessions.begin() as session:
+        library = session.get_one(Library, env.library_id)
+        library.root_path = str(root.relative_to(env.settings.libraries_dir))
+        library.just_moved = True
+        library.unread_files = {}
+    env.root = root
+
+
+def moved_to(env: Env, name: str = "moved") -> Path:
+    """An empty folder under the libraries folder, for a test to put files in."""
+    root = env.settings.libraries_dir / name
+    root.mkdir()
+    return root
+
+
+def test_after_a_move_another_comic_at_the_same_path_is_a_new_one(env: Env) -> None:
+    book(env.root / "c001.cbz", 1)
+    env.scan()
+    env.read("c001.cbz", 2)
+    first = env.comics()["c001.cbz"]
+
+    moved = moved_to(env)
+    book(moved / "c001.cbz", 9)
+    just_moved(env, moved)
+
+    env.scan()
+
+    # The record at the path keeps its own pages and its progress; the file gets a new comic.
+    assert env.comics()["c001.cbz"].id != first.id
+    kept = {comic.id: comic for comic in env.comics().values()}[first.id]
+    assert kept.fingerprint == first.fingerprint
+    assert env.progress() == {first.id: 2}
+    assert env.library().pending_missing == 1
+    assert env.library().just_moved
+
+
+def test_after_a_move_a_small_library_is_asked_about(env: Env) -> None:
+    for number in range(9):
+        book(env.root / f"{number:02}.cbz", number)
+    env.scan()
+
+    moved = moved_to(env)
+    book(moved / "other.cbz", 99)
+    just_moved(env, moved)
+
+    env.scan()
+
+    # Nine is too few to ask about by size alone; a move asks about everything gone.
+    assert missing(env) == 0
+    assert env.library().pending_missing == 9
+    assert env.library().just_moved
+
+
+def test_after_a_move_confirmed_comics_are_marked(env: Env) -> None:
+    for number in range(9):
+        book(env.root / f"{number:02}.cbz", number)
+    env.scan()
+    moved = moved_to(env)
+    book(moved / "other.cbz", 99)
+    just_moved(env, moved)
+    env.scan()
+    assert env.library().pending_missing == 9
+
+    job_id = env.service.confirm_missing(env.library_id)
+    env.queue.cancel(job_id)
+
+    env.scan()
+
+    assert missing(env) == 9
+    assert env.library().pending_missing == 0
+    assert env.library().just_moved is False
+
+
+def test_the_protection_lasts_until_a_file_can_be_read(
+    env: Env, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    book(env.root / "c001.cbz", 1)
+    env.scan()
+    env.read("c001.cbz", 2)
+    before = env.comics()["c001.cbz"]
+
+    moved = moved_to(env)
+    book(moved / "c001.cbz", 9)
+    just_moved(env, moved)
+    fail_on(monkeypatch, "c001.cbz", PermissionError(errno.EACCES, "Permission denied"))
+
+    env.scan()
+
+    # The file could not be read, so the path keeps its protection and its record.
+    assert env.library().just_moved
+    assert env.comics()["c001.cbz"].id == before.id
+
+    monkeypatch.setattr(archives, "open_comic", open_comic)
+    env.scan()
+
+    kept = {comic.id: comic for comic in env.comics().values()}[before.id]
+    assert kept.fingerprint == before.fingerprint
+    assert env.progress() == {before.id: 2}
+
+
+def test_a_file_that_fails_twice_still_holds_the_protection(
+    env: Env, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    book(env.root / "c001.cbz", 1)
+    env.scan()
+    env.read("c001.cbz", 2)
+    before = env.comics()["c001.cbz"]
+
+    moved = moved_to(env)
+    book(moved / "c001.cbz", 9)
+    just_moved(env, moved)
+    fail_on(monkeypatch, "c001.cbz", PermissionError(errno.EACCES, "Permission denied"))
+
+    env.scan()
+    assert env.library().just_moved
+
+    # The same failure again: the file is not newly unreadable, but it has still never
+    # been read, and the record at its path describes another file. The mark stays.
+    env.scan()
+
+    assert env.library().just_moved
+    assert env.comics()["c001.cbz"].id == before.id
+
+    monkeypatch.setattr(archives, "open_comic", open_comic)
+    env.scan()
+
+    # Read at last: a different comic at the path, so a new record takes it.
+    kept = {comic.id: comic for comic in env.comics().values()}[before.id]
+    assert kept.fingerprint == before.fingerprint
+    assert env.progress() == {before.id: 2}
+    assert env.library().pending_missing == 1
+
+
+def test_an_offline_scan_keeps_the_protection(env: Env) -> None:
+    book(env.root / "c001.cbz", 1)
+    env.scan()
+
+    just_moved(env, moved_to(env))
+
+    env.scan()
+
+    assert env.library().status is LibraryStatus.OFFLINE
+    assert env.library().just_moved
+
+
+def test_a_moved_library_that_is_all_there_settles_at_once(env: Env, spy_open: list[str]) -> None:
+    for number in range(3):
+        book(env.root / f"{number:02}.cbz", number)
+    env.scan()
+    for number in range(3):
+        env.read(f"{number:02}.cbz", 2)
+    before = env.state()
+
+    moved = moved_to(env)
+    for number in range(3):
+        shutil.copy2(env.root / f"{number:02}.cbz", moved / f"{number:02}.cbz")
+    just_moved(env, moved)
+    spy_open.clear()
+
+    env.scan()
+
+    # Every file is there by size and time, so none is opened and nothing changes.
+    assert spy_open == []
+    assert env.library().just_moved is False
+    assert env.state() == before
+
+
+def test_after_a_move_a_comic_found_elsewhere_keeps_its_progress(env: Env) -> None:
+    book(env.root / "c001.cbz", 1)
+    env.scan()
+    env.read("c001.cbz", 2)
+    first = env.comics()["c001.cbz"]
+
+    moved = moved_to(env)
+    (moved / "sub").mkdir()
+    book(moved / "c001.cbz", 9)
+    shutil.copy2(env.root / "c001.cbz", moved / "sub" / "c001.cbz")
+    just_moved(env, moved)
+
+    env.scan()
+
+    assert env.comics()["sub/c001.cbz"].id == first.id
+    assert env.comics()["sub/c001.cbz"].fingerprint == first.fingerprint
+    assert env.progress() == {first.id: 2}
+    assert env.comics()["c001.cbz"].id != first.id
+
+
+def test_a_deleted_copy_still_waiting_does_not_take_its_twin_s_progress(env: Env) -> None:
+    # Two comics of the same pages; one is deleted and waits for its word, and the other's
+    # file is then renamed. The scanner cannot tell which comic the file is, so it gives
+    # the file a new record and asks about both — the random scans leave this state out,
+    # as a person would answer before renaming.
+    book(env.root / "a.cbz", 1)
+    book(env.root / "b.cbz", 1)
+    env.scan()
+    env.read("a.cbz", 2)
+    twin = env.comics()["a.cbz"]
+    copy = env.comics()["b.cbz"]
+    (env.root / "b.cbz").unlink()
+
+    moved = moved_to(env)
+    shutil.copy2(env.root / "a.cbz", moved / "a.cbz")
+    just_moved(env, moved)
+
+    env.scan()
+    # The deleted copy waits, and the mark stays while it does.
+    assert list(env.library().waiting_ids) == [copy.id]
+    assert env.library().just_moved
+
+    (moved / "a.cbz").rename(moved / "c.cbz")
+
+    env.scan()
+
+    comics = env.comics()
+    assert comics["c.cbz"].id not in (twin.id, copy.id)
+    assert comics["c.cbz"].fingerprint == twin.fingerprint
+    # Both old comics are asked about, and no progress moved between ids.
+    assert set(env.library().waiting_ids) == {twin.id, copy.id}
+    assert env.library().pending_missing == 2
+    assert env.progress() == {twin.id: 2}
+    assert comics["a.cbz"].id == twin.id
+    assert env.library().just_moved
+
+
+def test_a_never_read_record_with_progress_is_not_given_other_pages(env: Env) -> None:
+    # A file that cannot be fully read leaves a record with no pages of its own, but a
+    # person can still mark it read. After a move, another comic at that path must not
+    # take the record, its progress and its history included.
+    book(env.root / "bad.cbz", 1)
+    (env.root / "bad.cbz").write_bytes((env.root / "bad.cbz").read_bytes()[:100])
+    env.scan()
+    env.read("bad.cbz", 2)
+    env.finished("bad.cbz")
+    before = env.comics()["bad.cbz"]
+    assert (before.fingerprint, before.file_status) == (None, FileStatus.UNREADABLE)
+
+    moved = moved_to(env)
+    book(moved / "bad.cbz", 9)
+    just_moved(env, moved)
+
+    env.scan()
+
+    comics = env.comics()
+    assert comics["bad.cbz"].id != before.id
+    kept = {comic.id: comic for comic in comics.values()}[before.id]
+    assert (kept.fingerprint, kept.file_status) == (None, FileStatus.UNREADABLE)
+    assert env.progress() == {before.id: 2}
+    assert env.history() == [before.id]
+    assert env.library().pending_missing == 1
+    assert env.library().just_moved
 
 
 # Confirmation
@@ -1738,7 +2020,7 @@ def test_a_crash_in_the_last_step_changes_nothing_there(
         monkeypatch.setattr(scanning, "merge_scan", crash)
     else:
 
-        def late(*args: Any) -> bool:
+        def late(*args: Any, **kwargs: Any) -> bool:
             raise RuntimeError("boom")
 
         monkeypatch.setattr(scanning, "may_be_marked", late)
@@ -1836,7 +2118,7 @@ def statements_holding_the_lock(env: Env, scan: Callable[[], object]) -> list[st
     return max(transactions, key=len)
 
 
-@pytest.mark.parametrize("renamed", ["the folder", "every file"])
+@pytest.mark.parametrize("renamed", ["the folder", "every file", "the mark"])
 def test_the_lock_is_not_held_longer_for_each_comic_moved(env: Env, renamed: str) -> None:
     def statements(count: int) -> list[str]:
         folder = env.root / f"{count}"
@@ -1845,21 +2127,42 @@ def test_the_lock_is_not_held_longer_for_each_comic_moved(env: Env, renamed: str
         env.scan()
         if renamed == "the folder":
             folder.rename(env.root / f"moved {count}")
-        else:
+        elif renamed == "every file":
             for number in range(count):
                 (folder / f"Saga {number:03}.cbz").rename(folder / f"Paper Girls {number:03}.cbz")
+        else:
+            for number in range(count):
+                book(
+                    folder / f"Saga {number:03}.cbz",
+                    2 * count + number,
+                    pages=1,
+                    comicinfo=info(Title=f"New {count:02}-{number:03}"),
+                )
+            # The library is marked as just moved, so every changed file displaces its
+            # record and gets a comic of its own in the last step.
+            just_moved(env, env.root)
         return statements_holding_the_lock(env, env.scan)
 
     few, many = statements(3), statements(60)
 
-    assert len(many) <= len(few) + 2
+    if renamed == "the mark":
+        # Each displaced comic gets one insert of its own, which is the work; what must
+        # not grow per comic is the bookkeeping the writes used to drag along.
+        assert len(many) <= len(few) + 2 * 60
+    else:
+        assert len(many) <= len(few) + 2
     indexed = [s for s in many if "comic_search" in s and not s.startswith("SELECT")]
     # A folder's name is not searched, so its comics' index rows stay as they are.
     assert len(indexed) == (0 if renamed == "the folder" else 4)
     with env.sessions() as session:
         query = "SELECT count(*) FROM comic_search WHERE comic_search MATCH :q"
-        word = "saga" if renamed == "the folder" else "paper"
-        assert session.scalar(text(query), {"q": word}) == 63
+        if renamed == "the mark":
+            # The displaced records' own index rows stay as they were, so the new
+            # titles are what counts the new comics.
+            assert session.scalar(text(query), {"q": "new"}) == 63
+        else:
+            word = "saga" if renamed == "the folder" else "paper"
+            assert session.scalar(text(query), {"q": word}) == 63
 
 
 def test_what_moved_comics_are_searched_by_is_folded_before_the_lock(
@@ -1896,6 +2199,52 @@ def test_what_moved_comics_are_searched_by_is_folded_before_the_lock(
     event.remove(env.engine, "before_cursor_execute", note)
     event.remove(env.engine, "commit", ended)
     assert sorted(env.comics()) == [f"Paper Girls {number:03}.cbz" for number in range(3)]
+    assert under_lock == []
+
+
+def test_what_displaced_comics_are_searched_by_is_folded_before_the_lock(
+    env: Env, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    for number in range(3):
+        book(
+            env.root / f"Saga {number:03}.cbz",
+            number,
+            pages=1,
+            comicinfo=info(Title=f"Old {number}"),
+        )
+    env.scan()
+    # The new files have no titles, so a guess made from the old records' fields folds
+    # the wrong text and has to be folded again under the lock.
+    for number in range(3):
+        book(env.root / f"Saga {number:03}.cbz", 100 + number, pages=1)
+    just_moved(env, env.root)
+    locked = False
+    under_lock: list[str] = []
+    real = catalog.search_document
+
+    def note(connection: Any, cursor: Any, statement: str, *args: Any) -> None:
+        nonlocal locked
+        locked = locked or statement == "BEGIN IMMEDIATE"
+
+    def ended(connection: Any) -> None:
+        nonlocal locked
+        locked = False
+
+    def folding(fields: Any, path: str) -> Any:
+        if locked:
+            under_lock.append(path)
+        return real(fields, path)
+
+    event.listen(env.engine, "before_cursor_execute", note)
+    event.listen(env.engine, "commit", ended)
+    monkeypatch.setattr(catalog, "search_document", folding)
+
+    env.scan()
+
+    event.remove(env.engine, "before_cursor_execute", note)
+    event.remove(env.engine, "commit", ended)
+    paths = [path for path in env.comics() if not path.startswith("/")]
+    assert sorted(paths) == [f"Saga {number:03}.cbz" for number in range(3)]
     assert under_lock == []
 
 
@@ -2062,9 +2411,13 @@ def test_a_scan_writes_the_title_keys_that_the_upgrade_does(env: Env) -> None:
     scanned = keys()
     assert scanned["z2.cbz"].startswith("saga\x01")
     # As a database of revision 0010 had them: by title, or else file name. Only the keys
-    # differ, so the revision is all there is to put back.
+    # differ, so the revision is all there is to put back. The mark of revision 0014 goes
+    # with it, as that migration adds the column, and the check of revision 0015, as that
+    # one adds the table.
     with env.engine.begin() as connection:
         connection.exec_driver_sql("UPDATE comic SET title_sort = 'old'")
+        connection.exec_driver_sql("ALTER TABLE library DROP COLUMN just_moved")
+        connection.exec_driver_sql("DROP TABLE library_check")
         connection.exec_driver_sql("UPDATE alembic_version SET version_num = '0010'")
     upgrade(env.engine)
 

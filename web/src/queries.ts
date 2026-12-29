@@ -39,6 +39,7 @@ export type Job = Schemas['JobWithFailures']
 /** A job as events carry it. */
 export type JobSummary = Omit<Job, 'failures'>
 export type FolderList = Schemas['FolderList']
+export type FolderCheck = Schemas['FolderCheck']
 
 export const librariesQuery = queryOptions({
   queryKey: ['libraries'],

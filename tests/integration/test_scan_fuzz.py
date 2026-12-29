@@ -1,13 +1,19 @@
 """Random libraries, changed at random and scanned with things going wrong.
 
 A comic's record must follow its file through renames, chains and swaps while other files are
-new, copied, damaged, still arriving or briefly unreadable, and while scans are stopped. Once
-a scan has run cleanly, every record is on its own file and every progress on its own pages.
+new, copied, replaced, damaged, still arriving or briefly unreadable, while the library's
+folder moves, and while scans are stopped. Once a scan has run cleanly, every record is on its
+own file and every progress on its own pages.
 
 Some things are left out, as the rules cannot tell them apart or allow only one scan for
 them: a fault lasts one scan, unless it is on a new file and the comic that was there can
 be read where it went; of comics with the same pages only one is moved, copied or deleted
-between scans; and a deleted copy's name is not used again.
+between scans; and a deleted copy's name is not used again. Each round also confirms what
+waits before changing anything, as a person would answer before renaming; a file renamed
+while its deleted twin's question is still open is left out, and the scanner's answer
+there is the safe one: the file gets a new record, the old keeps its pages and is asked
+about. That answer is pinned by
+`test_a_deleted_copy_still_waiting_does_not_take_its_twin_s_progress` in `test_scanning.py`.
 
 ``TANKOBOX_FUZZ_TRIALS`` raises the number of trials.
 """
@@ -23,7 +29,7 @@ from typing import Any
 
 import pytest
 from sqlalchemy import Engine, delete
-from test_scanning import Env, book
+from test_scanning import Env, book, just_moved
 
 from tankobox.application import scanning
 from tankobox.application.jobs import JobContext, JobStopped
@@ -100,10 +106,23 @@ class World:
         self.retired: set[str] = set()
         self.seeds = 0
         self.junk = 0
+        self.moves = 0
+        # Comics confirmed as gone, by id, whenever what waits was approved.
+        self.confirmed: set[int] = set()
+        # Files given other pages this round: (name, the seed that was, its comic).
+        self.replaced: list[tuple[str, int, int | None]] = []
         # The pages each comic's progress was made on.
         self.read: dict[int, int] = {}
         # Changed in this round, and so left alone for the rest of it.
         self.touched: set[int] = set()
+
+    def move_folder(self) -> None:
+        """Renames the library's folder, as moving a drive would. The files stay as they are."""
+        old = self.env.root
+        new = old.with_name(f"{old.name}.moved{self.moves}")
+        self.moves += 1
+        old.rename(new)
+        just_moved(self.env, new)
 
     def free(self) -> list[str]:
         return [name for name in NAMES if name not in self.files and name not in self.retired]
@@ -141,6 +160,33 @@ class World:
             self.touched.add(self.files.pop(name).seed)
             self.retired.add(name)
             (self.env.root / name).unlink()
+
+    def replace(self) -> list[str]:
+        """Writes other pages over a file, as a wrong copy would leave.
+
+        The comic that was there keeps its record while the library is marked as just
+        moved, and the file gets a comic of its own. The new pages are ones no file on
+        disk holds and no record was made from, so nothing else is confounded with
+        them; the seed is spent, as `new` and `insert` spend theirs.
+        """
+        candidates = sorted(
+            name for name, file in self.files.items() if file.seed not in self.touched
+        )
+        on_disk = {file.seed for file in self.files.values()}
+        spare = [seed for seed in range(self.seeds, len(self.originals)) if seed not in on_disk]
+        if not candidates or not spare:
+            return []
+        name = self.rng.choice(candidates)
+        old_seed = self.files[name].seed
+        old_comic = self.files[name].comic
+        new_seed = self.rng.choice(spare)
+        self.seeds = new_seed + 1
+        (self.env.root / name).write_bytes(self.originals[new_seed])
+        self.files[name] = File(new_seed)
+        self.touched.add(old_seed)
+        self.touched.add(new_seed)
+        self.replaced.append((name, old_seed, old_comic))
+        return [name]
 
     def rotate(self) -> list[str]:
         """Renames a few files round, some onto names that are free: chains and swaps."""
@@ -195,12 +241,19 @@ class World:
         self.touched = set()
         arrived: list[str] = []
         for _ in range(self.rng.randint(1, 4)):
-            kinds = ["rotate"] * 4 + ["insert"] * 2 + ["new", "new", "copy", "delete", "damage"]
+            kinds = (
+                ["rotate"] * 4
+                + ["insert"] * 2
+                + ["replace"] * 2
+                + ["new", "new", "copy", "delete", "damage"]
+            )
             kind = self.rng.choice(kinds)
             if kind == "rotate":
                 arrived += self.rotate()
             elif kind == "insert":
                 arrived += self.insert()
+            elif kind == "replace":
+                arrived += self.replace()
             elif kind == "new":
                 arrived += filter(None, [self.new()])
             elif kind == "copy":
@@ -212,7 +265,22 @@ class World:
         return [name for name in arrived if name in self.files]
 
     def settle(self) -> None:
-        self.env.scan()
+        # A deleted copy's comic would wait for its word for good, so what waits is
+        # confirmed before the scan that settles the library.
+        with self.env.sessions.begin() as session:
+            library = session.get_one(Library, self.env.library_id)
+            library.approved_ids = list(library.waiting_ids)
+            self.confirmed |= set(library.waiting_ids)
+        job = self.env.scan()
+        # A file that could not be read puts off anything it might be part of, and the
+        # scan after decides about those. Settle keeps scanning while anything is put
+        # off, a few times at most, so a stuck put-off fails loudly instead of hanging.
+        for _ in range(3):
+            if not any(reason == scanning._LATER for _, reason in self.env.queue.failures(job.id)):
+                break
+            job = self.env.scan()
+        else:
+            raise AssertionError("a comic was put off by four scans in a row")
         comics = self.env.comics()
         for name, file in sorted(self.files.items()):
             comic = comics[name]
@@ -226,10 +294,41 @@ class World:
         by_id = {comic.id: comic for comic in comics.values()}
         for comic_id, seed in self.read.items():
             assert by_id[comic_id].fingerprint == self.prints[seed], comic_id
+        if self.replaced and self.env.library().just_moved:
+            # While the mark is up, the comic a replaced file used to hold keeps its
+            # pages, and is not marked missing without having been confirmed.
+            for name, old_seed, old_comic in self.replaced:
+                if old_comic is None:
+                    continue
+                comic = by_id.get(old_comic)
+                assert comic is not None, name
+                assert comic.fingerprint == self.prints[old_seed], name
+                if comic.file_status is FileStatus.MISSING:
+                    assert old_comic in self.confirmed, name
 
     def round(self, faults: Faults) -> None:
+        self.replaced = []
+        # A deleted copy still waiting would stand between its pages and the comic that
+        # has them, and the scanner, refusing to guess, would give that file a new
+        # record. So what waits is confirmed and marked first, as a person would
+        # answer the question before renaming files.
+        waiting = False
+        with self.env.sessions.begin() as session:
+            library = session.get_one(Library, self.env.library_id)
+            waiting = bool(library.waiting_ids)
+            if waiting:
+                library.approved_ids = list(library.waiting_ids)
+                self.confirmed |= set(library.waiting_ids)
+        if waiting:
+            self.env.scan()
         before = dict(self.files)
         arrived = self.change()
+        if self.replaced and not self.env.library().just_moved:
+            # The rule only fires while the mark is up, so a file given other pages
+            # comes with a move of the folder.
+            self.move_folder()
+        if self.rng.random() < 0.2:
+            self.move_folder()
         root = self.env.root
         arriving = [name for name in arrived if self.rng.random() < 0.3]
         whole = {name: (root / name).read_bytes() for name in arriving}
@@ -260,8 +359,15 @@ class World:
 def reset(env: Env) -> None:
     with env.sessions.begin() as session:
         session.execute(delete(Comic))
-        session.get_one(Library, env.library_id).unread_files = {}
+        library = session.get_one(Library, env.library_id)
+        library.unread_files = {}
+        library.just_moved = False
+        library.waiting_ids = []
+        library.approved_ids = []
+        library.pending_missing = 0
+        library.root_path = "comics"
     shutil.rmtree(env.root)
+    env.root = env.settings.libraries_dir / "comics"
     env.root.mkdir()
 
 

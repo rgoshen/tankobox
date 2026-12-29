@@ -18,8 +18,8 @@ if [ "$base" = main ]; then
   allowed="^(release|hotfix)/$version$"
   use="release/X.Y.Z or hotfix/X.Y.Z"
 else
-  allowed="^((feature|bugfix)/$words|(release|hotfix)/$version|$dependabot)$"
-  use="feature/ or bugfix/ and a short name in lower case with hyphens, or release/X.Y.Z or hotfix/X.Y.Z"
+  allowed="^((feature|bugfix|docs|chore)/$words|(release|hotfix)/$version|$dependabot)$"
+  use="feature/, bugfix/, docs/ or chore/ followed by a short name with lowercase letters, digits, hyphens and dots, or release/X.Y.Z or hotfix/X.Y.Z"
 fi
 
 if [[ ! $head =~ $allowed ]]; then

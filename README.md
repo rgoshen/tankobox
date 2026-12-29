@@ -9,6 +9,15 @@ One box for your manga and your comics. Tankobox is a web app you run on your ow
 
 ![A wall of comic covers, with a search box and choices for view, order and filter](docs/screenshots/library-grid-light.png)
 
+## Why "Tankobox"?
+
+The name joins two words for how each half of a collection is kept:
+
+- **Tankōbon** (単行本): the Japanese term for a collected manga volume, such as *One Piece* vol. 3.
+- **Longbox**: the long cardboard box American comic collectors store their issues in.
+
+Put together, it means one box for both. It fits because Tankobox is mainly about storing and organizing a collection, with reading as one part of it.
+
 ## Contents
 
 - [Features](#features)
@@ -22,7 +31,6 @@ One box for your manga and your comics. Tankobox is a web app you run on your ow
 - [Contributing](#contributing)
 - [Security](#security)
 - [Licence](#licence)
-- [Why "Tankobox"?](#why-tankobox)
 
 ## Features
 
@@ -146,7 +154,7 @@ In the order planned. There are no dates, and plans can change. Each link lists 
 | [First version](https://github.com/rgoshen/tankobox/issues/118) | Libraries, scanning, browsing and reading | 0.1.0 |
 | [Real collections and devices](https://github.com/rgoshen/tankobox/issues/119) | Trials with real manga, phones, Linux servers and screen readers | Next |
 | [Better browsing and reading](https://github.com/rgoshen/tankobox/issues/120) | Fixes for the covers, the list, search and the reader | Next |
-| [More dependable libraries](https://github.com/rgoshen/tankobox/issues/121) | Change a library's folder without losing progress, and perhaps more comic formats | Next |
+| [More dependable libraries](https://github.com/rgoshen/tankobox/issues/121) | Perhaps more comic formats | Next |
 | [Cloud storage](https://github.com/rgoshen/tankobox/issues/122) | Read comics kept in iCloud Drive and Google Drive | Planned |
 | [Back up, edit and organize](https://github.com/rgoshen/tankobox/issues/123) | Backup in the app, editing details, and renaming, moving and repacking files, with undo | Planned |
 | [Plugins, converting and Comic Vine](https://github.com/rgoshen/tankobox/issues/124) | A plugin system, conversion for e-readers, and details from Comic Vine | Planned |
@@ -180,12 +188,3 @@ Tankobox is free software under the [GNU Affero General Public License, version 
 In short: you may use, study, change and share it, and charge for it. If you share it, changed or not, or let others use a changed version over a network, you must offer them its source under the same licence. It comes with no warranty. The licence is what counts, not this summary.
 
 The image also holds other people's software, such as Python, `unar` and libjxl, each under its own licence. Most of it comes unchanged from Debian, which publishes [its source](https://sources.debian.org/). The web app's are listed at `/licenses/bundled.md` on your own Tankobox.
-
-## Why "Tankobox"?
-
-The name joins two words for how each half of a collection is kept:
-
-- **Tankōbon** (単行本): the Japanese term for a collected manga volume, such as *One Piece* vol. 3.
-- **Longbox**: the long cardboard box American comic collectors store their issues in.
-
-Put together, it means one box for both. It fits because Tankobox is mainly about storing and organizing a collection, with reading as one part of it.

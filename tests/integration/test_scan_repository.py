@@ -50,6 +50,19 @@ def uow(engine: Engine) -> SqliteUnitOfWork:
     return SqliteUnitOfWork(session_factory(engine))
 
 
+def test_approving_the_waiting_keeps_the_approvals_already_there(
+    uow: SqliteUnitOfWork, engine: Engine
+) -> None:
+    # The fixture's library waits on 5 and already holds the approval of 6: a
+    # confirmation must add to the approvals, not replace them.
+    with write_transaction(session_factory(engine)) as session:
+        session.get_one(Library, 1).pending_missing = 1
+    with uow.write() as repos:
+        assert repos.libraries.approve_waiting(1)
+    with session_factory(engine)() as session:
+        assert sorted(session.get_one(Library, 1).approved_ids) == [5, 6]
+
+
 def rows(engine: Engine) -> dict[int, Comic]:
     with session_factory(engine)() as session:
         return {comic.id: comic for comic in session.scalars(select(Comic))}
@@ -74,6 +87,7 @@ def test_the_libraries_and_what_a_scan_needs_of_one(uow: SqliteUnitOfWork) -> No
             {"x.cbz": [1, 2]},
             [5],
             [6],
+            False,
         )
 
 
@@ -217,12 +231,57 @@ def test_a_finished_scan_ends_the_approval_and_keeps_what_it_asks_and_could_not_
     uow: SqliteUnitOfWork, engine: Engine
 ) -> None:
     with uow.write() as repos:
-        repos.scans.record_scan(1, [7, 8], {"y.cbz": [3, 4]})
+        repos.scans.record_scan(1, [7, 8], {"y.cbz": [3, 4]}, settled=False, kept=[6])
 
     with session_factory(engine)() as session:
         library = session.get_one(Library, 1)
         assert (library.waiting_ids, library.pending_missing) == ([7, 8], 2)
         assert (library.approved_ids, library.unread_files) == ([], {"y.cbz": [3, 4]})
+
+
+def test_only_a_settled_scan_clears_the_just_moved_mark(
+    uow: SqliteUnitOfWork, engine: Engine
+) -> None:
+    for settled in (False, True):
+        with write_transaction(session_factory(engine)) as session:
+            session.get_one(Library, 1).just_moved = True
+        with uow.write() as repos:
+            repos.scans.record_scan(1, [], {}, settled=settled, kept=[])
+        with session_factory(engine)() as session:
+            assert session.get_one(Library, 1).just_moved is not settled
+
+
+def test_while_the_mark_is_up_an_unsettled_scan_keeps_the_approvals_it_could_not_use(
+    uow: SqliteUnitOfWork, engine: Engine
+) -> None:
+    for settled, expected in [(False, [6]), (True, [])]:
+        with write_transaction(session_factory(engine)) as session:
+            library = session.get_one(Library, 1)
+            library.just_moved = True
+            library.approved_ids = [6]
+        with uow.write() as repos:
+            repos.scans.record_scan(1, [], {}, settled=settled, kept=[6])
+        with session_factory(engine)() as session:
+            assert session.get_one(Library, 1).approved_ids == expected
+
+
+def test_add_many_writes_each_new_comic_and_gives_its_id_back(
+    uow: SqliteUnitOfWork, engine: Engine
+) -> None:
+    contents = [
+        replace(FILE, relative_path=name, disk_path=name, fingerprint=fp)
+        for name, fp in [("a.cbz", "v1:a"), ("b.cbz", "v1:b"), ("c.cbz", "v1:c")]
+    ]
+    with uow.write() as repos:
+        ids = repos.scans.add_many(1, contents)
+    assert len(set(ids)) == 3
+    with session_factory(engine)() as session:
+        rows = session.scalars(select(Comic).order_by(Comic.id)).all()
+    assert [(row.relative_path, row.fingerprint) for row in rows] == [
+        ("a.cbz", "v1:a"),
+        ("b.cbz", "v1:b"),
+        ("c.cbz", "v1:c"),
+    ]
 
 
 def test_the_fingerprints_of_every_librarys_comics_are_listed(uow: SqliteUnitOfWork) -> None:

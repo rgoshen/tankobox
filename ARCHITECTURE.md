@@ -33,7 +33,7 @@ The price is that the database can lag behind the folders until a later scan, or
 
 ## Following moved files
 
-A comic is recognised by a **fingerprint** of the sizes and checksums of its pages in reading order, not by its name. A renamed or moved file therefore keeps its progress, and editing `ComicInfo.xml` does not change what comic it is. When two files could be the same moved comic, neither is assumed to be: a wrong match would give one comic another's history, which is worse than a new entry. A file whose pages changed but whose path did not is still the same comic. One that was moved and changed at once is taken for a new one.
+A comic is recognised by a **fingerprint** of the sizes and checksums of its pages in reading order, not by its name. A renamed or moved file therefore keeps its progress, and editing `ComicInfo.xml` does not change what comic it is. When two files could be the same moved comic, neither is assumed to be: a wrong match would give one comic another's history, which is worse than a new entry. A file whose pages changed but whose path did not is still the same comic — unless the library is marked as just moved: then a path's record never takes other pages, the pages that arrived get a record of their own, and the record that was there keeps its pages and progress until its file is confirmed gone or found again under its new name. One that was moved and changed at once is taken for a new one.
 
 ## Reading progress and history
 

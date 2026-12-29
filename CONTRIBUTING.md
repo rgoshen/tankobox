@@ -76,6 +76,12 @@ pnpm --dir web audit
 bash tests/e2e/test_container.sh
 ```
 
+CI runs the container test, each browser's tests and the timings side by side, as six checks. All six report a result on every pull request. For pull requests into `develop`, they skip Docker and browser tests when the only changes are Markdown under `docs/`, PNGs under `docs/screenshots/` or the root documents listed in `.github/workflows/ci.yml`. The lint job builds the Python wheel because its metadata includes `README.md`.
+
+Pushes, pull requests into other branches and all `release/` and `hotfix/` branches run the full checks. So do changes where Git cannot compare the files or `README.md` is missing or a symbolic link. A `docs/` or `chore/` branch name alone never skips a test.
+
+A new push to a pull request cancels the checks still running on its older commit. Runs on `develop` and `main` always finish.
+
 The Python dependency audit:
 
 ```bash
@@ -108,7 +114,9 @@ On Linux, add `--with-deps` to the first command.
 
   | Branch | For | Goes to |
   |---|---|---|
-  | `feature/short-name` | something new, documents and upkeep included | `develop` |
+  | `feature/short-name` | a new feature | `develop` |
+  | `docs/short-name` | documentation changes | `develop` |
+  | `chore/short-name` | routine maintenance | `develop` |
   | `bugfix/short-name` | a fix that waits for the next release | `develop` |
   | `release/X.Y.Z` | a [release](#make-a-release) | `main` |
   | `hotfix/X.Y.Z` | an urgent fix to a release | `main` |
@@ -228,7 +236,7 @@ Nothing acts until these steps are done, in this order. The App's private key ne
 1. **Make the App.** In your account's **Settings**, **Developer settings**, **GitHub Apps**, make one that is private, with no webhook, and with **Contents**, **Pull requests** and **Workflows** set to read and write. Install it on `rgoshen/tankobox` only, and generate a private key.
 2. **Make the environment `automation`**, in the repository's **Settings**, **Environments**. Under **Deployment branches and tags**, choose **Selected branches and tags** and add only `main`. Add the App's client ID as the variable `AUTOMATION_CLIENT_ID`. Add the key as the secret `AUTOMATION_PRIVATE_KEY` with `gh secret set AUTOMATION_PRIVATE_KEY --env automation < key.pem`, then delete `key.pem`.
 3. **Allow auto-merge**, in **Settings**, **General**, **Pull Requests**.
-4. **Require the nine CI checks on `develop`**, in the ruleset **Develop takes pull requests** (30535938). They are the checks `main` requires, which are the job names in `ci.yml`: `ruff check`, `ruff format`, `mypy`, `pytest`, `pip-audit`, `web app`, `pnpm audit`, `container (amd64)` and `container (arm64)`. Until they are required, auto-merge would not wait for CI. Then read the ruleset back: its bypass list still holds only deploy keys.
+4. **Require the thirteen CI checks on `develop`**, in the ruleset **Develop takes pull requests** (30535938). They are the checks `main` requires, which are the job names in `ci.yml`: `ruff check`, `ruff format`, `mypy`, `pytest`, `pip-audit`, `web app`, `pnpm audit`, `container (amd64)`, `container (arm64)`, `browser tests (chromium)`, `browser tests (firefox)`, `browser tests (webkit)` and `timings (20,000 comics)`. A ruleset can require a check only once its branch has the job, or pull requests wait for a result that never comes. Until they are required, auto-merge would not wait for CI. Then read the ruleset back: its bypass list still holds only deploy keys.
 5. **Let `dependency-updates.yml` run.** GitHub blocks `pull_request_target`, the event it runs on, in public repositories unless an Actions policy of the repository allows it. Without this step no update is ever rated or merged. A policy's event rule lists what is allowed, so make this one for that file only: a rule for all workflows would block `push`, `pull_request` and `schedule`. In **Settings**, **Actions**, **Policies**, make a policy that is **Active**, targets only the workflow `.github/workflows/dependency-updates.yml`, and restricts events to `pull_request_target`. Or make it from a terminal:
 
    ```bash
