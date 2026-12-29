@@ -1,5 +1,26 @@
 # Summary
 
+## [2026-12-28 21:01] Commit Summary
+
+**Change Type:** Fix
+**Scope:** web, folder change
+
+**Summary:**
+When a switch was refused as check_outdated the dialog made the check again by itself and
+kept that message above the new numbers. If the check made again failed too — the folder
+went away — the message was dropped and only the new error showed. It now stays above the
+new error, so the thread of what happened is kept. The three new files of this feature
+also end with a newline, as the rest of the repository does.
+
+**Rationale:**
+The whole-branch review (minor items 3 and 4). The plan says the message stays above the
+numbers; with no numbers there is nothing to anchor to, but dropping it lost the
+explanation of why a fresh check was running. The trailing newlines are repository-wide
+consistency; eslint does not enforce eol-last.
+
+**References:**
+- Issue: 93
+
 ## [2026-12-28 21:00] Commit Summary
 
 **Change Type:** Fix

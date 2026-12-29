@@ -210,6 +210,35 @@ test('a folder that is refused shows the server’s words', async () => {
   await expectNoViolations()
 })
 
+test('a check that fails by itself after an outdated one keeps the message', async () => {
+  const server = withLibrary()
+  let checks = 0
+  server.on('POST', '/api/libraries/1/folder-check', () => {
+    checks++
+    return checks === 1 ? json(check()) : json({ detail: 'That folder does not exist.' }, 422)
+  })
+  server.on('PUT', '/api/libraries/1/folder', () =>
+    json(
+      {
+        detail: 'The library or the check has changed. Look at the new numbers.',
+        code: 'check_outdated',
+      },
+      409,
+    ),
+  )
+  const { user } = renderApp('/')
+
+  const dialog = await openFromEdit(user)
+  await chooseManga(user)
+  await user.click(within(dialog).getByRole('button', { name: 'Use this folder' }))
+
+  expect(
+    await screen.findByText('The library or the check has changed. Look at the new numbers.'),
+  ).toBeInTheDocument()
+  expect(screen.getByText('That folder does not exist.')).toBeInTheDocument()
+  expect(await within(dialog).findByRole('listbox')).toBeInTheDocument()
+})
+
 test('Cancel sends nothing', async () => {
   const server = withLibrary()
   answers(server, check())

@@ -62,6 +62,11 @@ export function ChangeFolderDialog({ library, onClose, onChanged }: Props) {
           {check.isPending && <p role="status">{text.checking}</p>}
           {check.isError && (
             <>
+              {note !== undefined && (
+                <p className="error" role="alert">
+                  {note}
+                </p>
+              )}
               <p className="error" role="alert">
                 {errorText(check.error)}
               </p>
