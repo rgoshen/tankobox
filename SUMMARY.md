@@ -95,6 +95,17 @@ both cases, in the server's detail and in the web app's translation of the code.
 **References:**
 - Issue: 93
 
+## [2026-12-29 07:31] Commit Summary
+
+**Change Type:** Docs
+**Scope:** README.md
+
+**Summary:**
+Moved “Why Tankobox” above Contents and removed its link from the list.
+
+**Rationale:**
+Readers now see the origin of the name in the introduction. Contents lists the sections that follow.
+
 ## [2026-12-29 07:30] Commit Summary
 
 **Change Type:** Fix
