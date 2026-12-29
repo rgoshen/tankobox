@@ -1,5 +1,19 @@
 # Summary
 
+## [2026-12-29 09:46] Commit Summary
+
+**Change Type:** Refactor
+**Scope:** CI
+
+**Summary:**
+Each browser and the timings with 20,000 comics run in checks of their own, beside the two container tests.
+
+**Rationale:**
+The three browsers ran one after another in one job, so a pull request waited about 18 minutes. All six checks are entries of one matrix job, which keeps one rule for skipping documentation changes. Building the image once and passing it on was not chosen, as it would make every browser wait for it. The same 84 browser tests and the timings run as before. The four new checks block a merge only once the rulesets require them.
+
+**References:**
+- TODO.md — Shorter waits for CI on a branch
+
 ## [2026-12-29 09:44] Commit Summary
 
 **Change Type:** Feature
