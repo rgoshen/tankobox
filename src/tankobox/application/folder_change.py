@@ -11,7 +11,7 @@ them by the scanner's own rule. It records its numbers once, at the end.
 """
 
 import logging
-from dataclasses import dataclass, replace
+from dataclasses import dataclass
 from typing import Any, Literal
 
 from tankobox.application.comic_files import check_still_there
@@ -177,17 +177,15 @@ class FolderChange:
         with self._uow.read() as repos:
             if repos.libraries.find(library_id) is None:
                 raise LibraryNotFound
-            stored = repos.folder_changes.find(library_id)
-            job = (
-                None if stored is None or stored.job_id is None else self._queue.get(stored.job_id)
-            )
+        stored, job = self._stored_with_job(library_id)
         return None if stored is None else _check_of(stored, job)
 
     def look(self, library_id: int, check_id: int) -> FolderCheck:
         """Queues the deeper check of the library's newest check, and says where it is.
 
-        A check already being looked inside is not queued again: its job goes on, and
-        its numbers will be here when it ends.
+        A check already looked inside is answered as it is, and one being looked
+        inside is not queued again: its job goes on, and its numbers will be here
+        when it ends.
         """
         with self._uow.read() as repos:
             if repos.libraries.find(library_id) is None:
@@ -196,25 +194,60 @@ class FolderChange:
             if stored is None or stored.id != check_id:
                 raise CheckOutdated
             job = None if stored.job_id is None else self._queue.get(stored.job_id)
-        if (
-            not stored.looked
-            and stored.job_id is not None
-            and job is not None
-            and job.state in UNFINISHED
-        ):
+        if stored.looked or (job is not None and job.state in UNFINISHED):
+            # Its numbers are here already, or will be once its job ends.
             return _check_of(stored, job)
-        job_id = self._queue.enqueue(
-            "look_inside",
-            {"library_id": library_id, "check_id": check_id},
-            Lane.LONG,
-            f"look_inside:{check_id}",
-        )
         with self._uow.write() as repos:
             newest = repos.folder_changes.find(library_id)
             if newest is None or newest.id != check_id:
                 raise CheckOutdated
+            # The job and the check's tie to it are one transaction, so a newer
+            # check cannot replace the check in between and leave the job orphaned.
+            job_id = self._queue.enqueue_in(
+                repos,
+                "look_inside",
+                {"library_id": library_id, "check_id": check_id},
+                Lane.LONG,
+                f"look_inside:{check_id}",
+            )
             repos.folder_changes.start_looking(check_id, job_id)
-        return _check_of(replace(stored, job_id=job_id), self._queue.get(job_id))
+        # The answer is of the check as it is after the transaction: the worker can
+        # have finished the job by now, and the numbers are written before it ends.
+        stored, job = self._stored_with_job(library_id)
+        if stored is None:
+            # Spent while the job was queued; there are no numbers to answer with.
+            raise CheckOutdated
+        return _check_of(stored, job)
+
+    def _stored_with_job(self, library_id: int) -> tuple[StoredCheck | None, Job | None]:
+        """The library's newest check and its job.
+
+        The two reads share no snapshot: when the job has ended and the check is
+        not looked at, the check is read once more, because its numbers are always
+        written before the job ends — an answer of "failed" then cannot meet a
+        look that worked.
+        """
+
+        def read() -> tuple[StoredCheck | None, Job | None]:
+            with self._uow.read() as repos:
+                stored = repos.folder_changes.find(library_id)
+                job = (
+                    None
+                    if stored is None or stored.job_id is None
+                    else self._queue.get(stored.job_id)
+                )
+            return stored, job
+
+        stored, job = read()
+        if (
+            stored is not None
+            and not stored.looked
+            and stored.job_id is not None
+            and job is not None
+            and job.state not in UNFINISHED
+        ):
+            stored, job = read()
+        return stored, job
 
     def use(self, library_id: int, check_id: int) -> int:
         """Switches the library to the folder its named check looked at.

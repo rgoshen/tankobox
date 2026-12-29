@@ -13,7 +13,7 @@ from pathlib import Path
 from typing import Any
 
 import pytest
-from sqlalchemy import Engine
+from sqlalchemy import Engine, select
 from test_scanning import Env, book, info, tree
 
 from tankobox.application import folder_change
@@ -32,6 +32,7 @@ from tankobox.infrastructure import archives
 from tankobox.infrastructure.db import upgrade
 from tankobox.infrastructure.library_folders import LocalLibraryFolders
 from tankobox.infrastructure.storage import storage_for
+from tankobox.infrastructure.tables import Job as JobRow
 from tankobox.infrastructure.unit_of_work import SqliteUnitOfWork
 
 
@@ -1003,6 +1004,98 @@ def test_a_looked_check_gets_a_new_id_so_an_older_window_is_refused(
     env.scan()
 
     assert env.progress() == {env.comics()["renamed.cbz"].id: 2}
+
+
+def _finish_look(env: Env, job: Job) -> None:
+    """Claims and runs a queued job, as the worker would."""
+    claimed = env.queue.claim(Lane.LONG, "test")
+    assert claimed is not None and claimed.id == job.id
+    context = JobContext(env.queue, claimed, threading.Event(), progress_interval=0)
+    folder_change.look_inside(
+        context,
+        claimed.payload,
+        uow=SqliteUnitOfWork(env.sessions),
+        open_comic=archives.open_comic,
+        storages=partial(storage_for, libraries_dir=env.settings.libraries_dir),
+    )
+    env.queue.finish(claimed)
+
+
+def test_a_look_whose_job_ends_before_the_answer_is_answered_as_done(
+    env: Env, change: FolderChange, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    book(env.root / "a.cbz", 1)
+    env.scan()
+    copy_renamed(env, "moved", [("a.cbz", "renamed.cbz")])
+    check = change.check(env.library_id, "moved")
+
+    real_get = env.queue.get
+    ran = False
+
+    def get(job_id: int) -> Job | None:
+        nonlocal ran
+        job = real_get(job_id)
+        if job is not None and job.state is JobState.QUEUED and not ran:
+            # The worker claims and finishes the job before the answer is read.
+            ran = True
+            _finish_look(env, job)
+            job = real_get(job_id)
+        return job
+
+    monkeypatch.setattr(env.queue, "get", get)
+    started = change.look(env.library_id, check.id)
+
+    # The look worked, and the answer knows it.
+    assert started.looking == "done"
+
+
+def test_a_current_answer_does_not_call_a_finished_look_failed(
+    env: Env, change: FolderChange, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    book(env.root / "a.cbz", 1)
+    env.scan()
+    copy_renamed(env, "moved", [("a.cbz", "renamed.cbz")])
+    check = change.check(env.library_id, "moved")
+    change.look(env.library_id, check.id)
+
+    real_get = env.queue.get
+    ran = False
+
+    def get(job_id: int) -> Job | None:
+        nonlocal ran
+        job = real_get(job_id)
+        if job is not None and job.state is JobState.QUEUED and not ran:
+            ran = True
+            _finish_look(env, job)
+            job = real_get(job_id)
+        return job
+
+    monkeypatch.setattr(env.queue, "get", get)
+    asked = change.current(env.library_id)
+
+    assert asked is not None and asked.looking == "done"
+
+
+def test_a_look_that_is_done_is_answered_as_it_is(env: Env, change: FolderChange) -> None:
+    book(env.root / "a.cbz", 1)
+    env.scan()
+    copy_renamed(env, "moved", [("a.cbz", "renamed.cbz")])
+    check = change.check(env.library_id, "moved")
+    job = start_look(env, change, env.library_id, check.id)
+    assert run_look(env, job).state is JobState.DONE
+
+    with env.sessions() as session:
+        before = len(session.scalars(select(JobRow).where(JobRow.kind == "look_inside")).all())
+    looked = change.current(env.library_id)
+    assert looked is not None
+
+    again = change.look(env.library_id, looked.id)
+
+    # Its numbers are here already: nothing is queued, and the answer is the same.
+    assert again.id == looked.id and again.looking == "done"
+    with env.sessions() as session:
+        after = len(session.scalars(select(JobRow).where(JobRow.kind == "look_inside")).all())
+    assert after == before
 
 
 def test_a_storage_that_goes_away_fails_the_look(env: Env, change: FolderChange) -> None:

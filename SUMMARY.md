@@ -1,5 +1,23 @@
 # Summary
 
+## [2026-12-29 14:24] Commit Summary
+
+**Change Type:** Fix
+**Scope:** libraries
+
+**Summary:**
+The deeper check is now tied to the check in one transaction — the job and the check's tie to it are written together — so a newer check can never replace the check in between and leave the job orphaned, and the answer to "ask for a look" is built from the check as it is after that transaction. The answer and the "current check" are both read once more when the job has ended and the check is not looked at, because the numbers are always written before the job ends: a look that worked can no longer be answered as failed, and the window no longer stops at "failed" and starts the whole look again. A check already looked inside is answered as it is: nothing is queued again.
+
+**Rationale:**
+Three comments on pull request 193: pressing "Look inside the files" on a small folder could answer "failed" although the look worked, the job having ended between the two transactions the answer was built from; a window asking each second could be told the folder could not be read and start the whole look again; and a check that had already been looked inside was read all over again when it was asked for once more.
+
+**Bug Fix Context:**
+Root cause: look() enqueued the job in one transaction and tied it in a later one, and built its answer from the check as read before both; current() read the check and its job without a shared snapshot, and _check_of called an ended-but-not-looked job "failed". The fix uses enqueue_in and start_looking in one write transaction, answers from the check read after it, and reads the check once more when the job has ended and the check is not looked at.
+
+**References:**
+- TODO.md — Change a library's folder
+- Issue: #93
+
 ## [2026-12-29 14:20] Commit Summary
 
 **Change Type:** Fix
