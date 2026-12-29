@@ -35,6 +35,15 @@ HELD = {
 LOCK_FILES = ("uv.lock", "web/pnpm-lock.yaml")
 MAJOR = re.compile(r"([0-9]+)(\.|$)")
 SMALL = {"version-update:semver-minor", "version-update:semver-patch"}
+# How the branches made for develop begin. Dependabot names one
+# dependabot/PACKAGE-MANAGER/DIRECTORY/TARGET-BRANCH/NAME, and leaves out a directory of `/`. Any
+# other branch waits, so a new folder in .github/dependabot.yml must be added here.
+FOR_DEVELOP = (
+    "dependabot/uv/develop/",
+    "dependabot/npm_and_yarn/web/develop/",
+    "dependabot/docker/develop/",
+    "dependabot/github_actions/develop/",
+)
 
 # What is read from the commit goes into the title and the workflow's log, so it may hold nothing
 # that could end a line or start a command there.
@@ -214,7 +223,7 @@ def rate(branch: str, commits: Any, files: Any, changes: Any) -> tuple[bool, str
 
     # A security fix is opened against main, so its branch does not name develop. It waits even
     # once it is moved there and rebased.
-    if branch.split("/")[2:3] != ["develop"]:
+    if not branch.startswith(FOR_DEVELOP):
         return False, title, "it was not made for `develop`, as a security fix is not"
     held = [update["dependency-name"] for update in updates if update["dependency-name"] in HELD]
     if held:

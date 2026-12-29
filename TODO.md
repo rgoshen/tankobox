@@ -1,5 +1,19 @@
 # TODO
 
+## [2026-12-29] Fix: Web updates that merge by themselves
+
+**Objective:**
+Let minor and patch updates of the web app merge by themselves. Each one waits for a person with "it was not made for `develop`", as pull request 195 did.
+
+**Approach:**
+`.github/scripts/rate_update.py` took the third part of the branch name as the target branch. Dependabot puts the directory before it, unless that is `/`, so for the web app the third part is `web`. Check instead how the name begins, against the four beginnings that are made for `develop`. The workflow runs the script of the default branch, so the fix works only once it has reached `main`.
+
+**Tests:**
+A web group update as in pull request 195 merges. Branches not made for `develop` wait, also when `develop` is elsewhere in the name. A small update on the branch of every entry of `.github/dependabot.yml` is not refused.
+
+**Risks & Tradeoffs:**
+A new directory or ecosystem in `.github/dependabot.yml` must be added to the script too. Until then its updates wait, and a test fails.
+
 ## [2026-12-29] Docs: Correct documents that no longer match
 
 **Objective:**

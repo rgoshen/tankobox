@@ -1,5 +1,23 @@
 # Summary
 
+## [2026-12-29 16:27] Commit Summary
+
+**Change Type:** Fix
+**Scope:** ci
+
+**Summary:**
+Minor and patch updates of the web app can merge by themselves again. `rate_update.py` now says a branch was made for `develop` if its name begins in one of four known ways. New tests cover a web group update and the branch of every entry of `.github/dependabot.yml`. The workflow runs the default branch's script, so the fix works only once it has reached `main`.
+
+**Rationale:**
+A list of whole beginnings fails towards waiting: a branch it does not know is left to a person, security fixes included. Looking for `develop` anywhere in the name was rejected, as a package or a group could be called that.
+
+**Bug Fix Context:**
+The script took the third part of the branch name as the target branch. Dependabot names a branch `dependabot/<package manager>/<directory>/<target branch>/<name>` and leaves out a directory of `/`. The web app is in `/web`, so its third part is `web`, and every web update waited with "it was not made for `develop`", as pull request 195 did.
+
+**References:**
+- TODO.md: Fix: Web updates that merge by themselves
+- Issue: none; seen on pull request 195
+
 ## [2026-12-29 16:12] Commit Summary
 
 **Change Type:** Docs
