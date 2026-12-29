@@ -1,5 +1,19 @@
 # Summary
 
+## [2026-12-29 08:11] Commit Summary
+
+**Change Type:** Feature
+**Scope:** Container CI
+
+**Summary:**
+Both required container jobs check the complete diff and skip Docker and Playwright for documentation-only changes. The lint job installs a non-editable wheel to check README packaging.
+
+**Rationale:**
+Checking paths keeps mixed changes covered on any branch. Comparing both sides of renames catches files moved out of the build. An unavailable base or empty diff keeps the full checks.
+
+**References:**
+- TODO.md — Skip container work for documentation changes
+
 ## [2026-12-29 07:43] Commit Summary
 
 **Change Type:** Feature

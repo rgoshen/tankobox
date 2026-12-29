@@ -1,5 +1,19 @@
 # TODO
 
+## [2026-12-29] Feature: Skip container work for documentation changes
+
+**Objective:**
+Save both image builds and the browser tests when only documentation changes.
+
+**Approach:**
+Keep both required matrix checks. Compare the checked-out commit with the PR base or previous push tip. Keep a non-editable Python package build for README changes.
+
+**Tests:**
+Exercise the workflow step in temporary Git repositories with documentation, mixed changes, renames and unavailable history. Check the workflow with actionlint.
+
+**Risks & Tradeoffs:**
+Only known documentation paths qualify. Empty or incomplete comparisons run the full checks, even on documentation branches.
+
 ## [2026-12-29] Feature: Documentation and maintenance branches
 
 **Objective:**
