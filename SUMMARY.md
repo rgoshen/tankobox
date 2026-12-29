@@ -1,5 +1,23 @@
 # Summary
 
+## [2026-12-29 14:10] Commit Summary
+
+**Change Type:** Fix
+**Scope:** libraries
+
+**Summary:**
+The deeper check now ends — as for a storage that failed, with nothing recorded — when the new folder lists nothing at all where the quick check had seen files in it. An unmounted share often leaves an empty folder behind, which lists without an error; before, the deeper check took that for "nothing here" and recorded it as done, overwriting good numbers and refusing the right folder "also by their pages", with no button to look again. A folder that was empty when the quick check looked at it is still recorded as done with none found, and is refused.
+
+**Rationale:**
+Comment on pull request 193: the quick check found 100 of 120 comics, the machine restarted, and the worker ran the job again before the share was mounted — the good numbers were overwritten with 0 found. A scan calls an unexpectedly empty library offline, and this follows it: the job ends before anything is written, so nothing is recorded, and the window offers the look again.
+
+**Bug Fix Context:**
+Root cause: look_inside took an empty listing for "nothing here" and recorded the deeper check's numbers as done. The fix raises StorageUnavailable when nothing is listed but the quick check had seen files — some found, or some new — which ends the job with nothing recorded.
+
+**References:**
+- TODO.md — Change a library's folder
+- Issue: #93
+
 ## [2026-12-29 14:05] Commit Summary
 
 **Change Type:** Fix

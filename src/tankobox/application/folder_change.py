@@ -38,7 +38,12 @@ from tankobox.application.ports.folder_change import (
     StoredCheck,
 )
 from tankobox.application.ports.folders import LibraryFolders, LibraryLocation
-from tankobox.application.ports.storage import PathOutsideRoot, Storages, StorageStatus
+from tankobox.application.ports.storage import (
+    PathOutsideRoot,
+    Storages,
+    StorageStatus,
+    StorageUnavailable,
+)
 from tankobox.application.ports.unit_of_work import UnitOfWork
 from tankobox.domain.folder_check import compare_folder, digest
 from tankobox.domain.scan_plan import match_moves
@@ -297,7 +302,13 @@ def look_inside(
 
     storage = storages(LibraryLocation(where.location, stored.root_path))
     # A storage that cannot be listed ends the job here, with nothing recorded.
-    comparison = compare_folder([k.comic for k in records], list(find_comics(storage)))
+    found = list(find_comics(storage))
+    if not found and (stored.total - len(stored.missing_ids) > 0 or stored.new_files > 0):
+        # A folder that lists nothing where the quick check saw files is a share
+        # that is not there, as a scan calls it offline: the job ends as for a
+        # storage that failed, with nothing recorded.
+        raise StorageUnavailable("The folder listed nothing where the quick check saw files.")
+    comparison = compare_folder([k.comic for k in records], found)
     fingerprints = {k.comic.id: k.fingerprint for k in records}
     # The comics not found that have pages to match by. One never read has none,
     # so only the quick check can find it.

@@ -26,6 +26,7 @@ from tankobox.application.libraries import (
     UnusableFolder,
 )
 from tankobox.application.ports.comics import MissingToolError, OpenComic, UnreadableComic
+from tankobox.application.ports.storage import StorageUnavailable
 from tankobox.domain.comic import FileStatus, LibraryStatus, LibraryType
 from tankobox.infrastructure import archives
 from tankobox.infrastructure.db import upgrade
@@ -975,6 +976,52 @@ def test_a_storage_that_goes_away_fails_the_look(env: Env, change: FolderChange)
         1,
         1,
     )
+
+
+def test_a_folder_that_lists_nothing_where_files_were_ends_the_job(
+    env: Env, change: FolderChange
+) -> None:
+    book(env.root / "a.cbz", 1)
+    book(env.root / "b.cbz", 2)
+    env.scan()
+    target = env.settings.libraries_dir / "moved"
+    target.mkdir()
+    shutil.copy(env.root / "b.cbz", target / "b.cbz")
+    shutil.copy(env.root / "a.cbz", target / "renamed.cbz")
+    check = change.check(env.library_id, "moved")
+    assert (check.found, check.missing, check.new_files) == (1, 1, 1)
+
+    # The share is unmounted and left empty before the job runs.
+    for path in target.iterdir():
+        path.unlink()
+
+    job = start_look(env, change, env.library_id, check.id)
+    with pytest.raises(StorageUnavailable):
+        run_look(env, job)
+
+    assert env.queue.get(job.id).state is JobState.FAILED
+    looked = change.current(env.library_id)
+    assert looked is not None
+    # Nothing is recorded: the quick check's good numbers stand, and the button
+    # to look again is there.
+    assert (looked.looking, looked.found, looked.missing, looked.new_files) == ("failed", 1, 1, 1)
+
+
+def test_an_empty_folder_that_was_empty_too_is_recorded_as_none_found(
+    env: Env, change: FolderChange
+) -> None:
+    book(env.root / "a.cbz", 1)
+    env.scan()
+    (env.settings.libraries_dir / "wrong").mkdir()
+    check = change.check(env.library_id, "wrong")
+    assert (check.found, check.missing, check.new_files, check.usable) == (0, 1, 0, False)
+
+    job = start_look(env, change, env.library_id, check.id)
+    assert run_look(env, job).state is JobState.DONE
+
+    looked = change.current(env.library_id)
+    assert looked is not None
+    assert (looked.looking, looked.found, looked.missing) == ("done", 0, 1)
 
 
 def test_a_newer_check_makes_an_older_look_write_nothing(env: Env, change: FolderChange) -> None:
