@@ -1,5 +1,16 @@
 # Summary
 
+## [2026-12-29 08:13] Commit Summary
+
+**Change Type:** Docs
+**Scope:** SUMMARY.md
+
+**Summary:**
+Merged develop after PR #189 and kept the README and CI entries in chronological order, newest first.
+
+**Rationale:**
+Both branches added entries at the top of the same log.
+
 ## [2026-12-29 08:11] Commit Summary
 
 **Change Type:** Feature
@@ -27,6 +38,17 @@ Contributors can identify documentation and maintenance work by branch name. The
 
 **References:**
 - TODO.md — Documentation and maintenance branches
+
+## [2026-12-29 07:31] Commit Summary
+
+**Change Type:** Docs
+**Scope:** README.md
+
+**Summary:**
+Moved “Why Tankobox” above Contents and removed its link from the list.
+
+**Rationale:**
+Readers now see the origin of the name in the introduction. Contents lists the sections that follow.
 
 ## [2026-12-28 12:05] Commit Summary
 
