@@ -80,6 +80,8 @@ Both container checks report a result on every pull request. For pull requests i
 
 Pushes, pull requests into other branches and all `release/` and `hotfix/` branches run the full checks. So do changes where Git cannot compare the files or `README.md` is missing or a symbolic link. A `docs/` or `chore/` branch name alone never skips a test.
 
+A new push to a pull request cancels the checks still running on its older commit. Runs on `develop` and `main` always finish.
+
 The Python dependency audit:
 
 ```bash

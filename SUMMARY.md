@@ -1,5 +1,19 @@
 # Summary
 
+## [2026-12-29 09:44] Commit Summary
+
+**Change Type:** Feature
+**Scope:** CI
+
+**Summary:**
+A newer push to a pull request cancels the CI run of its older commit.
+
+**Rationale:**
+23 of the last 100 pull request runs were still going when a newer one started, with about 6 hours of run time left. The group is the pull request's number. A push has none and falls back to its run's id, so runs on develop and main are never cancelled.
+
+**References:**
+- TODO.md — Shorter waits for CI on a branch
+
 ## [2026-12-29 09:15] Commit Summary
 
 **Change Type:** Docs
