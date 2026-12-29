@@ -30,7 +30,7 @@ from tankobox.application.libraries import (
     queue_scan,
 )
 from tankobox.application.listing import find_comics
-from tankobox.application.ports.comics import OpenComic, UnreadableComic
+from tankobox.application.ports.comics import OpenComic, ToolError, UnreadableComic
 from tankobox.application.ports.folder_change import (
     FolderChangeRepositories,
     NewCheck,
@@ -312,6 +312,11 @@ def look_inside(
                 new[file.relative_path] = comic.fingerprint()
         except UnreadableComic, PathOutsideRoot:
             # A file that is not a comic here is passed over, as a scan passes it over.
+            continue
+        except ToolError as error:
+            # A program Tankobox needs, or a fault of ours: the scanner's own reading
+            # passes a file over per file, and so does this. The job goes on.
+            log.warning("passed over %s of check %d: %s", file.relative_path, check_id, error)
             continue
         ctx.progress(done, len(unmatched))
     moves = match_moves(new, left, {})

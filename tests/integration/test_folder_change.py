@@ -25,7 +25,7 @@ from tankobox.application.libraries import (
     OverlappingLibrary,
     UnusableFolder,
 )
-from tankobox.application.ports.comics import OpenComic
+from tankobox.application.ports.comics import MissingToolError, OpenComic
 from tankobox.domain.comic import FileStatus, LibraryStatus, LibraryType
 from tankobox.infrastructure import archives
 from tankobox.infrastructure.db import upgrade
@@ -846,6 +846,34 @@ def test_a_damaged_file_does_not_stop_looking_inside(env: Env, change: FolderCha
     assert looked is not None
     # The junk is passed over and stays a new file; the renamed comic is found.
     assert (looked.looking, looked.found, looked.missing, looked.new_files) == ("done", 2, 0, 1)
+
+
+def test_a_file_needing_a_missing_tool_is_passed_over(env: Env, change: FolderChange) -> None:
+    book(env.root / "a.cbz", 1)
+    book(env.root / "b.cbz", 2)
+    env.scan()
+    copy_renamed(env, "moved", [("a.cbz", "renamed.cbz"), ("b.cbz", "other.cbz")])
+    check = change.check(env.library_id, "moved")
+
+    def no_tool(source: Any, limits: Any = None) -> Any:
+        if source.name.endswith("other.cbz"):
+            raise MissingToolError()
+        return archives.open_comic(source, limits)
+
+    job = start_look(env, change, env.library_id, check.id)
+    assert run_look(env, job, open_comic=no_tool).state is JobState.DONE
+
+    looked = change.current(env.library_id)
+    assert looked is not None
+    # The file needing the missing tool is passed over, as a scan's own reading
+    # passes it over per file, and stays a new file; the other is found by its
+    # pages, and the job goes on to record.
+    assert (looked.looking, looked.found, looked.missing, looked.new_files) == (
+        "done",
+        1,
+        1,
+        1,
+    )
 
 
 def test_a_storage_that_goes_away_fails_the_look(env: Env, change: FolderChange) -> None:

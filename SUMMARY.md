@@ -1,5 +1,23 @@
 # Summary
 
+## [2026-12-29 12:38] Commit Summary
+
+**Change Type:** Fix
+**Scope:** libraries
+
+**Summary:**
+The deeper check now passes over a file it cannot read because a program Tankobox needs is missing — a CBR where unar is not installed, say — per file, as the scanner's own reading does, and the job goes on to record the rest. Before, such a file failed the whole check, and the window's "Try again" could only fail the same way.
+
+**Rationale:**
+The whole-branch review of the third pull request: the plan says a file that can't be read as a comic is passed over, and the repository supports running without unar, where a scan completes with a per-file failure. The fix mirrors the scanner: a ToolError is caught per file, logged, and the file is left counted as new; a storage failure still ends the job with nothing recorded, as the design decides.
+
+**Bug Fix Context:**
+Root cause: look_inside caught only UnreadableComic and PathOutsideRoot per file, so MissingToolError — a ToolError — propagated and ended the job with nothing recorded. The fix adds a per-file ToolError clause beside them.
+
+**References:**
+- TODO.md — Change a library's folder
+- Issue: #93
+
 ## [2026-12-29 12:09] Commit Summary
 
 **Change Type:** Feature
