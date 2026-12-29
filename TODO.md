@@ -1,5 +1,33 @@
 # TODO
 
+## [2026-12-29] Feature: Skip container work for documentation changes
+
+**Objective:**
+Save both image builds and the browser tests when only documentation changes.
+
+**Approach:**
+Keep both required matrix checks. Compare the checked-out commit with the PR base only for pull requests targeting `develop`. Always test pushes, other targets, releases and hotfixes. Keep a non-editable Python package build for README changes.
+
+**Tests:**
+Exercise the workflow step in temporary Git repositories with documentation, mixed changes, renames, a linked README, different targets and unavailable history. Verify that later steps honor the decision and check the workflow with actionlint.
+
+**Risks & Tradeoffs:**
+Only known documentation paths qualify. Empty or incomplete comparisons and a linked README run the full checks. Testing every push costs more but keeps earlier failures visible (PR #190).
+
+## [2026-12-29] Feature: Documentation and maintenance branches
+
+**Objective:**
+Allow `docs/` and `chore/` branches for pull requests into `develop`.
+
+**Approach:**
+Extend the existing short-name rule, its error message and the contributor and agent guides.
+
+**Tests:**
+Run the CI branch checker through its existing command-line tests. Check both prefixes, malformed names and rejection on `main`.
+
+**Risks & Tradeoffs:**
+Keep the release and hotfix restrictions on `main`. PR titles continue to determine version bumps.
+
 ## [2026-12-27] Feature: Change a library's folder
 
 **Objective:**

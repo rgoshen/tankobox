@@ -76,6 +76,10 @@ pnpm --dir web audit
 bash tests/e2e/test_container.sh
 ```
 
+Both container checks report a result on every pull request. For pull requests into `develop`, they skip Docker and browser tests when the only changes are Markdown under `docs/`, PNGs under `docs/screenshots/` or the root documents listed in `.github/workflows/ci.yml`. The lint job builds the Python wheel because its metadata includes `README.md`.
+
+Pushes, pull requests into other branches and all `release/` and `hotfix/` branches run the full checks. So do changes where Git cannot compare the files or `README.md` is missing or a symbolic link. A `docs/` or `chore/` branch name alone never skips a test.
+
 The Python dependency audit:
 
 ```bash
@@ -108,7 +112,9 @@ On Linux, add `--with-deps` to the first command.
 
   | Branch | For | Goes to |
   |---|---|---|
-  | `feature/short-name` | something new, documents and upkeep included | `develop` |
+  | `feature/short-name` | a new feature | `develop` |
+  | `docs/short-name` | documentation changes | `develop` |
+  | `chore/short-name` | routine maintenance | `develop` |
   | `bugfix/short-name` | a fix that waits for the next release | `develop` |
   | `release/X.Y.Z` | a [release](#make-a-release) | `main` |
   | `hotfix/X.Y.Z` | an urgent fix to a release | `main` |

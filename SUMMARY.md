@@ -1,5 +1,33 @@
 # Summary
 
+## [2026-12-29 09:15] Commit Summary
+
+**Change Type:** Docs
+**Scope:** SUMMARY.md
+
+**Summary:**
+Merged develop into the CI branch and kept both sets of log entries in descending timestamp order.
+
+**Rationale:**
+PRs #188 and #190 added entries above the same README summary.
+
+**References:**
+- TODO.md — Skip container work for documentation changes
+
+## [2026-12-29 08:30] Commit Summary
+
+**Change Type:** Fix
+**Scope:** Container CI on PR #190
+
+**Summary:**
+Limit the documentation shortcut to pull requests into develop with a regular README. Always run container tests for releases, hotfixes and pushes. Test downstream step conditions and move the guide text below the commands.
+
+**Rationale:**
+Retargeting a stacked PR can change its diff without rerunning CI. A green documentation push could hide a failing build, and a README link can point outside the Docker build context.
+
+**References:**
+- TODO.md — Skip container work for documentation changes
+
 ## [2026-12-29 08:20] Commit Summary
 
 **Change Type:** Fix
@@ -22,6 +50,31 @@ comprehension evaluates the union for every file. Hoisted to known_keys before t
 
 **References:**
 - Issue: 93
+
+## [2026-12-29 08:13] Commit Summary
+
+**Change Type:** Docs
+**Scope:** SUMMARY.md
+
+**Summary:**
+Merged develop after PR #189 and kept the README and CI entries in chronological order, newest first.
+
+**Rationale:**
+Both branches added entries at the top of the same log.
+
+## [2026-12-29 08:11] Commit Summary
+
+**Change Type:** Feature
+**Scope:** Container CI
+
+**Summary:**
+Both required container jobs check the complete diff and skip Docker and Playwright for documentation-only changes. The lint job installs a non-editable wheel to check README packaging.
+
+**Rationale:**
+Checking paths keeps mixed changes covered on any branch. Comparing both sides of renames catches files moved out of the build. An unavailable base or empty diff keeps the full checks.
+
+**References:**
+- TODO.md — Skip container work for documentation changes
 
 ## [2026-12-29 07:55] Commit Summary
 
@@ -73,6 +126,20 @@ was still there.
 
 **References:**
 - Issue: 93
+
+## [2026-12-29 07:43] Commit Summary
+
+**Change Type:** Feature
+**Scope:** Pull request branch names
+
+**Summary:**
+Allow `docs/` and `chore/` wherever `feature/` and `bugfix/` are accepted. Update the rejection message, branch tests and contributor and agent guides.
+
+**Rationale:**
+Contributors can identify documentation and maintenance work by branch name. The same short-name rules apply, and only releases and hotfixes can target `main`. Versioning still follows pull request titles.
+
+**References:**
+- TODO.md — Documentation and maintenance branches
 
 ## [2026-12-29 07:40] Commit Summary
 
