@@ -1,5 +1,22 @@
 # Summary
 
+## [2026-12-28 21:20] Commit Summary
+
+**Change Type:** Docs
+**Scope:** TODO.md
+
+**Summary:**
+TODO.md now records, for pull request 3's plan, the review's suggestion that the
+change-folder dialog pre-check the library's newest check when it opens.
+
+**Rationale:**
+The whole-branch review suggested it, and the design keeps a look-inside result with the
+library and shows it when the dialog opens again, which pull request 3's task 8 needs. It
+is a planning note, not work for this pull request.
+
+**References:**
+- Issue: 93
+
 ## [2026-12-28 21:10] Commit Summary
 
 **Change Type:** Docs
