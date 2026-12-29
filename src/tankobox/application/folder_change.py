@@ -127,6 +127,8 @@ class FolderChange:
     def current(self, library_id: int) -> FolderCheck | None:
         """The library's newest check, if it has one."""
         with self._uow.read() as repos:
+            if repos.libraries.find(library_id) is None:
+                raise LibraryNotFound
             stored = repos.folder_changes.find(library_id)
         return None if stored is None else _check_of(stored)
 

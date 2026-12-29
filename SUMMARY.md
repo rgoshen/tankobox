@@ -1,5 +1,20 @@
 # Summary
 
+## [2026-12-28 17:29] Commit Summary
+
+**Change Type:** Feature
+**Scope:** api, folder change
+
+**Summary:**
+The folder change is now reachable from the API: `POST /api/libraries/{id}/folder-check` runs the quick check and answers its numbers with 201, `GET /api/libraries/{id}/folder-check` answers the library's newest check or null, and `PUT /api/libraries/{id}/folder` switches to the checked folder and answers the library. An outdated check is refused with 409 `check_outdated`, a folder with none of the library's comics with 409 `nothing_found`, an overlap with 409 as before, a path outside the libraries folder with 422, and PATCH still refuses a path. The generated API types were regenerated. A check of 20,000 comics takes about 0.16 s, well inside the two seconds the design asks for.
+
+**Rationale:**
+The design requires the check to be made while the person waits, the switch to name the check it is based on and refuse it if the library or the check changed since, and PATCH to keep refusing a path so the check can't be skipped. GET answers 404 for a library that is not there, like the other per-library routes, so `FolderChange.current` now raises `LibraryNotFound` for a gone library. The two new refusals carry stable codes for the web app to translate; the older ones keep their plain detail.
+
+**References:**
+- TODO.md: Change a library's folder
+- Issue: 93
+
 ## [2026-12-28 16:24] Commit Summary
 
 **Change Type:** Fix
