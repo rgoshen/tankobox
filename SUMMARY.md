@@ -1,5 +1,24 @@
 # Summary
 
+## [2026-12-28 21:10] Commit Summary
+
+**Change Type:** Docs
+**Scope:** docs, pictures
+
+**Summary:**
+Two pictures of the change-folder window go into docs/pictures/, one at a 360 px viewport
+and one at 1280 px, both after a check that found every comic. The second pull request's
+description links them by commit SHA, so they stay viewable after the branch is deleted.
+
+**Rationale:**
+The plan asks pull request 2 to carry pictures at 360 and 1280 px. Rick chose committing
+them under docs/: a gist refuses binary files and GitHub has no API route for attachments
+in a pull request body. Linking by SHA keeps the links valid after the merge deletes the
+branch, because the commits land on develop with it.
+
+**References:**
+- Issue: 93
+
 ## [2026-12-28 21:02] Commit Summary
 
 **Change Type:** Docs
