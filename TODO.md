@@ -1,5 +1,19 @@
 # TODO
 
+## [2026-12-29] Docs: Correct documents that no longer match
+
+**Objective:**
+Make the project documents match what was built and released, for issue #80: the design spec's spike 2 status and open base choice, the status and order of work in `CLAUDE.md` and `AGENTS.md`, and the Part B entry below.
+
+**Approach:**
+Edit only the text that was wrong: spec sections 10 and 14; the Status, Repository and Order of work sections of `CLAUDE.md` and `AGENTS.md` (identical from the first `## `); and the Part B entry here. The Order of work now follows the GitHub issues and the "Stage" field of project 6, and the push rule Rick set on 2026-12-29. The four points from the reviews of pull requests 1 and 5, and the docstring of `open_comic`, turned out to be corrected already, so they needed no change.
+
+**Tests:**
+`tests/unit/test_agents_file.py` checks that `CLAUDE.md` and `AGENTS.md` still give the same instructions. No code changes, so no other tests. Read the changed documents for file names and links that exist.
+
+**Risks & Tradeoffs:**
+The new push rule makes branches public without a separate check: once Rick asks for a task, its branch and pull requests go to the public repository. Keep commits small and check them before pushing. A force push still needs asking each time.
+
 ## [2026-12-29] Feature: Shorter waits for CI on a branch
 
 **Objective:**
@@ -199,11 +213,11 @@ Measurements on one development machine don't show how a slower server or client
 A Docker web app that scans comic and manga libraries, lets you browse and search them, and reads them (plan Tasks 5-18).
 
 **Approach:**
-Test-first on `feature/libraries-and-reader`, following the plan. Approved 2026-12-22 after the Part A checkpoint, with the plan changes recorded in the plan.
+Test-first, following the plan, on `feature/libraries-and-reader`, which has since been merged. Approved 2026-12-22 after the Part A checkpoint, with the plan changes recorded in the plan.
 
-Tasks 5 to 18 are done, apart from step 4 of Task 18: Rick's trial with a real library mounted read-only.
+Tasks 5 to 18 are done. For step 4 of Task 18, Rick tried 0.1.0 and approved it.
 
-Left for later: a published image; clearing covers of comics that are gone; trying a Linux host or NAS, a real manga collection, a reverse proxy in front, and the CI browser tests, which have not run yet; choosing a licence.
+All of the items left for later are settled: the image is published on GHCR, covers of comics that are gone are cleared after each scan, the browser tests run in CI, and the licence is AGPL-3.0-only. The trials on a Linux host or NAS, with a real manga collection and behind a reverse proxy were closed as not planned (issues #88 to #90).
 
 **Tests:**
 As listed in each plan task, with at least 80% coverage on changed code.

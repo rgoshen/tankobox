@@ -1,5 +1,20 @@
 # Summary
 
+## [2026-12-29 16:12] Commit Summary
+
+**Change Type:** Docs
+**Scope:** project documents
+
+**Summary:**
+Corrected the text in the design spec, `CLAUDE.md`, `AGENTS.md` and `TODO.md` that no longer matched the project: the spike 2 status and open base choice in the spec, the status, repository rules and order of work in the two agent files (with the push rule of 2026-12-29), and the Part B entry in `TODO.md`, which had a list of items left for later that are now settled. Added a `TODO.md` entry for this work.
+
+**Rationale:**
+Issue #80. Coding agents read these files as current instructions, so outdated text could send them to a finished branch or a stopped step. Only wrong text changed; correct text was left as it was. The four points from earlier pull request reviews were already corrected, so nothing was changed for them.
+
+**References:**
+- TODO.md: Docs: Correct documents that no longer match
+- Issue: #80
+
 ## [2026-12-29 16:01] Commit Summary
 
 **Change Type:** Chore
