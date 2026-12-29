@@ -39,6 +39,13 @@ class FolderChangeRepository(Protocol):
     def replace(self, check: NewCheck) -> StoredCheck:
         """Keeps this as the library's newest check, with an id no check has had before."""
 
+    def start_looking(self, check_id: int, job_id: int) -> None:
+        """Names the job looking inside this check."""
+
+    def record_looked(self, check_id: int, result: NewCheck) -> bool:
+        """Keeps the deeper check's numbers and says the check has been looked at.
+        False if the check was replaced, which writes nothing."""
+
     def move(
         self, library_id: int, root_path: str, access: WriteAccess, confirmed: list[int]
     ) -> None:

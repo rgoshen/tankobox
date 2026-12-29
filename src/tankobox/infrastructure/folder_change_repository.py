@@ -52,6 +52,21 @@ class SqliteFolderChanges:
         self._session.flush()
         return _stored(row)
 
+    def start_looking(self, check_id: int, job_id: int) -> None:
+        row = self._session.scalar(select(LibraryCheck).where(LibraryCheck.id == check_id))
+        if row is not None:
+            row.job_id = job_id
+
+    def record_looked(self, check_id: int, result: NewCheck) -> bool:
+        row = self._session.scalar(select(LibraryCheck).where(LibraryCheck.id == check_id))
+        if row is None:
+            return False
+        row.total = result.total
+        row.missing_ids = list(result.missing_ids)
+        row.new_files = result.new_files
+        row.looked = True
+        return True
+
     def move(
         self, library_id: int, root_path: str, access: WriteAccess, confirmed: list[int]
     ) -> None:

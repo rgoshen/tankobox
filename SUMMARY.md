@@ -1,5 +1,20 @@
 # Summary
 
+## [2026-12-29 11:43] Commit Summary
+
+**Change Type:** Feature
+**Scope:** libraries, worker, API
+
+**Summary:**
+The deeper check of a library's new folder is now a job of the long lane: it lists and compares the folder again, reads only the files the quick check could not match one at a time for their fingerprints alone — no cover, no metadata — and matches them with the scanner's own rule, one file and one comic with the same pages. Its numbers are kept with the check, and `POST /api/libraries/{id}/folder-check/look-inside` queues it and answers where it is, with how far it has got.
+
+**Rationale:**
+Task 7 of docs/superpowers/plans/2026-12-27-change-library-folder.md, the third pull request of issue 93. The job writes once, at the end, and only while the check is still the library's newest, so a restart of the worker runs it again and a replaced check's job writes nothing. A file that is not a readable comic is passed over; a storage that fails ends the job with nothing recorded, which the check shows as "failed". The new check cancels the job of the one it replaces, and the switch cancels it too, as it cancels every job of the library. A check already being looked inside is not queued again. The card and the live updates go on showing the library's scan, as they filter on the scan kind already.
+
+**References:**
+- TODO.md — Change a library's folder
+- Issue: #93
+
 ## [2026-12-29 09:46] Commit Summary
 
 **Change Type:** Refactor

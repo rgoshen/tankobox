@@ -1,6 +1,6 @@
 """Checking a library's new folder, and the switch that moves the library to it."""
 
-from typing import Annotated
+from typing import Annotated, Literal
 
 from fastapi import APIRouter, Depends, Request
 from pydantic import BaseModel, ConfigDict, Field
@@ -22,6 +22,10 @@ class FolderCheck(FromAttributes):
     # Files that are no known comic.
     new_files: int
     usable: bool
+    # Where the deeper check is, and how far it has got through the files.
+    looking: Literal["no", "running", "done", "failed"]
+    looked_at: int
+    to_look_at: int
 
 
 class NewCheck(BaseModel):
@@ -62,6 +66,17 @@ def check_folder(library_id: LibraryId, body: NewCheck, change: FolderChanges) -
 def current_check(library_id: LibraryId, change: FolderChanges) -> FolderCheck | None:
     stored = change.current(library_id)
     return None if stored is None else FolderCheck.model_validate(stored)
+
+
+@router.post(
+    "/libraries/{library_id}/folder-check/look-inside",
+    status_code=202,
+    response_model=FolderCheck,
+    responses=maybe_coded_errors(401, 403, 404, 409, 413, 422),
+)
+def look_inside(library_id: LibraryId, body: UseCheck, change: FolderChanges) -> FolderCheck:
+    """Queues the deeper check of the files, and answers where it is."""
+    return FolderCheck.model_validate(change.look(library_id, body.check_id))
 
 
 @router.put(

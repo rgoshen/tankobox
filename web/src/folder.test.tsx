@@ -17,6 +17,9 @@ function check(changes: Partial<FolderCheck> = {}): FolderCheck {
     missing: 0,
     new_files: 0,
     usable: true,
+    looking: 'no',
+    looked_at: 0,
+    to_look_at: 0,
     ...changes,
   }
 }

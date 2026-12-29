@@ -4,12 +4,24 @@ Nothing changes before the switch. The switch is one transaction: the overlap is
 checked again, the library's jobs are cancelled, the folder changes, the comics
 shown as not found are recorded as confirmed, the library is marked as just
 moved, and a scan is queued.
+
+The deeper check, ``look_inside``, is a job of the long lane: it reads only the
+files the quick check could not match, for their fingerprints alone, and matches
+them by the scanner's own rule. It records its numbers once, at the end.
 """
 
 import logging
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
+from typing import Any, Literal
 
-from tankobox.application.jobs import JobQueue, cancel_library_jobs
+from tankobox.application.jobs import (
+    UNFINISHED,
+    Job,
+    JobContext,
+    JobQueue,
+    Lane,
+    cancel_library_jobs,
+)
 from tankobox.application.libraries import (
     FolderRules,
     LibraryError,
@@ -18,17 +30,22 @@ from tankobox.application.libraries import (
     queue_scan,
 )
 from tankobox.application.listing import find_comics
+from tankobox.application.ports.comics import OpenComic, UnreadableComic
 from tankobox.application.ports.folder_change import (
     FolderChangeRepositories,
     NewCheck,
     StoredCheck,
 )
 from tankobox.application.ports.folders import LibraryFolders, LibraryLocation
-from tankobox.application.ports.storage import Storages
+from tankobox.application.ports.storage import PathOutsideRoot, Storages
 from tankobox.application.ports.unit_of_work import UnitOfWork
 from tankobox.domain.folder_check import compare_folder, digest
+from tankobox.domain.scan_plan import match_moves
 
 log = logging.getLogger(__name__)
+
+# Where the deeper check of a library's newest check is.
+Looking = Literal["no", "running", "done", "failed"]
 
 
 class CheckOutdated(LibraryError):  # noqa: N818
@@ -54,10 +71,24 @@ class FolderCheck:
     # Files that are no known comic.
     new_files: int
     usable: bool
+    # Where the deeper check is.
+    looking: Looking
+    # How far its job has got through the files, and how many there are to look at.
+    looked_at: int
+    to_look_at: int
 
 
-def _check_of(stored: StoredCheck) -> FolderCheck:
+def _check_of(stored: StoredCheck, job: Job | None = None) -> FolderCheck:
     found = stored.total - len(stored.missing_ids)
+    if stored.looked:
+        looking: Looking = "done"
+    elif stored.job_id is None:
+        looking = "no"
+    elif job is None or job.state not in UNFINISHED:
+        # The job ended without recording, or was pruned: nothing more will come of it.
+        looking = "failed"
+    else:
+        looking = "running"
     return FolderCheck(
         id=stored.id,
         path=stored.root_path,
@@ -66,6 +97,9 @@ def _check_of(stored: StoredCheck) -> FolderCheck:
         missing=len(stored.missing_ids),
         new_files=stored.new_files,
         usable=stored.total == 0 or found > 0,
+        looking=looking,
+        looked_at=0 if job is None else job.done,
+        to_look_at=0 if job is None else job.total,
     )
 
 
@@ -113,6 +147,10 @@ class FolderChange:
             if repos.libraries.find(library_id) is None:
                 # The library went away while the folder was being listed.
                 raise LibraryNotFound
+            older = repos.folder_changes.find(library_id)
+            if older is not None and older.job_id is not None:
+                # This check replaces it, so its deeper check has nothing left to do.
+                repos.jobs.cancel(older.job_id)
             stored = repos.folder_changes.replace(
                 NewCheck(
                     library_id=library_id,
@@ -131,7 +169,43 @@ class FolderChange:
             if repos.libraries.find(library_id) is None:
                 raise LibraryNotFound
             stored = repos.folder_changes.find(library_id)
-        return None if stored is None else _check_of(stored)
+            job = (
+                None if stored is None or stored.job_id is None else self._queue.get(stored.job_id)
+            )
+        return None if stored is None else _check_of(stored, job)
+
+    def look(self, library_id: int, check_id: int) -> FolderCheck:
+        """Queues the deeper check of the library's newest check, and says where it is.
+
+        A check already being looked inside is not queued again: its job goes on, and
+        its numbers will be here when it ends.
+        """
+        with self._uow.read() as repos:
+            if repos.libraries.find(library_id) is None:
+                raise LibraryNotFound
+            stored = repos.folder_changes.find(library_id)
+            if stored is None or stored.id != check_id:
+                raise CheckOutdated
+            job = None if stored.job_id is None else self._queue.get(stored.job_id)
+        if (
+            not stored.looked
+            and stored.job_id is not None
+            and job is not None
+            and job.state in UNFINISHED
+        ):
+            return _check_of(stored, job)
+        job_id = self._queue.enqueue(
+            "look_inside",
+            {"library_id": library_id, "check_id": check_id},
+            Lane.LONG,
+            f"look_inside:{check_id}",
+        )
+        with self._uow.write() as repos:
+            newest = repos.folder_changes.find(library_id)
+            if newest is None or newest.id != check_id:
+                raise CheckOutdated
+            repos.folder_changes.start_looking(check_id, job_id)
+        return _check_of(replace(stored, job_id=job_id), self._queue.get(job_id))
 
     def use(self, library_id: int, check_id: int) -> int:
         """Switches the library to the folder its named check looked at.
@@ -181,3 +255,77 @@ class FolderChange:
             job_id = queue_scan(self._queue, repos, library_id)
         log.info("library %d switched to its checked folder", library_id)
         return job_id
+
+
+def look_inside(
+    ctx: JobContext,
+    payload: dict[str, Any],
+    *,
+    uow: UnitOfWork[FolderChangeRepositories],
+    open_comic: OpenComic,
+    storages: Storages,
+) -> None:
+    """The ``look_inside`` job: matches, by their pages, the files the quick check
+    could not.
+
+    It lists and compares the folder again, then reads the files that answer no comic
+    one at a time, for the fingerprint alone — no cover, no metadata — and matches
+    them with the scanner's own rule: one file and one comic with the same pages.
+    A file that is not a readable comic is passed over. A storage that fails ends the
+    job with nothing recorded. The numbers are written once, at the end, and only
+    while the check is still the library's newest.
+    """
+    library_id: int = payload["library_id"]
+    check_id: int = payload["check_id"]
+    with uow.read() as repos:
+        stored = repos.folder_changes.find(library_id)
+        if stored is None or stored.id != check_id:
+            # Replaced or spent while the job waited; its newer check answers for itself.
+            return
+        where = repos.libraries.location(library_id)
+        records = list(repos.scans.known(library_id))
+    if where is None:
+        # Removing the library cancels its jobs; this one has nothing left to do.
+        log.warning(
+            "library %d is gone while its check %d was being looked inside", library_id, check_id
+        )
+        return
+
+    storage = storages(LibraryLocation(where.location, stored.root_path))
+    # A storage that cannot be listed ends the job here, with nothing recorded.
+    comparison = compare_folder([k.comic for k in records], list(find_comics(storage)))
+    fingerprints = {k.comic.id: k.fingerprint for k in records}
+    # The comics not found that have pages to match by. One never read has none,
+    # so only the quick check can find it.
+    left: dict[int, str] = {}
+    for comic_id in comparison.missing:
+        fingerprint = fingerprints.get(comic_id)
+        if fingerprint is not None:
+            left[comic_id] = fingerprint
+    unmatched = comparison.unmatched
+    ctx.progress(0, len(unmatched), "Looking inside the files")
+    new: dict[str, str] = {}
+    for done, file in enumerate(unmatched, start=1):
+        ctx.raise_if_cancelled()
+        try:
+            with open_comic(storage.source(file.disk_path)) as comic:
+                new[file.relative_path] = comic.fingerprint()
+        except UnreadableComic, PathOutsideRoot:
+            # A file that is not a comic here is passed over, as a scan passes it over.
+            continue
+        ctx.progress(done, len(unmatched))
+    moves = match_moves(new, left, {})
+    matched = set(moves.values())
+    result = NewCheck(
+        library_id=library_id,
+        root_path=stored.root_path,
+        total=comparison.total,
+        missing_ids=[comic_id for comic_id in comparison.missing if comic_id not in matched],
+        new_files=len(unmatched) - len(moves),
+        digest=stored.digest,
+    )
+    with uow.write() as repos:
+        ctx.raise_if_cancelled_in(repos)
+        if not repos.folder_changes.record_looked(check_id, result):
+            # The check was replaced while it was being looked inside.
+            log.info("check %d was replaced while it was being looked inside", check_id)
