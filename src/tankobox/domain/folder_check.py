@@ -50,9 +50,8 @@ def compare_folder[F: FoundFile](known: Sequence[KnownComic], found: Sequence[F]
         if (file.relative_path, file.size) in gone_keys
         and (file.relative_path, file.size) not in alive_keys
     ]
-    unmatched = [
-        file for file in found if (file.relative_path, file.size) not in alive_keys | gone_keys
-    ]
+    known_keys = alive_keys | gone_keys
+    unmatched = [file for file in found if (file.relative_path, file.size) not in known_keys]
     return Comparison(len(alive) + len(returned), missing, unmatched)
 
 

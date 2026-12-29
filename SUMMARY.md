@@ -1,5 +1,28 @@
 # Summary
 
+## [2026-12-29 08:20] Commit Summary
+
+**Change Type:** Fix
+**Scope:** libraries, folder check
+
+**Summary:**
+The quick check's unmatched-files list built the union of the alive and gone key sets
+inside the loop over the found files — one union per file — so a check of 20,000 comics
+took 3.8 s against the design's two, and the scale test caught it. The union is now
+built once, before the loop, and the check is quick again: 136 ms for 20,000 comics.
+
+**Rationale:**
+The branch-end coverage run failed the scale test after the comparison change. The
+per-iteration union was set work on every file against every comic; building the known
+keys once keeps the comparison plain and quick, as the design asks.
+
+**Bug Fix Context (if applicable):**
+Root cause: `(file.relative_path, file.size) not in alive_keys | gone_keys` inside a
+comprehension evaluates the union for every file. Hoisted to known_keys before the loop.
+
+**References:**
+- Issue: 93
+
 ## [2026-12-29 07:55] Commit Summary
 
 **Change Type:** Docs
