@@ -61,10 +61,24 @@ class SqliteFolderChanges:
         row = self._session.scalar(select(LibraryCheck).where(LibraryCheck.id == check_id))
         if row is None:
             return False
-        row.total = result.total
-        row.missing_ids = list(result.missing_ids)
-        row.new_files = result.new_files
-        row.looked = True
+        # The deeper check's numbers are a check of their own, under an id no
+        # check has had before: a window still showing the quick numbers is
+        # refused as outdated, and shows the new ones instead of switching with
+        # numbers the person was never shown.
+        job_id = row.job_id
+        self._session.execute(delete(LibraryCheck).where(LibraryCheck.id == check_id))
+        self._session.add(
+            LibraryCheck(
+                library_id=result.library_id,
+                root_path=result.root_path,
+                total=result.total,
+                missing_ids=list(result.missing_ids),
+                new_files=result.new_files,
+                digest=result.digest,
+                looked=True,
+                job_id=job_id,
+            )
+        )
         return True
 
     def move(

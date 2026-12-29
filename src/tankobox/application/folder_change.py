@@ -362,7 +362,9 @@ def look_inside(
         total=comparison.total,
         missing_ids=[comic_id for comic_id in comparison.missing if comic_id not in matched],
         new_files=len(unmatched) - len(moves),
-        digest=stored.digest,
+        # The digest of the comics these numbers were worked out from, which is
+        # not the check's if a scan has added or changed one since.
+        digest=digest([k.comic for k in records]),
     )
     with uow.write() as repos:
         ctx.raise_if_cancelled_in(repos)

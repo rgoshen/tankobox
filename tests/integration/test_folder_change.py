@@ -950,6 +950,61 @@ def test_every_file_advances_the_progress_and_the_job_keeps_its_word(
     assert (looked.looked_at, looked.to_look_at) == (2, 2)
 
 
+def test_a_look_after_the_library_changed_records_a_digest_it_can_be_used_with(
+    env: Env, change: FolderChange
+) -> None:
+    for seed, name in enumerate(("a", "b"), start=1):
+        book(env.root / f"{name}.cbz", seed)
+    env.scan()
+    copy_renamed(env, "moved", [("a.cbz", "renamed-a.cbz"), ("b.cbz", "renamed-b.cbz")])
+    check = change.check(env.library_id, "moved")
+
+    # A scan adds a comic after the check was made.
+    book(env.root / "c.cbz", 3)
+    env.scan()
+
+    job = start_look(env, change, env.library_id, check.id)
+    assert run_look(env, job).state is JobState.DONE
+
+    looked = change.current(env.library_id)
+    assert looked is not None
+    assert (looked.total, looked.found, looked.missing) == (3, 2, 1)
+    # The switch can be made with these numbers, though the library has changed
+    # since the check: the digest is of the comics the numbers were worked out from.
+    change.use(env.library_id, looked.id)
+    env.scan()
+
+    comics = env.comics()
+    assert comics["renamed-a.cbz"].file_status is FileStatus.PRESENT
+    assert comics["c.cbz"].file_status is FileStatus.MISSING
+
+
+def test_a_looked_check_gets_a_new_id_so_an_older_window_is_refused(
+    env: Env, change: FolderChange
+) -> None:
+    book(env.root / "a.cbz", 1)
+    env.scan()
+    env.read("a.cbz", 2)
+    copy_renamed(env, "moved", [("a.cbz", "renamed.cbz")])
+    check = change.check(env.library_id, "moved")
+
+    job = start_look(env, change, env.library_id, check.id)
+    assert run_look(env, job).state is JobState.DONE
+
+    looked = change.current(env.library_id)
+    assert looked is not None
+    # The deeper check's numbers are a check of their own: a window still
+    # showing the quick numbers is refused, and shows the new ones instead.
+    assert looked.id != check.id
+    with pytest.raises(CheckOutdated):
+        change.use(env.library_id, check.id)
+
+    change.use(env.library_id, looked.id)
+    env.scan()
+
+    assert env.progress() == {env.comics()["renamed.cbz"].id: 2}
+
+
 def test_a_storage_that_goes_away_fails_the_look(env: Env, change: FolderChange) -> None:
     book(env.root / "a.cbz", 1)
     env.scan()

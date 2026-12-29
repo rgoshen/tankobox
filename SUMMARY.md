@@ -1,5 +1,23 @@
 # Summary
 
+## [2026-12-29 14:20] Commit Summary
+
+**Change Type:** Fix
+**Scope:** libraries
+
+**Summary:**
+The deeper check's numbers are now recorded as a check of their own: under a check id no check has had before, and with a digest of the comics the numbers were worked out from. A window still showing the quick numbers is therefore refused as outdated and shows the new ones, instead of switching with comics the person was never shown confirmed as missing; and a library that changed between the quick check and the job no longer makes a good result one that can never be used.
+
+**Rationale:**
+Two comments on pull request 193: the deeper check changed the not-found list under the same check id, so an older window could approve comics the person was never shown; and the numbers came from the comics on record when the job started, while the check kept the digest from before it, so a scan in between made the switch answer check_outdated however often it was tried.
+
+**Bug Fix Context:**
+Root cause: record_looked updated the check row in place, and the handler kept the check's old digest. The fix deletes the row and inserts the looked result under a fresh id, writing the digest of the records the numbers were worked out from; the switch still re-reads the newest check and its digest, so a changed library is still refused — with numbers the person can see and use.
+
+**References:**
+- TODO.md — Change a library's folder
+- Issue: #93
+
 ## [2026-12-29 14:10] Commit Summary
 
 **Change Type:** Fix
