@@ -64,6 +64,7 @@ export const strings = {
     wholeFolder: 'the libraries folder',
     offline:
       'This library is offline: Tankobox can’t find its files. Nothing has been removed. Check the drive or share, then scan again.',
+    folderMoved: 'Has its folder moved?',
     gone: (n: number) =>
       n === 1
         ? '1 comic is no longer in its folder.'
@@ -78,6 +79,7 @@ export const strings = {
     browse: 'Browse comics',
     scanNow: 'Scan now',
     edit: 'Edit',
+    changeFolder: 'Change folder…',
     remove: 'Remove',
     editTitle: (name: string) => `Edit “${name}”`,
     typeChange: 'Changing the type scans the library again, to re-read file names.',
@@ -88,6 +90,27 @@ export const strings = {
       'Tankobox forgets this library, including reading progress. Your files are not deleted.',
     keep: 'Keep library',
     removeConfirm: 'Remove library',
+  },
+  changeFolder: {
+    title: (name: string) => `Change folder of “${name}”`,
+    now: 'Now:',
+    new: 'New:',
+    checking: 'Checking the folder…',
+    found: (found: number, total: number) =>
+      `${found.toLocaleString('en')} of ${total.toLocaleString('en')} comics found here.`,
+    notFound: (n: number) =>
+      n === 1
+        ? '1 not found: it keeps its progress and shows as missing.'
+        : `${n.toLocaleString('en')} not found: they keep their progress and show as missing.`,
+    newFiles: (n: number) =>
+      n === 1
+        ? '1 file here is new and will be added.'
+        : `${n.toLocaleString('en')} files here are new and will be added.`,
+    noneFound: 'None of this library’s comics were found here. Choose another folder.',
+    noComics: 'This library has no comics yet.',
+    use: 'Use this folder',
+    chooseAnother: 'Choose another folder',
+    cancel: 'Cancel',
   },
   add: {
     title: 'Where is your library?',
@@ -365,6 +388,10 @@ export const strings = {
       page_not_found: 'There is no such page.',
       file_changed: 'This comic’s file has changed.',
       outside_library: 'This comic’s file is not inside its library. Scan the library again.',
+      file_gone:
+        'This comic’s file is gone. It is waiting for a scan, or for an answer on the library’s card.',
+      check_outdated: 'The library or the check has changed. Look at the new numbers.',
+      nothing_found: 'None of this library’s comics are in that folder.',
       library_offline: 'This comic’s library is offline.',
       file_unavailable: 'This comic’s file can’t be opened.',
       tool_missing: 'A program Tankobox needs to read this comic is not installed.',

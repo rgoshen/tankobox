@@ -31,6 +31,7 @@ from starlette.types import ASGIApp, Message, Receive, Scope, Send
 
 from tankobox.application.auth import AuthService, RateLimiter
 from tankobox.application.catalog import CatalogError, CatalogService
+from tankobox.application.folder_change import FolderChange
 from tankobox.application.image_errors import DiskFullError, ImageError
 from tankobox.application.images import CACHE_BYTES, ImageService
 from tankobox.application.jobs import JobQueue
@@ -55,7 +56,17 @@ from tankobox.web.deps import (
     set_session_cookie,
 )
 from tankobox.web.events import EventHub
-from tankobox.web.routes import about, auth, comics, health, images, jobs, libraries, setup
+from tankobox.web.routes import (
+    about,
+    auth,
+    comics,
+    folder_change,
+    health,
+    images,
+    jobs,
+    libraries,
+    setup,
+)
 
 log = logging.getLogger(__name__)
 
@@ -360,7 +371,9 @@ def create_app(settings: Settings) -> FastAPI:
     app.state.auth = AuthService(uow)
     app.state.queue = JobQueue(uow)
     folders = LocalLibraryFolders(settings.libraries_dir)
+    storages = partial(storage_for, libraries_dir=settings.libraries_dir)
     app.state.libraries = LibraryService(uow, app.state.queue, folders)
+    app.state.folder_change = FolderChange(uow, app.state.queue, folders, storages)
     app.state.catalog = CatalogService(uow)
     app.state.events = EventHub(
         partial(jobs.read_events, app.state.queue, app.state.libraries, app.state.auth)
@@ -374,7 +387,7 @@ def create_app(settings: Settings) -> FastAPI:
         drawing=PillowDrawing(jxl),
         jxl=jxl,
         open_comic=open_comic,
-        storages=partial(storage_for, libraries_dir=settings.libraries_dir),
+        storages=storages,
     )
     app.state.limiter = RateLimiter()
     app.state.hashing = HashingSlots()
@@ -388,7 +401,7 @@ def create_app(settings: Settings) -> FastAPI:
     # The last one added is the outermost.
     app.add_middleware(_Guard)
     app.add_middleware(_Shell)
-    for module in (setup, auth, libraries, comics, images, jobs, about, health):
+    for module in (setup, auth, libraries, folder_change, comics, images, jobs, about, health):
         app.include_router(module.router)
     app.state.web_missing = None
     if (settings.web_dir / "index.html").is_file():

@@ -84,15 +84,13 @@ def _found(repos: LibraryRepositories, library_id: int) -> LibraryInfo:
     return info
 
 
-class LibraryService:
-    def __init__(
-        self, uow: UnitOfWork[LibraryRepositories], queue: JobQueue, folders: LibraryFolders
-    ) -> None:
-        self._uow = uow
-        self._queue = queue
+class FolderRules:
+    """The rules for a folder a library may live in, shared by adding and changing."""
+
+    def __init__(self, folders: LibraryFolders) -> None:
         self._folders = folders
 
-    def _resolve(self, path: str) -> tuple[str, str]:
+    def resolve(self, path: str) -> tuple[str, str]:
         """The path tidied, and where it really leads."""
         try:
             real = self._folders.resolve(path)
@@ -100,7 +98,7 @@ class LibraryService:
             raise UnusableFolder(_OUTSIDE) from None
         return "/".join(part for part in path.split("/") if part not in ("", ".")), real
 
-    def _subfolders(self, path: str) -> list[str]:
+    def subfolders(self, path: str) -> list[str]:
         try:
             return self._folders.subfolders(path)
         except OutsideLibraries:
@@ -108,7 +106,7 @@ class LibraryService:
         except FolderUnreadable as error:
             raise UnusableFolder(error.reason) from None
 
-    def _holds_anything(self, path: str) -> bool:
+    def holds_anything(self, path: str) -> bool:
         try:
             return self._folders.holds_anything(path)
         except OutsideLibraries:
@@ -116,21 +114,19 @@ class LibraryService:
         except FolderUnreadable as error:
             raise UnusableFolder(error.reason) from None
 
-    def folders(self, path: str) -> FolderListing:
-        path, _ = self._resolve(path)
-        if not path and not self._folders.is_mounted():
-            return FolderListing("", [], mounted=False)
-        names = self._subfolders(path)
-        folders = [Folder(name, f"{path}/{name}" if path else name) for name in names]
-        # Anywhere else, or with a folder listed, there is something without asking.
-        mounted = bool(path or names) or self._holds_anything("")
-        return FolderListing(path, folders, mounted)
+    def usable(self, typed: str) -> str:
+        """Where a folder really is, and that it can be read: what gets checked and stored."""
+        tidied, relative = self.resolve(typed)
+        if not is_utf8(relative):
+            raise UnusableFolder(_NOT_UTF8)
+        # As typed, and as it really is: a link can lead into a hidden folder.
+        if any(is_ignored(part) for part in f"{tidied}/{relative}".split("/") if part):
+            raise UnusableFolder(_HIDDEN)
+        # Refuses a folder that is missing or can't be read.
+        self.subfolders(relative)
+        return relative
 
-    def libraries(self) -> list[LibraryInfo]:
-        with self._uow.read() as repos:
-            return repos.libraries.all()
-
-    def _refuse_overlap(self, libraries: list[LocalLibrary], path: str) -> None:
+    def refuse_overlap(self, libraries: list[LocalLibrary], path: str) -> None:
         try:
             found = self._folders.overlapping(path, [library.root_path for library in libraries])
         except OutsideLibraries:
@@ -141,30 +137,42 @@ class LibraryService:
                 " Libraries can't share folders."
             )
 
-    def _checked_folder(self, typed: str) -> str:
-        """Where a new library really is, which is what gets checked and stored."""
-        tidied, relative = self._resolve(typed)
-        if not is_utf8(relative):
-            raise UnusableFolder(_NOT_UTF8)
-        # As typed, and as it really is: a link can lead into a hidden folder.
-        if any(is_ignored(part) for part in f"{tidied}/{relative}".split("/") if part):
-            raise UnusableFolder(_HIDDEN)
-        return relative
+
+class LibraryService:
+    def __init__(
+        self, uow: UnitOfWork[LibraryRepositories], queue: JobQueue, folders: LibraryFolders
+    ) -> None:
+        self._uow = uow
+        self._queue = queue
+        self._folders = folders
+        self._rules = FolderRules(folders)
+
+    def folders(self, path: str) -> FolderListing:
+        path, _ = self._rules.resolve(path)
+        if not path and not self._folders.is_mounted():
+            return FolderListing("", [], mounted=False)
+        names = self._rules.subfolders(path)
+        folders = [Folder(name, f"{path}/{name}" if path else name) for name in names]
+        # Anywhere else, or with a folder listed, there is something without asking.
+        mounted = bool(path or names) or self._rules.holds_anything("")
+        return FolderListing(path, folders, mounted)
+
+    def libraries(self) -> list[LibraryInfo]:
+        with self._uow.read() as repos:
+            return repos.libraries.all()
 
     def add(self, name: str, type: LibraryType, path: str) -> LibraryInfo:
-        path = self._checked_folder(path)
-        # Refuses a folder that is missing or can't be read.
-        self._subfolders(path)
+        path = self._rules.usable(path)
         # Checked before the write test too, so that it isn't run in another library.
         with self._uow.read() as repos:
             checked = repos.libraries.local()
-        self._refuse_overlap(checked, path)
+        self._rules.refuse_overlap(checked, path)
         access = self._folders.probe_write(path)
         with self._uow.write() as repos:
             # Again if another request has changed the libraries since, where no more can.
             # Otherwise the file system isn't asked while the database is locked.
             if (current := repos.libraries.local()) != checked:
-                self._refuse_overlap(current, path)
+                self._rules.refuse_overlap(current, path)
             library_id = repos.libraries.add(
                 NewLibrary(name, type, path, access.writable, access.reason)
             )

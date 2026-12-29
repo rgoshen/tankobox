@@ -18,7 +18,7 @@ Run the commands in the folder that holds your `compose.yml`.
 
 ## Share your folders
 
-The example mounts your folders **read-only** (`:ro`). This version never changes your comics, and `:ro` makes Docker enforce it. If you mount a folder writable, adding a library and pressing **Scan now** each create and remove a temporary `.tankobox-probe-*` file, to test whether it can be written.
+The example mounts your folders **read-only** (`:ro`). This version never changes your comics, and `:ro` makes Docker enforce it. If you mount a folder writable, adding a library, pressing **Scan now** and changing a library's folder each create and remove a temporary `.tankobox-probe-*` file, to test whether it can be written.
 
 **The whole libraries folder** can be one library. Choose a folder instead if you share several: a library of the whole folder can't tell when one of them has gone away, so its comics may show as missing until it is back. Their reading progress is kept.
 
@@ -28,7 +28,7 @@ The example mounts your folders **read-only** (`:ro`). This version never change
 
 **Don't mount folders that overlap:** one inside another, or the same one twice. Inside the container they look like two separate folders, so Tankobox can't tell. It would list the same comics twice.
 
-**Keep a library folder's name.** A library of a folder under `/libraries` is tied to that folder's name: the folder's own name, or the part after the colon in `compose.yml`. Change it and the library goes offline. Put the old name back and everything returns, reading progress included. **Don't remove the library to fix it:** that loses the reading progress.
+**If a library's folder moves**, the library goes offline until it is told where the folder is now. On the offline card, press **Has its folder moved?** — or, from **Edit**, **Change folder…** — and pick the new folder. Tankobox checks it quickly and tells you how many comics it found there, how many it could not (they keep their progress and show as missing), and how many files there are that are no known comic. If the numbers look right, press **Use this folder**: the library moves there and a scan follows. The check looks for each comic at the same place and size it had, so renaming or rearranging files during the move shows them as not found, and a folder where none of the comics are is refused; the scan after the switch follows comics that were renamed or moved, by what is in them. Whether the folder was moved or copied, its comics can be read again from where they are, reading progress included. Putting the old folder back also brings the library back, everything as it was. **Don't remove the library to fix it:** that loses the reading progress.
 
 **Symbolic links are skipped,** both links to files and links to folders, for safety. The app does not list them; the log (`docker compose logs tankobox`) says how many were skipped.
 

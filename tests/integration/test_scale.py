@@ -227,3 +227,47 @@ def test_progress_and_a_removal_are_quick(api_with_20000: TestClient) -> None:
         print(f"{took * 1000:8.1f} ms  {method} {url}")
         assert response.status_code < 300, response.text
         assert took < LIMIT_SECONDS
+
+
+@pytest.mark.slow
+def test_a_folder_check_of_20000_comics_is_quick(tmp_path: Path) -> None:
+    settings = Settings(config_dir=tmp_path, libraries_dir=tmp_path / "libraries")
+    engine = make_engine(settings.database_path)
+    upgrade(engine)
+    with session_factory(engine).begin() as session:
+        session.add(Library(id=1, name="Comics", type=LibraryType.COMICS, root_path="comics"))
+        session.execute(
+            insert(Comic),
+            [
+                {
+                    "id": comic_id,
+                    "library_id": 1,
+                    "relative_path": f"{comic_id:06}.cbz",
+                    "disk_path": f"{comic_id:06}.cbz",
+                    "format": ComicFormat.CBZ,
+                    "size": 0,
+                    "mtime_ns": 0,
+                    "file_status": FileStatus.PRESENT,
+                    "added_at": datetime(2026, 1, 1, tzinfo=UTC),
+                }
+                for comic_id in range(1, COMICS + 1)
+            ],
+        )
+    engine.dispose()
+    # The check opens no file, so empty ones do: the listing and the comparison are
+    # what must stay quick.
+    moved = settings.libraries_dir / "moved"
+    moved.mkdir(parents=True)
+    for comic_id in range(1, COMICS + 1):
+        (moved / f"{comic_id:06}.cbz").write_bytes(b"")
+    with TestClient(create_app(settings), headers={"X-Tankobox": "1"}) as client:
+        auth = client.app.state.auth  # type: ignore[attr-defined]
+        token = auth.create_admin(auth.issue_setup_code(), "admin", "correct horse battery")
+        client.cookies.set("tankobox_session", token)
+        started = time.perf_counter()
+        response = client.post("/api/libraries/1/folder-check", json={"path": "moved"})
+        took = time.perf_counter() - started
+    print(f"{took * 1000:8.1f} ms  folder check of {COMICS} comics")
+    assert response.status_code == 201, response.text
+    assert response.json()["found"] == COMICS
+    assert took < 2.0

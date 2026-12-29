@@ -85,6 +85,12 @@ def _no_file(comic_id: int, relative_path: str) -> str:
     return f"/{comic_id}/{real_path(relative_path)}"
 
 
+def is_parked(comic_id: int, disk_path: str) -> bool:
+    """Whether ``disk_path`` is the `_no_file` path parked for ``comic_id``: a path
+    no file can have, until the comic is marked missing or found again."""
+    return disk_path.startswith(f"/{comic_id}/")
+
+
 def _merged(
     stored: Mapping[str, FieldValue],
     metadata: dict[str, str],
@@ -215,6 +221,9 @@ class _Scan:
         self.known: dict[str, KnownRecord] = {}
         # Read results that wait for all the others: possible moves, and comics gone bad.
         self.held: dict[str, Read] = {}
+        # Paths whose read was put off by a file that could not be read: their comics are
+        # undecided this scan, so a confirmation of them stays approved for the next one.
+        self.deferred: set[str] = set()
         self.damaged: list[tuple[int, Read]] = []
         self.batch: list[tuple[int | None, Read]] = []
         # The size and modified time of each file whose content is not known this time, and of
@@ -439,7 +448,7 @@ class _Scan:
         self._check_before_finishing(may_be_missing=bool(vanished) or bool(self.held))
         with self.uow.write() as repos:
             library = self.library(repos)
-            gone = self._apply_moves(
+            gone, moved = self._apply_moves(
                 repos, library.type, considered, set(vanished), listed, library.just_moved
             )
             approved = set(library.approved_ids)
@@ -463,7 +472,22 @@ class _Scan:
             settled = not asked and not fresh and not unlisted
             if settled and library.just_moved and self._unreconciled():
                 settled = False
-            repos.scans.record_scan(self.library_id, asked, self.unread, settled=settled)
+            # An approval is spent when the scan resolved the comic: marked it gone, or
+            # found it. One it could not decide stays for the next scan while the mark is
+            # up — a file put off, a comic the listing could not show, or one gone that
+            # was not marked. Settling spends them all.
+            undecided = {self.known[path].comic.id for path in self.deferred if path in self.known}
+            # A comic whose own file the scan could not read — or that came out damaged —
+            # is not resolved either: its approval stays while the mark is up, unless the
+            # comic was followed to another path, which resolves it.
+            undecided |= {
+                self.known[path].comic.id
+                for path in self.unread
+                if path in self.known and self.known[path].comic.id not in moved
+            }
+            found = {k.comic.id for k in considered} - undecided - set(gone)
+            kept = sorted(approved - marked - found)
+            repos.scans.record_scan(self.library_id, asked, self.unread, settled=settled, kept=kept)
 
     def _prepare(self, considered: list[KnownRecord]) -> None:
         """Folds what the held comics will be searched by, before the write lock is taken.
@@ -538,6 +562,7 @@ class _Scan:
             for path in tied.pop(doubted.pop(), ()):
                 if path in self.held:
                     del self.held[path]
+                    self.deferred.add(path)
                     self.ctx.item_failed(path, _LATER)
                     doubted.extend(ties[path])
 
@@ -591,10 +616,10 @@ class _Scan:
         vanished: set[int],
         listed: set[str],
         just_moved: bool,
-    ) -> list[int]:
+    ) -> tuple[list[int], set[int]]:
         """Writes the held and damaged results, following moved comics.
 
-        Returns the comics that are now gone.
+        Returns the comics that are now gone, and those that moved.
         """
         # A record that was never read, so a moved comic may take its place.
         spare = self._spare(repos, {p for p in self.held if p in self.known})
@@ -669,7 +694,7 @@ class _Scan:
         _store(repos, self.library_id, library_type, [*items, *damaged], self.documents)
 
         was_there = {k.comic.id for k in considered if k.comic.status is not FileStatus.MISSING}
-        return sorted((vanished - moved) | (set(displaced) & was_there))
+        return sorted((vanished - moved) | (set(displaced) & was_there)), moved
 
     def _left(self, known: KnownRecord, listed: set[str], damaged: set[int]) -> bool:
         """Whether what the comic held may now be somewhere else."""

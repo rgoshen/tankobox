@@ -2412,10 +2412,12 @@ def test_a_scan_writes_the_title_keys_that_the_upgrade_does(env: Env) -> None:
     assert scanned["z2.cbz"].startswith("saga\x01")
     # As a database of revision 0010 had them: by title, or else file name. Only the keys
     # differ, so the revision is all there is to put back. The mark of revision 0014 goes
-    # with it, as that migration adds the column.
+    # with it, as that migration adds the column, and the check of revision 0015, as that
+    # one adds the table.
     with env.engine.begin() as connection:
         connection.exec_driver_sql("UPDATE comic SET title_sort = 'old'")
         connection.exec_driver_sql("ALTER TABLE library DROP COLUMN just_moved")
+        connection.exec_driver_sql("DROP TABLE library_check")
         connection.exec_driver_sql("UPDATE alembic_version SET version_num = '0010'")
     upgrade(env.engine)
 

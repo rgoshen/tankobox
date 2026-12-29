@@ -14,6 +14,7 @@ from tankobox.application.ports.unit_of_work import (
 from tankobox.infrastructure.catalog_repository import SqliteCatalog
 from tankobox.infrastructure.comic_file_repository import SqliteComicFiles
 from tankobox.infrastructure.db import is_locked, write_transaction
+from tankobox.infrastructure.folder_change_repository import SqliteFolderChanges
 from tankobox.infrastructure.job_repository import SqliteJobItems, SqliteJobs, SqliteWorker
 from tankobox.infrastructure.library_repository import SqliteLibraries
 from tankobox.infrastructure.login_repositories import (
@@ -40,6 +41,7 @@ class SqliteRepositories:
         self.search_index = SqliteSearchIndex(session)
         self.comic_files = SqliteComicFiles(session)
         self.scans = SqliteScans(session)
+        self.folder_changes = SqliteFolderChanges(session)
 
 
 @contextmanager

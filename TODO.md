@@ -530,6 +530,10 @@ behaviour (nothing sets the mark in production until PR 2):
 Both are noted in the SDD ledger and answered in the pull request's threads, left open.
 PR 2's plan picks them up as tasks beside the folder-change switch.
 
+Landed: item 1 in 51254c1 (fix(scan): keep a confirmation while the scan cannot decide
+it); item 2 in e3d8e81 (fix(images): say a displaced comic's file is gone and waiting).
+The pull request's threads are answered when pull request 2 is pushed.
+
 **Tests:**
 Item 1: a confirmed comic put off by one unreadable file is not asked again.
 Item 2: opening a displaced comic answers that its file is gone and waiting, not
@@ -538,3 +542,23 @@ Item 2: opening a displaced comic answers that its file is gone and waiting, not
 **Risks & Tradeoffs:**
 Neither can hurt users before PR 2 lands, because the mark is only set by tests until
 then. Leaving the threads open keeps the promise visible.
+
+## [2026-12-28] For pull request 3's plan: the dialog and the library's newest check
+
+**Objective:**
+The whole-branch review of pull request 2 suggests the change-folder dialog pre-check
+`current()` (GET `/api/libraries/{id}/folder-check`) when it opens: the design keeps a
+look-inside result with the library and shows it when "Change folder" is opened again,
+which pull request 3's task 8 needs anyway.
+
+**Approach:**
+Not in pull request 2. When pull request 3's plan is written, decide whether the dialog
+opens on the stored check or always at the picker, and build the rest of task 8 around
+the answer.
+
+**Tests:**
+Whatever pull request 3's plan asks for.
+
+**Risks & Tradeoffs:**
+Opening on a stored check can show numbers a folder change has outgrown; the picker-first
+flow is honest and is what is built and tested now.

@@ -6,6 +6,7 @@ import { type FormEvent, type RefObject, useId, useRef, useState } from 'react'
 import { api, ApiError } from '../api'
 import { isUnfinished, type Job, librariesQuery, type Library, scansQuery } from '../queries'
 import { errorText, strings } from '../strings'
+import { ChangeFolderDialog } from './ChangeFolderDialog'
 import { Dialog } from './Dialog'
 import { Field } from './Field'
 import { JobStatus } from './JobStatus'
@@ -28,7 +29,12 @@ interface Props {
 
 export function LibraryCard({ library, job, onRemoved }: Props) {
   const queryClient = useQueryClient()
-  const [dialog, setDialog] = useState<'edit' | 'remove'>()
+  const [dialog, setDialog] = useState<'edit' | 'remove' | 'folder'>()
+  // Where the folder window was opened from: Edit's button is gone afterwards, the
+  // card's is not, and the browser puts the focus back to what is still there.
+  const [folderFrom, setFolderFrom] = useState<'edit' | 'card'>()
+  // The scan the switch queued, announced even when it ends at once.
+  const [switchAsked, setSwitchAsked] = useState(0)
   const id = useId()
   const title = useRef<HTMLHeadingElement>(null)
   // For a button that is about to go: the focus would otherwise fall to the top of the page.
@@ -60,7 +66,7 @@ export function LibraryCard({ library, job, onRemoved }: Props) {
   const problem = [scan, confirm].find((asked) => asked.isError && asked.variables === job?.id)?.error
 
   // The newest scan this page asked for, which is announced even if it ends at once.
-  const asked = Math.max(scan.data?.job_id ?? 0, confirm.data?.job_id ?? 0)
+  const asked = Math.max(scan.data?.job_id ?? 0, confirm.data?.job_id ?? 0, switchAsked)
 
   return (
     <article className={`volume ${library.type}`} aria-labelledby={id}>
@@ -73,7 +79,22 @@ export function LibraryCard({ library, job, onRemoved }: Props) {
       </p>
       <p className="hint">{text.type[library.type]}</p>
 
-      {library.status === 'offline' && <p className="obi">{text.offline}</p>}
+      {library.status === 'offline' && (
+        <div className="obi">
+          <p>{text.offline}</p>
+          <div className="answer">
+            <button
+              type="button"
+              onClick={() => {
+                setFolderFrom('card')
+                setDialog('folder')
+              }}
+            >
+              {text.folderMoved}
+            </button>
+          </div>
+        </div>
+      )}
 
       {library.pending_missing > 0 && (
         <div className="obi">
@@ -157,6 +178,25 @@ export function LibraryCard({ library, job, onRemoved }: Props) {
           scanOwedRef={scanOwedRef}
           onClose={() => setDialog(undefined)}
           onSaved={refresh}
+          onChangeFolder={() => {
+            setFolderFrom('edit')
+            setDialog('folder')
+          }}
+        />
+      )}
+      {dialog === 'folder' && (
+        <ChangeFolderDialog
+          library={library}
+          onClose={() => {
+            setDialog(undefined)
+            setFolderFrom(undefined)
+            if (folderFrom === 'edit') keepFocus()
+          }}
+          onChanged={(jobId) => {
+            setSwitchAsked(jobId)
+            refresh()
+            keepFocus()
+          }}
         />
       )}
       {dialog === 'remove' && (
@@ -171,9 +211,11 @@ interface EditProps {
   scanOwedRef: RefObject<boolean>
   onClose: () => void
   onSaved: () => void
+  /** Closes Edit without saving, and opens the folder change in its place. */
+  onChangeFolder: () => void
 }
 
-function EditDialog({ library, scanOwedRef, onClose, onSaved }: EditProps) {
+function EditDialog({ library, scanOwedRef, onClose, onSaved, onChangeFolder }: EditProps) {
   const [name, setName] = useState(library.name)
   const [type, setType] = useState(library.type)
   const [unnamed, setUnnamed] = useState(false)
@@ -236,6 +278,9 @@ function EditDialog({ library, scanOwedRef, onClose, onSaved }: EditProps) {
             </button>
             <button type="button" onClick={close}>
               {text.cancel}
+            </button>
+            <button type="button" onClick={onChangeFolder}>
+              {text.changeFolder}
             </button>
           </div>
         </form>

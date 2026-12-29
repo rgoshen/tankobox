@@ -120,6 +120,8 @@ If two present files share a fingerprint they are separate comics and count as d
 
 If nothing is mounted, the local option shows the exact compose lines to add; cloud storage still works. Libraries may not overlap. Removing a library removes its records after confirmation, never its files.
 
+A library's folder can be changed later, from its card: the folder picker opens again, and a quick check counts how many of the library's comics sit in the chosen folder — how many were found, how many were not (they keep their progress and show as missing), and how many files are no known comic — before the switch is offered. The switch is one transaction: overlap is checked again, the root path changes, comics not found are recorded as confirmed so the following scan does not ask again, the library is marked as just moved, and a scan is queued. Reading progress survives, because a comic is recognised by its fingerprint, not by its path.
+
 ### 7.2 Scanning
 
 - Formats: CBZ/ZIP, CBR/RAR, CB7/7Z, PDF and folders of images.
@@ -128,7 +130,7 @@ If nothing is mounted, the local option shows the exact compose lines to add; cl
 - Metadata comes from `ComicInfo.xml`, then the filename for empty fields. A scan never overwrites user edits or applied plugin results, and a field missing from the file never clears a stored value.
 - **Image folders (call):** a folder counts as a comic when it directly holds at least three images, no comic files and no subfolders with images. So a `cover.jpg` beside CBZ files is ignored, and a folder of chapter folders becomes one comic per chapter. In version 1 they can be read and tagged, but not moved, trashed or repacked.
 - **Manga numbering (call):** volume and chapter are separate fields, stored in `ComicInfo.xml` as `Volume` and `Number`. In manga libraries `v03` is read as a volume and `c021` as a chapter; either can be absent. Sorting is by volume then chapter, with chapters that have no volume last. In comics libraries the number is the issue.
-- **Offline protection (call):** if the root is unreadable, or is empty when it previously held comics, the library is marked offline and nothing else changes. If more than 20% of a library's comics (and at least 10) vanish in one scan, the user must confirm before they are marked missing.
+- **Offline protection (call):** if the root is unreadable, or is empty when it previously held comics, the library is marked offline and nothing else changes. If more than 20% of a library's comics (and at least 10) vanish in one scan, the user must confirm before they are marked missing. When the root has moved rather than gone away, the card offers to move the library to its new folder, and the comics found there keep their progress.
 - Missing comics keep their metadata and progress until the user removes them.
 - A damaged file is marked unreadable with its reason. It does not stop the scan.
 

@@ -33,6 +33,7 @@ from tankobox.application.image_errors import (
     CoverFailedError,
     DiskFullError,
     FileChangedError,
+    FileGoneError,
     FileUnavailableError,
     ImageError,
     LibraryOfflineError,
@@ -62,6 +63,7 @@ from tankobox.application.ports.images import (
 )
 from tankobox.application.ports.storage import PathOutsideRoot, Storages
 from tankobox.application.ports.unit_of_work import DatabaseFull, UnitOfWork
+from tankobox.application.scanning import is_parked
 from tankobox.domain import image_rules
 from tankobox.domain.comic import ComicFormat, FileStatus
 from tankobox.domain.image_rules import CONVERTED, MEDIA_TYPES, PageImage, Served, showable
@@ -186,6 +188,10 @@ class ImageService:
         """Raises unless the comic has pages to serve."""
         if ref.status is FileStatus.MISSING:
             raise ComicMissingError
+        if is_parked(ref.id, ref.disk_path):
+            # A move displaced it: its record waits under a path no file can have,
+            # until the question on the library's card is answered.
+            raise FileGoneError
         if ref.status is FileStatus.UNREADABLE or ref.fingerprint is None:
             raise ComicUnreadableError
 
@@ -532,6 +538,8 @@ class ImageService:
                 return Served(made, "image/webp")
         if ref.status is FileStatus.MISSING:
             raise ComicMissingError
+        if is_parked(ref.id, ref.disk_path):
+            raise FileGoneError
         if ref.status is FileStatus.UNREADABLE or ref.fingerprint is None:
             return _BROKEN
         code = read_failure(self._covers, self._drawing.decoder, ref)
