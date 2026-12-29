@@ -1,5 +1,38 @@
 # Summary
 
+## [2026-12-28 18:38] Commit Summary
+
+**Change Type:** Fix
+**Scope:** images, comic serving
+
+**Summary:**
+A comic a move displaced keeps its record under a path no file can have until the question
+on the library’s card is answered. Opening it used to answer 409 outside_library — “Scan the
+library again” — which does not help, because only the card’s question ends it. It now
+answers 409 file_gone: “This comic’s file is gone. It is waiting for an answer on the
+library’s card.” The web app translates the new code. A genuinely outside path (a link that
+leads away) still answers outside_library.
+
+**Rationale:**
+Rick’s pull request 1 review (#5075477467) asked for exactly this: “for a path that no file
+can have, answer that the comic’s file is gone and is waiting for an answer on the library’s
+card (or at least file_unavailable), instead of asking for another scan.” The parked path’s
+shape (/{id}/…, scanning’s _no_file) is recognised by is_parked beside _no_file, so one
+place knows the convention. The check sits in check_readable and cover, mirroring how a
+missing comic is answered: pages and the page list refuse before any cache, and the cover
+serves a cached cover first (a displaced comic keeps its cover, as a missing one does) and
+otherwise answers. The cover job’s own answer is left alone: with cover() checking first, no
+job is queued for a parked comic.
+
+**Bug Fix Context (if applicable):**
+Root cause: the parked path’s PathOutsideRoot was mapped to OutsideLibraryError, whose
+advice (“scan again”) cannot end the state — only the library card’s confirmation can. The
+fix answers the true state instead.
+
+**References:**
+- TODO.md: Deferred from PR 1 review: two items that land with PR 2
+- Issue: 93
+
 ## [2026-12-28 17:29] Commit Summary
 
 **Change Type:** Feature

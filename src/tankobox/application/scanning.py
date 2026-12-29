@@ -85,6 +85,12 @@ def _no_file(comic_id: int, relative_path: str) -> str:
     return f"/{comic_id}/{real_path(relative_path)}"
 
 
+def is_parked(comic_id: int, disk_path: str) -> bool:
+    """Whether ``disk_path`` is the `_no_file` path parked for ``comic_id``: a path
+    no file can have, until the comic is marked missing or found again."""
+    return disk_path.startswith(f"/{comic_id}/")
+
+
 def _merged(
     stored: Mapping[str, FieldValue],
     metadata: dict[str, str],
