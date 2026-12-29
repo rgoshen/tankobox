@@ -1,5 +1,32 @@
 # Summary
 
+## [2026-12-29 07:10] Commit Summary
+
+**Change Type:** Fix
+**Scope:** libraries, folder check
+
+**Summary:**
+The quick check now compares a comic by the path its file would have — a move parks a
+displaced comic under a path no file can have, and the folder holding its own file finds
+it — and a file at a comic already marked missing is no longer counted as a new one: the
+scan gives the comic back with its progress, and the folder holds it, so it counts in the
+total and the found. A folder holding comics marked missing without a question is now
+usable instead of being refused as holding none of the library's comics.
+
+**Rationale:**
+The pull request 2 review, with reproductions: going back to the old folder after a move
+missed the displaced comic, and a library whose comics had been marked missing without a
+question was told the right folder held none of them. The comparison goes through
+real_path, as the file names and the sort keys do, so one rule knows the parked shape.
+
+**Bug Fix Context (if applicable):**
+Root cause: compare_folder matched the record's stored path against the listing, and a
+parked path matches nothing; and a missing comic's file was unmatched, so it counted as a
+new file and left the folder without any comic it could "find".
+
+**References:**
+- Issue: 93
+
 ## [2026-12-29 07:05] Commit Summary
 
 **Change Type:** Fix

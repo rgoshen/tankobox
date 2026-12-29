@@ -41,10 +41,24 @@ def test_a_gone_path_is_missing() -> None:
     assert compare_folder(known, []) == Comparison(2, [1, 2], [])
 
 
-def test_a_comic_already_missing_counts_in_neither_and_its_file_is_unmatched() -> None:
+def test_a_file_at_a_missing_comic_s_path_comes_back_with_it() -> None:
+    # The scan gives a missing comic back with its progress, so a folder holding
+    # its file holds the comic: it counts in the total, and is not a new file.
     known = [comic(1, "a.cbz", 100, FileStatus.MISSING), comic(2, "b.cbz", 50)]
     found = [Found("a.cbz", 100, 5), Found("c.cbz", 7, 5)]
-    assert compare_folder(known, found) == Comparison(1, [2], found)
+    assert compare_folder(known, found) == Comparison(2, [2], [found[1]])
+
+
+def test_a_parked_path_is_compared_by_the_path_its_file_would_have() -> None:
+    # A move displaces a comic under a path no file can have; the folder that
+    # holds its own file finds it.
+    known = [comic(7, "/7/a.cbz", 100)]
+    assert compare_folder(known, [Found("a.cbz", 100)]) == Comparison(1, [], [])
+
+
+def test_a_file_answering_both_a_missing_and_an_alive_comic_is_the_alive_one_s() -> None:
+    known = [comic(1, "a.cbz", 100, FileStatus.MISSING), comic(2, "a.cbz", 100)]
+    assert compare_folder(known, [Found("a.cbz", 100)]) == Comparison(1, [], [])
 
 
 def test_no_comics_gives_nothing_total() -> None:

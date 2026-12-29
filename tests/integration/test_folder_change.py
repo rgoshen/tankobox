@@ -343,6 +343,50 @@ def test_a_confirmation_survives_a_damaged_file(env: Env, change: FolderChange) 
     assert env.library().pending_missing == 0
 
 
+def test_a_folder_holding_comics_already_marked_missing_is_usable(
+    env: Env, change: FolderChange
+) -> None:
+    for number in range(10):
+        book(env.root / f"{number}.cbz", number)
+    env.scan()
+
+    # Nine of the ten move on to the new folder: fewer than ten go at once, so
+    # the scan marks them missing without asking.
+    target = env.settings.libraries_dir / "new"
+    target.mkdir()
+    for number in range(9):
+        shutil.move(env.root / f"{number}.cbz", target / f"{number}.cbz")
+    env.scan()
+    assert env.library().pending_missing == 0
+
+    check = change.check(env.library_id, "new")
+    # The folder holds nine of the library's comics, marked missing or not.
+    assert (check.total, check.found, check.missing, check.new_files) == (10, 9, 1, 0)
+    assert check.usable
+
+
+def test_going_back_finds_a_displaced_comic_by_its_own_path(env: Env, change: FolderChange) -> None:
+    for name in ("a", "b", "c"):
+        book(env.root / f"{name}.cbz", len(name))
+    env.scan()
+
+    target = env.settings.libraries_dir / "moved"
+    target.mkdir()
+    for name in ("a", "b", "c"):
+        shutil.copy(env.root / f"{name}.cbz", target / f"{name}.cbz")
+    check = change.check(env.library_id, "moved")
+    change.use(env.library_id, check.id)
+
+    # One file in the copy gets other pages: the scan displaces the old comic
+    # under a path no file can have, and gives the file a record of its own.
+    book(target / "a.cbz", 9)
+    env.scan()
+
+    check = change.check(env.library_id, "comics")
+    # The old folder holds the displaced comic's own file at its own size.
+    assert (check.total, check.found, check.missing, check.new_files) == (4, 3, 1, 0)
+
+
 def test_a_changed_library_makes_the_check_outdated(env: Env, change: FolderChange) -> None:
     for number in range(3):
         book(env.root / f"{number}.cbz", number)
