@@ -4,10 +4,10 @@ This file provides guidance to coding agents, such as Codex, when working with c
 
 ## Status
 
-Tankobox is a self-hosted web app, shipped as one Docker image, for organizing, tagging, converting and reading comics and manga. Part A was approved on 2026-12-22. Part B, the first usable version (Tasks 5 to 18), is built on `feature/libraries-and-reader`: libraries, scanning, covers, browsing, search, the reader, the container, end-to-end tests and the documents. Still open is Rick's own trial with a real library (Task 18, step 4). `README.md` and `docs/user-guide.md` are for people running it, `ARCHITECTURE.md` and `docs/adr/` say why it is built this way. Organizing, converting, cloud storage and plugins are not built.
+Tankobox is a self-hosted web app, shipped as one Docker image, for organizing, tagging, converting and reading comics and manga. Part A was approved on 2026-12-22. Part B, the first usable version (Tasks 5 to 18), was released as 0.1.0 on 2026-12-25, and later versions follow (see `CHANGELOG.md` for what each one has). It has libraries, scanning, covers, browsing, search, the reader, the container, end-to-end tests and the documents. Rick tried 0.1.0 and approved it. `README.md` and `docs/user-guide.md` are for people running it, `ARCHITECTURE.md` and `docs/adr/` say why it is built this way. Organizing, converting, cloud storage and plugins are not built.
 
 - **Design spec** (what and why; approved): `docs/superpowers/specs/2026-12-22-tankobox-design.md`. Items marked **(call)** were the document author's choices, not Rick's.
-- **Current plan** (how, task by task): `docs/superpowers/plans/2026-12-22-libraries-and-reader.md`. It covers the spikes and the first usable version. Cloud storage, metadata editing and file changes, plugins, Comic Vine and smart lists each get a later plan, so don't build them early.
+- **Plan of the first version** (how, task by task; done): `docs/superpowers/plans/2026-12-22-libraries-and-reader.md`. It covers the spikes and the first usable version. Cloud storage, metadata editing and file changes, plugins, Comic Vine and smart lists each get a later plan in the same folder, so don't build them early.
 
 Each plan task lists its files, interfaces, decisions and first failing tests. Read the whole task, plus the plan's Global Constraints and Review Focus, before starting it.
 
@@ -19,15 +19,16 @@ Each plan task lists its files, interfaces, decisions and first failing tests. R
 - Conventional Commits, with no co-author or AI-generation lines. Prepend an entry to `SUMMARY.md` before every commit.
 - `CHANGELOG.md` and the version are written by the "Prepare release" workflow, from pull request titles (`cliff.toml`): `feat`, `perf` and `fix` titles are read by people who run Tankobox, so write them for those people, and don't edit the changelog in a feature. Merging a release into `main` publishes it (`publish.yml`), and then moves `develop` to it with a deploy key (`.github/scripts/level-develop.sh`), or opens a pull request if `develop` has newer work. That key also pushes the tag, as the built-in token can't make a ref for a commit whose workflows differ from the default branch's. See "Make a release" in `CONTRIBUTING.md`.
 - `CLAUDE.md` and `AGENTS.md` have the same instructions, the second for coding agents that don't read `CLAUDE.md`. Change both together (`tests/unit/test_agents_file.py` checks).
-- Commit locally. Push or open a pull request only when Rick says so.
+- Once Rick asks for a task, push its branch and open its small pull requests into `develop` without asking again (Rick's choice, 2026-12-29). Merging, releasing and changing GitHub settings need Rick's yes, which they can give together with the task. Ask before every force push.
 - `data/` is ignored by git and private. It holds Rick's sample comics (`data/tankobox-samples`: never change them or print their names) and the script and images used to make RAR test files (`data/tankobox-rar-kit`). `tests/data/` is different: it is committed and holds only generated files.
 
 ## Order of work
 
-- Part A (Tasks 1-4) is throwaway spikes on `spike/<name>` branches that are never merged. Only the findings in `docs/spikes/` are committed, to `develop`.
-- **Stop after Part A and show Rick the findings.** They settle details in later tasks, such as thumbnail size and whether `unar` is usable.
-- Part B (Tasks 5-18) is done on `feature/libraries-and-reader`, branched from `develop`.
-- Task 2 needs Rick's own Comic Vine key in `COMICVINE_API_KEY`. In Task 4, only Rick types the Apple sign-in into rclone; those details never go in chat, files or logs.
+- Parts A and B (Tasks 1-18) are finished. New work comes from the GitHub issues of `rgoshen/tankobox`, in the order of the "Stage" field of GitHub project 6 unless Rick picks another. Each issue gets its own branch from `develop`.
+- An issue labelled "needs planning" gets a design and a plan that Rick approves before any building. An issue labelled "ready to build" needs only its entry in `TODO.md`.
+- When a pull request that finishes an issue is merged into `develop`, GitHub doesn't close the issue by itself. Link it, close it, and check that it is Done on the project.
+- Spikes are throwaway work on `spike/<name>` branches that are never merged. Only their findings in `docs/spikes/` are committed, to `develop`.
+- The Comic Vine key is Rick's own and is read from `COMICVINE_API_KEY`. Only Rick types Apple sign-in details, into rclone; those details never go in chat, files or logs.
 
 ## Commands
 
