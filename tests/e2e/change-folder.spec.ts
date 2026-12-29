@@ -135,3 +135,98 @@ test('a library whose folder moved is switched to its new folder, keeping progre
   await page.goto(address)
   await expect(page.getByTestId('progress')).toHaveText('Page 2 of 5')
 })
+
+test('a library whose folder and every file were renamed is matched by their pages', async ({
+  page,
+  server,
+}) => {
+  await server.start('move', { mountAt: '/libraries' })
+  await setUp(page, server)
+  // The comics live in a folder of their own, so the folder can be renamed under them.
+  mkdirSync(path.join(server.library, 'a'))
+  renameSync(path.join(server.library, 'Series A'), path.join(server.library, 'a/Series A'))
+
+  const library = await addLibraryAt(page, server.url, 'a')
+
+  // Read to page 2, and wait for the place to be saved.
+  await page.goto(`${server.url}/libraries/${library}`)
+  const cell = page.getByRole('grid', { name: 'Comics' }).getByRole('link').first()
+  await cell.focus()
+  await page.keyboard.press('Enter')
+  const address = page.url()
+  await page.getByRole('link', { name: 'Read', exact: true }).focus()
+  await page.keyboard.press('Enter')
+  await expect(where(page)).toHaveText('Page 1 of 5')
+  await page.keyboard.press('ArrowRight')
+  await expect(where(page)).toHaveText('Page 2 of 5')
+  await expect
+    .poll(async () => {
+      const detail = (await (
+        await page.request.get(
+          `${server.url}/api/comics/${Number(/\/comics\/(\d+)/.exec(address)?.[1])}`,
+        )
+      ).json()) as { progress: { page: number } | null }
+      return detail.progress?.page ?? null
+    })
+    .toBe(1)
+
+  // The folder is renamed, and each file in it too: the quick check can find none.
+  renameSync(path.join(server.library, 'a'), path.join(server.library, 'b'))
+  renameSync(
+    path.join(server.library, 'b/Series A/Invented 001.cbz'),
+    path.join(server.library, 'b/Series A/First Tale.cbz'),
+  )
+  renameSync(
+    path.join(server.library, 'b/Series A/Invented 002.cbz'),
+    path.join(server.library, 'b/Series A/Second Tale.cbz'),
+  )
+
+  await page.goto(server.url)
+  const card = page.getByRole('article', { name: 'Invented' })
+  await card.getByRole('button', { name: 'Edit' }).focus()
+  await page.keyboard.press('Enter')
+  const edit = page.getByRole('dialog', { name: 'Edit “Invented”' })
+  await edit.getByRole('button', { name: 'Change folder…' }).focus()
+  await page.keyboard.press('Enter')
+  const dialog = page.getByRole('dialog', { name: 'Change folder of “Invented”' })
+  await expect(dialog).toBeVisible()
+
+  // The one folder is chosen: the quick check finds none of the comics.
+  const list = dialog.getByRole('listbox')
+  await expect(list.getByRole('option', { name: 'b' })).toBeVisible()
+  await list.focus()
+  // The option is the first and already selected; Enter opens it, and then the
+  // button offers that folder.
+  await page.keyboard.press('Enter')
+  const useB = dialog.getByRole('button', { name: 'Use “b”' })
+  await expect(useB).toBeEnabled()
+  await useB.focus()
+  await page.keyboard.press('Enter')
+  await expect(dialog.getByRole('heading', { level: 3 })).toHaveText(
+    'None of this library’s comics were found here. Choose another folder.',
+  )
+  await expect(dialog.getByRole('button', { name: 'Use this folder' })).toHaveCount(0)
+
+  // Looking inside the files finds them by their pages.
+  const look = dialog.getByRole('button', { name: 'Look inside the files' })
+  await expect(look).toBeVisible()
+  await look.focus()
+  await page.keyboard.press('Enter')
+  await expect(dialog.getByRole('status')).toHaveText('Looking inside the files…')
+  const found = dialog.getByRole('heading', { level: 3 })
+  await expect(found).toHaveText('2 of 2 comics found here.', { timeout: 60_000 })
+  await expect(found).toBeFocused()
+  await expect(dialog.getByRole('button', { name: 'Use this folder' })).toBeVisible()
+
+  await dialog.getByRole('button', { name: 'Use this folder' }).focus()
+  await page.keyboard.press('Enter')
+  await expect(dialog).toHaveCount(0)
+  await expect(card).toContainText('in b')
+  await expect(card.getByRole('status').filter({ hasText: 'finished' })).toHaveText(
+    'Scan of Invented finished.',
+  )
+
+  // The comic kept its place.
+  await page.goto(address)
+  await expect(page.getByTestId('progress')).toHaveText('Page 2 of 5')
+})

@@ -372,3 +372,232 @@ test('Cancel sends nothing', async () => {
   await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument())
   expect(server.sent('PUT', '/api/libraries/1/folder')).toHaveLength(0)
 })
+
+test('the button to look inside is drawn when comics are not found', async () => {
+  const server = withLibrary()
+  answers(server, check({ found: 9, missing: 3, new_files: 2 }))
+  const { user } = renderApp('/')
+
+  const dialog = await openFromEdit(user)
+  await chooseManga(user)
+
+  await within(dialog).findByRole('heading', { name: '9 of 12 comics found here.' })
+  expect(
+    within(dialog).getByRole('button', { name: 'Look inside the files' }),
+  ).toBeInTheDocument()
+  await expectNoViolations()
+})
+
+test('the button is not drawn when every comic is found', async () => {
+  const server = withLibrary()
+  answers(server, check())
+  const { user } = renderApp('/')
+
+  const dialog = await openFromEdit(user)
+  await chooseManga(user)
+
+  await within(dialog).findByRole('heading', { name: '12 of 12 comics found here.' })
+  expect(
+    within(dialog).queryByRole('button', { name: 'Look inside the files' }),
+  ).not.toBeInTheDocument()
+  await expectNoViolations()
+})
+
+test('a failed look says so, and offers the button again', async () => {
+  const server = withLibrary()
+  answers(server, check({ found: 9, missing: 3, looking: 'failed' }))
+  const { user } = renderApp('/')
+
+  const dialog = await openFromEdit(user)
+  await chooseManga(user)
+
+  expect(
+    await within(dialog).findByText('The folder could not be read to the end. Try again.'),
+  ).toBeInTheDocument()
+  expect(
+    within(dialog).getByRole('button', { name: 'Look inside the files' }),
+  ).toBeInTheDocument()
+  await expectNoViolations()
+})
+
+test('looking inside is asked for, and the window says it can take a while', async () => {
+  const server = withLibrary()
+  answers(server, check({ found: 9, missing: 3 }))
+  server.on('POST', '/api/libraries/1/folder-check/look-inside', () =>
+    json(check({ found: 9, missing: 3, looking: 'running', looked_at: 2, to_look_at: 5 })),
+  )
+  const { user } = renderApp('/')
+
+  const dialog = await openFromEdit(user)
+  await chooseManga(user)
+  await user.click(await within(dialog).findByRole('button', { name: 'Look inside the files' }))
+
+  // The progress is announced at the start and the end, not for each file: the
+  // numbers of where it has got are said, but they are not in the live region.
+  expect(within(dialog).getByRole('status')).toHaveTextContent('Looking inside the files…')
+  expect(within(dialog).getByRole('status')).not.toHaveTextContent('of 5')
+  expect(within(dialog).getByText('Looking inside 2 of 5 files…')).toBeInTheDocument()
+  expect(
+    within(dialog).getByText(
+      'This can take a while. You can close this window: the result will be here.',
+    ),
+  ).toBeInTheDocument()
+  expect(
+    within(dialog).queryByRole('button', { name: 'Use this folder' }),
+  ).not.toBeInTheDocument()
+  expect(server.sent('POST', '/api/libraries/1/folder-check/look-inside')[0]?.body).toEqual({
+    check_id: 7,
+  })
+  await expectNoViolations()
+})
+
+test('while it runs the check is asked for each second, until the result is there', async () => {
+  const server = withLibrary()
+  answers(server, check({ found: 9, missing: 3 }))
+  server.on('POST', '/api/libraries/1/folder-check/look-inside', () =>
+    json(check({ found: 9, missing: 3, looking: 'running', looked_at: 0, to_look_at: 3 })),
+  )
+  let asks = 0
+  server.on('GET', '/api/libraries/1/folder-check', () => {
+    asks++
+    if (asks === 1) return json(null) // the window opening: no stored check
+    if (asks === 2)
+      return json(
+        check({ found: 9, missing: 3, looking: 'running', looked_at: 1, to_look_at: 3 }),
+      )
+    if (asks === 3)
+      return json(
+        check({ found: 9, missing: 3, looking: 'running', looked_at: 2, to_look_at: 3 }),
+      )
+    return json(
+      check({ found: 12, missing: 0, new_files: 0, looking: 'done', looked_at: 3, to_look_at: 3 }),
+    )
+  })
+  const { user } = renderApp('/')
+
+  const dialog = await openFromEdit(user)
+  await chooseManga(user)
+  await user.click(await within(dialog).findByRole('button', { name: 'Look inside the files' }))
+
+  await within(dialog).findByText('Looking inside 1 of 3 files…', {}, { timeout: 8000 })
+  await within(dialog).findByText('Looking inside 2 of 3 files…', {}, { timeout: 8000 })
+  await within(dialog).findByRole(
+    'heading',
+    { name: '12 of 12 comics found here.' },
+    { timeout: 8000 },
+  )
+  expect(asks).toBeGreaterThanOrEqual(4)
+  await expectNoViolations()
+})
+
+test('closing while it runs, and opening again, shows the result', async () => {
+  const server = withLibrary()
+  answers(server, check({ found: 9, missing: 3 }))
+  server.on('POST', '/api/libraries/1/folder-check/look-inside', () =>
+    json(check({ found: 9, missing: 3, looking: 'running', looked_at: 0, to_look_at: 3 })),
+  )
+  let asks = 0
+  server.on('GET', '/api/libraries/1/folder-check', () => {
+    asks++
+    return asks === 1
+      ? json(null) // the window opening: no stored check
+      : json(
+          check({ found: 9, missing: 3, looking: 'running', looked_at: 1, to_look_at: 3 }),
+        )
+  })
+  const { user } = renderApp('/')
+
+  const dialog = await openFromEdit(user)
+  await chooseManga(user)
+  await user.click(await within(dialog).findByRole('button', { name: 'Look inside the files' }))
+  await within(dialog).findByRole('status')
+
+  // Closing does not stop the job: the result will be here.
+  await user.click(within(dialog).getByRole('button', { name: 'Cancel' }))
+  await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument())
+  const asked = server.sent('GET', '/api/libraries/1/folder-check').length
+  await new Promise((resolve) => setTimeout(resolve, 1500))
+  // And it is only asked for while the window is open.
+  expect(server.sent('GET', '/api/libraries/1/folder-check')).toHaveLength(asked)
+
+  const again = await openFromEdit(user)
+  // The window opens at the result under way, not the picker.
+  await within(again).findByRole('status')
+  expect(within(again).queryByRole('listbox')).not.toBeInTheDocument()
+  await expectNoViolations()
+})
+
+test('opening at a stored result that is done', async () => {
+  const server = withLibrary()
+  server.on('GET', '/api/libraries/1/folder-check', () =>
+    json(
+      check({ found: 12, missing: 0, looking: 'done', looked_at: 12, to_look_at: 12 }),
+    ),
+  )
+  const { user } = renderApp('/')
+
+  const dialog = await openFromEdit(user)
+
+  const heading = await within(dialog).findByRole('heading', {
+    name: '12 of 12 comics found here.',
+  })
+  expect(within(dialog).queryByRole('listbox')).not.toBeInTheDocument()
+  await waitFor(() => expect(heading).toHaveFocus())
+  await expectNoViolations()
+})
+
+test('the window opens at the picker when the stored check has not looked', async () => {
+  const server = withLibrary()
+  server.on('GET', '/api/libraries/1/folder-check', () => json(check({ looking: 'no' })))
+  const { user } = renderApp('/')
+
+  const dialog = await openFromEdit(user)
+
+  expect(await within(dialog).findByRole('listbox')).toBeInTheDocument()
+  await expectNoViolations()
+})
+
+test('none found after looking offers only another folder', async () => {
+  const server = withLibrary()
+  answers(server, check({ found: 0, missing: 12, usable: false }))
+  server.on('POST', '/api/libraries/1/folder-check/look-inside', () =>
+    json(check({ found: 0, missing: 12, usable: false, looking: 'running', to_look_at: 4 })),
+  )
+  let asks = 0
+  server.on('GET', '/api/libraries/1/folder-check', () => {
+    asks++
+    return asks === 1
+      ? json(null)
+      : json(
+          check({
+            found: 0,
+            missing: 12,
+            usable: false,
+            looking: 'done',
+            looked_at: 4,
+            to_look_at: 4,
+          }),
+        )
+  })
+  const { user } = renderApp('/')
+
+  const dialog = await openFromEdit(user)
+  await chooseManga(user)
+  await user.click(await within(dialog).findByRole('button', { name: 'Look inside the files' }))
+
+  const heading = await within(dialog).findByRole(
+    'heading',
+    {
+      name: 'None of this library’s comics are in this folder, also by their pages. Choose another folder.',
+    },
+    { timeout: 8000 },
+  )
+  expect(heading).toBeInTheDocument()
+  expect(
+    within(dialog).queryByRole('button', { name: 'Use this folder' }),
+  ).not.toBeInTheDocument()
+  await expectNoViolations()
+
+  await user.click(within(dialog).getByRole('button', { name: 'Choose another folder' }))
+  expect(await within(dialog).findByRole('listbox')).toBeInTheDocument()
+})

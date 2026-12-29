@@ -570,6 +570,11 @@ Not in pull request 2. When pull request 3's plan is written, decide whether the
 opens on the stored check or always at the picker, and build the rest of task 8 around
 the answer.
 
+Landed 2026-12-29, with pull request 3's task 8: the plan decides the dialog opens at
+the result when the library's newest check is "running" or "done", and at the picker
+otherwise, so the dialog asks for the newest check when it opens. The tests are in
+`web/src/folder.test.tsx`.
+
 **Tests:**
 Whatever pull request 3's plan asks for.
 

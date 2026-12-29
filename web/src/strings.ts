@@ -107,8 +107,17 @@ export const strings = {
         ? '1 file here is new and will be added.'
         : `${n.toLocaleString('en')} files here are new and will be added.`,
     noneFound: 'None of this library’s comics were found here. Choose another folder.',
+    noneFoundAlsoByPages:
+      'None of this library’s comics are in this folder, also by their pages. Choose another folder.',
     noComics: 'This library has no comics yet.',
     use: 'Use this folder',
+    lookInside: 'Look inside the files',
+    lookingInside: 'Looking inside the files…',
+    lookingProgress: (n: number, of: number) =>
+      `Looking inside ${n.toLocaleString('en')} of ${of.toLocaleString('en')} files…`,
+    canTakeAWhile:
+      'This can take a while. You can close this window: the result will be here.',
+    lookFailed: 'The folder could not be read to the end. Try again.',
     chooseAnother: 'Choose another folder',
     cancel: 'Cancel',
   },

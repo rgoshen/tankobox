@@ -1,5 +1,20 @@
 # Summary
 
+## [2026-12-29 12:09] Commit Summary
+
+**Change Type:** Feature
+**Scope:** web, documents
+
+**Summary:**
+The change-folder window offers "Look inside the files" when some comics are not found and the deeper check has not run or failed. Pressing it asks for the job, and the window says it can take a while and that the result will be here: the progress is announced once, at the start, in a live region, while the numbers of where it has got are shown but not announced for each file. While it runs the check is asked for each second, and only while the window is open. The window now opens at the library's newest check when it is running or done, and at the picker otherwise, so a result survives closing the window. After looking inside, with none found, the folder is said to be refused also by their pages, and only another folder is offered. A failed look says the folder could not be read to the end.
+
+**Rationale:**
+Task 8 of docs/superpowers/plans/2026-12-27-change-library-folder.md, the web half of issue 93's third pull request. The dialog keeps the check it opens with, the check it makes, and the deeper check's in one place, because all three are the library's newest check and the views differ only by where it is. The parked suggestion from pull request 2's review — the dialog pre-checks the library's newest check when it opens — is what "opens at the result" needs, and TODO.md says so. The user guide names what the button is for, including that a comic never read has nothing to compare by.
+
+**References:**
+- TODO.md — Change a library's folder; For pull request 3's plan: the dialog and the library's newest check
+- Issue: #93
+
 ## [2026-12-29 11:43] Commit Summary
 
 **Change Type:** Feature
