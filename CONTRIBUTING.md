@@ -60,10 +60,6 @@ It listens on port 8080, on every network address of your computer, and prints a
 
 These are the checks CI runs.
 
-Both container checks report a result on every pull request. They skip Docker and browser tests when the entire change consists of Markdown under `docs/`, PNGs under `docs/screenshots/`, or the root README, contributor, architecture, security, agent and planning documents listed in `.github/workflows/ci.yml`. The lint job builds the Python wheel because its metadata includes `README.md`.
-
-This rule also applies to pushes to `develop` and `main`. If Git cannot compare the full change, both container checks run in full. A `docs/` or `chore/` branch name alone never skips a test.
-
 ```bash
 uv run ruff check
 uv run ruff format --check
@@ -79,6 +75,10 @@ pnpm --dir web audit
 
 bash tests/e2e/test_container.sh
 ```
+
+Both container checks report a result on every pull request. For pull requests into `develop`, they skip Docker and browser tests when the only changes are Markdown under `docs/`, PNGs under `docs/screenshots/` or the root documents listed in `.github/workflows/ci.yml`. The lint job builds the Python wheel because its metadata includes `README.md`.
+
+Pushes, pull requests into other branches and all `release/` and `hotfix/` branches run the full checks. So do changes where Git cannot compare the files or `README.md` is missing or a symbolic link. A `docs/` or `chore/` branch name alone never skips a test.
 
 The Python dependency audit:
 

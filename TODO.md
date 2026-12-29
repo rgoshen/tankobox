@@ -6,13 +6,13 @@
 Save both image builds and the browser tests when only documentation changes.
 
 **Approach:**
-Keep both required matrix checks. Compare the checked-out commit with the PR base or previous push tip. Keep a non-editable Python package build for README changes.
+Keep both required matrix checks. Compare the checked-out commit with the PR base only for pull requests targeting `develop`. Always test pushes, other targets, releases and hotfixes. Keep a non-editable Python package build for README changes.
 
 **Tests:**
-Exercise the workflow step in temporary Git repositories with documentation, mixed changes, renames and unavailable history. Check the workflow with actionlint.
+Exercise the workflow step in temporary Git repositories with documentation, mixed changes, renames, a linked README, different targets and unavailable history. Verify that later steps honor the decision and check the workflow with actionlint.
 
 **Risks & Tradeoffs:**
-Only known documentation paths qualify. Empty or incomplete comparisons run the full checks, even on documentation branches.
+Only known documentation paths qualify. Empty or incomplete comparisons and a linked README run the full checks. Testing every push costs more but keeps earlier failures visible (PR #190).
 
 ## [2026-12-29] Feature: Documentation and maintenance branches
 

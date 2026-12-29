@@ -166,11 +166,17 @@ jobs:
       - name: Check for documentation only
         id: changes
         env:
-          BASE: ${{ github.event.pull_request.base.sha || github.event.before }}
+          BASE: ${{ github.event.pull_request.base.sha }}
+          TARGET: ${{ github.base_ref }}
+          SOURCE: ${{ github.head_ref }}
         run: |
-          # A PR checkout is the merge commit. A push may span several commits.
-          # If the previous tip is unavailable, keep all tests enabled.
+          # Retargeting does not rerun CI. Test stacked PRs and branches eligible for main.
+          # Pushes have no base ref and always test the new tip.
+          [[ "$TARGET" == develop && -n "$SOURCE" ]] || exit 0
+          case "$SOURCE" in release/*|hotfix/*) exit 0 ;; esac
           [[ "$BASE" =~ ^[0-9a-f]{40}$ ]] || exit 0
+          # Docker copies README.md without docs/, so a link can break the build.
+          [[ -f README.md && ! -L README.md ]] || exit 0
           files=$(mktemp)
           trap 'rm -f "$files"' EXIT
           git diff --no-renames --name-only -z "$BASE" HEAD -- > "$files" || exit 0

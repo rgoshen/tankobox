@@ -1,5 +1,19 @@
 # Summary
 
+## [2026-12-29 08:30] Commit Summary
+
+**Change Type:** Fix
+**Scope:** Container CI on PR #190
+
+**Summary:**
+Limit the documentation shortcut to pull requests into develop with a regular README. Always run container tests for releases, hotfixes and pushes. Test downstream step conditions and move the guide text below the commands.
+
+**Rationale:**
+Retargeting a stacked PR can change its diff without rerunning CI. A green documentation push could hide a failing build, and a README link can point outside the Docker build context.
+
+**References:**
+- TODO.md — Skip container work for documentation changes
+
 ## [2026-12-29 08:13] Commit Summary
 
 **Change Type:** Docs
