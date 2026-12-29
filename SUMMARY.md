@@ -1,5 +1,24 @@
 # Summary
 
+## [2026-12-29 07:30] Commit Summary
+
+**Change Type:** Fix
+**Scope:** api
+
+**Summary:**
+The folder-change routes describe their refusals truthfully: the code is optional,
+because most refusals carry only the server's words, and a body too large is listed, as
+the routes that take a body already did. The generated types follow.
+
+**Rationale:**
+The pull request 2 review: coded_errors made the code required in the description while
+overlap, a path outside the libraries folder, the present folder and no such library
+answer only the detail, and the two routes with a body did not list 413. The description
+and the generated types said what these routes do not do.
+
+**References:**
+- Issue: 93
+
 ## [2026-12-29 07:20] Commit Summary
 
 **Change Type:** Fix

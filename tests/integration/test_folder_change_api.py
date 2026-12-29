@@ -153,6 +153,18 @@ def test_an_older_check_is_outdated_when_the_newer_folders_folder_is_gone(
     assert response.json()["code"] == "check_outdated"
 
 
+def test_the_folder_routes_describe_a_code_only_where_one_comes(app: FastAPI) -> None:
+    schema = app.openapi()
+    check = schema["paths"]["/api/libraries/{library_id}/folder-check"]
+    folder = schema["paths"]["/api/libraries/{library_id}/folder"]
+    # A body too large is a refusal these routes can answer.
+    assert "413" in check["post"]["responses"]
+    assert "413" in folder["put"]["responses"]
+    # But most refusals carry only the server's words, so the code is not required.
+    model = schema["components"]["schemas"]["MaybeCodedErrorResponse"]
+    assert "code" not in model["required"]
+
+
 def test_routes_need_a_login(app: FastAPI) -> None:
     with TestClient(app, headers={"X-Tankobox": "1"}) as client:
         assert client.post("/api/libraries/1/folder-check", json={"path": "x"}).status_code == 401

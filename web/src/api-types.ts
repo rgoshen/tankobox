@@ -696,6 +696,13 @@ export interface components {
             /** Password */
             password: string;
         };
+        /** MaybeCodedErrorResponse */
+        MaybeCodedErrorResponse: {
+            /** Detail */
+            detail: string;
+            /** Code */
+            code?: string | null;
+        };
         /** NewCheck */
         NewCheck: {
             /** Path */
@@ -1708,7 +1715,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["CodedErrorResponse"];
+                    "application/json": components["schemas"]["MaybeCodedErrorResponse"];
                 };
             };
             /** @description Not Found */
@@ -1717,7 +1724,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["CodedErrorResponse"];
+                    "application/json": components["schemas"]["MaybeCodedErrorResponse"];
                 };
             };
             /** @description Unprocessable Content */
@@ -1726,7 +1733,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["CodedErrorResponse"];
+                    "application/json": components["schemas"]["MaybeCodedErrorResponse"];
                 };
             };
             /** @description Service Unavailable */
@@ -1779,7 +1786,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["CodedErrorResponse"];
+                    "application/json": components["schemas"]["MaybeCodedErrorResponse"];
                 };
             };
             /** @description Forbidden */
@@ -1788,7 +1795,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["CodedErrorResponse"];
+                    "application/json": components["schemas"]["MaybeCodedErrorResponse"];
                 };
             };
             /** @description Not Found */
@@ -1797,7 +1804,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["CodedErrorResponse"];
+                    "application/json": components["schemas"]["MaybeCodedErrorResponse"];
                 };
             };
             /** @description Conflict */
@@ -1806,7 +1813,16 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["CodedErrorResponse"];
+                    "application/json": components["schemas"]["MaybeCodedErrorResponse"];
+                };
+            };
+            /** @description Content Too Large */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MaybeCodedErrorResponse"];
                 };
             };
             /** @description Unprocessable Content */
@@ -1815,7 +1831,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["CodedErrorResponse"];
+                    "application/json": components["schemas"]["MaybeCodedErrorResponse"];
                 };
             };
             /** @description Service Unavailable */
@@ -1859,7 +1875,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["Library"];
+                    "application/json": components["schemas"]["ScanStarted"];
                 };
             };
             /** @description Unauthorized */
@@ -1868,7 +1884,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["CodedErrorResponse"];
+                    "application/json": components["schemas"]["MaybeCodedErrorResponse"];
                 };
             };
             /** @description Forbidden */
@@ -1877,7 +1893,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["CodedErrorResponse"];
+                    "application/json": components["schemas"]["MaybeCodedErrorResponse"];
                 };
             };
             /** @description Not Found */
@@ -1886,7 +1902,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["CodedErrorResponse"];
+                    "application/json": components["schemas"]["MaybeCodedErrorResponse"];
                 };
             };
             /** @description Conflict */
@@ -1895,7 +1911,16 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["CodedErrorResponse"];
+                    "application/json": components["schemas"]["MaybeCodedErrorResponse"];
+                };
+            };
+            /** @description Content Too Large */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MaybeCodedErrorResponse"];
                 };
             };
             /** @description Unprocessable Content */
@@ -1904,7 +1929,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["CodedErrorResponse"];
+                    "application/json": components["schemas"]["MaybeCodedErrorResponse"];
                 };
             };
             /** @description Service Unavailable */
