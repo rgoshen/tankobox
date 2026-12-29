@@ -1,5 +1,26 @@
 # Summary
 
+## [2026-12-28 21:02] Commit Summary
+
+**Change Type:** Docs
+**Scope:** CLAUDE.md, AGENTS.md
+
+**Summary:**
+The "Files and scanning" section of both files now records the approvals rule: while the
+just-moved mark is up, an approval the scan could not decide — a path it put off, or a
+comic it neither marked missing nor found — is kept for the next scan, and settling the
+library clears it.
+
+**Rationale:**
+The whole-branch review (minor item 2). That section exists for the rules that are easy to
+break, and the kept approvals from 51254c1 had a regression test but no written rule. Both
+files carry the same instructions and change together; tests/unit/test_agents_file.py
+checks it.
+
+**References:**
+- TODO.md: Deferred from PR 1 review: two items that land with PR 2
+- Issue: 93
+
 ## [2026-12-28 21:01] Commit Summary
 
 **Change Type:** Fix
