@@ -1,5 +1,23 @@
 # Summary
 
+## [2026-12-29 14:40] Commit Summary
+
+**Change Type:** Fix
+**Scope:** web
+
+**Summary:**
+The change-folder window now gives the person a way out while the deeper check runs — "Use this folder" when the quick check found some, and "Choose another folder", which cancels the look by making a new check — instead of only Cancel, which left them coming back to the running view. The note of a refused look no longer stands above the result of a look that worked, and a look that finds the check outdated makes the check again by itself, as a refused switch does. The each-second ask ignores a late answer and never has two under way, so a slow answer cannot pull the person back into the look or cover a new check with the old one; moving through the picker's folders counts as a start, so the ask on opening never lands over someone already using the picker. The window no longer says "0 of 0" while the job has no number, the keyboard follows the look into its view, the words of a failed look belong to the heading for a screen reader, and the window opens at a look that failed rather than at a silent picker. The timing tests have a limit of their own, the handlers use the check they already have, and the file ends with a line break.
+
+**Rationale:**
+Thirteen comments on pull request 193: the running view trapped the keyboard and offered no way to change the folder until the job ended; a refused look's note stood above later results and its 409 was answered the same way each press; overlapping polls could set state after the window moved on; a slow opening answer could jump a person two folders deep into a result they never asked for; and the states of the look were not all announced or opened at.
+
+**Bug Fix Context:**
+Root causes: the running view drew only Cancel; look.onError set the note without the re-check a refused switch gets; look.onSuccess kept the old note; the poll had no liveness guard and could overlap; the opening ask was gated only on choosing a folder, not on moving through the picker; the progress line drew at 0 of 0; the running view took no focus; the failed words were a plain paragraph; and the opening condition counted only "running" and "done". Each is fixed at its cause, with a test that was watched failing first.
+
+**References:**
+- TODO.md — Change a library's folder
+- Issue: #93
+
 ## [2026-12-29 14:24] Commit Summary
 
 **Change Type:** Fix

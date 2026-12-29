@@ -1,6 +1,6 @@
 /** Checking a library's new folder, and the switch that moves the library to it. */
 import { useMutation } from '@tanstack/react-query'
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useId, useRef, useState } from 'react'
 
 import { api, ApiError } from '../api'
 import type { FolderCheck, Library } from '../queries'
@@ -32,6 +32,8 @@ export function ChangeFolderDialog({ library, onClose, onChanged }: Props) {
   // that the ask on opening never lands over what they have started.
   const touched = useRef(false)
   const heading = useRef<HTMLHeadingElement>(null)
+  const looking = useRef<HTMLParagraphElement>(null)
+  const failedId = useId()
   const url = `/api/libraries/${library.id}`
 
   const check = useMutation({
@@ -52,10 +54,19 @@ export function ChangeFolderDialog({ library, onClose, onChanged }: Props) {
       }),
     onSuccess: (answered) => {
       touched.current = true
+      // The note of a refused look does not stand above the result that worked.
+      setNote(undefined)
       check.reset()
       setStored(answered)
     },
-    onError: (error) => setNote(errorText(error)),
+    onError: (error) => {
+      setNote(errorText(error))
+      if (error instanceof ApiError && error.code === 'check_outdated') {
+        // As for a refused switch: the check is made again by itself, and its
+        // message stays above the new numbers.
+        check.mutate(start)
+      }
+    },
   })
 
   const switching = useMutation({
@@ -79,14 +90,19 @@ export function ChangeFolderDialog({ library, onClose, onChanged }: Props) {
   // deeper check asked for, or the window opening.
   const result = stored ?? check.data
 
-  // The window opens at the result when the library's check is under way or done,
-  // and at the picker otherwise. The picker is there if the ask cannot be made.
+  // The window opens at the result when the library's check is under way, done
+  // or failed, and at the picker otherwise. The picker is there if the ask
+  // cannot be made.
   useEffect(() => {
     let live = true
     api<FolderCheck | null>(`${url}/folder-check`)
       .then((newest) => {
         if (!live || touched.current || newest === null) return
-        if (newest.looking === 'running' || newest.looking === 'done') {
+        if (
+          newest.looking === 'running' ||
+          newest.looking === 'done' ||
+          newest.looking === 'failed'
+        ) {
           setStored(newest)
           setStart(newest.path)
         }
@@ -100,27 +116,44 @@ export function ChangeFolderDialog({ library, onClose, onChanged }: Props) {
   }, [url])
 
   // While the deeper check runs, the check is asked for each second — and only
-  // while the window is open, as the timer goes with it.
+  // while the window is open, as the timer goes with it. A late answer is
+  // ignored, and the next ask waits for the last, so two are never under way.
   const running = result?.looking === 'running'
   useEffect(() => {
     if (!running) return
+    let live = true
+    let inFlight = false
     const timer = setInterval(() => {
+      if (inFlight) return
+      inFlight = true
       api<FolderCheck | null>(`${url}/folder-check`)
-        .then((newest) => setStored(newest ?? undefined))
+        .then((newest) => {
+          if (live) setStored(newest ?? undefined)
+        })
         .catch(() => {
           // The next ask tries again; the last numbers stay.
         })
+        .finally(() => {
+          inFlight = false
+        })
     }, POLL_MS)
-    return () => clearInterval(timer)
+    return () => {
+      live = false
+      clearInterval(timer)
+    }
   }, [running, url])
 
   const resultId = result?.id
   const resultLooking = result?.looking
   useEffect(() => {
-    if (
+    if (resultLooking === 'running') {
+      // The pressed button goes away with the result view; the first line of
+      // the running view takes the focus, so the keyboard is not left on the
+      // page's body.
+      looking.current?.focus()
+    } else if (
       resultId !== undefined &&
       resultLooking !== undefined &&
-      resultLooking !== 'running' &&
       !check.isPending
     ) {
       heading.current?.focus()
@@ -161,7 +194,13 @@ export function ChangeFolderDialog({ library, onClose, onChanged }: Props) {
               <p className="error" role="alert">
                 {errorText(check.error)}
               </p>
-              <FolderPicker start={start} onChoose={choose} />
+              <FolderPicker
+                start={start}
+                onChoose={choose}
+                onNavigate={() => {
+                  touched.current = true
+                }}
+              />
               <div className="actions">
                 <button type="button" onClick={close}>
                   {text.cancel}
@@ -169,15 +208,51 @@ export function ChangeFolderDialog({ library, onClose, onChanged }: Props) {
               </div>
             </>
           )}
-          {!check.isPending && !check.isError && running && (
+          {!check.isPending && !check.isError && result !== undefined && running && (
             <>
               {/* Said once, at the start: the numbers of where it has got are
                   shown but not announced, for each file would be each second. */}
-              <p role="status">{text.lookingInside}</p>
-              <p>{text.lookingProgress(result?.looked_at ?? 0, result?.to_look_at ?? 0)}</p>
+              <p role="status" ref={looking} tabIndex={-1}>
+                {text.lookingInside}
+              </p>
+              {result.to_look_at > 0 && (
+                <p>{text.lookingProgress(result.looked_at, result.to_look_at)}</p>
+              )}
               <p>{text.canTakeAWhile}</p>
               <div className="actions">
-                <button type="button" onClick={close}>
+                {result.usable && (
+                  <button
+                    type="button"
+                    className="primary"
+                    aria-disabled={switching.isPending}
+                    onClick={() => {
+                      if (switching.isPending) return
+                      switching.mutate(result.id, { onSuccess: close })
+                    }}
+                  >
+                    {text.use}
+                  </button>
+                )}
+                <button
+                  type="button"
+                  aria-disabled={switching.isPending || look.isPending}
+                  onClick={() => {
+                    if (switching.isPending || look.isPending) return
+                    setNote(undefined)
+                    check.reset()
+                    switching.reset()
+                    setStored(undefined)
+                  }}
+                >
+                  {text.chooseAnother}
+                </button>
+                <button
+                  type="button"
+                  aria-disabled={switching.isPending}
+                  onClick={() => {
+                    if (!switching.isPending) close()
+                  }}
+                >
                   {text.cancel}
                 </button>
               </div>
@@ -190,7 +265,11 @@ export function ChangeFolderDialog({ library, onClose, onChanged }: Props) {
                   {note}
                 </p>
               )}
-              <h3 ref={heading} tabIndex={-1}>
+              <h3
+                ref={heading}
+                tabIndex={-1}
+                aria-describedby={result.looking === 'failed' ? failedId : undefined}
+              >
                 {result.total === 0
                   ? text.noComics
                   : result.usable
@@ -199,7 +278,7 @@ export function ChangeFolderDialog({ library, onClose, onChanged }: Props) {
                       ? text.noneFoundAlsoByPages
                       : text.noneFound}
               </h3>
-              {result.looking === 'failed' && <p>{text.lookFailed}</p>}
+              {result.looking === 'failed' && <p id={failedId}>{text.lookFailed}</p>}
               <p>
                 {text.now} {where(library.path)}
               </p>
@@ -217,11 +296,10 @@ export function ChangeFolderDialog({ library, onClose, onChanged }: Props) {
                   <button
                     type="button"
                     className="primary"
-                    aria-disabled={switching.isPending}
+                    aria-disabled={switching.isPending || look.isPending}
                     onClick={() => {
-                      const chosen = result
-                      if (chosen === undefined || switching.isPending) return
-                      switching.mutate(chosen.id, { onSuccess: close })
+                      if (switching.isPending || look.isPending) return
+                      switching.mutate(result.id, { onSuccess: close })
                     }}
                   >
                     {text.use}
@@ -231,12 +309,10 @@ export function ChangeFolderDialog({ library, onClose, onChanged }: Props) {
                   (result.looking === 'no' || result.looking === 'failed') && (
                     <button
                       type="button"
-                      aria-disabled={look.isPending}
+                      aria-disabled={look.isPending || switching.isPending}
                       onClick={() => {
-                        if (look.isPending) return
-                        const asked = result
-                        if (asked === undefined) return
-                        look.mutate(asked.id)
+                        if (look.isPending || switching.isPending) return
+                        look.mutate(result.id)
                       }}
                     >
                       {text.lookInside}
@@ -244,9 +320,9 @@ export function ChangeFolderDialog({ library, onClose, onChanged }: Props) {
                   )}
                 <button
                   type="button"
-                  aria-disabled={switching.isPending}
+                  aria-disabled={switching.isPending || look.isPending}
                   onClick={() => {
-                    if (switching.isPending) return
+                    if (switching.isPending || look.isPending) return
                     setNote(undefined)
                     check.reset()
                     switching.reset()
@@ -269,7 +345,13 @@ export function ChangeFolderDialog({ library, onClose, onChanged }: Props) {
           )}
           {!check.isPending && !check.isError && !running && result === undefined && (
             <>
-              <FolderPicker start={start} onChoose={choose} />
+              <FolderPicker
+                start={start}
+                onChoose={choose}
+                onNavigate={() => {
+                  touched.current = true
+                }}
+              />
               <div className="actions">
                 <button type="button" onClick={close}>
                   {text.cancel}
