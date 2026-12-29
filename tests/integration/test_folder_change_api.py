@@ -7,7 +7,7 @@ from pathlib import Path
 import pytest
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
-from sqlalchemy import Engine
+from sqlalchemy import Engine, select
 
 from tankobox.config import Settings
 from tankobox.domain.comic import ComicFormat, LibraryType
@@ -169,6 +169,12 @@ def test_routes_need_a_login(app: FastAPI) -> None:
     with TestClient(app, headers={"X-Tankobox": "1"}) as client:
         assert client.post("/api/libraries/1/folder-check", json={"path": "x"}).status_code == 401
         assert client.get("/api/libraries/1/folder-check").status_code == 401
+        assert (
+            client.post(
+                "/api/libraries/1/folder-check/look-inside", json={"check_id": 1}
+            ).status_code
+            == 401
+        )
         assert client.put("/api/libraries/1/folder", json={"check_id": 1}).status_code == 401
 
 
@@ -180,6 +186,12 @@ def test_changing_routes_need_the_header(app: FastAPI, engine: Engine) -> None:
         token = auth.create_admin(auth.issue_setup_code(), "admin", "correct horse battery")
         client.cookies.set("tankobox_session", token)
         assert client.post("/api/libraries/1/folder-check", json={"path": "x"}).status_code == 403
+        assert (
+            client.post(
+                "/api/libraries/1/folder-check/look-inside", json={"check_id": 1}
+            ).status_code
+            == 403
+        )
         assert client.put("/api/libraries/1/folder", json={"check_id": 1}).status_code == 403
         assert client.get("/api/libraries/1/folder-check").status_code == 200
 
@@ -295,3 +307,93 @@ def test_patch_still_refuses_a_path(admin_client: TestClient, libraries: Path) -
     response = admin_client.patch(f"/api/libraries/{library_id}", json={"path": "moved"})
 
     assert response.status_code == 422
+
+
+def look_inside_made(
+    admin_client: TestClient, engine: Engine, libraries: Path, check_id: int, library_id: int
+) -> dict:
+    response = admin_client.post(
+        f"/api/libraries/{library_id}/folder-check/look-inside", json={"check_id": check_id}
+    )
+    assert response.status_code == 202, response.text
+    return response.json()
+
+
+def test_looking_inside_is_queued_and_answers_where_it_is(
+    admin_client: TestClient, engine: Engine, libraries: Path
+) -> None:
+    make(libraries, "comics")
+    library_id = add(admin_client, "comics")
+    comics(engine, library_id, "a.cbz")
+    make(libraries, "moved", "a.cbz")
+    made = admin_client.post(f"/api/libraries/{library_id}/folder-check", json={"path": "moved"})
+    assert made.status_code == 201, made.text
+    check_id = made.json()["id"]
+
+    body = look_inside_made(admin_client, engine, libraries, check_id, library_id)
+
+    assert body["looking"] == "running"
+    assert (body["looked_at"], body["to_look_at"]) == (0, 0)
+    with session_factory(engine)() as session:
+        job = session.scalar(select(Job).where(Job.kind == "look_inside"))
+    assert job is not None
+    assert job.lane == "long"
+    assert job.state == "queued"
+    assert job.dedupe_key == f"look_inside:{check_id}"
+    assert job.payload["library_id"] == library_id
+    assert job.payload["check_id"] == check_id
+    # The check itself is unchanged but for where the look is.
+    shown = admin_client.get(f"/api/libraries/{library_id}/folder-check").json()
+    assert shown["looking"] == "running"
+    assert (shown["found"], shown["missing"], shown["new_files"]) == (1, 0, 0)
+
+
+def test_looking_inside_is_not_queued_twice_while_it_runs(
+    admin_client: TestClient, engine: Engine, libraries: Path
+) -> None:
+    make(libraries, "comics")
+    library_id = add(admin_client, "comics")
+    comics(engine, library_id, "a.cbz")
+    make(libraries, "moved", "a.cbz")
+    made = admin_client.post(f"/api/libraries/{library_id}/folder-check", json={"path": "moved"})
+    assert made.status_code == 201, made.text
+    check_id = made.json()["id"]
+
+    look_inside_made(admin_client, engine, libraries, check_id, library_id)
+    again = look_inside_made(admin_client, engine, libraries, check_id, library_id)
+
+    assert again["looking"] == "running"
+    with session_factory(engine)() as session:
+        jobs = session.scalars(select(Job).where(Job.kind == "look_inside")).all()
+    assert len(jobs) == 1
+
+
+def test_looking_inside_needs_a_library_and_its_check(
+    admin_client: TestClient, libraries: Path
+) -> None:
+    away = admin_client.post("/api/libraries/999/folder-check/look-inside", json={"check_id": 1})
+    assert away.status_code == 404
+
+    make(libraries, "comics")
+    library_id = add(admin_client, "comics")
+    # A library with no check at all.
+    assert (
+        admin_client.post(
+            f"/api/libraries/{library_id}/folder-check/look-inside", json={"check_id": 1}
+        ).status_code
+        == 409
+    )
+
+    make(libraries, "moved", "a.cbz")
+    made = admin_client.post(f"/api/libraries/{library_id}/folder-check", json={"path": "moved"})
+    assert made.status_code == 201, made.text
+    newer = admin_client.post(f"/api/libraries/{library_id}/folder-check", json={"path": "moved"})
+    assert newer.status_code == 201, newer.text
+
+    # An older check's id is refused, with the code the web app translates.
+    response = admin_client.post(
+        f"/api/libraries/{library_id}/folder-check/look-inside",
+        json={"check_id": made.json()["id"]},
+    )
+    assert response.status_code == 409
+    assert response.json()["code"] == "check_outdated"

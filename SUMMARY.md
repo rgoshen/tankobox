@@ -1,5 +1,143 @@
 # Summary
 
+## [2026-12-29 14:40] Commit Summary
+
+**Change Type:** Fix
+**Scope:** web
+
+**Summary:**
+The change-folder window now gives the person a way out while the deeper check runs — "Use this folder" when the quick check found some, and "Choose another folder", which cancels the look by making a new check — instead of only Cancel, which left them coming back to the running view. The note of a refused look no longer stands above the result of a look that worked, and a look that finds the check outdated makes the check again by itself, as a refused switch does. The each-second ask ignores a late answer and never has two under way, so a slow answer cannot pull the person back into the look or cover a new check with the old one; moving through the picker's folders counts as a start, so the ask on opening never lands over someone already using the picker. The window no longer says "0 of 0" while the job has no number, the keyboard follows the look into its view, the words of a failed look belong to the heading for a screen reader, and the window opens at a look that failed rather than at a silent picker. The timing tests have a limit of their own, the handlers use the check they already have, and the file ends with a line break.
+
+**Rationale:**
+Thirteen comments on pull request 193: the running view trapped the keyboard and offered no way to change the folder until the job ended; a refused look's note stood above later results and its 409 was answered the same way each press; overlapping polls could set state after the window moved on; a slow opening answer could jump a person two folders deep into a result they never asked for; and the states of the look were not all announced or opened at.
+
+**Bug Fix Context:**
+Root causes: the running view drew only Cancel; look.onError set the note without the re-check a refused switch gets; look.onSuccess kept the old note; the poll had no liveness guard and could overlap; the opening ask was gated only on choosing a folder, not on moving through the picker; the progress line drew at 0 of 0; the running view took no focus; the failed words were a plain paragraph; and the opening condition counted only "running" and "done". Each is fixed at its cause, with a test that was watched failing first.
+
+**References:**
+- TODO.md — Change a library's folder
+- Issue: #93
+
+## [2026-12-29 14:24] Commit Summary
+
+**Change Type:** Fix
+**Scope:** libraries
+
+**Summary:**
+The deeper check is now tied to the check in one transaction — the job and the check's tie to it are written together — so a newer check can never replace the check in between and leave the job orphaned, and the answer to "ask for a look" is built from the check as it is after that transaction. The answer and the "current check" are both read once more when the job has ended and the check is not looked at, because the numbers are always written before the job ends: a look that worked can no longer be answered as failed, and the window no longer stops at "failed" and starts the whole look again. A check already looked inside is answered as it is: nothing is queued again.
+
+**Rationale:**
+Three comments on pull request 193: pressing "Look inside the files" on a small folder could answer "failed" although the look worked, the job having ended between the two transactions the answer was built from; a window asking each second could be told the folder could not be read and start the whole look again; and a check that had already been looked inside was read all over again when it was asked for once more.
+
+**Bug Fix Context:**
+Root cause: look() enqueued the job in one transaction and tied it in a later one, and built its answer from the check as read before both; current() read the check and its job without a shared snapshot, and _check_of called an ended-but-not-looked job "failed". The fix uses enqueue_in and start_looking in one write transaction, answers from the check read after it, and reads the check once more when the job has ended and the check is not looked at.
+
+**References:**
+- TODO.md — Change a library's folder
+- Issue: #93
+
+## [2026-12-29 14:20] Commit Summary
+
+**Change Type:** Fix
+**Scope:** libraries
+
+**Summary:**
+The deeper check's numbers are now recorded as a check of their own: under a check id no check has had before, and with a digest of the comics the numbers were worked out from. A window still showing the quick numbers is therefore refused as outdated and shows the new ones, instead of switching with comics the person was never shown confirmed as missing; and a library that changed between the quick check and the job no longer makes a good result one that can never be used.
+
+**Rationale:**
+Two comments on pull request 193: the deeper check changed the not-found list under the same check id, so an older window could approve comics the person was never shown; and the numbers came from the comics on record when the job started, while the check kept the digest from before it, so a scan in between made the switch answer check_outdated however often it was tried.
+
+**Bug Fix Context:**
+Root cause: record_looked updated the check row in place, and the handler kept the check's old digest. The fix deletes the row and inserts the looked result under a fresh id, writing the digest of the records the numbers were worked out from; the switch still re-reads the newest check and its digest, so a changed library is still refused — with numbers the person can see and use.
+
+**References:**
+- TODO.md — Change a library's folder
+- Issue: #93
+
+## [2026-12-29 14:10] Commit Summary
+
+**Change Type:** Fix
+**Scope:** libraries
+
+**Summary:**
+The deeper check now ends — as for a storage that failed, with nothing recorded — when the new folder lists nothing at all where the quick check had seen files in it. An unmounted share often leaves an empty folder behind, which lists without an error; before, the deeper check took that for "nothing here" and recorded it as done, overwriting good numbers and refusing the right folder "also by their pages", with no button to look again. A folder that was empty when the quick check looked at it is still recorded as done with none found, and is refused.
+
+**Rationale:**
+Comment on pull request 193: the quick check found 100 of 120 comics, the machine restarted, and the worker ran the job again before the share was mounted — the good numbers were overwritten with 0 found. A scan calls an unexpectedly empty library offline, and this follows it: the job ends before anything is written, so nothing is recorded, and the window offers the look again.
+
+**Bug Fix Context:**
+Root cause: look_inside took an empty listing for "nothing here" and recorded the deeper check's numbers as done. The fix raises StorageUnavailable when nothing is listed but the quick check had seen files — some found, or some new — which ends the job with nothing recorded.
+
+**References:**
+- TODO.md — Change a library's folder
+- Issue: #93
+
+## [2026-12-29 14:05] Commit Summary
+
+**Change Type:** Fix
+**Scope:** libraries
+
+**Summary:**
+The deeper check of a library's new folder now goes on past a file it cannot read, as the scanner's own reading does. A file that is not readable — one of mode 000, one that went since the listing, one out of memory, one needing a missing tool — is passed over and stays a new file; the progress and the job's message go on for every file, passed over or not. A share that drops is still seen: a file that is not a readable comic is opened again before it is passed over, and an error from a file ends the job only when the storage has gone away, as the design says a storage failure ends it.
+
+**Rationale:**
+Comments on pull request 193: one file of mode 000 failed the whole check, and the window's "Try again" failed the same way each time; a share that dropped mid-read could count a good comic as "not a comic" and record the check as done; and the files passed over stood still in the progress, blanking the job's message. The scanner's `_read_comic` is the model this follows: per-file passing, `check_still_there` after an unreadable file, and a storage failure ending the job.
+
+**Bug Fix Context:**
+Root cause: look_inside caught only UnreadableComic, PathOutsideRoot and ToolError per file, so an OSError or a MemoryError propagated and ended the job; the UnreadableComic case passed the file over without looking whether the storage had gone; and the `continue` for a passed-over file skipped its progress write, which also stored an empty message over the job's. The fix catches OSError per file and ends the job only when the storage checks not OK, passes a MemoryError over, opens an unreadable file again with check_still_there, and reports the progress with the message for every file.
+
+**References:**
+- TODO.md — Change a library's folder
+- Issue: #93
+
+## [2026-12-29 12:38] Commit Summary
+
+**Change Type:** Fix
+**Scope:** libraries
+
+**Summary:**
+The deeper check now passes over a file it cannot read because a program Tankobox needs is missing — a CBR where unar is not installed, say — per file, as the scanner's own reading does, and the job goes on to record the rest. Before, such a file failed the whole check, and the window's "Try again" could only fail the same way.
+
+**Rationale:**
+The whole-branch review of the third pull request: the plan says a file that can't be read as a comic is passed over, and the repository supports running without unar, where a scan completes with a per-file failure. The fix mirrors the scanner: a ToolError is caught per file, logged, and the file is left counted as new; a storage failure still ends the job with nothing recorded, as the design decides.
+
+**Bug Fix Context:**
+Root cause: look_inside caught only UnreadableComic and PathOutsideRoot per file, so MissingToolError — a ToolError — propagated and ended the job with nothing recorded. The fix adds a per-file ToolError clause beside them.
+
+**References:**
+- TODO.md — Change a library's folder
+- Issue: #93
+
+## [2026-12-29 12:09] Commit Summary
+
+**Change Type:** Feature
+**Scope:** web, documents
+
+**Summary:**
+The change-folder window offers "Look inside the files" when some comics are not found and the deeper check has not run or failed. Pressing it asks for the job, and the window says it can take a while and that the result will be here: the progress is announced once, at the start, in a live region, while the numbers of where it has got are shown but not announced for each file. While it runs the check is asked for each second, and only while the window is open. The window now opens at the library's newest check when it is running or done, and at the picker otherwise, so a result survives closing the window. After looking inside, with none found, the folder is said to be refused also by their pages, and only another folder is offered. A failed look says the folder could not be read to the end.
+
+**Rationale:**
+Task 8 of docs/superpowers/plans/2026-12-27-change-library-folder.md, the web half of issue 93's third pull request. The dialog keeps the check it opens with, the check it makes, and the deeper check's in one place, because all three are the library's newest check and the views differ only by where it is. The parked suggestion from pull request 2's review — the dialog pre-checks the library's newest check when it opens — is what "opens at the result" needs, and TODO.md says so. The user guide names what the button is for, including that a comic never read has nothing to compare by.
+
+**References:**
+- TODO.md — Change a library's folder; For pull request 3's plan: the dialog and the library's newest check
+- Issue: #93
+
+## [2026-12-29 11:43] Commit Summary
+
+**Change Type:** Feature
+**Scope:** libraries, worker, API
+
+**Summary:**
+The deeper check of a library's new folder is now a job of the long lane: it lists and compares the folder again, reads only the files the quick check could not match one at a time for their fingerprints alone — no cover, no metadata — and matches them with the scanner's own rule, one file and one comic with the same pages. Its numbers are kept with the check, and `POST /api/libraries/{id}/folder-check/look-inside` queues it and answers where it is, with how far it has got.
+
+**Rationale:**
+Task 7 of docs/superpowers/plans/2026-12-27-change-library-folder.md, the third pull request of issue 93. The job writes once, at the end, and only while the check is still the library's newest, so a restart of the worker runs it again and a replaced check's job writes nothing. A file that is not a readable comic is passed over; a storage that fails ends the job with nothing recorded, which the check shows as "failed". The new check cancels the job of the one it replaces, and the switch cancels it too, as it cancels every job of the library. A check already being looked inside is not queued again. The card and the live updates go on showing the library's scan, as they filter on the scan kind already.
+
+**References:**
+- TODO.md — Change a library's folder
+- Issue: #93
+
 ## [2026-12-29 09:46] Commit Summary
 
 **Change Type:** Refactor

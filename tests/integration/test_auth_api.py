@@ -334,6 +334,7 @@ def test_the_api_description_is_available_to_code(settings: Settings) -> None:
         "scan_library",
         "check_folder",
         "current_check",
+        "look_inside",
         "use_folder",
         "get_cover",
         "list_pages",

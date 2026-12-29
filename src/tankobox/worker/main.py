@@ -12,6 +12,7 @@ from typing import Any
 from uuid import uuid4
 
 from tankobox.application.cover_job import make_missing_cover
+from tankobox.application.folder_change import look_inside
 from tankobox.application.jobs import (
     Job,
     JobContext,
@@ -228,6 +229,12 @@ def run(handlers: Mapping[str, Handler] | None = None, settings: Settings | None
                     uow=uow,
                     covers=covers,
                     drawing=drawing,
+                    open_comic=open_comic,
+                    storages=storages,
+                ),
+                "look_inside": partial(
+                    look_inside,
+                    uow=uow,
                     open_comic=open_comic,
                     storages=storages,
                 ),

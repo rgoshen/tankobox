@@ -178,6 +178,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/libraries/{library_id}/folder-check/look-inside": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Look Inside
+         * @description Queues the deeper check of the files, and answers where it is.
+         */
+        post: operations["look_inside"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/libraries/{library_id}/folder": {
         parameters: {
             query?: never;
@@ -600,6 +620,15 @@ export interface components {
             new_files: number;
             /** Usable */
             usable: boolean;
+            /**
+             * Looking
+             * @enum {string}
+             */
+            looking: "no" | "running" | "done" | "failed";
+            /** Looked At */
+            looked_at: number;
+            /** To Look At */
+            to_look_at: number;
         };
         /** FolderList */
         FolderList: {
@@ -1854,6 +1883,104 @@ export interface operations {
             };
         };
     };
+    look_inside: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                library_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UseCheck"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FolderCheck"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MaybeCodedErrorResponse"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MaybeCodedErrorResponse"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MaybeCodedErrorResponse"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MaybeCodedErrorResponse"];
+                };
+            };
+            /** @description Content Too Large */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MaybeCodedErrorResponse"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MaybeCodedErrorResponse"];
+                };
+            };
+            /** @description Service Unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CodedErrorResponse"];
+                };
+            };
+            /** @description Insufficient Storage */
+            507: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CodedErrorResponse"];
+                };
+            };
+        };
+    };
     use_folder: {
         parameters: {
             query?: never;
@@ -2986,6 +3113,7 @@ export const comicDetailReading_directionValues: ReadonlyArray<FlattenedDeepRequ
 export const comicFormatValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["ComicFormat"]> = ["cbz", "cbr", "cb7", "pdf", "folder"];
 export const comicItemReading_directionValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["ComicItem"]["reading_direction"]> = ["ltr", "rtl"];
 export const fileStatusValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["FileStatus"]> = ["present", "missing", "unreadable"];
+export const folderCheckLookingValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["FolderCheck"]["looking"]> = ["no", "running", "done", "failed"];
 export const healthStatusValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["Health"]["status"]> = ["ok", "unhealthy"];
 export const jobStateValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["JobState"]> = ["queued", "running", "waiting", "done", "done_with_errors", "failed", "cancelled"];
 export const libraryStatusValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["LibraryStatus"]> = ["online", "offline"];
