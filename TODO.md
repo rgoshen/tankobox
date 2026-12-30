@@ -14,6 +14,48 @@ Set up an account through such a tunnel to a throwaway container. Check the link
 **Risks & Tradeoffs:**
 The tunnel was tried with a container as the server, not with a NAS. Some of those have SSH or its port forwarding turned off.
 
+## [2026-12-29] Docs: Plans for daily backups, their page and restoring
+
+**Objective:**
+Say task by task how parts 2 to 4 of issue #106 are built, so that they can be built without asking anything.
+
+**Approach:**
+Three plans, one for each pull request: daily backups and their page (6 tasks), restoring at start and by command (7 tasks), restoring from the page (4 tasks). They are built after #96 and #98.
+
+**Tests:**
+No code changes. A prototype restore was ended at 13 or 14 points, on macOS and in a container with the image's SQLite, and always came to the same database.
+
+**Risks & Tradeoffs:**
+The plans' own code and tests were not run, nor were the Compose commands, Firefox, WebKit, a NAS or a real power cut. The plans have steps for all but the last two.
+
+## [2026-12-29] Docs: Plan for the backup before an upgrade
+
+**Objective:**
+Say task by task how the first of the four parts of issue #106 is built: a checked copy of the database before a new version changes it. Nothing is built before Rick approves the plan.
+
+**Approach:**
+Six tasks: the rules, the copy, the start of the server, the container, the documents, and the checks before the pull request. No page, route, migration or dependency.
+
+**Tests:**
+No code changes. What the plan rests on was tried with the image's own SQLite, also on a shared folder of Docker Desktop.
+
+**Risks & Tradeoffs:**
+Tankobox will not start after an update if there is no room for the backup. That was decided in the design: the log says why, and the old version still works.
+
+## [2026-12-29] Docs: Design for database backups and restore
+
+**Objective:**
+Write down how Tankobox backs up its database before an upgrade, daily and on demand, and how a backup is restored, for issue #106. Rick approved it on 2026-12-29.
+
+**Approach:**
+One design document. It was audited for gaps before approval, and all 15 are closed in it. Building follows in four pull requests; the first, the backup before an upgrade, gets its own plan and can be released early.
+
+**Tests:**
+No code changes. The parts most likely to damage a database were tried with a prototype outside the repository: a restore ended dead after each of 11 points came to the same database each time.
+
+**Risks & Tradeoffs:**
+Not tried on a NAS, a slow disk or the image's own SQLite. The routes and the page are on paper only.
+
 ## [2026-12-29] Chore: A folder for scratch files
 
 **Objective:**

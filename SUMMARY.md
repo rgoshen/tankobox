@@ -15,6 +15,65 @@ The address in step 4 works only on the machine that runs Docker, and the steps 
 - TODO.md: Docs: Clearer steps for installing
 - Issue: none; from a review of the README
 
+## [2026-12-29 20:55] Commit Summary
+
+**Change Type:** Docs
+**Scope:** plan
+
+**Summary:**
+The four parts of #106 are built one after another in one worktree, beside #96 and #98. The design now names a backup before an upgrade by the version that used the database, as its file name does, and is in the same branch as the plans.
+
+**Rationale:**
+Rick wants the three stories built at the same time, each in its own worktree. Only the merges have an order, as all three meet in the scanner or the database.
+
+**References:**
+- Issue: #106
+
+## [2026-12-29 20:29] Commit Summary
+
+**Change Type:** Docs
+**Scope:** plan
+
+**Summary:**
+Added the build plans for parts 2, 3 and 4 of issue #106, beside the plan for part 1.
+
+**Rationale:**
+One plan for each pull request, as each is merged and tried alone. Restoring at start comes before the button on the page, as it has to work when Tankobox does not start.
+
+**References:**
+- TODO.md: Docs: Plans for daily backups, their page and restoring
+- Issue: #106
+
+## [2026-12-29 17:50] Commit Summary
+
+**Change Type:** Docs
+**Scope:** plan
+
+**Summary:**
+Added the plan for the backup before an upgrade, the first part of the approved backup design.
+
+**Rationale:**
+It can be released alone, so that there is a way back before #96 and #98 change the database again. Trying it first settled three open points: the copy needs no room in `/tmp`, the lock and the flush work on a shared folder, and a quick check is enough for a copy that `VACUUM INTO` made.
+
+**References:**
+- TODO.md: Docs: Plan for the backup before an upgrade
+- Issue: #106
+
+## [2026-12-29 17:42] Commit Summary
+
+**Change Type:** Docs
+**Scope:** design
+
+**Summary:**
+Added the approved design for backing up and restoring the database, with its audit's changelog and the decisions taken.
+
+**Rationale:**
+An older version can't use an upgraded database, so an upgrade needs a way back before #96 and #98 change it again. A backup is a checked and flushed copy made with `VACUUM INTO`, as it fails on a damaged database instead of copying the damage. A restore is done by `tankobox serve` on a copy, and is cancelled if anything else has the database open.
+
+**References:**
+- TODO.md: Docs: Design for database backups and restore
+- Issue: #106
+
 ## [2026-12-29 20:17] Commit Summary
 
 **Change Type:** Fix
