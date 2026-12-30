@@ -1,5 +1,19 @@
 # Summary
 
+## [2026-12-29 20:55] Commit Summary
+
+**Change Type:** Docs
+**Scope:** plan
+
+**Summary:**
+The four parts of #106 are built one after another in one worktree, beside #96 and #98. The design now names a backup before an upgrade by the version that used the database, as its file name does, and is in the same branch as the plans.
+
+**Rationale:**
+Rick wants the three stories built at the same time, each in its own worktree. Only the merges have an order, as all three meet in the scanner or the database.
+
+**References:**
+- Issue: #106
+
 ## [2026-12-29 20:29] Commit Summary
 
 **Change Type:** Docs

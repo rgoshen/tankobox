@@ -27,7 +27,7 @@ Backups are on the same disk as Tankobox. Download one now and then and keep it 
 [Back up now]
 
 Today, 03:15          Daily                      47 MB   [Download] [Restore…]
-27 Dec 2026, 18:02    Before upgrade to 0.3.0    46 MB   [Download] [Restore…]
+27 Dec 2026, 18:02    Before the upgrade from 0.2.0    46 MB   [Download] [Restore…]
 26 Dec 2026, 09:40    Made by you                46 MB   [Download] [Restore…]
 ```
 
@@ -171,7 +171,7 @@ docker compose up -d
 
 It lists the backups, asks which, and writes the request. `tankobox restore NAME` does not ask. With Tankobox running, `docker compose exec tankobox tankobox restore` works too. Like `reset-password`, it becomes the owner of the database first.
 
-After a bad upgrade: put the old version back on the `image` line, then run the same and choose "Before upgrade". Started without that, an old version now fails with a long error, again and again. It will say in one line that a newer Tankobox upgraded this database, and give the command. **Until the command exists, in pull request 3, that line points to the guide instead [G6].**
+After a bad upgrade: put the old version back on the `image` line, then run the same and choose "Before the upgrade from …". Started without that, an old version now fails with a long error, again and again. It will say in one line that a newer Tankobox upgraded this database, and give the command. **Until the command exists, in pull request 3, that line points to the guide instead [G6].**
 
 The backup made in step 4 then comes from the newer version. The old one lists it, but can't use it. The account is kept if its two tables, `admin` and `session`, have the columns this version knows. Otherwise the backup's is used and everyone is signed out, and the result says so [G3].
 
@@ -218,9 +218,9 @@ Small pull requests to `develop`, the most valuable first **(call)**:
 
 ## The other two designs
 
-- **#96 (progress and unreadable files)** has a migration, so it comes after pull request 1. It adds one more list for a restore to empty, beside the unreadable files: the names the last scan had to leave out. After a restore, comics that are gone are kept apart from what is at their names, and its new button joins them where they are the same.
-- **#98 (PNG pages)** comes after both. Its upgrade reads many files again. It has a new database version, so a backup is made before it. A restored older backup goes through its upgrade again, so that must depend on nothing outside the database, and accept covers already named by the new fingerprints.
-- **Order:** pull request 1, then #96, then #98, with 2 to 4 beside them.
+- **#96 (progress and unreadable files)** has a migration, so it is merged after pull request 1. It adds one more list for a restore to empty, beside the unreadable files: the names the last scan had to leave out. After a restore, comics that are gone are kept apart from what is at their names, and its new button joins them where they are the same.
+- **#98 (PNG pages)** is merged after both. Its upgrade reads many files again. It has a new database version, so a backup is made before it. A restored older backup goes through its upgrade again, so that must depend on nothing outside the database, and accept covers already named by the new fingerprints.
+- **Order:** all three issues are built at the same time, each in its own worktree. They are merged in this order: pull request 1, then #96, then #98, with 2 to 4 beside them.
 
 ## Decisions for Rick
 

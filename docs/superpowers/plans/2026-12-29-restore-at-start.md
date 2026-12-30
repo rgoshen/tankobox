@@ -10,11 +10,11 @@
 
 **Spec:** `docs/superpowers/specs/2026-12-29-database-backups-design.md`, "Restoring, step by step" to "On a new machine", and "Building it", pull request 3.
 
-**Issue:** 106, part 3 of 4; it stays open. **Branch:** `feature/restore-at-start`, from `develop`.
+**Issue:** 106, part 3 of 4; it stays open. **Branch:** `feature/restore-at-start`. It starts from the branch of part 2, in the same worktree, without waiting for that to be merged. Its pull request goes to that branch, and to `develop` once part 2 is merged.
 
 **Pull request title:** `feat: restore a backup with one command, also when Tankobox does not start`
 
-**Needs:** parts 1 and 2 merged (`docs/superpowers/plans/2026-12-29-backup-before-upgrade.md`, `docs/superpowers/plans/2026-12-29-daily-backups-page.md`), and issues 96 and 98. Names from those are used here. Never write the newest database version in a test; ask `schema_state(engine).newest`.
+**Needs:** parts 1 and 2 built (`docs/superpowers/plans/2026-12-29-backup-before-upgrade.md`, `docs/superpowers/plans/2026-12-29-daily-backups-page.md`), whose names are used here. Issues 96 and 98 are built at the same time in worktrees of their own, and may or may not be in `develop` yet. What this has to know of 96 is in Task 3. Never write the newest database version in a test; ask `schema_state(engine).newest`.
 
 ## Global Constraints
 
@@ -214,7 +214,7 @@ class RestoreDatabase(Protocol):
 
 - Produces: `DiskRestoreDatabase(database: Path, backups: DiskBackupFiles, app_version: str, should_stop: Callable[[], bool] = lambda: False)`.
 
-What `prepare` does with each part of the backup, in one transaction in the copy:
+What `prepare` does with each part of the backup, in one transaction in the copy. The columns of issue 96 (`library.left_out_names`, `library.scans`, `comic.left_scan`, `comic.kept_apart_id`) are there only once it is in `develop`. Until then leave them out. When `develop` with issue 96 is merged into this branch, `test_everything_a_restore_could_meet_has_been_decided` fails until `left_out_names` is emptied and `scans` is kept, as the table says:
 
 | Part | After it |
 |---|---|

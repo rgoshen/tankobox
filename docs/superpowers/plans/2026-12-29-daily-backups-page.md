@@ -10,11 +10,11 @@
 
 **Spec:** `docs/superpowers/specs/2026-12-29-database-backups-design.md`, "Building it", pull request 2.
 
-**Issue:** 106, part 2 of 4; it stays open. **Branch:** `feature/daily-backups`, from `develop`.
+**Issue:** 106, part 2 of 4; it stays open. **Branch:** `feature/daily-backups`. It starts from the branch of part 1, in the same worktree, without waiting for that to be merged. Its pull request goes to that branch, and to `develop` once part 1 is merged.
 
 **Pull request title:** `feat: back up the database every day, and list, make and download backups in the app`
 
-**Needs:** part 1 merged (`docs/superpowers/plans/2026-12-29-backup-before-upgrade.md`), whose names are used here. Issues 96 and 98 are merged by then, so the newest database version is not `0015`. Never write that number in a test; ask `schema_state(engine).newest`.
+**Needs:** part 1 built (`docs/superpowers/plans/2026-12-29-backup-before-upgrade.md`), whose names are used here. Issues 96 and 98 are built at the same time in worktrees of their own, and may or may not be in `develop` yet. So never write the newest database version in a test; ask `schema_state(engine).newest`.
 
 ## Global Constraints
 
@@ -48,7 +48,7 @@ Not named by the design, and likely to bite. Each has a test in the task given.
 - **A first start makes a daily backup** within seconds, as none is there. That is what the design says, and it proves early that it works.
 - **An ended session on Download** shows as a failed download in the browser and leaves the page as it is. Tried in Chromium.
 
-**To be confirmed by Rick:** the design's page says "Before upgrade to 0.3.0", but a backup's name holds the version that *used* the database, and nothing records the one it was upgraded to. This plan writes "Before the upgrade from 0.2.0", or "Before an upgrade" if that version is unknown. It is one entry in `strings.ts`.
+**The name of a backup before an upgrade:** its file name holds the version that *used* the database, which is also the one to go back to. The page writes "Before the upgrade from 0.2.0", or "Before an upgrade" if that version is unknown. It is one entry in `strings.ts`.
 
 **Tried for this plan:** `FileResponse` through `create_app`: 200 with the right name and length, `Cache-Control: no-store` from our own layer, 401 without a session. A download started with Enter in Chromium, under our content security policy, with the session's cookie.
 

@@ -10,11 +10,11 @@
 
 **Spec:** `docs/superpowers/specs/2026-12-29-database-backups-design.md`, "What people see", "The routes", and "Building it", pull request 4.
 
-**Issue:** 106, part 4 of 4: this finishes it. **Branch:** `feature/restore-from-page`, from `develop`.
+**Issue:** 106, part 4 of 4: this finishes it. **Branch:** `feature/restore-from-page`. It starts from the branch of part 3, in the same worktree, without waiting for that to be merged. Its pull request goes to that branch, and to `develop` once part 3 is merged.
 
 **Pull request title:** `feat: restore a backup from the Backups page`
 
-**Needs:** parts 1 to 3 merged. Names from `docs/superpowers/plans/2026-12-29-daily-backups-page.md` and `docs/superpowers/plans/2026-12-29-restore-at-start.md` are used here.
+**Needs:** parts 1 to 3 built. Names from `docs/superpowers/plans/2026-12-29-daily-backups-page.md` and `docs/superpowers/plans/2026-12-29-restore-at-start.md` are used here.
 
 ## Global Constraints
 
@@ -192,7 +192,7 @@ class RestoreResult(BaseModel):
 - [ ] **Step 1: Run as CI does:** `uv run pytest --cov=tankobox --cov-fail-under=80`; mypy and ruff; `pnpm --dir web test --run`, `lint`, `typecheck`, `check:api`, `build`; `bash tests/e2e/test_container.sh`; `pnpm --dir web e2e`. Changed code has at least 80% coverage.
 - [ ] **Step 2: One reviewer (Opus) on the whole branch,** with this plan and the design. Fixes go into the same pull request.
 - [ ] **Step 3: Open the pull request,** with pictures of the dialog, the waiting and the result, in light and dark and at 320 px. Its text says that it finishes issue 106.
-- [ ] **Step 4: After Rick has merged it,** link the pull request to issue 106 and close the issue, as GitHub does not do that for `develop`. Check that it is Done on project 6.
+- [ ] **Step 4: After all four parts are merged,** link the pull request to issue 106 and close the issue, as GitHub does not do that for `develop`. Check that it is Done on project 6.
 
 ## Not covered here
 

@@ -8,9 +8,9 @@
 
 **Tech Stack:** Python 3.14, `sqlite3` and `fcntl` of the standard library, SQLAlchemy, Alembic 1.20, pytest, bash and Docker for the container test. No new dependency.
 
-**Spec:** `docs/superpowers/specs/2026-12-29-database-backups-design.md`, "Building it", pull request 1. It is added by pull request 200, so merge that first.
+**Spec:** `docs/superpowers/specs/2026-12-29-database-backups-design.md`, "Building it", pull request 1. It is in this branch.
 
-**Issue:** 106, which stays open: this is the first of four parts. **Branch:** `feature/backup-before-upgrade`, to `develop`.
+**Issue:** 106, which stays open: this is the first of four parts, which are built one after another in one worktree. **Branch:** `feature/backup-before-upgrade`, from the branch that holds this plan, to `develop`. It is merged before issues 96 and 98, which are built at the same time in worktrees of their own.
 
 **Pull request title:** `feat: keep a backup of the database before an upgrade, so that you can go back`
 
