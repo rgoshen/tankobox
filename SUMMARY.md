@@ -30,6 +30,21 @@ It can be released alone, so that there is a way back before #96 and #98 change 
 - TODO.md: Docs: Plan for the backup before an upgrade
 - Issue: #106
 
+## [2026-12-29 20:19] Commit Summary
+
+**Change Type:** Chore
+**Scope:** web dependencies
+
+**Summary:**
+Updated `minimatch` from 11.0.13 to 11.0.25, a security fix, with the two packages it needs. Two exact versions are let through before they are a week old.
+
+**Rationale:**
+The check blocks every pull request until the fix is in. Waiting until 2 January was the other way. Leaving this notice out of the audit was rejected, as the exception could stay unnoticed; the two exceptions name exact versions, so they let nothing else through.
+
+**References:**
+- TODO.md: Chore: Security fix in a package of the lint tool
+- Issue: none; GHSA-p9q2-3w37-w9wr
+
 ## [2026-12-29 16:27] Commit Summary
 
 **Change Type:** Fix

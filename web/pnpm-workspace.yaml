@@ -6,3 +6,8 @@ allowBuilds:
 minimumReleaseAge: 10080
 # Fail rather than quietly make an exception.
 minimumReleaseAgeStrict: true
+# The security fix GHSA-p9q2-3w37-w9wr, and what it needs. Take both out from 2 January 2027,
+# when they are a week old.
+minimumReleaseAgeExclude:
+  - minimatch@11.0.25
+  - '@isaacs/nonrecursive-glob-match@1.1.13'
