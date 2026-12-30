@@ -1,5 +1,19 @@
 # TODO
 
+## [2026-12-29] Docs: Design for keeping progress when a renamed comic can't be opened
+
+**Objective:**
+Write down how a comic keeps its reading progress when it is renamed, can't be opened for a while, and another comic takes its name, for issue #96. Rick approved it on 2026-12-29.
+
+**Approach:**
+One design document. It was audited for gaps before approval, and all 8 are closed in it. It is built after the backup before an upgrade (#106), in two pull requests: the rule, then the button that joins a comic with its new copy.
+
+**Tests:**
+No code changes. The rule was tried on a copy of the code: none of the ten cases went wrong, and 845 random trials with lasting faults had no failure.
+
+**Risks & Tradeoffs:**
+Better copies can start unread while an unrelated file is unreadable. **These are the same comics** gives them their progress back. That button has not been tried yet.
+
 ## [2026-12-29] Fix: Web updates that merge by themselves
 
 **Objective:**
