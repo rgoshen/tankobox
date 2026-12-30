@@ -1,5 +1,20 @@
 # Summary
 
+## [2026-12-29 17:44] Commit Summary
+
+**Change Type:** Docs
+**Scope:** README
+
+**Summary:**
+The README says near its top what is needed. The install steps begin with where Tankobox will run, and give an SSH tunnel for setting it up on a server or NAS. They also say where to run `id`, what the `config` folder holds, and what a mounted folder is called in the app.
+
+**Rationale:**
+The address in step 4 works only on the machine that runs Docker, and the steps did not say what to do on another one. A tunnel needs no change to the example, which stays closed to the network, and sends the new password encrypted. Opening the port to the network was rejected for that reason.
+
+**References:**
+- TODO.md: Docs: Clearer steps for installing
+- Issue: none; from a review of the README
+
 ## [2026-12-29 16:27] Commit Summary
 
 **Change Type:** Fix
