@@ -1,5 +1,19 @@
 # TODO
 
+## [2026-12-29] Docs: Plan for the backup before an upgrade
+
+**Objective:**
+Say task by task how the first of the four parts of issue #106 is built: a checked copy of the database before a new version changes it. Nothing is built before Rick approves the plan.
+
+**Approach:**
+Six tasks: the rules, the copy, the start of the server, the container, the documents, and the checks before the pull request. No page, route, migration or dependency.
+
+**Tests:**
+No code changes. What the plan rests on was tried with the image's own SQLite, also on a shared folder of Docker Desktop.
+
+**Risks & Tradeoffs:**
+Tankobox will not start after an update if there is no room for the backup. That was decided in the design: the log says why, and the old version still works.
+
 ## [2026-12-29] Fix: Web updates that merge by themselves
 
 **Objective:**

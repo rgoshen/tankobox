@@ -1,5 +1,20 @@
 # Summary
 
+## [2026-12-29 17:50] Commit Summary
+
+**Change Type:** Docs
+**Scope:** plan
+
+**Summary:**
+Added the plan for the backup before an upgrade, the first part of the approved backup design.
+
+**Rationale:**
+It can be released alone, so that there is a way back before #96 and #98 change the database again. Trying it first settled three open points: the copy needs no room in `/tmp`, the lock and the flush work on a shared folder, and a quick check is enough for a copy that `VACUUM INTO` made.
+
+**References:**
+- TODO.md: Docs: Plan for the backup before an upgrade
+- Issue: #106
+
 ## [2026-12-29 16:27] Commit Summary
 
 **Change Type:** Fix
