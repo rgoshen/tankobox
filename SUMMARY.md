@@ -1,5 +1,20 @@
 # Summary
 
+## [2026-12-29 17:42] Commit Summary
+
+**Change Type:** Docs
+**Scope:** design
+
+**Summary:**
+Added the approved design for telling comics with PNG pages apart by their full pages, with its audit's changelog and the decisions taken.
+
+**Rationale:**
+A PNG page's checksum can vary in only 16 bits when one part of it differs, so two comics can be taken for each other. Each comic keeps its old fingerprint beside the new one, so a half-done upgrade is safe and comics without PNG pages are untouched.
+
+**References:**
+- TODO.md: Docs: Design for reading PNG pages in full
+- Issue: #98
+
 ## [2026-12-29 16:27] Commit Summary
 
 **Change Type:** Fix
