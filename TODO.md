@@ -14,6 +14,20 @@ Ignore `/.scratch/` in `.gitignore`. The folder itself is made on each computer,
 **Risks & Tradeoffs:**
 None known. The image does not get it either, as `.dockerignore` leaves out what it does not name.
 
+## [2026-12-29] Chore: Security fix in a package of the lint tool
+
+**Objective:**
+Take the fix for GHSA-p9q2-3w37-w9wr in `minimatch`. The notice came out on 2026-12-30 (UTC), and since then `pnpm audit` fails on every pull request.
+
+**Approach:**
+Update `minimatch` to 11.0.25 in the lock file. It and one package it needs are less than a week old, so both exact versions are let through, as `CONTRIBUTING.md` says for security fixes.
+
+**Tests:**
+`pnpm audit`, lint, types and the web tests.
+
+**Risks & Tradeoffs:**
+Two versions are used before they are a week old. Both are by the author of `minimatch`, run no install script, and are used only while developing. Take the two exceptions out from 2 January 2027.
+
 ## [2026-12-29] Fix: Web updates that merge by themselves
 
 **Objective:**
