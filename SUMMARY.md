@@ -6,6 +6,50 @@
 **Scope:** plan
 
 **Summary:**
+The plan of #98 no longer waits for #96. A new task brings the two together before the merge, with tests for both.
+
+**Rationale:**
+Rick wants the three stories built at the same time, each in its own worktree. Only the merges have an order, as all three meet in the scanner or the database.
+
+**References:**
+- Issue: #98
+
+## [2026-12-29 20:38] Commit Summary
+
+**Change Type:** Docs
+**Scope:** plan
+
+**Summary:**
+Added the build plan for issue #98, beside its approved design.
+
+**Rationale:**
+The rule comes in a pull request of its own, as it touches every comparison in the scanner and must change nothing. The rest is then easier to review.
+
+**References:**
+- TODO.md: Docs: Plan for reading PNG pages in full
+- Issue: #98
+
+## [2026-12-29 17:42] Commit Summary
+
+**Change Type:** Docs
+**Scope:** design
+
+**Summary:**
+Added the approved design for telling comics with PNG pages apart by their full pages, with its audit's changelog and the decisions taken.
+
+**Rationale:**
+A PNG page's checksum can vary in only 16 bits when one part of it differs, so two comics can be taken for each other. Each comic keeps its old fingerprint beside the new one, so a half-done upgrade is safe and comics without PNG pages are untouched.
+
+**References:**
+- TODO.md: Docs: Design for reading PNG pages in full
+- Issue: #98
+
+## [2026-12-29 20:55] Commit Summary
+
+**Change Type:** Docs
+**Scope:** plan
+
+**Summary:**
 The plan of #96 no longer waits for #106, and its second pull request starts from the first.
 
 **Rationale:**

@@ -1,5 +1,33 @@
 # TODO
 
+## [2026-12-29] Docs: Plan for reading PNG pages in full
+
+**Objective:**
+Say task by task how issue #98 is built, so that it can be built without asking anything.
+
+**Approach:**
+Twelve tasks in two pull requests: first one rule for comparing comics, with no change that anyone notices, then the second fingerprint, the reading in full and the look into comics already scanned. Built after #96.
+
+**Tests:**
+No code changes. A prototype passed 460 random trials, and the fixed values of the recipe were worked out twice.
+
+**Risks & Tradeoffs:**
+The plan was written before #96 is built, so its first task compares it with that code. The browser test, the upgrade in a container and the time of page 1 were not tried. The plan has a step for each.
+
+## [2026-12-29] Docs: Design for reading PNG pages in full
+
+**Objective:**
+Write down how a comic with PNG pages gets a stronger fingerprint without losing progress in comics already scanned, for issue #98. Rick approved it on 2026-12-29.
+
+**Approach:**
+One design document. It was audited for gaps before approval, and all 12 are closed in it. It is built after the backup before an upgrade (#106) and after #96, in two pull requests.
+
+**Tests:**
+No code changes. A prototype outside the repository went through the random scans, last with the rule that looks at the whole library: 540 trials, none failed.
+
+**Risks & Tradeoffs:**
+A large library of PNG comics on a slow disk takes hours to read once, in turns of 10 minutes. Not tried on a NAS.
+
 ## [2026-12-29] Docs: Plan for keeping progress when a renamed comic can't be opened
 
 **Objective:**
