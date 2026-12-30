@@ -15,11 +15,12 @@
 | | Branch | Pull request title | Tasks |
 |---|---|---|---|
 | 1 | `bugfix/progress-of-unreadable-comics` | `fix(scan): keep your reading progress when a renamed comic can't be opened` | 1 to 6 |
-| 2 | `feature/same-comics`, from `develop` once 1 is merged | `feat(library): give the new copy of a comic the reading progress of the old one` | 7 to 12 |
+| 2 | `feature/same-comics`, from the branch of 1, without waiting for its merge. Its pull request goes to that branch, and to `develop` once 1 is merged | `feat(library): give the new copy of a comic the reading progress of the old one` | 7 to 12 |
 
 ## Global Constraints
 
-- Part 1 of issue 106 (backup before an upgrade) is merged first. If `tests/old_database.py` is not there, stop and say so.
+- Issues 106 and 98 are built at the same time, in worktrees of their own. Don't wait for them. Only the merges have an order: part 1 of issue 106 (backup before an upgrade), then this, then 98.
+- `migrate_to` is in `tests/integration/test_db.py`. Part 1 of issue 106 moves it to `tests/old_database.py`. If `develop` has that by then, use it from there when you merge `develop` into this branch.
 - The migration is `0016`, after `0015`. Check with `ls migrations/versions | tail -2`. If another has taken the number, use the next one everywhere below.
 - With every file readable, nothing changes, except for a comic that was gone while its library was just moved.
 - An unreadable file that was already there while the comic was still in its place changes nothing.
@@ -523,7 +524,7 @@ export function useSameComics(libraryId: number): UseMutationResult<
 ### Task 12: Before pull request 2
 
 - [ ] **Step 1: Run as CI does:** `uv run pytest --cov=tankobox --cov-fail-under=80`; mypy; ruff; in `web/`: `test --run`, `lint`, `typecheck`, `check:api`, `build`; `bash tests/e2e/test_container.sh`; `pnpm --dir web e2e`. New code has at least 80% coverage.
-- [ ] **Step 2: Once by hand, in a new folder in the scratchpad, never with `data/`:** start the published `0.2.0` with invented comics, one missing, one damaged and one read. Change to the new image: the upgrade runs, and a backup of the old database is there. Rename the read comic, take its permissions away (`chmod 000`), and put another at its name. If Docker still reads it, cut the file to its first 120 bytes instead, and put the whole one back later. After two scans it is missing with its progress; once it can be read again and a scan has run, it is at its new name with it. Write what was seen in the pull request. Remove only these containers and folders.
+- [ ] **Step 2: Once by hand, in a new folder in the scratchpad, never with `data/`:** start the published `0.2.0` with invented comics, one missing, one damaged and one read. Change to the new image: the upgrade runs, and, if part 1 of issue 106 is in `develop`, a backup of the old database is there. Rename the read comic, take its permissions away (`chmod 000`), and put another at its name. If Docker still reads it, cut the file to its first 120 bytes instead, and put the whole one back later. After two scans it is missing with its progress; once it can be read again and a scan has run, it is at its new name with it. Write what was seen in the pull request. Remove only these containers and folders.
 - [ ] **Step 3: One reviewer (Opus) on the whole branch,** with this plan and the design. Fixes go into the same pull request.
 - [ ] **Step 4: Open the pull request.** Once it is merged: link and close issue 96, and check that it is Done on the project.
 

@@ -169,8 +169,8 @@ The line goes by itself when the old comic is found, or either of the two is rem
 
 ## With the other two designs [G8]
 
-- **#106 (backup and restore).** Its first pull request, the backup before an upgrade, comes before this, as this has a migration. The new values only mean something together, so a backup must hold the whole database, and it does. A restore marks every library as just moved, so comics then gone never give their record away by themselves. That makes the button matter more. A restore must also empty `left_out_names`, as it does `unread_files`.
-- **#98 (read PNG pages in full)** comes after this. It keeps the old fingerprint beside the new one and compares by it, also for missing comics, so its upgrade makes no comic look replaced. "Other pages" in the rule here then goes by its test.
+- **#106 (backup and restore).** Its first pull request, the backup before an upgrade, is merged before this, as this has a migration. They are built at the same time. The new values only mean something together, so a backup must hold the whole database, and it does. A restore marks every library as just moved, so comics then gone never give their record away by themselves. That makes the button matter more. A restore must also empty `left_out_names`, as it does `unread_files`.
+- **#98 (read PNG pages in full)** is built at the same time and merged after this. It keeps the old fingerprint beside the new one and compares by it, also for missing comics, so its upgrade makes no comic look replaced. "Other pages" in the rule here then goes by its test.
 
 ## Decisions for Rick
 

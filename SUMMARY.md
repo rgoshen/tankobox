@@ -1,5 +1,19 @@
 # Summary
 
+## [2026-12-29 20:55] Commit Summary
+
+**Change Type:** Docs
+**Scope:** plan
+
+**Summary:**
+The plan of #96 no longer waits for #106, and its second pull request starts from the first.
+
+**Rationale:**
+Rick wants the three stories built at the same time, each in its own worktree. Only the merges have an order, as all three meet in the scanner or the database.
+
+**References:**
+- Issue: #96
+
 ## [2026-12-29 20:29] Commit Summary
 
 **Change Type:** Docs
