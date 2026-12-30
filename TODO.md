@@ -1,5 +1,19 @@
 # TODO
 
+## [2026-12-29] Docs: Plans for daily backups, their page and restoring
+
+**Objective:**
+Say task by task how parts 2 to 4 of issue #106 are built, so that they can be built without asking anything.
+
+**Approach:**
+Three plans, one for each pull request: daily backups and their page (6 tasks), restoring at start and by command (7 tasks), restoring from the page (4 tasks). They are built after #96 and #98.
+
+**Tests:**
+No code changes. A prototype restore was ended at 13 or 14 points, on macOS and in a container with the image's SQLite, and always came to the same database.
+
+**Risks & Tradeoffs:**
+The plans' own code and tests were not run, nor were the Compose commands, Firefox, WebKit, a NAS or a real power cut. The plans have steps for all but the last two.
+
 ## [2026-12-29] Docs: Plan for the backup before an upgrade
 
 **Objective:**

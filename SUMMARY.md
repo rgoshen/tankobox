@@ -1,5 +1,20 @@
 # Summary
 
+## [2026-12-29 20:29] Commit Summary
+
+**Change Type:** Docs
+**Scope:** plan
+
+**Summary:**
+Added the build plans for parts 2, 3 and 4 of issue #106, beside the plan for part 1.
+
+**Rationale:**
+One plan for each pull request, as each is merged and tried alone. Restoring at start comes before the button on the page, as it has to work when Tankobox does not start.
+
+**References:**
+- TODO.md: Docs: Plans for daily backups, their page and restoring
+- Issue: #106
+
 ## [2026-12-29 17:50] Commit Summary
 
 **Change Type:** Docs
