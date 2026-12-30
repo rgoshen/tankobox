@@ -30,6 +30,21 @@ It can be released alone, so that there is a way back before #96 and #98 change 
 - TODO.md: Docs: Plan for the backup before an upgrade
 - Issue: #106
 
+## [2026-12-29 17:42] Commit Summary
+
+**Change Type:** Docs
+**Scope:** design
+
+**Summary:**
+Added the approved design for backing up and restoring the database, with its audit's changelog and the decisions taken.
+
+**Rationale:**
+An older version can't use an upgraded database, so an upgrade needs a way back before #96 and #98 change it again. A backup is a checked and flushed copy made with `VACUUM INTO`, as it fails on a damaged database instead of copying the damage. A restore is done by `tankobox serve` on a copy, and is cancelled if anything else has the database open.
+
+**References:**
+- TODO.md: Docs: Design for database backups and restore
+- Issue: #106
+
 ## [2026-12-29 20:19] Commit Summary
 
 **Change Type:** Chore

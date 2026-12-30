@@ -28,6 +28,20 @@ No code changes. What the plan rests on was tried with the image's own SQLite, a
 **Risks & Tradeoffs:**
 Tankobox will not start after an update if there is no room for the backup. That was decided in the design: the log says why, and the old version still works.
 
+## [2026-12-29] Docs: Design for database backups and restore
+
+**Objective:**
+Write down how Tankobox backs up its database before an upgrade, daily and on demand, and how a backup is restored, for issue #106. Rick approved it on 2026-12-29.
+
+**Approach:**
+One design document. It was audited for gaps before approval, and all 15 are closed in it. Building follows in four pull requests; the first, the backup before an upgrade, gets its own plan and can be released early.
+
+**Tests:**
+No code changes. The parts most likely to damage a database were tried with a prototype outside the repository: a restore ended dead after each of 11 points came to the same database each time.
+
+**Risks & Tradeoffs:**
+Not tried on a NAS, a slow disk or the image's own SQLite. The routes and the page are on paper only.
+
 ## [2026-12-29] Chore: Security fix in a package of the lint tool
 
 **Objective:**
