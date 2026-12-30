@@ -14,6 +14,20 @@ Set up an account through such a tunnel to a throwaway container. Check the link
 **Risks & Tradeoffs:**
 The tunnel was tried with a container as the server, not with a NAS. Some of those have SSH or its port forwarding turned off.
 
+## [2026-12-29] Chore: A folder for scratch files
+
+**Objective:**
+Have one place in the repository for temporary files that must never be committed.
+
+**Approach:**
+Ignore `/.scratch/` in `.gitignore`. The folder itself is made on each computer, as git does not keep an ignored one.
+
+**Tests:**
+`git check-ignore` names the rule for a file in it.
+
+**Risks & Tradeoffs:**
+None known. The image does not get it either, as `.dockerignore` leaves out what it does not name.
+
 ## [2026-12-29] Chore: Security fix in a package of the lint tool
 
 **Objective:**
