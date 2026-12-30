@@ -1,5 +1,20 @@
 # Summary
 
+## [2026-12-29 20:38] Commit Summary
+
+**Change Type:** Docs
+**Scope:** plan
+
+**Summary:**
+Added the build plan for issue #98, beside its approved design.
+
+**Rationale:**
+The rule comes in a pull request of its own, as it touches every comparison in the scanner and must change nothing. The rest is then easier to review.
+
+**References:**
+- TODO.md: Docs: Plan for reading PNG pages in full
+- Issue: #98
+
 ## [2026-12-29 17:42] Commit Summary
 
 **Change Type:** Docs

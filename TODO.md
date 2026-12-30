@@ -1,5 +1,19 @@
 # TODO
 
+## [2026-12-29] Docs: Plan for reading PNG pages in full
+
+**Objective:**
+Say task by task how issue #98 is built, so that it can be built without asking anything.
+
+**Approach:**
+Twelve tasks in two pull requests: first one rule for comparing comics, with no change that anyone notices, then the second fingerprint, the reading in full and the look into comics already scanned. Built after #96.
+
+**Tests:**
+No code changes. A prototype passed 460 random trials, and the fixed values of the recipe were worked out twice.
+
+**Risks & Tradeoffs:**
+The plan was written before #96 is built, so its first task compares it with that code. The browser test, the upgrade in a container and the time of page 1 were not tried. The plan has a step for each.
+
 ## [2026-12-29] Docs: Design for reading PNG pages in full
 
 **Objective:**
