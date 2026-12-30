@@ -1,5 +1,19 @@
 # TODO
 
+## [2026-12-29] Docs: Clearer steps for installing
+
+**Objective:**
+Let someone who installs Tankobox for the first time get through the README without guessing, also when Docker runs on a server or NAS. It follows a review of the README from that person's view.
+
+**Approach:**
+Say near the top what is needed, with a link to the steps. Ask first where Tankobox will run, and give an SSH tunnel for reaching the setup page of a server. Say on which machine and as whom to run `id`, what the `config` folder is, and what a mounted folder is called in the app. Not taken from the review: the whole Compose file in the README, and the steps twice, as second copies go out of date.
+
+**Tests:**
+Set up an account through such a tunnel to a throwaway container. Check the links, and run the tests that read the README.
+
+**Risks & Tradeoffs:**
+The tunnel was tried with a container as the server, not with a NAS. Some of those have SSH or its port forwarding turned off.
+
 ## [2026-12-29] Docs: Plans for daily backups, their page and restoring
 
 **Objective:**

@@ -7,6 +7,8 @@
 
 One box for your manga and your comics. Tankobox is a web app you run on your own computer or home server. It lists the comics and manga in your folders, and you browse, search and read them in a browser. It runs in Docker, and it never changes your files.
 
+You need Docker with Docker Compose, and a folder of comics or manga. Everything else is in one image, so there is nothing to build and no database to set up. [Install it](#install) in five steps.
+
 ![A wall of comic covers, with a search box and choices for view, order and filter](docs/screenshots/library-grid-light.png)
 
 ## Why "Tankobox"?
@@ -80,16 +82,28 @@ You need:
 - Memory: it used about 205 MB when idle and up to about 1.8 GB while scanning very large pages. The example file allows 3 GB.
 - Disk space: about 660 MB for the image, plus the covers, and up to 2 GB of pages kept to open them faster.
 
+**Where will it run?** Only the machine that runs Docker can connect at first.
+
+- **On the computer you are using:** go on with step 1.
+- **On a server or NAS:** do steps 1 to 3 there. Then open a tunnel from the computer you are using, with your own user and server name, and leave it open for steps 4 and 5:
+
+  ```bash
+  ssh -N -L 8080:127.0.0.1:8080 you@your-server
+  ```
+
+  The server must allow SSH and its port forwarding. Tankobox itself [has not been tested on a server or NAS yet](#limits).
+
 **1. Get the example file.** In a new, empty folder:
 
 ```bash
 curl -fsSL -o compose.yml https://raw.githubusercontent.com/rgoshen/tankobox/main/compose.example.yml
 ```
 
-**2. Open `compose.yml` and change two things:**
+**2. Open `compose.yml`.** Change the first two of these, and leave the third:
 
 - **Your folders.** Replace `./comics` and `./manga` with where your files are, keeping the part after the colon. For example `/Volumes/Media/Comics:/libraries/comics:ro`. Delete the line for a folder you don't have.
-- **`PUID` and `PGID`.** Tankobox runs as this user and group. Run `id -u` and `id -g` in a terminal and use those numbers. `0` (root) is refused.
+- **`PUID` and `PGID`.** Tankobox runs as this user and group, so they must be able to read your files. On the machine that runs Docker, as a user who can read them, run `id -u` and `id -g`, and use those numbers. `0` (root) is refused.
+- **`./config:/config`.** It makes a `config` folder beside `compose.yml`, with your account, libraries, reading progress and covers. Keep it when you update, and [back it up](docs/user-guide.md#back-up-and-restore) yourself: there is no built-in backup yet. **It must be on a disk inside the machine, not on a network share,** where the database can be damaged.
 
 **3. Start it:**
 
@@ -97,7 +111,7 @@ curl -fsSL -o compose.yml https://raw.githubusercontent.com/rgoshen/tankobox/mai
 docker compose up -d
 ```
 
-**4. Make your account.** Open <http://localhost:8080> on the same machine. It asks for a setup code, so that nobody else on your network can claim a new install. The code is in the log, after `Setup code:`. Each restart before you have made the account prints a new one, so use the last.
+**4. Make your account.** Open <http://localhost:8080>. It asks for a setup code, so that nobody else on your network can claim a new install. The code is in the log, on the machine that runs Docker, after `Setup code:`. Each restart before you have made the account prints a new one, so use the last.
 
 ```bash
 docker compose logs tankobox
@@ -105,9 +119,9 @@ docker compose logs tankobox
 
 Choose a username and a password of at least 12 characters.
 
-**5. Add a library.** Pick the folder, and say whether it holds comics or manga.
+**5. Add a library.** Pick the folder, and say whether it holds comics or manga. Folders have the name you gave them after the colon: `/Volumes/Media/Comics:/libraries/comics:ro` is `comics` in Tankobox. The files stay where they are, and `:ro` means that Tankobox can only read them.
 
-Only the machine itself can connect at first. To read on a phone or another computer, see [Use it from other devices](docs/user-guide.md#use-it-from-other-devices).
+To read on a phone or another computer, see [Use it from other devices](docs/user-guide.md#use-it-from-other-devices).
 
 ## Settings
 
@@ -125,7 +139,7 @@ Set these under `environment` in `compose.yml`, then run `docker compose up -d`.
 | `TANKOBOX_OUTPUT_DIR` | `/output` | For converted files. Not used yet. |
 | `TANKOBOX_WEB_DIR` | set in the image | The built web app. Leave it. |
 
-Everything Tankobox stores is in `/config`: your account, libraries, reading progress and covers. **Keep it on a disk inside the machine, not on a network share,** where the database can be damaged. [Back it up](docs/user-guide.md#back-up-and-restore) yourself: there is no built-in backup yet.
+Everything Tankobox stores is in `/config`. Step 2 of [Install](#install) says where to keep it, and to back it up.
 
 ## Update
 
