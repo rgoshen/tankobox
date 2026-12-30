@@ -277,7 +277,7 @@ Third-party plugins are added by copying a folder to `/config/plugins` and enabl
 - **Limits:** at most 200 requests per resource per hour and no more than 10 in 10 seconds. **(call)** Counters survive restarts. On a block, the job waits and backs off.
 - **Cache:** series and issue data are kept for 30 days, with a manual refresh. **(call)**
 - Each matched comic links to its Comic Vine page.
-- **Base:** adapt [ComicTagger](https://github.com/comictagger/comictagger) (Apache-2.0), which has the search, rate limiting and cover matching. This depends on spike 2 in section 14. If it doesn't fit, write a small client against the same plugin interface.
+- **Base:** adapt [ComicTagger](https://github.com/comictagger/comictagger) (Apache-2.0), which has the search, rate limiting and cover matching. If it doesn't fit, write a small client against the same plugin interface. Spike 2 (section 14) recommends the small client, so this choice is open until plan 5, when Rick decides.
 
 The metadata interface is generic so another source, such as Metron, can be added later.
 
@@ -324,7 +324,7 @@ Spikes 1, 3 and 4 passed on 2026-12-22 for what they exercised; the findings are
 - Spike 3: every real CBR was non-solid RAR4. Solid and RAR5 archives were read from test archives but not timed, and no comic of either kind from a real collection was tried. The small RAR4, RAR5, solid and Blake2 files in `tests/data/` have since covered reading them, not their speed.
 - Spike 4: no real Google account was tried, and iCloud's two-factor step was read in rclone's source, not run. Plan 2 has to show both sign-ins work in the browser.
 
-Spike 2 is waiting for a Comic Vine key and will use comics only, so manga matching stays unproven.
+Spike 2 is done, with findings in `docs/spikes/comictagger.md`. It matched 12 of 12 comics correctly, all easy cases from 4 series runs. No manga was tried, so manga matching stays unproven. The spike recommends writing a small client of our own rather than adapting ComicTagger. Rick decides this when the Comic Vine plugin is planned (plan 5).
 
 **Then, each usable on its own:**
 

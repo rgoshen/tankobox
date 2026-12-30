@@ -290,6 +290,7 @@ node_modules/
 /config
 /spikes/data
 /data/
+/.scratch/
 /web/test-results/
 
 # What installing as the README says makes inside a clone

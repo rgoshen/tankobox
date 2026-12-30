@@ -9,6 +9,7 @@ from pathlib import Path
 from typing import Any
 
 import pytest
+from test_dependabot_settings import entries, value
 
 from workflows import WORKFLOWS, actions, jobs, step
 
@@ -32,6 +33,7 @@ HELD = {
 PYTHON = "dependabot/uv/develop/fastapi-0.169.0"
 DOCKER = "dependabot/docker/develop/python-65a65fc"
 ACTIONS = "dependabot/github_actions/develop/actions-1234abcd"
+WEB = "dependabot/npm_and_yarn/web/develop/web-tools-3c5a708183"
 
 PATCH = "version-update:semver-patch"
 MINOR = "version-update:semver-minor"
@@ -186,7 +188,19 @@ def test_what_a_person_updates_waits_even_in_a_group(tmp_path: Path, held: str) 
     assert answer["title"] == f"fix(deps): update `a` and `{held}`"
 
 
-@pytest.mark.parametrize("branch", ["dependabot/uv/fastapi-0.169.0", "dependabot/uv/uv-0d1ab48cf8"])
+@pytest.mark.parametrize(
+    "branch",
+    [
+        "dependabot/uv/fastapi-0.169.0",
+        "dependabot/uv/uv-0d1ab48cf8",
+        "dependabot/npm_and_yarn/web/vite-8.4.5",
+        "dependabot/npm_and_yarn/web/web-tools-3c5a708183",
+        # `develop` is in the name, but is not the branch it was made for.
+        "dependabot/npm_and_yarn/web/develop-tools-1.0.0",
+        "dependabot/npm_and_yarn/develop/vite-8.4.5",
+        "dependabot/uv/web/develop/fastapi-0.169.0",
+    ],
+)
 def test_what_was_not_made_for_develop_waits_however_small(tmp_path: Path, branch: str) -> None:
     """A security fix is made for main. Moved to develop, it may be rebased to one commit."""
     text = message(update(update_type=PATCH))
@@ -195,6 +209,49 @@ def test_what_was_not_made_for_develop_waits_however_small(tmp_path: Path, branc
 
     assert answer["merge"] == "false"
     assert "made for `develop`" in answer["reason"]
+
+
+def test_a_group_of_web_updates_merges(tmp_path: Path) -> None:
+    """Its branch names the folder of the web app before `develop`."""
+    names = ["vite", "vitest", "eslint", "prettier"]
+    types = [MINOR, PATCH, MINOR, PATCH]
+    updates = [
+        update(name, "1.1.0", update_type, "direct:development")
+        for name, update_type in zip(names, types, strict=True)
+    ]
+    changes = [
+        one for name in names for one in raised(name, "1.0.0", "1.1.0", "web/pnpm-lock.yaml")
+    ]
+    files = [lock("web/package.json"), lock("web/pnpm-lock.yaml")]
+
+    answer = rate(tmp_path, commit(message(*updates)), branch=WEB, files=files, changes=changes)
+
+    assert answer["merge"] == "true", answer["reason"]
+    assert answer["title"] == "build(deps): update `vite`, `vitest`, `eslint` and 1 more"
+
+
+def test_an_update_of_every_entry_of_the_settings_is_made_for_develop(tmp_path: Path) -> None:
+    """Each branch is named as Dependabot names it. A new folder must be made known to the
+    script, or its updates all wait."""
+    managers = {
+        "uv": "uv",
+        "npm": "npm_and_yarn",
+        "docker": "docker",
+        "github-actions": "github_actions",
+    }
+    for entry in entries():
+        parts = [
+            "dependabot",
+            managers[value(entry, "package-ecosystem")],
+            value(entry, "directory").strip("/"),
+            value(entry, "target-branch"),
+            "something-1.0.1",
+        ]
+        branch = "/".join(part for part in parts if part)
+
+        answer = rate(tmp_path, branch=branch)
+
+        assert answer["merge"] == "true", (branch, answer["reason"])
 
 
 def test_a_commit_added_to_the_branch_stops_it_merging(tmp_path: Path) -> None:

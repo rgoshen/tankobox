@@ -1,5 +1,173 @@
 # TODO
 
+## [2026-12-29] Docs: Plan for reading PNG pages in full
+
+**Objective:**
+Say task by task how issue #98 is built, so that it can be built without asking anything.
+
+**Approach:**
+Twelve tasks in two pull requests: first one rule for comparing comics, with no change that anyone notices, then the second fingerprint, the reading in full and the look into comics already scanned. Built after #96.
+
+**Tests:**
+No code changes. A prototype passed 460 random trials, and the fixed values of the recipe were worked out twice.
+
+**Risks & Tradeoffs:**
+The plan was written before #96 is built, so its first task compares it with that code. The browser test, the upgrade in a container and the time of page 1 were not tried. The plan has a step for each.
+
+## [2026-12-29] Docs: Design for reading PNG pages in full
+
+**Objective:**
+Write down how a comic with PNG pages gets a stronger fingerprint without losing progress in comics already scanned, for issue #98. Rick approved it on 2026-12-29.
+
+**Approach:**
+One design document. It was audited for gaps before approval, and all 12 are closed in it. It is built after the backup before an upgrade (#106) and after #96, in two pull requests.
+
+**Tests:**
+No code changes. A prototype outside the repository went through the random scans, last with the rule that looks at the whole library: 540 trials, none failed.
+
+**Risks & Tradeoffs:**
+A large library of PNG comics on a slow disk takes hours to read once, in turns of 10 minutes. Not tried on a NAS.
+
+## [2026-12-29] Docs: Plan for keeping progress when a renamed comic can't be opened
+
+**Objective:**
+Say task by task how issue #96 is built, so that it can be built without asking anything.
+
+**Approach:**
+Twelve tasks in two pull requests: the rule, then the button that joins a comic with its new copy. Both are released together, after the backup before an upgrade (#106).
+
+**Tests:**
+No code changes. The rule, the upgrade and the joining were tried on a copy of the code outside the repository: 863 random trials with lasting faults had no failure.
+
+**Risks & Tradeoffs:**
+The routes, the web app and the container were not tried. The plan has a step for each.
+
+## [2026-12-29] Docs: Design for keeping progress when a renamed comic can't be opened
+
+**Objective:**
+Write down how a comic keeps its reading progress when it is renamed, can't be opened for a while, and another comic takes its name, for issue #96. Rick approved it on 2026-12-29.
+
+**Approach:**
+One design document. It was audited for gaps before approval, and all 8 are closed in it. It is built after the backup before an upgrade (#106), in two pull requests: the rule, then the button that joins a comic with its new copy.
+
+**Tests:**
+No code changes. The rule was tried on a copy of the code: none of the ten cases went wrong, and 845 random trials with lasting faults had no failure.
+
+**Risks & Tradeoffs:**
+Better copies can start unread while an unrelated file is unreadable. **These are the same comics** gives them their progress back. That button has not been tried yet.
+
+## [2026-12-29] Docs: Clearer steps for installing
+
+**Objective:**
+Let someone who installs Tankobox for the first time get through the README without guessing, also when Docker runs on a server or NAS. It follows a review of the README from that person's view.
+
+**Approach:**
+Say near the top what is needed, with a link to the steps. Ask first where Tankobox will run, and give an SSH tunnel for reaching the setup page of a server. Say on which machine and as whom to run `id`, what the `config` folder is, and what a mounted folder is called in the app. Not taken from the review: the whole Compose file in the README, and the steps twice, as second copies go out of date.
+
+**Tests:**
+Set up an account through such a tunnel to a throwaway container. Check the links, and run the tests that read the README.
+
+**Risks & Tradeoffs:**
+The tunnel was tried with a container as the server, not with a NAS. Some of those have SSH or its port forwarding turned off.
+
+## [2026-12-29] Docs: Plans for daily backups, their page and restoring
+
+**Objective:**
+Say task by task how parts 2 to 4 of issue #106 are built, so that they can be built without asking anything.
+
+**Approach:**
+Three plans, one for each pull request: daily backups and their page (6 tasks), restoring at start and by command (7 tasks), restoring from the page (4 tasks). They are built after #96 and #98.
+
+**Tests:**
+No code changes. A prototype restore was ended at 13 or 14 points, on macOS and in a container with the image's SQLite, and always came to the same database.
+
+**Risks & Tradeoffs:**
+The plans' own code and tests were not run, nor were the Compose commands, Firefox, WebKit, a NAS or a real power cut. The plans have steps for all but the last two.
+
+## [2026-12-29] Docs: Plan for the backup before an upgrade
+
+**Objective:**
+Say task by task how the first of the four parts of issue #106 is built: a checked copy of the database before a new version changes it. Nothing is built before Rick approves the plan.
+
+**Approach:**
+Six tasks: the rules, the copy, the start of the server, the container, the documents, and the checks before the pull request. No page, route, migration or dependency.
+
+**Tests:**
+No code changes. What the plan rests on was tried with the image's own SQLite, also on a shared folder of Docker Desktop.
+
+**Risks & Tradeoffs:**
+Tankobox will not start after an update if there is no room for the backup. That was decided in the design: the log says why, and the old version still works.
+
+## [2026-12-29] Docs: Design for database backups and restore
+
+**Objective:**
+Write down how Tankobox backs up its database before an upgrade, daily and on demand, and how a backup is restored, for issue #106. Rick approved it on 2026-12-29.
+
+**Approach:**
+One design document. It was audited for gaps before approval, and all 15 are closed in it. Building follows in four pull requests; the first, the backup before an upgrade, gets its own plan and can be released early.
+
+**Tests:**
+No code changes. The parts most likely to damage a database were tried with a prototype outside the repository: a restore ended dead after each of 11 points came to the same database each time.
+
+**Risks & Tradeoffs:**
+Not tried on a NAS, a slow disk or the image's own SQLite. The routes and the page are on paper only.
+
+## [2026-12-29] Chore: A folder for scratch files
+
+**Objective:**
+Have one place in the repository for temporary files that must never be committed.
+
+**Approach:**
+Ignore `/.scratch/` in `.gitignore`. The folder itself is made on each computer, as git does not keep an ignored one.
+
+**Tests:**
+`git check-ignore` names the rule for a file in it.
+
+**Risks & Tradeoffs:**
+None known. The image does not get it either, as `.dockerignore` leaves out what it does not name.
+
+## [2026-12-29] Chore: Security fix in a package of the lint tool
+
+**Objective:**
+Take the fix for GHSA-p9q2-3w37-w9wr in `minimatch`. The notice came out on 2026-12-30 (UTC), and since then `pnpm audit` fails on every pull request.
+
+**Approach:**
+Update `minimatch` to 11.0.25 in the lock file. It and one package it needs are less than a week old, so both exact versions are let through, as `CONTRIBUTING.md` says for security fixes.
+
+**Tests:**
+`pnpm audit`, lint, types and the web tests.
+
+**Risks & Tradeoffs:**
+Two versions are used before they are a week old. Both are by the author of `minimatch`, run no install script, and are used only while developing. Take the two exceptions out from 2 January 2027.
+
+## [2026-12-29] Fix: Web updates that merge by themselves
+
+**Objective:**
+Let minor and patch updates of the web app merge by themselves. Each one waits for a person with "it was not made for `develop`", as pull request 195 did.
+
+**Approach:**
+`.github/scripts/rate_update.py` took the third part of the branch name as the target branch. Dependabot puts the directory before it, unless that is `/`, so for the web app the third part is `web`. Check instead how the name begins, against the four beginnings that are made for `develop`. The workflow runs the script of the default branch, so the fix works only once it has reached `main`.
+
+**Tests:**
+A web group update as in pull request 195 merges. Branches not made for `develop` wait, also when `develop` is elsewhere in the name. A small update on the branch of every entry of `.github/dependabot.yml` is not refused.
+
+**Risks & Tradeoffs:**
+A new directory or ecosystem in `.github/dependabot.yml` must be added to the script too. Until then its updates wait, and a test fails.
+
+## [2026-12-29] Docs: Correct documents that no longer match
+
+**Objective:**
+Make the project documents match what was built and released, for issue #80: the design spec's spike 2 status and open base choice, the status and order of work in `CLAUDE.md` and `AGENTS.md`, and the Part B entry below.
+
+**Approach:**
+Edit only the text that was wrong: spec sections 10 and 14; the Status, Repository and Order of work sections of `CLAUDE.md` and `AGENTS.md` (identical from the first `## `); and the Part B entry here. The Order of work now follows the GitHub issues and the "Stage" field of project 6, and the push rule Rick set on 2026-12-29. The four points from the reviews of pull requests 1 and 5, and the docstring of `open_comic`, turned out to be corrected already, so they needed no change.
+
+**Tests:**
+`tests/unit/test_agents_file.py` checks that `CLAUDE.md` and `AGENTS.md` still give the same instructions. No code changes, so no other tests. Read the changed documents for file names and links that exist.
+
+**Risks & Tradeoffs:**
+The new push rule makes branches public without a separate check: once Rick asks for a task, its branch and pull requests go to the public repository. Keep commits small and check them before pushing. A force push still needs asking each time.
+
 ## [2026-12-29] Feature: Shorter waits for CI on a branch
 
 **Objective:**
@@ -166,7 +334,7 @@ Minor and patch updates from Dependabot merge into `develop` once CI passes, `ma
 As in `docs/superpowers/plans/2026-12-25-dependency-updates.md`: Dependabot's settings, a script that rates each update, a daily script that decides on a release, and a GitHub App that merges.
 
 **Status, 2026-12-26:**
-Set up and switched on. Still open: remove `exclude-newer-package` from `pyproject.toml` from 2026-12-29 15:22 UTC, and see each part work for the first time.
+Set up and switched on. `exclude-newer-package` was removed from `pyproject.toml` on 2026-12-29. Still open: see each part work for the first time.
 
 **Tests:**
 Each rule of both scripts, the settings, and that a job with the App's key uses no action that merges by itself. Then the first real updates, watched to the end.
@@ -199,11 +367,11 @@ Measurements on one development machine don't show how a slower server or client
 A Docker web app that scans comic and manga libraries, lets you browse and search them, and reads them (plan Tasks 5-18).
 
 **Approach:**
-Test-first on `feature/libraries-and-reader`, following the plan. Approved 2026-12-22 after the Part A checkpoint, with the plan changes recorded in the plan.
+Test-first, following the plan, on `feature/libraries-and-reader`, which has since been merged. Approved 2026-12-22 after the Part A checkpoint, with the plan changes recorded in the plan.
 
-Tasks 5 to 18 are done, apart from step 4 of Task 18: Rick's trial with a real library mounted read-only.
+Tasks 5 to 18 are done. For step 4 of Task 18, Rick tried 0.1.0 and approved it.
 
-Left for later: a published image; clearing covers of comics that are gone; trying a Linux host or NAS, a real manga collection, a reverse proxy in front, and the CI browser tests, which have not run yet; choosing a licence.
+All of the items left for later are settled: the image is published on GHCR, covers of comics that are gone are cleared after each scan, the browser tests run in CI, and the licence is AGPL-3.0-only. The trials on a Linux host or NAS, with a real manga collection and behind a reverse proxy were closed as not planned (issues #88 to #90).
 
 **Tests:**
 As listed in each plan task, with at least 80% coverage on changed code.

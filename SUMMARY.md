@@ -1,5 +1,260 @@
 # Summary
 
+## [2026-12-29 20:55] Commit Summary
+
+**Change Type:** Docs
+**Scope:** plan
+
+**Summary:**
+The plan of #98 no longer waits for #96. A new task brings the two together before the merge, with tests for both.
+
+**Rationale:**
+Rick wants the three stories built at the same time, each in its own worktree. Only the merges have an order, as all three meet in the scanner or the database.
+
+**References:**
+- Issue: #98
+
+## [2026-12-29 20:38] Commit Summary
+
+**Change Type:** Docs
+**Scope:** plan
+
+**Summary:**
+Added the build plan for issue #98, beside its approved design.
+
+**Rationale:**
+The rule comes in a pull request of its own, as it touches every comparison in the scanner and must change nothing. The rest is then easier to review.
+
+**References:**
+- TODO.md: Docs: Plan for reading PNG pages in full
+- Issue: #98
+
+## [2026-12-29 17:42] Commit Summary
+
+**Change Type:** Docs
+**Scope:** design
+
+**Summary:**
+Added the approved design for telling comics with PNG pages apart by their full pages, with its audit's changelog and the decisions taken.
+
+**Rationale:**
+A PNG page's checksum can vary in only 16 bits when one part of it differs, so two comics can be taken for each other. Each comic keeps its old fingerprint beside the new one, so a half-done upgrade is safe and comics without PNG pages are untouched.
+
+**References:**
+- TODO.md: Docs: Design for reading PNG pages in full
+- Issue: #98
+
+## [2026-12-29 20:55] Commit Summary
+
+**Change Type:** Docs
+**Scope:** plan
+
+**Summary:**
+The plan of #96 no longer waits for #106, and its second pull request starts from the first.
+
+**Rationale:**
+Rick wants the three stories built at the same time, each in its own worktree. Only the merges have an order, as all three meet in the scanner or the database.
+
+**References:**
+- Issue: #96
+
+## [2026-12-29 20:29] Commit Summary
+
+**Change Type:** Docs
+**Scope:** plan
+
+**Summary:**
+Added the build plan for issue #96, beside its approved design.
+
+**Rationale:**
+The plan sits with its design, so that merging one pull request gives a builder both. It settles what the design left open, such as which progress counts when both copies were read.
+
+**References:**
+- TODO.md: Docs: Plan for keeping progress when a renamed comic can't be opened
+- Issue: #96
+
+## [2026-12-29 17:42] Commit Summary
+
+**Change Type:** Docs
+**Scope:** design
+
+**Summary:**
+Added the approved design for keeping a comic's progress while its file can't be opened, with its audit's changelog and the decisions taken.
+
+**Rationale:**
+Today another comic gets the progress after two scans, without a word. Keeping the comics apart loses nothing and can be put right with one press. Waiting until the file opens could block a name for good, and comparing sizes only missed half-copied files.
+
+**References:**
+- TODO.md: Docs: Design for keeping progress when a renamed comic can't be opened
+- Issue: #96
+
+## [2026-12-29 17:44] Commit Summary
+
+**Change Type:** Docs
+**Scope:** README
+
+**Summary:**
+The README says near its top what is needed. The install steps begin with where Tankobox will run, and give an SSH tunnel for setting it up on a server or NAS. They also say where to run `id`, what the `config` folder holds, and what a mounted folder is called in the app.
+
+**Rationale:**
+The address in step 4 works only on the machine that runs Docker, and the steps did not say what to do on another one. A tunnel needs no change to the example, which stays closed to the network, and sends the new password encrypted. Opening the port to the network was rejected for that reason.
+
+**References:**
+- TODO.md: Docs: Clearer steps for installing
+- Issue: none; from a review of the README
+
+## [2026-12-29 20:55] Commit Summary
+
+**Change Type:** Docs
+**Scope:** plan
+
+**Summary:**
+The four parts of #106 are built one after another in one worktree, beside #96 and #98. The design now names a backup before an upgrade by the version that used the database, as its file name does, and is in the same branch as the plans.
+
+**Rationale:**
+Rick wants the three stories built at the same time, each in its own worktree. Only the merges have an order, as all three meet in the scanner or the database.
+
+**References:**
+- Issue: #106
+
+## [2026-12-29 20:29] Commit Summary
+
+**Change Type:** Docs
+**Scope:** plan
+
+**Summary:**
+Added the build plans for parts 2, 3 and 4 of issue #106, beside the plan for part 1.
+
+**Rationale:**
+One plan for each pull request, as each is merged and tried alone. Restoring at start comes before the button on the page, as it has to work when Tankobox does not start.
+
+**References:**
+- TODO.md: Docs: Plans for daily backups, their page and restoring
+- Issue: #106
+
+## [2026-12-29 17:50] Commit Summary
+
+**Change Type:** Docs
+**Scope:** plan
+
+**Summary:**
+Added the plan for the backup before an upgrade, the first part of the approved backup design.
+
+**Rationale:**
+It can be released alone, so that there is a way back before #96 and #98 change the database again. Trying it first settled three open points: the copy needs no room in `/tmp`, the lock and the flush work on a shared folder, and a quick check is enough for a copy that `VACUUM INTO` made.
+
+**References:**
+- TODO.md: Docs: Plan for the backup before an upgrade
+- Issue: #106
+
+## [2026-12-29 17:42] Commit Summary
+
+**Change Type:** Docs
+**Scope:** design
+
+**Summary:**
+Added the approved design for backing up and restoring the database, with its audit's changelog and the decisions taken.
+
+**Rationale:**
+An older version can't use an upgraded database, so an upgrade needs a way back before #96 and #98 change it again. A backup is a checked and flushed copy made with `VACUUM INTO`, as it fails on a damaged database instead of copying the damage. A restore is done by `tankobox serve` on a copy, and is cancelled if anything else has the database open.
+
+**References:**
+- TODO.md: Docs: Design for database backups and restore
+- Issue: #106
+
+## [2026-12-29 20:17] Commit Summary
+
+**Change Type:** Fix
+**Scope:** repository
+
+**Summary:**
+Restored two macOS rules in `.gitignore` that the commit before this one had broken.
+
+**Rationale:**
+The rules hold a carriage return on purpose. The script that added the new line had read the file as text, which turned each into a line break.
+
+**References:**
+- TODO.md: Chore: A folder for scratch files
+- Issue: none
+
+## [2026-12-29 20:16] Commit Summary
+
+**Change Type:** Chore
+**Scope:** repository
+
+**Summary:**
+Git ignores `/.scratch/`, a folder for temporary files.
+
+**Rationale:**
+Temporary files get a place of their own, apart from `data/`, which holds private files that must be kept.
+
+**References:**
+- TODO.md: Chore: A folder for scratch files
+- Issue: none
+
+## [2026-12-29 20:19] Commit Summary
+
+**Change Type:** Chore
+**Scope:** web dependencies
+
+**Summary:**
+Updated `minimatch` from 11.0.13 to 11.0.25, a security fix, with the two packages it needs. Two exact versions are let through before they are a week old.
+
+**Rationale:**
+The check blocks every pull request until the fix is in. Waiting until 2 January was the other way. Leaving this notice out of the audit was rejected, as the exception could stay unnoticed; the two exceptions name exact versions, so they let nothing else through.
+
+**References:**
+- TODO.md: Chore: Security fix in a package of the lint tool
+- Issue: none; GHSA-p9q2-3w37-w9wr
+
+## [2026-12-29 16:27] Commit Summary
+
+**Change Type:** Fix
+**Scope:** ci
+
+**Summary:**
+Minor and patch updates of the web app can merge by themselves again. `rate_update.py` now says a branch was made for `develop` if its name begins in one of four known ways. New tests cover a web group update and the branch of every entry of `.github/dependabot.yml`. The workflow runs the default branch's script, so the fix works only once it has reached `main`.
+
+**Rationale:**
+A list of whole beginnings fails towards waiting: a branch it does not know is left to a person, security fixes included. Looking for `develop` anywhere in the name was rejected, as a package or a group could be called that.
+
+**Bug Fix Context:**
+The script took the third part of the branch name as the target branch. Dependabot names a branch `dependabot/<package manager>/<directory>/<target branch>/<name>` and leaves out a directory of `/`. The web app is in `/web`, so its third part is `web`, and every web update waited with "it was not made for `develop`", as pull request 195 did.
+
+**References:**
+- TODO.md: Fix: Web updates that merge by themselves
+- Issue: none; seen on pull request 195
+
+## [2026-12-29 16:12] Commit Summary
+
+**Change Type:** Docs
+**Scope:** project documents
+
+**Summary:**
+Corrected the text in the design spec, `CLAUDE.md`, `AGENTS.md` and `TODO.md` that no longer matched the project: the spike 2 status and open base choice in the spec, the status, repository rules and order of work in the two agent files (with the push rule of 2026-12-29), and the Part B entry in `TODO.md`, which had a list of items left for later that are now settled. Added a `TODO.md` entry for this work.
+
+**Rationale:**
+Issue #80. Coding agents read these files as current instructions, so outdated text could send them to a finished branch or a stopped step. Only wrong text changed; correct text was left as it was. The four points from earlier pull request reviews were already corrected, so nothing was changed for them.
+
+**References:**
+- TODO.md: Docs: Correct documents that no longer match
+- Issue: #80
+
+## [2026-12-29 16:01] Commit Summary
+
+**Change Type:** Chore
+**Scope:** dependencies
+
+**Summary:**
+The five Python packages that were locked before they were a week old, `fastapi`, `pypdfium2`, `texttable`, `hypothesis` and `pygments`, follow the same rule as the others again. No version changes.
+
+**Rationale:**
+Their exemptions were fixed dates, so they also kept the five from any version after 22 December. The locked versions are now more than a week old, so the lock file is accepted without them.
+
+**References:**
+- TODO.md: Dependency updates that merge by themselves
+- docs/superpowers/plans/2026-12-25-dependency-updates.md: Task 5, Step 6
+
 ## [2026-12-29 22:25] Commit Summary
 
 **Change Type:** Docs
