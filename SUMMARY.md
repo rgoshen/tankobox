@@ -1,5 +1,49 @@
 # Summary
 
+## [2026-12-29 20:55] Commit Summary
+
+**Change Type:** Docs
+**Scope:** plan
+
+**Summary:**
+The plan of #96 no longer waits for #106, and its second pull request starts from the first.
+
+**Rationale:**
+Rick wants the three stories built at the same time, each in its own worktree. Only the merges have an order, as all three meet in the scanner or the database.
+
+**References:**
+- Issue: #96
+
+## [2026-12-29 20:29] Commit Summary
+
+**Change Type:** Docs
+**Scope:** plan
+
+**Summary:**
+Added the build plan for issue #96, beside its approved design.
+
+**Rationale:**
+The plan sits with its design, so that merging one pull request gives a builder both. It settles what the design left open, such as which progress counts when both copies were read.
+
+**References:**
+- TODO.md: Docs: Plan for keeping progress when a renamed comic can't be opened
+- Issue: #96
+
+## [2026-12-29 17:42] Commit Summary
+
+**Change Type:** Docs
+**Scope:** design
+
+**Summary:**
+Added the approved design for keeping a comic's progress while its file can't be opened, with its audit's changelog and the decisions taken.
+
+**Rationale:**
+Today another comic gets the progress after two scans, without a word. Keeping the comics apart loses nothing and can be put right with one press. Waiting until the file opens could block a name for good, and comparing sizes only missed half-copied files.
+
+**References:**
+- TODO.md: Docs: Design for keeping progress when a renamed comic can't be opened
+- Issue: #96
+
 ## [2026-12-29 17:44] Commit Summary
 
 **Change Type:** Docs
