@@ -10,18 +10,18 @@
 
 **Spec:** `docs/superpowers/specs/2026-12-29-read-png-pages-design.md` ("the design"). Read it whole. All its decisions are taken.
 
-**Issue:** 98, closed by the second pull request. **Two pull requests**, both from `develop` to `develop`, the second after the first is merged:
+**Issue:** 98, closed by the second pull request. **Two pull requests**. The second branch starts from the first, without waiting for its merge. Its pull request goes to that branch, and to `develop` once the first is merged:
 
 | | Branch | Title |
 |---|---|---|
 | 1. Tasks 1 to 3 | `feature/compare-comics-by-rule` | `refactor: compare comics by one rule, ready for a second fingerprint` |
-| 2. Tasks 4 to 12 | `bugfix/read-png-pages` | `fix: tell comics with PNG pages apart by their whole pages, which makes the next scan longer, once` |
+| 2. Tasks 4 to 13 | `bugfix/read-png-pages` | `fix: tell comics with PNG pages apart by their whole pages, which makes the next scan longer, once` |
 
 The first is `refactor:` because nobody who runs Tankobox notices it, so it must not be in the changelog.
 
 ## Global Constraints
 
-- **Built after** #106's backup before an upgrade, and both pull requests of #96. The newest migration is then `0016`, and this one is `0017`.
+- **Built at the same time as #106 and #96,** each in its own worktree, **and merged after** #106's backup before an upgrade and both pull requests of #96. The migration is `0017` from the start, as `0016` is #96's. Its `down_revision` is `0015` until Task 12.
 - `v1:` is unchanged, byte for byte. `v2:` exists only for a comic with a page whose name ends in `.png`, in capitals or not.
 - Recipe: one line for each page in reading order, each ending in a line feed; the SHA-256 of all of it as UTF-8. `<size>:<crc>`, and in `v2:` for a PNG page `<size>:<crc>:<sha256>`. 8 and 64 lower-case hex digits.
 - Pages `1.jpg` holding `a` and `2.PNG` holding `b` give:
@@ -69,27 +69,11 @@ Not spelled out by the design, and likely to bite. Each has a test in the task g
 
 # Pull request 1
 
-### Task 1: Does this plan still fit?
+### Task 1: A known start
 
-#96 changes the scanner before this. The plan was written against `develop` at 9728eaa.
+This plan was written against `develop` at 9728eaa. #96 changes the scanner too, and is built at the same time in another worktree. Don't wait for it: Task 12 brings the two together.
 
-- [ ] **Step 1: Read** #96's design (`docs/superpowers/specs/2026-12-29-progress-of-unreadable-comics-design.md`) and what it built, then compare. Lines will have moved. That is no reason to stop.
-
-| Look at | What this plan relies on |
-|---|---|
-| `migrations/versions/` | The newest is `0016`. If not, take the next number everywhere here |
-| `_Scan` in `application/scanning.py`: `_run`, `_sort`, `_defer`, `_prepare`, `_still_wanted`, `_left`, `_apply_moves` | Each still compares fingerprints where the design's table says. List every other `fingerprint` in the file that #96 added |
-| #96's rule in `domain/scan_plan.py` | It takes scan numbers, sizes, unreadable files and left-out names, and no fingerprint |
-| Where #96 decides that a name holds "other pages" | It is a comparison of fingerprints. It becomes `not may_be_same(…)` in Task 2 |
-| `_still_wanted` with #96's case 9 (a missing twin) | "Has an older missing copy" stays by index only |
-| `application/same_comics.py` | It stores the new copy's file in the old record through `FileContent` or `replace_content`. From Task 4 on, that must carry `index_fingerprint` as well |
-| Lines written after the last transaction | The last part of Task 9 comes after them |
-| `reset` in `tests/integration/test_scan_fuzz.py` | It deletes the comics, so the new column needs nothing there |
-| `migrate_to` | In `tests/old_database.py`, since #106 |
-
-- [ ] **Step 2: Stop and ask only if a rule no longer fits:** a comparison that is in neither of the design's two groups ("the test" or "index only"), or something that gives a comic's progress away without asking `match_moves` or "other pages".
-
-- [ ] **Step 3: Run** `uv run pytest tests/integration/test_scanning.py tests/integration/test_scan_fuzz.py -q`. Expected: all pass, before anything is changed.
+- [ ] **Step 1: Run** `uv run pytest tests/integration/test_scanning.py tests/integration/test_scan_fuzz.py -q`. Expected: all pass, before anything is changed.
 
 ---
 
@@ -163,7 +147,7 @@ The three present tests of `match_moves` keep their cases, with each string made
 ### Task 3: The scanner and the folder check go by the rule
 
 **Files:**
-- Modify: `src/tankobox/application/ports/scanning.py`, `scan_reading.py`, `scanning.py`, `folder_change.py` (all in `application/`), and wherever Task 1 found "other pages"
+- Modify: `src/tankobox/application/ports/scanning.py`, `scan_reading.py`, `scanning.py`, `folder_change.py` (all in `application/`), and in Task 12 #96's "other pages"
 - Test: the present tests
 
 **Interfaces:**
@@ -174,7 +158,7 @@ The three present tests of `match_moves` keep their cases, with each string made
 
 | Place | Becomes |
 |---|---|
-| `_sort`, `_left`, #96's "other pages" | `may_be_same` |
+| `_sort`, `_left` | `may_be_same` |
 | `_defer`: has another held file the comic of this path? | `may_be_same`. Keep the full ones held for each index in a set, `None` too, so as not to compare each with each |
 | `_defer`: `ties`, `doubted`, and `self.thought` | `identity.index` |
 | `candidates`, `_still_wanted`, `by_fingerprint` in `_prepare` | `identity.index` |
@@ -185,7 +169,7 @@ The three present tests of `match_moves` keep their cases, with each string made
 
 - [ ] **Step 3: Commit:** `refactor(scan): compare comics by one rule`
 
-- [ ] **Step 4: Before the pull request.** Run `uv run pytest --cov=tankobox --cov-fail-under=80`. One reviewer (Opus) on the whole branch, with this plan and the design, who is asked one thing above all: is there a comparison that now answers differently for a comic with one fingerprint? Fixes go into the same pull request. Open it, and say that issue 98 stays open.
+- [ ] **Step 4: Before the pull request.** Run `uv run pytest --cov=tankobox --cov-fail-under=80`. One reviewer (Opus) on the whole branch, with this plan and the design, who is asked one thing above all: is there a comparison that now answers differently for a comic with one fingerprint? Fixes go into the same pull request. Open it, and say that issue 98 stays open, and that it is merged only after #96 and Task 12.
 
 ---
 
@@ -193,11 +177,11 @@ The three present tests of `match_moves` keep their cases, with each string made
 
 ### Task 4: The column, and what it means
 
-Start from `develop` with pull request 1 in it. Check first that `0016` is still the newest migration.
+Start from the branch of pull request 1.
 
 **Files:**
 - Create: `migrations/versions/0017_index_fingerprint.py`
-- Modify: `src/tankobox/domain/identity.py`, `src/tankobox/infrastructure/tables.py`, `application/ports/scanning.py`, `infrastructure/scan_repository.py`, `application/scanning.py` (`_content`), `application/same_comics.py`
+- Modify: `src/tankobox/domain/identity.py`, `src/tankobox/infrastructure/tables.py`, `application/ports/scanning.py`, `infrastructure/scan_repository.py`, `application/scanning.py` (`_content`)
 - Test: `tests/unit/test_identity.py`, `tests/integration/test_db.py`, `test_scan_repository.py`, `test_scanning.py`
 
 **Interfaces:**
@@ -221,12 +205,12 @@ def record_identity(self, comic: KnownComic, before: str, identity: Identity) ->
 | Test | Asserts |
 |---|---|
 | `test_an_identity_is_read_back_as_it_was_stored` | `identity_of(i.key, i.stored_index) == i`, and the same `settled`, for: index only, both, and not settled. `NULL` and `""` both give `settled=False` and no full one |
-| `test_only_pdfs_have_been_looked_at_after_the_upgrade` (`test_db.py`) | A database of `0016`, made with `library_of_revision`, with a CBZ, a PDF, a PDF never read, and a missing CBR. After `upgrade()` only the read PDF has `index_fingerprint`, equal to its `fingerprint`. Every other value of every comic is as before |
+| `test_only_pdfs_have_been_looked_at_after_the_upgrade` (`test_db.py`) | A database of `0015`, made with `library_of_revision`, with a CBZ, a PDF, a PDF never read, and a missing CBR. After `upgrade()` only the read PDF has `index_fingerprint`, equal to its `fingerprint`. Every other value of every comic is as before |
 | `test_the_upgrade_needs_only_the_database` (`test_db.py`) | The same database alone in an empty folder, moved there after it was made: `upgrade()` works, and the folder holds only the database's own files |
 | `test_an_identity_is_written_only_to_the_comic_it_was_made_for` (`test_scan_repository.py`) | True, and both values written, for a match. False, and nothing written, if any one of these is another: id, `relative_path`, size, time, `fingerprint`, a status that is not present, an `index_fingerprint` that is set |
 | `test_a_try_that_came_to_nothing_is_noted` | With `Identity(before, settled=False)`: `fingerprint` as it was, `index_fingerprint` `""` |
 
-  Tests that hold the migration number: in `test_db.py`, `add_migration` and `test_a_failed_upgrade_changes_nothing` say `0016`, now `0017`. In `test_scanning.py`, `test_a_scan_writes_the_title_keys_that_the_upgrade_does` puts an old database back by hand, and must also drop `comic.index_fingerprint`. Then `grep -rn 0016 tests`, for any that #96 or #106 added. In `test_scan_repository.py`, `FILE` gets the new value.
+  Tests that hold the migration number: in `test_db.py`, `add_migration` and `test_a_failed_upgrade_changes_nothing` say `0015`, now `0017`. In `test_scanning.py`, `test_a_scan_writes_the_title_keys_that_the_upgrade_does` puts an old database back by hand, and must also drop `comic.index_fingerprint`. Then `grep -rn 0015 tests`, for any other that means the newest. In `test_scan_repository.py`, `FILE` gets the new value.
 
 - [ ] **Step 2: Run them.** Expected: FAIL.
 
@@ -508,7 +492,7 @@ def look_all(
 
 - [ ] **Step 3: The other documents.** `ARCHITECTURE.md`: "Following moved files" says why PNG pages are read (their own checksums cancel out the archive's) and that a comic keeps its old fingerprint beside the new one, so a half-done upgrade is a normal state; "Scanning, and not losing things" has the last step; "Pages and covers" has the check. The main design: "Content fingerprint" and what follows it point to this design. The user guide, "Scanning": comics with PNG pages are read whole the first time, so that scan takes longer; after this update the next scan looks into every comic, once, in turns of 10 minutes, and comics can be read meanwhile.
 
-- [ ] **Step 4: Upgrade for real, once.** In a new folder in the scratchpad, never with `data/`: start the version before this from `compose.example.yml`, with another name and port. A library of invented comics: CBZ, CBR, CB7, PDF, a folder, one without PNG. Read some, finish one, delete one file. Change to the new image. Afterwards: the same ids, progress and history; both fingerprints for all but the missing one; covers shown. Put the deleted file back under another name: it has its progress. Then put the backup made before the upgrade in its place, as the guide says, start again, and see the same. Write what was seen in the pull request, and remove only these containers and folders.
+- [ ] **Step 4: Upgrade for real, once.** In a new folder in the scratchpad, never with `data/`: start the version before this from `compose.example.yml`, with another name and port. A library of invented comics: CBZ, CBR, CB7, PDF, a folder, one without PNG. Read some, finish one, delete one file. Change to the new image. Afterwards: the same ids, progress and history; both fingerprints for all but the missing one; covers shown. Put the deleted file back under another name: it has its progress. Then put the backup made before the upgrade in its place, as the guide says (or, if part 1 of #106 is not in yet, a copy made by hand with Tankobox stopped), start again, and see the same. Write what was seen in the pull request, and remove only these containers and folders.
 
 - [ ] **Step 5: Measure page 1,** on `develop` and here: one CBZ of about 200 MB in PNG, `GET …/pages/0?width=800`, the page cache emptied before each of 5 runs. Expected: no slower than now, within a tenth.
 
@@ -516,7 +500,33 @@ def look_all(
 
 ---
 
-### Task 12: Before the pull request
+### Task 12: Together with #96
+
+Everything before this is built without #96. Start this once both pull requests of #96 are in `develop`. If they are not, stop here and tell Rick that this waits for them. Both changes decide who keeps a comic's progress, so a merge without conflicts is not enough.
+
+- [ ] **Step 1: Merge `develop`** into `feature/compare-comics-by-rule`, and that branch into `bugfix/read-png-pages`. No force push. In the first, only what belongs to Tasks 2 and 3 is changed.
+- [ ] **Step 2: Read** #96's design (`docs/superpowers/specs/2026-12-29-progress-of-unreadable-comics-design.md`) and what it built, then put right what differs:
+
+| Look at | What this plan relies on |
+|---|---|
+| `migrations/versions/` | `0016` is there. Set `down_revision` of `0017` to it, and let the tests of the upgrade in Task 4 start from `0016` |
+| `_Scan` in `application/scanning.py`: `_run`, `_sort`, `_defer`, `_prepare`, `_still_wanted`, `_left`, `_apply_moves` | Each still compares fingerprints where the design's table says. List every other `fingerprint` in the file that #96 added |
+| #96's rule in `domain/scan_plan.py` | It takes scan numbers, sizes, unreadable files and left-out names, and no fingerprint |
+| Where #96 decides that a name holds "other pages" | It is a comparison of fingerprints. It becomes `not may_be_same(…)` |
+| `_still_wanted` with #96's case 9 (a missing twin) | "Has an older missing copy" stays by index only |
+| `application/same_comics.py` | It stores the new copy's file in the old record through `FileContent` or `replace_content`. It must carry `index_fingerprint` as well |
+| Lines written after the last transaction | The last part of Task 9 comes after them |
+| `reset` in `tests/integration/test_scan_fuzz.py` | It deletes the comics, so the new column needs nothing there |
+| `migrate_to` | In `tests/old_database.py`, once part 1 of #106 is in |
+
+- [ ] **Step 3: Stop and ask only if a rule no longer fits:** a comparison that is in neither of the design's two groups ("the test" or "index only"), or something that gives a comic's progress away without asking `match_moves` or "other pages".
+- [ ] **Step 4: Write two more tests** in `test_scanning.py`. `test_a_png_comic_not_looked_at_is_not_other_pages`: a comic put back with `older`, its own file touched, beside a new unreadable file: the same id and progress, and no `kept_apart_id`. `test_a_joined_comic_has_both_fingerprints`: a pair of #96 whose new copy has PNG pages is joined: the old record has the `fingerprint` and `index_fingerprint` of the new file.
+- [ ] **Step 5: Run,** on both branches, `uv run pytest tests/unit tests/integration -q`, mypy and ruff, and then `TANKOBOX_FUZZ_TRIALS=2000 uv run pytest tests/integration/test_scan_fuzz.py -q`, with the lasting faults of #96 and the two tests of Task 10. Expected: all pass. A failure is put right in the scanner, not in the test.
+- [ ] **Step 6: Commit** the merge, then `test(scan): keep progress with both changes to the scanner`.
+
+---
+
+### Task 13: Before the pull request
 
 - [ ] **Step 1: Run as CI does,** the first two side by side: `uv run pytest --cov=tankobox --cov-fail-under=80`, with at least 80% of the changed code covered; `pnpm --dir web test --run`, `lint`, `typecheck`, `build` and `check:api`; mypy and ruff; then `bash tests/e2e/test_container.sh` and `pnpm --dir web e2e`. The 20,000 comics of the `@scale` test have PNG pages: if its first scan is no longer "about half a minute", correct "How fast it is" in the user guide.
 - [ ] **Step 2: One reviewer (Opus) on the whole branch,** with this plan and the design. Ask for a way that progress reaches another comic, and for a comparison that is not in the design's table. Fixes go into the same pull request.

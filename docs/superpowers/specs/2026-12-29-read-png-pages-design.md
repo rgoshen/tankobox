@@ -169,8 +169,8 @@ It found one mistake, now in the rules above: what a scan holds back must use th
 
 ## Issues 96 and 106
 
-- **#96 (progress lost when a file stays unreadable)** is built first and changes the same code. It stores no fingerprints: scan numbers, sizes, and which comic was kept apart from which. Its rule asks whether a file has "other pages", and that becomes the test above. A PNG comic with its old fingerprint on record is then the same comic, so an unreadable file beside it can't make it a new one.
-- **#106 (backup)** needs nothing from this. A restored older backup is upgraded and looked at again. This comes after its backup before each upgrade, although the old fingerprints are kept, so this change can be undone by hand.
+- **#96 (progress lost when a file stays unreadable)** is built at the same time, merged first, and changes the same code. It stores no fingerprints: scan numbers, sizes, and which comic was kept apart from which. Its rule asks whether a file has "other pages", and that becomes the test above. A PNG comic with its old fingerprint on record is then the same comic, so an unreadable file beside it can't make it a new one.
+- **#106 (backup)** needs nothing from this. A restored older backup is upgraded and looked at again. This is merged after its backup before each upgrade, although the old fingerprints are kept, so this change can be undone by hand.
 - **#107 (safe file changes)** must still compare the pages themselves before it replaces a file, as its issue says. For a comic not looked at, or with a damaged page, the fingerprint is only as good as today's [G11].
 
 ## Decisions for Rick
@@ -200,6 +200,8 @@ This can wait for the cloud plan.
 |---|---|---|
 | **#106's backup before an upgrade, then #96, then this (recommended)** | A way back exists first. #96 loses progress with no bad luck needed, and its tests then guard this change | More libraries exist by the time this changes them |
 | This first | The fewest libraries to upgrade | It changes how every comic is known with no backup, and #96 must then be built on it |
+
+The three are built at the same time, each in its own worktree. The order is that of the merges (Rick, 2026-12-29).
 
 ## Risks
 

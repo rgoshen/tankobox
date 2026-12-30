@@ -1,5 +1,19 @@
 # Summary
 
+## [2026-12-29 20:55] Commit Summary
+
+**Change Type:** Docs
+**Scope:** plan
+
+**Summary:**
+The plan of #98 no longer waits for #96. A new task brings the two together before the merge, with tests for both.
+
+**Rationale:**
+Rick wants the three stories built at the same time, each in its own worktree. Only the merges have an order, as all three meet in the scanner or the database.
+
+**References:**
+- Issue: #98
+
 ## [2026-12-29 20:38] Commit Summary
 
 **Change Type:** Docs
