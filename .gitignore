@@ -230,7 +230,8 @@ __marimo__/
 __MACOSX/
 .AppleDouble
 .LSOverride
-Icon[]
+Icon[
+]
 
 # Resource forks
 ._*
@@ -251,7 +252,8 @@ Icon[]
 .file
 .disk_label*
 lost+found
-.HFS+ Private Directory Data[]
+.HFS+ Private Directory Data[
+]
 
 # Directories potentially created on remote AFP share
 .AppleDB
@@ -290,6 +292,7 @@ node_modules/
 /config
 /spikes/data
 /data/
+/.scratch/
 /web/test-results/
 
 # What installing as the README says makes inside a clone

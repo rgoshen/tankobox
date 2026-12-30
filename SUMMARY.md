@@ -1,5 +1,20 @@
 # Summary
 
+## [2026-12-29 20:16] Commit Summary
+
+**Change Type:** Chore
+**Scope:** repository
+
+**Summary:**
+Git ignores `/.scratch/`, a folder for temporary files.
+
+**Rationale:**
+Temporary files get a place of their own, apart from `data/`, which holds private files that must be kept.
+
+**References:**
+- TODO.md: Chore: A folder for scratch files
+- Issue: none
+
 ## [2026-12-29 16:27] Commit Summary
 
 **Change Type:** Fix
