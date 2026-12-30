@@ -28,6 +28,20 @@ No code changes. The rule was tried on a copy of the code: none of the ten cases
 **Risks & Tradeoffs:**
 Better copies can start unread while an unrelated file is unreadable. **These are the same comics** gives them their progress back. That button has not been tried yet.
 
+## [2026-12-29] Chore: A folder for scratch files
+
+**Objective:**
+Have one place in the repository for temporary files that must never be committed.
+
+**Approach:**
+Ignore `/.scratch/` in `.gitignore`. The folder itself is made on each computer, as git does not keep an ignored one.
+
+**Tests:**
+`git check-ignore` names the rule for a file in it.
+
+**Risks & Tradeoffs:**
+None known. The image does not get it either, as `.dockerignore` leaves out what it does not name.
+
 ## [2026-12-29] Chore: Security fix in a package of the lint tool
 
 **Objective:**

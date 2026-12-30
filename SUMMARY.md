@@ -44,6 +44,36 @@ Today another comic gets the progress after two scans, without a word. Keeping t
 - TODO.md: Docs: Design for keeping progress when a renamed comic can't be opened
 - Issue: #96
 
+## [2026-12-29 20:17] Commit Summary
+
+**Change Type:** Fix
+**Scope:** repository
+
+**Summary:**
+Restored two macOS rules in `.gitignore` that the commit before this one had broken.
+
+**Rationale:**
+The rules hold a carriage return on purpose. The script that added the new line had read the file as text, which turned each into a line break.
+
+**References:**
+- TODO.md: Chore: A folder for scratch files
+- Issue: none
+
+## [2026-12-29 20:16] Commit Summary
+
+**Change Type:** Chore
+**Scope:** repository
+
+**Summary:**
+Git ignores `/.scratch/`, a folder for temporary files.
+
+**Rationale:**
+Temporary files get a place of their own, apart from `data/`, which holds private files that must be kept.
+
+**References:**
+- TODO.md: Chore: A folder for scratch files
+- Issue: none
+
 ## [2026-12-29 20:19] Commit Summary
 
 **Change Type:** Chore
