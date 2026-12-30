@@ -1,5 +1,19 @@
 # TODO
 
+## [2026-12-29] Docs: Plan for keeping progress when a renamed comic can't be opened
+
+**Objective:**
+Say task by task how issue #96 is built, so that it can be built without asking anything.
+
+**Approach:**
+Twelve tasks in two pull requests: the rule, then the button that joins a comic with its new copy. Both are released together, after the backup before an upgrade (#106).
+
+**Tests:**
+No code changes. The rule, the upgrade and the joining were tried on a copy of the code outside the repository: 863 random trials with lasting faults had no failure.
+
+**Risks & Tradeoffs:**
+The routes, the web app and the container were not tried. The plan has a step for each.
+
 ## [2026-12-29] Docs: Design for keeping progress when a renamed comic can't be opened
 
 **Objective:**

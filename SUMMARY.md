@@ -1,5 +1,20 @@
 # Summary
 
+## [2026-12-29 20:29] Commit Summary
+
+**Change Type:** Docs
+**Scope:** plan
+
+**Summary:**
+Added the build plan for issue #96, beside its approved design.
+
+**Rationale:**
+The plan sits with its design, so that merging one pull request gives a builder both. It settles what the design left open, such as which progress counts when both copies were read.
+
+**References:**
+- TODO.md: Docs: Plan for keeping progress when a renamed comic can't be opened
+- Issue: #96
+
 ## [2026-12-29 17:42] Commit Summary
 
 **Change Type:** Docs
